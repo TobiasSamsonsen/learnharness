@@ -463,7 +463,7 @@ export function newSketchDisputeMarker(sketchId: string, text?: string): LhMarke
 		id: newMessageId(),
 		role: "custom",
 		customType: SKETCH_DISPUTE_MARKER,
-		content: `[The learner says your reading of sketch ${sketchId} is wrong.${said} They are right about what they wrote: re-read the sketch and call read_sketch again with the corrected reading before you respond.]`,
+		content: `[The learner says your reading of sketch ${sketchId} is wrong.${said} They are right about what they wrote: re-read the sketch and call read_sketch again with the corrected reading before you respond. If your grade or feedback relied on the misreading, correct them.]`,
 		display: true,
 		details: wrote ? { sketchId, text: wrote } : { sketchId },
 		timestamp: Date.now(),

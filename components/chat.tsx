@@ -1316,10 +1316,11 @@ export function Chat({
 				if (id) newestRead.set(id, b.id);
 			}
 		}
-		const idle = !busy && !pending && !compacting;
+		const idle = !busy && !compacting;
 		return {
 			isNewest: (sketchId: string, toolCallId: string): boolean => newestRead.get(sketchId) === toolCallId,
 			state: (sketchId: string, toolCallId: string): "available" | "disputed" | "none" =>
+				// A waiting question does not hide it (owner, 2026-11-29): the dispute withdraws that question.
 				newestRead.get(sketchId) !== toolCallId ? "none" : states.get(sketchId)?.disputed ? "disputed" : idle ? "available" : "none",
 			send: (sketchId: string, text?: string) => {
 				void send(text ? { type: "dispute", sketchId, text } : { type: "dispute", sketchId });

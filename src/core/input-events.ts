@@ -28,7 +28,7 @@
  * turn rides one composition.
  */
 
-import { CONFIDENCE_LEVELS, type QuestionAnswerData } from "./question-core.ts";
+import { CONFIDENCE_LEVELS, dismissedAnswer, type QuestionAnswerData } from "./question-core.ts";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { validatePluginSubmissionImageArray, validatePluginSubmissionImages, type PluginSubmissionImages, type PluginSubmissionOccurrence } from "./plugin-submissions.ts";
 import type { LhMessage } from "./native-messages.ts";
@@ -444,8 +444,10 @@ export function inputAppends(
 			if (!sketchStatesOf(record.messages as AgentMessage[]).get(input.sketchId)?.read) {
 				throw new ChatInputError("dispute input targets a sketch that has not been read");
 			}
-			if (danglingQuestionOf(record.messages)) throw new ChatInputError("dispute input requires no open question");
-			return [...dismissalConclusion(record), newSketchDisputeMarker(input.sketchId, input.text)];
+			// A question waiting (owner, 2026-11-29): the dispute withdraws it — the tutor re-reads, re-grades and asks anew.
+			const open = danglingQuestionOf(record.messages);
+			const withdrawn = open ? [disputeWithdrawnResult(open)] : [];
+			return [...dismissalConclusion(record), ...withdrawn, newSketchDisputeMarker(input.sketchId, input.text)];
 		}
 		case "finish": {
 			// Honest 400s: a course session, finished at most once, and never
@@ -560,6 +562,21 @@ function failedTail(messages: readonly LhMessage[]): { ids: Set<string>; before:
 		else if (!(m.role === "custom" && (m.customType === "plan-block" || isSideQuestionMarker(m)))) break;
 	}
 	return { ids, before: messages[i] };
+}
+
+/** What the tutor reads for a question a dispute withdrew (owner, 2026-11-29). */
+export const DISPUTE_WITHDRAWN_TEXT =
+	"Withdrawn: the learner disputed your reading of their sketch (next message). Grade nothing here. After read_sketch, re-grade that answer and ask a new next question.";
+
+/** The open question a dispute withdraws: a dismissal (shown as skipped, never graded) marked `disputed`. */
+function disputeWithdrawnResult(open: { toolCallId: string; tool: string; input: unknown }): LhMessage {
+	const q = (open.input as { question?: unknown } | null)?.question;
+	const details = { ...dismissedAnswer(toolQuestionKind(open.tool), typeof q === "string" ? q : ""), disputed: true };
+	return {
+		id: newMessageId(), role: "toolResult", toolCallId: open.toolCallId, toolName: open.tool,
+		content: [{ type: "text", text: JSON.stringify({ kind: details.kind, dismissed: true, next: DISPUTE_WITHDRAWN_TEXT }) }],
+		details, isError: false, timestamp: Date.now(),
+	} as unknown as LhMessage;
 }
 
 /** The deferred conclude synthesis (owner ruling, 2026-10-04): a
