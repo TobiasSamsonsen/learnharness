@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { CLAUDE_SIGNED_OUT_EVENT, NOT_SIGNED_IN } from "@/components/claude-signin-popup";
 import { Button } from "@/components/ui/button";
 import type { ChatSettings, FallbackTarget } from "@/src/core";
 import { turnErrorDisplay } from "@/src/core";
@@ -12,6 +13,10 @@ import { turnErrorDisplay } from "@/src/core";
  */
 export function TurnErrorText({ message }: { message: string }) {
 	const { phrase, detail } = turnErrorDisplay(message);
+	// a logged-out Claude CLI: the Android app's sign-in popup (components/claude-signin-popup.tsx) takes it from here
+	useEffect(() => {
+		if (message === NOT_SIGNED_IN) window.dispatchEvent(new Event(CLAUDE_SIGNED_OUT_EVENT));
+	}, [message]);
 	if (!phrase) return <span>Something went wrong: {message}</span>;
 	return (
 		<span data-testid="turn-error-text">

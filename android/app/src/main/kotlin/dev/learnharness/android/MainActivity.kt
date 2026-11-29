@@ -73,6 +73,12 @@ class MainActivity : ComponentActivity() {
 	private var loginUrl: String? = null
 	/** The sign-in is running: coming back from the browser must not start it again. */
 	private var loginActive = false
+	/** The sign-in was started from the page's popup (`login start`) over a running server: on success the page comes back as it was. */
+	private var relogin = false
+	/** The page's sign-in popup (`login probe`): where `login expired` / `login done` go. A server older than the popup never probes. */
+	private var loginReply: ((String) -> Unit)? = null
+	@Volatile private var lastLoginCheck = 0L
+	@Volatile private var loginChecking = false
 	private var askedNotifications = false
 
 	/** A server restart under a page that is already showing is in progress (onResume). */
@@ -106,6 +112,13 @@ class MainActivity : ComponentActivity() {
 	private lateinit var inkFrame: InkFrame
 	private lateinit var inkBridge: InkBridge
 	private lateinit var status: LinearLayout
+	/** The Claude sign-in screen (startLogin): numbered steps, two columns on a wide screen. */
+	private lateinit var loginView: android.widget.ScrollView
+	private lateinit var loginBody: LinearLayout
+	private lateinit var loginStatus: TextView
+	private lateinit var loginOpen: Button
+	private lateinit var loginSubmit: Button
+	private lateinit var loginLater: Button
 	private lateinit var title: TextView
 
 	/** The app mark on the waiting screen: it breathes while the server starts (launch screen, owner request 2026-11-03). */
@@ -201,6 +214,7 @@ class MainActivity : ComponentActivity() {
 			begin()
 		} else {
 			reviveServerIfDown()
+			checkLogin(asked = false)
 		}
 		// While the app is on screen the same check repeats: a server that dies (or whose supervisor gave up) under a visible page
 		// would otherwise leave "Starting the server..." showing until the learner leaves and comes back.
@@ -296,7 +310,7 @@ class MainActivity : ComponentActivity() {
 		}
 		WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 		inkFrame = InkFrame(this, webView, BACKGROUND)
-		inkBridge = InkBridge(webView, inkFrame, speech, ::onUpdateOp)
+		inkBridge = InkBridge(webView, inkFrame, speech, ::onUpdateOp, ::onLoginOp)
 		installBridge()
 		webView.webViewClient = client
 		webView.webChromeClient = chrome
@@ -308,8 +322,8 @@ class MainActivity : ComponentActivity() {
 		}
 		title = TextView(this).apply { setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f); gravity = Gravity.CENTER }
 		detail = TextView(this).apply { setTextColor(0xFFB0B0B0.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(20)) }
-		primary = Button(this)
-		secondary = Button(this)
+		primary = Button(this).also { styleButton(it, ButtonKind.FILLED) }
+		secondary = Button(this).also { styleButton(it, ButtonKind.OUTLINED) }
 		portField = EditText(this).apply {
 			inputType = InputType.TYPE_CLASS_NUMBER
 			setTextColor(Color.WHITE)
@@ -323,8 +337,9 @@ class MainActivity : ComponentActivity() {
 			setTextColor(Color.WHITE)
 			setHintTextColor(0xFF808080.toInt())
 			hint = "Code from the sign-in page"
-			gravity = Gravity.CENTER
-			visibility = View.GONE
+			setSingleLine()
+			background = rounded(FIELD, dp(8), stroke = OUTLINE)
+			setPadding(dp(14), dp(12), dp(14), dp(12))
 		}
 		devSwitch = Switch(this).apply {
 			text = "Dev server (PC, adb reverse)"
@@ -343,13 +358,14 @@ class MainActivity : ComponentActivity() {
 			addView(title, wide)
 			addView(detail, wide)
 			addView(primary, wide)
-			addView(secondary, wide)
-			addView(codeField, wide)
+			addView(secondary, LinearLayout.LayoutParams(dp(320), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 			addView(portField, wide)
 			addView(devSwitch, wide)
 		}
 		root.addView(inkFrame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 		root.addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+		buildLoginView()
+		root.addView(loginView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 		setContentView(root)
 		// The page opens its drawer with a swipe from a strip on the left edge (components/sidebar.tsx: 24px wide, 180px tall, from
 		// the middle of the screen down). Android's back gesture owns the screen edges, so that strip is exempt from it; the
@@ -366,16 +382,17 @@ class MainActivity : ComponentActivity() {
 			val bottom = if (keyboard > 0) 0 else bars.bottom
 			root.setPadding(0, 0, 0, if (keyboard > 0) keyboard else 0)
 			status.setPadding(bars.left + dp(24), bars.top + dp(24), bars.right + dp(24), bottom + dp(24))
+			loginView.setPadding(bars.left + dp(24), bars.top + dp(24), bars.right + dp(24), bottom + dp(24))
 			insetsScript = Insets.script(bars.top, bars.right, bottom, bars.left, resources.displayMetrics.density)
 			if (pageShown) webView.evaluateJavascript(insetsScript, null)
 			insets
 		}
 	}
 
-	private fun show(titleText: String, detailText: String, primaryLabel: String?, onPrimary: () -> Unit, secondaryLabel: String? = null, onSecondary: () -> Unit = {}, controls: Boolean = true, code: Boolean = false, working: Boolean = false) {
+	private fun show(titleText: String, detailText: String, primaryLabel: String?, onPrimary: () -> Unit, secondaryLabel: String? = null, onSecondary: () -> Unit = {}, controls: Boolean = true, working: Boolean = false) {
 		pageShown = false
 		showMark(working)
-		codeField.visibility = if (code) View.VISIBLE else View.GONE
+		loginView.visibility = View.GONE
 		webView.visibility = View.GONE
 		status.visibility = View.VISIBLE
 		title.text = titleText
@@ -773,31 +790,49 @@ class MainActivity : ComponentActivity() {
 		}
 	}
 
-	/** Claude's sign-in: the link opens in the browser, the page shows a code, the learner pastes it here. */
-	private fun startLogin() {
+	/**
+	 * Claude's sign-in: the link opens in the browser, the page shows a code, the learner pastes it here. [fromPage]: started by the
+	 * page's "Sign in again" popup over a running server; on success the page comes back as it was (no reload) and is told `login done`.
+	 */
+	private fun startLogin(fromPage: Boolean = false) {
 		loginActive = true
+		relogin = fromPage
 		loginUrl = null
-		show(
-			"Sign in to Claude",
-			"Preparing the sign-in…",
-			"Open the sign-in page", { loginUrl?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
-			"Submit the code", ::submitCode,
-			controls = false, code = true,
-		)
-		primary.isEnabled = false
+		pageShown = false
+		stopPulse()
+		status.visibility = View.GONE
+		webView.visibility = View.GONE
+		loginView.visibility = View.VISIBLE
+		layoutLogin()
+		loginView.scrollTo(0, 0)
+		loginStatus.text = "Preparing the sign-in…"
+		setEnabledLook(loginOpen, false)
 		codeField.setText("")
+		codeField.isEnabled = true
+		setEnabledLook(loginSubmit, false)
+		loginLater.visibility = if (fromPage) View.VISIBLE else View.GONE
 		login.start(
 			onUrl = { url ->
 				runOnUiThread {
 					loginUrl = url
-					primary.isEnabled = true
-					detail.text = "Open the sign-in page, sign in with the Claude account, then copy the code it shows and paste it below."
+					setEnabledLook(loginOpen, true)
+					loginStatus.text = ""
+					updateSubmit()
 				}
 			},
 			onDone = { ok ->
 				runOnUiThread {
 					loginActive = false
-					if (ok) begin() else show("Sign-in did not finish", "The code was refused or the sign-in timed out.", "Try again", ::startLogin)
+					if (ok) {
+						if (relogin) backToPage(signedIn = true) else begin()
+					} else {
+						show(
+							"Sign-in did not finish", "The code was refused or the sign-in timed out.",
+							"Try again", { startLogin(relogin) },
+							if (relogin) "Not now" else null, { backToPage(signedIn = false) },
+							controls = false,
+						)
+					}
 				}
 			},
 		)
@@ -805,9 +840,195 @@ class MainActivity : ComponentActivity() {
 
 	private fun submitCode() {
 		val code = codeField.text.toString()
-		if (code.isBlank()) return
+		if (code.isBlank() || loginUrl == null) return
 		login.submit(code)
-		detail.text = "Signing in…"
+		setEnabledLook(loginSubmit, false)
+		codeField.isEnabled = false
+		loginStatus.text = "Signing in…"
+	}
+
+	private fun updateSubmit() = setEnabledLook(loginSubmit, loginUrl != null && codeField.isEnabled && codeField.text.isNotBlank())
+
+	/** After a sign-in started from the page (or "Not now"): the page as it was, still loaded under the sign-in screen. */
+	private fun backToPage(signedIn: Boolean) {
+		login.cancel()
+		loginActive = false
+		relogin = false
+		status.visibility = View.GONE
+		loginView.visibility = View.GONE
+		currentFocus?.let { getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(it.windowToken, 0) }
+		webView.visibility = View.VISIBLE
+		pageShown = true
+		if (signedIn) loginReply?.invoke(LoginWire.DONE)
+	}
+
+	/** The page's sign-in popup (LoginWire.kt). */
+	private fun onLoginOp(op: LoginOp, reply: (String) -> Unit) {
+		loginReply = reply
+		when (op) {
+			LoginOp.Probe -> {
+				reply(LoginWire.READY)
+				checkLogin(asked = true)
+			}
+			LoginOp.Check -> checkLogin(asked = true)
+			LoginOp.Start -> runOnUiThread { if (pageShown && !busy && !loginActive && !dev) startLogin(fromPage = true) }
+		}
+	}
+
+	/**
+	 * Is the guest's Claude CLI still signed in under a page that is showing? (Its tokens can be wiped while the server runs, and
+	 * [begin] only checks when the server is down.) Reads the CLI's credentials file, never runs it ([LoginWire.signedOutByFile]).
+	 * Answers the page's popup with `login expired`; says nothing otherwise. A check from the app coming back to the front runs at
+	 * most once a minute ([LoginWire.CHECK_EVERY_MS]); in dev mode the PC's CLI runs the turns, so there is nothing here to check.
+	 */
+	private fun checkLogin(asked: Boolean) {
+		if (dev || !pageShown || busy || loginActive || loginReply == null || loginChecking) return
+		val now = System.currentTimeMillis()
+		if (!LoginWire.checkDue(lastLoginCheck, now, asked)) return
+		lastLoginCheck = now
+		loginChecking = true
+		thread {
+			try {
+				val creds = File(guest.home, ".claude/.credentials.json")
+				val text = try { if (creds.exists()) creds.readText() else null } catch (_: Exception) { "" }
+				if (LoginWire.signedOutByFile(text)) runOnUiThread { if (pageShown && !loginActive) loginReply?.invoke(LoginWire.EXPIRED) }
+			} finally {
+				loginChecking = false
+			}
+		}
+	}
+
+	// ── sign-in screen ───────────────────────────────────────────────────────
+
+	private enum class ButtonKind { FILLED, OUTLINED, TEXT }
+
+	private fun rounded(fill: Int, radius: Int, stroke: Int? = null) = android.graphics.drawable.GradientDrawable().apply {
+		setColor(fill)
+		cornerRadius = radius.toFloat()
+		if (stroke != null) setStroke(dp(1), stroke)
+	}
+
+	/** The app's own buttons in place of the platform's grey ones: the accent for the main action, an outline for the other. */
+	private fun styleButton(b: Button, kind: ButtonKind) {
+		b.isAllCaps = false
+		b.stateListAnimator = null
+		b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+		b.minHeight = dp(48)
+		b.setPadding(dp(20), dp(12), dp(20), dp(12))
+		when (kind) {
+			ButtonKind.FILLED -> {
+				b.background = rounded(ACCENT, dp(10))
+				b.setTextColor(ON_ACCENT)
+			}
+			ButtonKind.OUTLINED -> {
+				b.background = rounded(Color.TRANSPARENT, dp(10), stroke = OUTLINE)
+				b.setTextColor(Color.WHITE)
+			}
+			ButtonKind.TEXT -> {
+				b.background = null
+				b.setTextColor(MUTED)
+			}
+		}
+	}
+
+	private fun setEnabledLook(b: Button, on: Boolean) {
+		b.isEnabled = on
+		b.alpha = if (on) 1f else 0.4f
+	}
+
+	private fun stepRow(number: Int, text: String): LinearLayout = LinearLayout(this).apply {
+		orientation = LinearLayout.HORIZONTAL
+		gravity = Gravity.CENTER_VERTICAL
+		addView(TextView(this@MainActivity).apply {
+			this.text = number.toString()
+			gravity = Gravity.CENTER
+			setTextColor(ON_ACCENT)
+			setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+			setTypeface(typeface, android.graphics.Typeface.BOLD)
+			background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(ACCENT) }
+		}, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(12) })
+		addView(TextView(this@MainActivity).apply {
+			this.text = text
+			setTextColor(Color.WHITE)
+			setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+		}, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+	}
+
+	/** Under a step: indented to the step's text. */
+	private fun indented(top: Int = 10, bottom: Int = 22) =
+		LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(40); topMargin = dp(top); bottomMargin = dp(bottom) }
+
+	private lateinit var loginBrand: LinearLayout
+	private lateinit var loginSteps: LinearLayout
+
+	private fun buildLoginView() {
+		loginOpen = Button(this).apply { text = "Open the sign-in page  ↗"; styleButton(this, ButtonKind.FILLED) }
+		loginOpen.setOnClickListener { loginUrl?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } }
+		loginSubmit = Button(this).apply { text = "Sign in"; styleButton(this, ButtonKind.FILLED) }
+		loginSubmit.setOnClickListener { submitCode() }
+		loginLater = Button(this).apply { text = "Not now"; styleButton(this, ButtonKind.TEXT) }
+		loginLater.setOnClickListener { backToPage(signedIn = false) }
+		codeField.addTextChangedListener(object : android.text.TextWatcher {
+			override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+			override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+			override fun afterTextChanged(s: android.text.Editable?) = updateSubmit()
+		})
+		codeField.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+		codeField.setOnEditorActionListener { _, _, _ -> submitCode(); true }
+		// the keyboard shrinks the root (insets listener): keep the field and its button in view above it
+		codeField.setOnFocusChangeListener { _, focused -> if (focused) loginView.postDelayed({ loginView.smoothScrollTo(0, loginSubmit.bottom + loginSteps.top) }, 300) }
+		loginStatus = TextView(this).apply { setTextColor(MUTED); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f) }
+
+		loginBrand = LinearLayout(this).apply {
+			orientation = LinearLayout.VERTICAL
+			gravity = Gravity.CENTER
+			addView(ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_launcher_foreground); contentDescription = null }, LinearLayout.LayoutParams(dp(96), dp(96)))
+			addView(TextView(this@MainActivity).apply {
+				text = "Learning Harness"
+				setTextColor(MUTED)
+				setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+				gravity = Gravity.CENTER
+			})
+		}
+		loginSteps = LinearLayout(this).apply {
+			orientation = LinearLayout.VERTICAL
+			addView(TextView(this@MainActivity).apply {
+				text = "Sign in to Claude"
+				setTextColor(Color.WHITE)
+				setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+			})
+			addView(loginStatus, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4); bottomMargin = dp(20) })
+			addView(stepRow(1, "Open the sign-in page"))
+			addView(loginOpen, indented())
+			addView(stepRow(2, "Sign in with your Claude account and copy the code it shows"), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(22) })
+			addView(stepRow(3, "Paste the code here"))
+			addView(codeField, indented(bottom = 12))
+			addView(loginSubmit, indented(top = 0, bottom = 8))
+			addView(loginLater, indented(top = 0, bottom = 0))
+		}
+		loginBody = LinearLayout(this).apply { gravity = Gravity.CENTER }
+		loginView = android.widget.ScrollView(this).apply {
+			isFillViewport = true
+			visibility = View.GONE
+			addView(FrameLayout(this@MainActivity).apply {
+				addView(loginBody, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+			}, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+		}
+	}
+
+	/** Two columns (brand | steps) on a wide landscape screen like the Tab, one column (brand above the steps) on a phone. */
+	private fun layoutLogin() {
+		val c = resources.configuration
+		val wide = c.screenWidthDp >= 600 && c.screenWidthDp > c.screenHeightDp
+		loginBody.removeAllViews()
+		loginBody.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+		if (wide) {
+			loginBody.addView(loginBrand, LinearLayout.LayoutParams(dp(220), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(48) })
+			loginBody.addView(loginSteps, LinearLayout.LayoutParams(dp(420), ViewGroup.LayoutParams.WRAP_CONTENT))
+		} else {
+			loginBody.addView(loginBrand, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(24) })
+			loginBody.addView(loginSteps, LinearLayout.LayoutParams(minOf(dp(420), resources.displayMetrics.widthPixels - dp(48)), ViewGroup.LayoutParams.WRAP_CONTENT))
+		}
 	}
 
 	private fun startServer() {
@@ -886,6 +1107,7 @@ class MainActivity : ComponentActivity() {
 		pageShown = true
 		saw403 = false
 		status.visibility = View.GONE
+		loginView.visibility = View.GONE
 		stopPulse() // the page is up: nothing left to wait for
 		webView.visibility = View.VISIBLE
 		updateProbed = false
@@ -894,6 +1116,11 @@ class MainActivity : ComponentActivity() {
 	}
 
 	private fun onBack() {
+		// back on a sign-in started from the page's popup: the page, as with "Not now"
+		if (relogin && loginActive && loginView.visibility == View.VISIBLE) {
+			backToPage(signedIn = false)
+			return
+		}
 		if (!pageShown) {
 			finish()
 			return
@@ -1043,6 +1270,12 @@ base64` here; the system picker picks where the
 
 	private companion object {
 		const val BACKGROUND = 0xFF151210.toInt()
+		/** The web app's palette (app/globals.css: --primary, --primary-foreground, --popover). */
+		const val ACCENT = 0xFFE0B45A.toInt()
+		const val ON_ACCENT = 0xFF1A1410.toInt()
+		const val FIELD = 0xFF1D1916.toInt()
+		const val OUTLINE = 0xFF4A433D.toInt()
+		const val MUTED = 0xFFB0B0B0.toInt()
 		/** How long a freshly started server may take before the shell reads its log and reports. */
 		const val START_TIMEOUT_MS = 90_000L
 		/** How often the visible page's server is checked (a health request to the loopback, off the UI thread). */

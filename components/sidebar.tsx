@@ -31,6 +31,7 @@ import { PluginWidgets } from "@/components/plugins";
 import { PluginSidebarActions } from "@/components/plugin-chrome";
 import { HostContentRootContext, HostRouteLifetimeProvider } from "@/components/host-content-root";
 import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
+import ClaudeSigninPopup from "@/components/claude-signin-popup";
 import { InteractionLayersProvider, useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "@/components/interaction-layers";
 import { useSwipe } from "./use-swipe.ts";
 import { dragDrawer, releaseDrawer } from "./drawer-swipe.ts";
@@ -1197,6 +1198,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 				    matters for the events it dispatches, never for DOM priority. */}
 				<KeyboardShortcuts />
 				<PluginWidgets />
+				{/* Android app only: "Claude sign-in expired" (fork, 2026-11-29). */}
+				<ClaudeSigninPopup />
 			</SettingsDialogProvider></InteractionLayersProvider>
 		</HostContentRootContext.Provider>
 		</HostRouteLifetimeProvider>

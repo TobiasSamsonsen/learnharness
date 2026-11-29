@@ -58,6 +58,7 @@ export { abortPluginWorkerActivity } from "./plugin-worker-activity.ts";
 export * from "./model-catalog.ts";
 export { claudeCodeAvailable } from "./claude-code-config.ts";
 export { claudePlanUsage } from "../agent/claude-code/plan-usage.ts";
+export { killLiveProcesses } from "../agent/claude-code/live-processes.ts";
 export { localSttStatuses, prepareLocalStt, sttPieceLimits, transcribeLocal } from "./stt-local.ts";
 export { vocabularyForChat } from "./stt-vocabulary.ts";
 export { dismissUpstreamVersion, launchClaudeUpdate, upstreamStatus } from "./upstream.ts";

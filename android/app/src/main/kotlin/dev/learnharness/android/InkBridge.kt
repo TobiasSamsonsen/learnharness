@@ -17,6 +17,8 @@ class InkBridge(
 	private val speech: SpeechBridge? = null,
 	/** The `update` lines (the fork's update card): the op and a way to answer the page. */
 	private val update: ((UpdateOp, (String) -> Unit) -> Unit)? = null,
+	/** The `login` lines (the page's Claude sign-in popup, LoginWire.kt). */
+	private val login: ((LoginOp, (String) -> Unit) -> Unit)? = null,
 ) {
 	private var reply: JavaScriptReplyProxy? = null
 
@@ -31,6 +33,10 @@ class InkBridge(
 			// the dictation lines of M12 step 6 share this channel; they are not ink
 			if (SpeechWire.isSpeech(data)) {
 				speech?.handle(data) { line -> reply?.postMessage(line) }
+				return@addWebMessageListener
+			}
+			if (LoginWire.isLogin(data)) {
+				LoginWire.parse(data)?.let { op -> login?.invoke(op) { line -> reply?.postMessage(line) } }
 				return@addWebMessageListener
 			}
 			if (UpdateWire.isUpdate(data)) {

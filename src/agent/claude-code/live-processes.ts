@@ -15,8 +15,11 @@ export const maxLiveProcesses = { current: parseMaxSessions(globalThis.process?.
 /** Test seam (runner.ts's pdfModelOverride idiom). */
 export const liveProcessIdleTimeoutMs = { current: LIVE_PROCESS_IDLE_TIMEOUT_MS };
 
-// Each live process mapped to the timer that kills it if pi never calls back.
-const liveProcesses = new Map<LiveProcess, NodeJS.Timeout>();
+// Each live process mapped to the timer that kills it if pi never calls back. Fork: one map per server process (Symbol.for on
+// globalThis), so a route bundled apart from the chat routes (app/api/claude-code/processes) sees the same processes.
+const LIVE_KEY = Symbol.for("lh.claudeCode.liveProcesses");
+const liveGlobal = globalThis as typeof globalThis & { [LIVE_KEY]?: Map<LiveProcess, NodeJS.Timeout> };
+const liveProcesses = (liveGlobal[LIVE_KEY] ??= new Map<LiveProcess, NodeJS.Timeout>());
 
 export function addLiveProcess(process: LiveProcess): void {
 	removeLiveProcess(process);
@@ -59,6 +62,17 @@ export function getIdleProcess(owner: symbol, sessionId: string | undefined): Li
 		if (process.owner === owner && process.sessionId === sessionId && process.toolCallIds.length === 0) return process;
 	}
 	return null;
+}
+
+/** Fork (Android re-sign-in, 2026-11-29): ends every kept process. They hold the CLI's old login in memory, so after a new
+ *  sign-in the next turn must start a fresh `claude`. A held question is answered later through a full replay. Returns how many. */
+export function killLiveProcesses(): number {
+	const all = [...liveProcesses.keys()];
+	for (const process of all) {
+		removeLiveProcess(process);
+		process.kill();
+	}
+	return all.length;
 }
 
 export function removeLiveProcess(process: LiveProcess): void {
