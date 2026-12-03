@@ -22,7 +22,7 @@ process.env.LH_DATA_DIR = TMP_DATA;
 const { materialStore } = await import("../src/store/materials.ts");
 const { materialTools } = await import("../src/agent/tools/materials.ts");
 const { digestIndexLines, readMaterialDigest, MATERIAL_DIGEST_FILE } = await import("../src/agent/tools/material-index.ts");
-const { digestPdfMaterial } = await import("../src/server/material-digest-run.ts");
+const { digestPdfMaterial, queueMissingDigests, drainDigestQueueForTests } = await import("../src/server/material-digest-run.ts");
 const { digestMaterial, MATERIAL_INDEXER_VERSION } = await import("../src/agent/subagents/material-digest.ts");
 const { MATERIAL_DIGEST_VERSION } = await import("../src/core/contracts/material-digest.ts");
 const { termId } = await import("../src/core/glossary.ts");
@@ -304,6 +304,124 @@ describe("material_search — the index block", () => {
 		const none = await call(tools.material_search!, { query: "zymurgy" });
 		assert.match(none, /No matches/);
 		assert.doesNotMatch(none, /Index of terms/);
+	});
+});
+
+describe("queueMissingDigests and drainDigestQueueForTests — the background queue", () => {
+	const chat = "chat_digest_queue";
+	const bytes = fs.readFileSync(FIXTURE_PDF);
+	const sourceHash = createHash("sha256").update(bytes).digest("hex");
+	const digestOf = (m: LessonMaterial) => readMaterialDigest(chat, m.id, materialStore);
+
+	/** A material as the app sees it once its source is read: status "ready". */
+	function markReady(m: LessonMaterial): LessonMaterial {
+		const next = materialStore.update(chat, m.id, { status: "ready" });
+		assert.ok(next, "the material is in the index");
+		return next;
+	}
+
+	/** A faux engine answering each reply in turn, counting calls and the number of calls not yet finished. */
+	function trackingEngine(replies: string[]) {
+		const faux = createFauxCore({});
+		faux.setResponses(replies.map((r) => fauxAssistantMessage(r)));
+		const track = { calls: 0, active: 0, max: 0 };
+		const streamFn: PiEngine["streamFn"] = (...args) => {
+			track.calls++;
+			track.active++;
+			track.max = Math.max(track.max, track.active);
+			const stream = faux.streamSimple(...args);
+			const result = stream.result.bind(stream);
+			let ended = false;
+			stream.result = () =>
+				result().finally(() => {
+					if (!ended) {
+						ended = true;
+						track.active--;
+					}
+				});
+			return stream;
+		};
+		return { engine: { model: faux.getModel(), streamFn } as PiEngine, track };
+	}
+
+	it("indexes a ready PDF that has no digest, then queues nothing on a later call", async () => {
+		const pdf = markReady(materialStore.add(chat, { kind: "pdf", name: "sample.pdf", ext: ".pdf", bytes }));
+		const { engine, calls } = countingEngine(singlePartReply());
+		let reads = 0;
+		const model = () => {
+			reads++;
+			return { engine, chatId: chat };
+		};
+
+		queueMissingDigests(chat, [pdf], materialStore, model);
+		await drainDigestQueueForTests();
+		assert.equal(calls.n, 1, "one model call for the three-page PDF");
+		const stored = digestOf(pdf);
+		assert.ok(stored, "digest.json is written");
+		assert.equal(stored.sourceHash, sourceHash);
+
+		queueMissingDigests(chat, [pdf], materialStore, model);
+		await drainDigestQueueForTests();
+		assert.equal(calls.n, 1, "the stored digest is kept: no second model call");
+		assert.equal(reads, 1, "no job is started for a material that already has a digest");
+	});
+
+	it("skips a material whose source file is not on this device, and indexes it once the file appears", async () => {
+		const pdf = markReady(materialStore.add(chat, { kind: "pdf", name: "late.pdf", ext: ".pdf", bytes }));
+		const file = materialStore.filePath(chat, pdf);
+		fs.rmSync(file);
+		const { engine, calls } = countingEngine(singlePartReply());
+		const model = () => ({ engine, chatId: chat });
+
+		queueMissingDigests(chat, [pdf], materialStore, model);
+		await drainDigestQueueForTests();
+		assert.equal(calls.n, 0, "no model call while the source is missing");
+		assert.equal(digestOf(pdf), null);
+
+		fs.writeFileSync(file, bytes);
+		queueMissingDigests(chat, [pdf], materialStore, model);
+		await drainDigestQueueForTests();
+		assert.equal(calls.n, 1, "the same material is tried again on a later call");
+		assert.ok(digestOf(pdf), "digest.json is written once the file is there");
+	});
+
+	it("ignores materials that are not ready, and sources that are not PDFs", async () => {
+		const reading = materialStore.add(chat, { kind: "pdf", name: "reading.pdf", ext: ".pdf", bytes });
+		const text = markReady(
+			materialStore.add(chat, { kind: "text", name: "notes.md", ext: ".md", bytes: new TextEncoder().encode("# Notes\n") }),
+		);
+		const { engine, calls } = countingEngine(singlePartReply());
+
+		queueMissingDigests(chat, [reading, text], materialStore, () => ({ engine, chatId: chat }));
+		await drainDigestQueueForTests();
+		assert.equal(calls.n, 0, "no model call for either material");
+		assert.equal(digestOf(reading), null);
+		assert.equal(digestOf(text), null);
+	});
+
+	it("does nothing when no model is configured: no digest, and no throw", async () => {
+		const pdf = markReady(materialStore.add(chat, { kind: "pdf", name: "nomodel.pdf", ext: ".pdf", bytes }));
+		let reads = 0;
+		queueMissingDigests(chat, [pdf], materialStore, () => {
+			reads++;
+			return undefined;
+		});
+		await drainDigestQueueForTests();
+		assert.equal(reads, 1, "the model is read when the job starts");
+		assert.equal(digestOf(pdf), null, "nothing is stored");
+	});
+
+	it("runs two queued digests one at a time", async () => {
+		const a = markReady(materialStore.add(chat, { kind: "pdf", name: "a.pdf", ext: ".pdf", bytes }));
+		const b = markReady(materialStore.add(chat, { kind: "pdf", name: "b.pdf", ext: ".pdf", bytes }));
+		const { engine, track } = trackingEngine([singlePartReply(), singlePartReply()]);
+
+		queueMissingDigests(chat, [a, b], materialStore, () => ({ engine, chatId: chat }));
+		await drainDigestQueueForTests();
+		assert.equal(track.calls, 2, "both materials are indexed");
+		assert.equal(track.max, 1, "never more than one model call in flight");
+		assert.equal(track.active, 0, "every call has finished");
+		assert.ok(digestOf(a) && digestOf(b), "both digests are written");
 	});
 });
 

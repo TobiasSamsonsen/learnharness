@@ -16,7 +16,10 @@ import { writeFileAtomicSync } from "../store/atomic-write.ts";
  * tokens and each part is indexed (terms with definitions and pages, concepts, figures) on the same vision slot as the
  * profiler. The digest is stored beside the material as digest.json and used by material_search as an index of terms.
  * The material's profile, the source catalog and the prompts are NOT changed (the digest's own profile is not used).
- * A PDF without a text layer (scans) gets no digest. Only PDFs added after this change are indexed.
+ * A PDF without a text layer (scans) gets no digest.
+ * Every device builds its own (owner, 2026-12-03: "build on arrival", existing PDFs too): a ready PDF whose source file is
+ * on this device and which has no digest is queued when its course's sources are next used for a turn (queueMissingDigests).
+ * One digest runs at a time per process; each material is tried once per process.
  */
 /** Longer PDFs are not indexed (each part is one model call). */
 export const DIGEST_MAX_PAGES = 1500;
@@ -58,4 +61,52 @@ export async function digestPdfMaterial(
 	});
 	writeFileAtomicSync(store.auxPath(ownerId, material.id, MATERIAL_DIGEST_FILE), JSON.stringify(digest));
 	return digest;
+}
+
+const attempted = new Set<string>();
+let queue: Promise<void> = Promise.resolve();
+
+/** Queue one material's digest (one at a time per process, each material once per process). `model` is read when the
+ *  job starts; undefined (no model configured) skips it. Failures are logged, never thrown. */
+export function queueDigest(
+	ownerId: string,
+	material: LessonMaterial,
+	store: MaterialStore,
+	model: () => MaterialProfilerOptions | undefined,
+): void {
+	if (material.kind !== "pdf") return;
+	const key = store.auxPath(ownerId, material.id, MATERIAL_DIGEST_FILE);
+	if (attempted.has(key)) return;
+	attempted.add(key);
+	queue = queue.then(async () => {
+		const opts = model();
+		if (!opts || opts.abortSignal?.aborted) return;
+		try {
+			await digestPdfMaterial(ownerId, material, store, opts);
+		} catch (err) {
+			if (!opts.abortSignal?.aborted) console.warn(`[materials] indexing ${material.name} failed: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	});
+}
+
+/** Queue every ready PDF of a session's materials that has its source file here and no digest yet. */
+export function queueMissingDigests(
+	ownerId: string,
+	materials: readonly LessonMaterial[],
+	store: MaterialStore,
+	model: () => MaterialProfilerOptions | undefined,
+): void {
+	for (const m of materials) {
+		if (m.kind !== "pdf" || m.status !== "ready") continue;
+		if (attempted.has(store.auxPath(ownerId, m.id, MATERIAL_DIGEST_FILE))) continue;
+		if (!fs.existsSync(store.filePath(ownerId, m))) continue; // not synced here yet: try on a later turn
+		if (readMaterialDigest(ownerId, m.id, store)) continue;
+		queueDigest(ownerId, m, store, model);
+	}
+}
+
+/** Test seam: forget which materials were tried, and wait for the queue. */
+export async function drainDigestQueueForTests(): Promise<void> {
+	await queue;
+	attempted.clear();
 }

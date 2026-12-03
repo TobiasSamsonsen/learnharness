@@ -14,7 +14,7 @@ import {
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
 import { piEngineForSpec } from "../agent/models.ts";
 import { profileMaterial, type MaterialProfile, type MaterialProfileInput } from "../agent/subagents/material-profiler.ts";
-import { digestPdfMaterial } from "./material-digest-run.ts";
+import { queueDigest, queueMissingDigests } from "./material-digest-run.ts";
 import { fetchLink } from "../agent/tools/web.ts";
 import { materialTools } from "../agent/tools/materials.ts";
 import type { MaterialStore } from "../core/ports.ts";
@@ -197,12 +197,7 @@ function startProfile(chatId: string, material: LessonMaterial): Promise<void> {
 					// The whole-document index (material-digest-run.ts) runs after the profile, in the background: the material is
 					// ready without it, and material_search uses it once written. Not with a test's profiler override.
 					if (material.kind === "pdf" && !materialProfilerOverride.current) {
-						const spec = resolveRoleSpec("pdfReader", stores.settingsStore.readSettings());
-						if (spec) {
-							digestPdfMaterial(chatId, material, materialStore, { engine: piEngineForSpec(spec), abortSignal: controller.signal, chatId }).catch((err: unknown) => {
-								if (!controller.signal.aborted) console.warn(`[materials] indexing ${material.name} failed: ${err instanceof Error ? err.message : String(err)}`);
-							});
-						}
+						queueDigest(chatId, material, materialStore, () => digestModel(chatId, controller.signal));
 					}
 				} catch (err) {
 					if (controller.signal.aborted) return; // removed while reading
@@ -387,6 +382,12 @@ export function sessionMaterials(chatId: string): MaterialStore {
 /** A turn's view of the lesson's material: the prompt section and the
  *  lookup tools; undefined when the lesson has none. A course session
  *  also sees its course's material. */
+/** The digest's model: the vision slot (pdfReader), like the profiler; undefined when none is configured. */
+function digestModel(chatId: string, abortSignal?: AbortSignal) {
+	const spec = resolveRoleSpec("pdfReader", stores.settingsStore.readSettings());
+	return spec ? { engine: piEngineForSpec(spec), chatId, ...(abortSignal ? { abortSignal } : {}) } : undefined;
+}
+
 export function materialsForTurn(chatId: string): { section: string; tools: AgentTool<any>[] } | undefined {
 	const sources = sourceMaterialsForTurn(chatId);
 	const notes = lectureNotesForTurn(chatId);
@@ -404,6 +405,8 @@ function sourceMaterialsForTurn(chatId: string): { section: string; tools: Agent
 		| { timestamp?: number }
 		| undefined;
 	// catalog mode pins what this conversation has read (core/materials.ts), from the stored tool calls
+	// PDFs without a whole-document index on this device (synced, or added before the index existed) get one in the background
+	queueMissingDigests(chatId, materials, store, () => digestModel(chatId));
 	const section = materialsPromptSection(materials, (m) => store.filePath(chatId, m), lastAssistant?.timestamp, readMaterialIds(messages, materials));
 	if (!section) return undefined;
 	return { section, tools: Object.values(materialTools({ chatId, store })) };
