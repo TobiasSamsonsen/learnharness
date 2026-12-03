@@ -59,6 +59,12 @@ export interface CoverageLabels {
 	readonly droppedLine: (n: number) => string;
 	/** Materials whose index is incomplete. */
 	readonly incompleteLine: (names: string) => string;
+	/** Scanned PDFs without text (owner, 2026-12-03). */
+	readonly unindexableLine: (names: string) => string;
+	/** Queue the course's PDFs that have no index (owner, 2026-12-03). */
+	readonly indexNow: string;
+	/** Shown instead of Index now while PDFs are being indexed. */
+	readonly indexingNow: (n: number) => string;
 	/** The lesson result: "Covered 9 of 11 terms; 2 left for next time: a, b" */
 	readonly lessonLine: (covered: number, total: number, left: readonly string[]) => string;
 	/** A mapping pass's proposals awaiting the student. */
@@ -111,6 +117,9 @@ export const LESSON_LABELS: Readonly<Record<LessonLanguage, LessonLabels>> = {
 			excludedHeading: "Left out",
 			droppedLine: (n) => `The planner named ${plural(n, "term id", "term ids")} that ${n === 1 ? "is" : "are"} not in the glossary; dropped:`,
 			incompleteLine: (names) => `Not fully indexed yet, so their terms may be missing: ${names}`,
+			unindexableLine: (names) => `Scanned without text, can't be indexed: ${names}`,
+			indexNow: "Index now",
+			indexingNow: (n) => `Indexing ${plural(n, "PDF", "PDFs")}…`,
 			lessonLine: (covered, total, left) =>
 				left.length === 0 ? `Covered all ${plural(total, "term", "terms")}.` : `Covered ${covered} of ${plural(total, "term", "terms")}; ${left.length} left for next time: ${left.join(", ")}`,
 			suggestionsHeading: "Suggested by the planner",
@@ -156,6 +165,9 @@ export const LESSON_LABELS: Readonly<Record<LessonLanguage, LessonLabels>> = {
 			excludedHeading: "Utelatt",
 			droppedLine: (n) => `Planleggeren nevnte ${plural(n, "begrep-id", "begrep-id-er")} som ikke finnes i ordlisten; fjernet:`,
 			incompleteLine: (names) => `Ikke ferdig indeksert ennå, så begreper kan mangle: ${names}`,
+			unindexableLine: (names) => `Skannet uten tekst, kan ikke indekseres: ${names}`,
+			indexNow: "Indekser nå",
+			indexingNow: (n) => `Indekserer ${plural(n, "PDF", "PDF-er")}…`,
 			lessonLine: (covered, total, left) =>
 				left.length === 0 ? `Gikk gjennom alle ${plural(total, "begrep", "begrepene")}.` : `Gikk gjennom ${covered} av ${plural(total, "begrep", "begreper")}; ${left.length} til neste gang: ${left.join(", ")}`,
 			suggestionsHeading: "Foreslått av planleggeren",

@@ -72,6 +72,7 @@ import { piEngineForSpec } from "../agent/models.ts";
 import { mapCourseTerms } from "../agent/subagents/term-mapper.ts";
 import { materialTools } from "../agent/tools/materials.ts";
 import { courseGlossary } from "./course-glossary.ts";
+import { digestActivity } from "./material-digest-run.ts";
 import { stores } from "./stores.ts";
 
 type Result<T> = { ok: true; value: T } | { ok: false; status: number; error: string };
@@ -324,6 +325,10 @@ function coverageViewOf(course: CourseRecord, language: LessonLanguage, mapping:
 		flagged: [],
 		excluded: [],
 		incomplete: (glossary?.incomplete ?? []).map((m) => m.name),
+		unindexable: (glossary?.unindexable ?? []).map((m) => m.name),
+		indexing: digestActivity()
+			.filter((a) => a.ownerId === course.id)
+			.reduce((n, a) => n + a.waiting + (a.current ? 1 : 0), 0),
 		...(draft ? { draft } : {}),
 	};
 	if (status === "unmapped") view.unassigned = Object.values(glossary!.terms).filter((e) => e.tier === "core").map((e) => entryView(e)).sort(coreFirst);

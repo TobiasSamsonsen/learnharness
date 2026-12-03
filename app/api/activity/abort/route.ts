@@ -17,7 +17,7 @@
  * Extraction abort is idempotent by design (aborting with nothing in
  * flight is success — the blob is gone either way) -> 200.
  */
-import { abortExtraction, abortJob, abortPluginWorkerActivity, abortTurn } from "@/src/server";
+import { abortExtraction, abortJob, abortMaterialActivity, abortPluginWorkerActivity, abortTurn } from "@/src/server";
 
 export async function POST(req: Request) {
 	let body: unknown;
@@ -27,8 +27,8 @@ export async function POST(req: Request) {
 		return Response.json({ error: "Invalid JSON body" }, { status: 400 });
 	}
 	const { kind, id } = (body ?? {}) as { kind?: string; id?: string };
-	if ((kind !== "job" && kind !== "plugin-worker" && kind !== "extraction" && kind !== "turn") || typeof id !== "string" || id === "") {
-		return Response.json({ error: 'Body must be {kind: "job"|"plugin-worker"|"extraction"|"turn", id: string}' }, { status: 400 });
+	if ((kind !== "job" && kind !== "plugin-worker" && kind !== "extraction" && kind !== "turn" && kind !== "materials") || typeof id !== "string" || id === "") {
+		return Response.json({ error: 'Body must be {kind: "job"|"plugin-worker"|"extraction"|"turn"|"materials", id: string}' }, { status: 400 });
 	}
 	if (!/^[A-Za-z0-9:_-]+$/.test(id)) {
 		return Response.json({ error: "Invalid id" }, { status: 400 });
@@ -44,6 +44,12 @@ export async function POST(req: Request) {
 	}
 	if (kind === "plugin-worker") {
 		if (!abortPluginWorkerActivity(id)) return Response.json({ ok: false, reason: "not_found" }, { status: 404 });
+		return Response.json({ ok: true });
+	}
+	// fork addition (2026-12-03): a course's or lesson's PDF indexing (src/server/material-activity.ts); id is the owner id.
+	// Idempotent like extraction: nothing to stop is success, the row is gone either way.
+	if (kind === "materials") {
+		abortMaterialActivity(id);
 		return Response.json({ ok: true });
 	}
 	if (kind === "turn") {

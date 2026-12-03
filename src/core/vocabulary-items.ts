@@ -39,6 +39,8 @@ export interface CoverageGlossary {
 	indexed?: ReadonlyArray<{ id: string; name: string; sourceHash: string }>;
 	/** Materials missing from the glossary or only partly in it. */
 	incomplete?: ReadonlyArray<{ name: string; reason?: string }>;
+	/** Scanned PDFs without text, never indexed (owner, 2026-12-03). */
+	unindexable?: ReadonlyArray<{ name: string }>;
 }
 
 /** The mapping part of a coverage record or draft proposal. */

@@ -27,6 +27,8 @@ export interface CoverageActions {
 	/** "Map the class's terms" on the approved map, or on the pending draft. */
 	map: (target?: "approved" | "draft") => void;
 	approveLeaving: () => void;
+	/** Index now (owner, 2026-12-03): queue the course's PDFs that have no term index. */
+	indexNow?: () => void;
 }
 
 interface CoverageContextValue {
@@ -307,7 +309,9 @@ export function CoverageSummary() {
 	if (view.status === "none" && !view.mapping && !view.error) return null;
 	const unassigned = view.status === "mapped" ? view.unassigned : [];
 	const pending = !!view.suggested || (view.displaced?.length ?? 0) > 0;
-	if (view.status === "mapped" && unassigned.length === 0 && view.flagged.length === 0 && !view.mapping && !view.error && view.incomplete.length === 0 && !pending) return null;
+	const unindexable = view.unindexable ?? [];
+	const indexing = view.indexing ?? 0;
+	if (view.status === "mapped" && unassigned.length === 0 && view.flagged.length === 0 && !view.mapping && !view.error && view.incomplete.length === 0 && unindexable.length === 0 && !pending) return null;
 	return (
 		<section className="space-y-2 text-xs" data-testid="course-coverage">
 			{view.mapping && <p className="text-muted-foreground">{L.mapping}</p>}
@@ -320,6 +324,17 @@ export function CoverageSummary() {
 			{view.displaced && <Displaced items={view.displaced} target="approved" />}
 			{view.suggested && <Suggestions target="approved" suggested={view.suggested} />}
 			{view.incomplete.length > 0 && <p className="text-muted-foreground">{L.incompleteLine(view.incomplete.join(", "))}</p>}
+			{view.incomplete.length > 0 &&
+				(indexing > 0 ? (
+					<p className="text-muted-foreground" data-testid="coverage-indexing">{L.indexingNow(indexing)}</p>
+				) : (
+					ctx.actions?.indexNow && (
+						<button type="button" className={BTN} disabled={ctx.busy} data-testid="coverage-index-now" onClick={() => ctx.actions!.indexNow!()}>
+							{L.indexNow}
+						</button>
+					)
+				))}
+			{unindexable.length > 0 && <p className="text-muted-foreground" data-testid="coverage-unindexable">{L.unindexableLine(unindexable.join(", "))}</p>}
 			{(unassigned.length > 0 || view.flagged.length > 0) && (
 				<button type="button" className="flex items-center gap-1 text-muted-foreground hover:text-foreground" aria-expanded={open} data-testid="coverage-toggle" onClick={() => setOpen((o) => !o)}>
 					{open ? <ChevronDownIcon className="size-3" /> : <ChevronRightIcon className="size-3" />}

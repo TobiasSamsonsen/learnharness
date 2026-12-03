@@ -411,6 +411,10 @@ export interface CourseCoverageView {
 	displaced?: CoverageDropped[];
 	/** Materials whose index is missing or out of date. */
 	incomplete: string[];
+	/** Scanned PDFs without text, which can never be indexed (owner, 2026-12-03). Absent on older servers. */
+	unindexable?: string[];
+	/** PDFs being indexed or waiting for it on this server now (Index now is hidden while this is above 0). */
+	indexing?: number;
 	/** The pending draft's proposal, for the approval screen. */
 	draft?: {
 		/** The draft carries no proposal yet (indexing finished after drafting): every core term is unassigned. */

@@ -10,7 +10,7 @@ import type { MaterialDigest } from "../core/contracts/material-digest.ts";
 import { mergeGlossary, type Glossary, type GlossaryCitation, type GlossaryEntry } from "../core/glossary.ts";
 import type { MaterialStore } from "../core/ports.ts";
 import { failedBatchesOf } from "../agent/subagents/material-digest.ts";
-import { MATERIAL_DIGEST_FILE, readMaterialDigest } from "../agent/tools/material-index.ts";
+import { MATERIAL_DIGEST_FILE, MATERIAL_DIGEST_SKIP_FILE, readMaterialDigest, readMaterialDigestSkip } from "../agent/tools/material-index.ts";
 import { stores } from "./stores.ts";
 
 /** A material a glossary citation resolves to. */
@@ -54,10 +54,12 @@ export interface CourseGlossary extends Glossary {
 	indexed: (GlossaryMaterialRef & { sourceHash: string })[];
 	/** Materials missing from the glossary or only partly in it: when this is not empty, the glossary is incomplete. */
 	incomplete: CourseGlossaryGap[];
+	/** PDFs that can never be indexed (scans without text, digest-skip.json): left out of `incomplete` (owner, 2026-12-03). */
+	unindexable: GlossaryMaterialRef[];
 }
 
 /** What the glossary reads of one PDF material: its digest, or why it has none. */
-type MaterialGlossaryRead = { digest: MaterialDigest } | { reason: "no_digest" };
+type MaterialGlossaryRead = { digest: MaterialDigest } | { reason: "no_digest" | "no_text" };
 
 /** How many materials' reads the glossary cache keeps (least recently used first out). */
 export const GLOSSARY_CACHE_MAX = 512;
@@ -75,12 +77,13 @@ function fileStamp(file: string): string {
 
 function readForGlossary(ownerId: string, materialId: string, store: MaterialStore): MaterialGlossaryRead {
 	const digest = readMaterialDigest(ownerId, materialId, store);
-	return digest ? { digest } : { reason: "no_digest" };
+	if (digest) return { digest };
+	return readMaterialDigestSkip(ownerId, materialId, store) ? { reason: "no_text" } : { reason: "no_digest" };
 }
 
 function cachedReadForGlossary(ownerId: string, materialId: string, store: MaterialStore): MaterialGlossaryRead {
 	const key = store.auxPath(ownerId, materialId, MATERIAL_DIGEST_FILE);
-	const stamp = fileStamp(key);
+	const stamp = `${fileStamp(key)}|${fileStamp(store.auxPath(ownerId, materialId, MATERIAL_DIGEST_SKIP_FILE))}`;
 	const hit = glossaryReads.get(key);
 	glossaryReads.delete(key);
 	if (hit && hit.stamp === stamp) {
@@ -106,12 +109,14 @@ export function courseGlossary(courseId: string, store: MaterialStore = stores.m
 	if (!stores.courseStore.getCourse(courseId)) return null;
 	const indexed: CourseGlossary["indexed"] = [];
 	const incomplete: CourseGlossaryGap[] = [];
+	const unindexable: GlossaryMaterialRef[] = [];
 	const digests: MaterialDigest[] = [];
 	for (const m of store.list(courseId)) {
 		const ref = { id: m.id, name: m.name };
 		const read: MaterialGlossaryRead = m.kind !== "pdf" ? { reason: "no_digest" } : opts.cache === false ? readForGlossary(courseId, m.id, store) : cachedReadForGlossary(courseId, m.id, store);
 		if (!("digest" in read)) {
-			incomplete.push({ ...ref, kind: m.kind, reason: read.reason });
+			if (read.reason === "no_text") unindexable.push(ref);
+			else incomplete.push({ ...ref, kind: m.kind, reason: read.reason });
 			continue;
 		}
 		const digest = read.digest;
@@ -127,5 +132,5 @@ export function courseGlossary(courseId: string, store: MaterialStore = stores.m
 	const terms = Object.fromEntries(
 		Object.entries(glossary.terms).map(([id, entry]) => [id, { ...entry, citations: entry.citations.map((c) => ({ ...c, materials: materialsOf(c.sourceHash) })) }]),
 	);
-	return { ...glossary, terms, indexed, incomplete };
+	return { ...glossary, terms, indexed, incomplete, unindexable };
 }

@@ -69,7 +69,8 @@ export { previewReplaceFromRepo, replaceDeviceFromRepo, runSyncNow, startSyncLoo
 export { parseRepo } from "./sync/service.ts";
 // Is the server doing work? (the Android app rests an unused server on this)
 export { serverBusy, type BusyReport } from "./busy.ts";
-export { addLinkMaterial, addUploadedMaterial, listMaterials, removeMaterial, retryFailedMaterials, retryMaterial } from "./materials.ts";
+export { addLinkMaterial, addUploadedMaterial, indexMaterialsNow, listMaterials, removeMaterial, retryFailedMaterials, retryMaterial } from "./materials.ts";
+export { materialActivities, abortMaterialActivity, type ActivityMaterialWork } from "./material-activity.ts";
 // Lecture notes (fork addition, 2026-11-19 — docs/courses.md "Lecture notes").
 export {
 	createLectureNote,

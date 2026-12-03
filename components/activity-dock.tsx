@@ -84,11 +84,23 @@ export interface FeedPluginWorker {
 	contextLimit: number | null;
 }
 
+/** Fork addition (2026-12-03): one course's or lesson's PDF reading and indexing (src/server/material-activity.ts). */
+export interface FeedMaterialWork {
+	/** The owner id (course or lesson). */
+	id: string;
+	owner: "course" | "lesson";
+	title: string;
+	startedAt: number;
+	activity: string;
+}
+
 export interface ActivityFeed {
 	jobs: FeedJob[];
 	/** Optional for older payloads and consumers; current server always sends it. */
 	pluginWorkers?: FeedPluginWorker[];
 	extractions: FeedExtraction[];
+	/** Fork addition; optional for older payloads. */
+	materials?: FeedMaterialWork[];
 }
 
 const EMPTY_FEED: ActivityFeed = { jobs: [], pluginWorkers: [], extractions: [] };
@@ -128,7 +140,7 @@ export function ActivityProvider({ children }: { children: React.ReactNode }) {
 				if (res.ok) {
 					const data = (await res.json()) as Partial<ActivityFeed>;
 					if (alive)
-						setFeed({ jobs: data.jobs ?? [], pluginWorkers: data.pluginWorkers ?? [], extractions: data.extractions ?? [] });
+						setFeed({ jobs: data.jobs ?? [], pluginWorkers: data.pluginWorkers ?? [], extractions: data.extractions ?? [], materials: data.materials ?? [] });
 				}
 			} catch {
 				// transport blip: keep the last feed, announce again next event
@@ -188,7 +200,7 @@ export interface ActivityBlob {
 	/** job.id, or the extraction job's row id (source id, or "src#i" for
 	 *  chunk jobs — unique per row, per-chunk jobs owner 2026-09-28). */
 	id: string;
-	process: "job" | "plugin-worker" | "extraction";
+	process: "job" | "plugin-worker" | "extraction" | "materials";
 	/** Sub-agent kind for jobs (extraction blobs have none). */
 	jobKind?: JobKind;
 	/** Extraction phase (extracting/auditing/merging/embedding); jobs carry none. */
@@ -287,6 +299,18 @@ export function toBlobs(feed: ActivityFeed): ActivityBlob[] {
 			cost: null, // extraction runs don't ride the money channel (v1)
 			context: null,
 			activity: "",
+		});
+	}
+	for (const work of feed.materials ?? []) {
+		blobs.push({
+			id: work.id,
+			process: "materials",
+			title: work.title,
+			...(work.owner === "lesson" ? { chatId: work.id, sessionId: work.id } : {}),
+			startedAt: work.startedAt,
+			cost: null, // the reads and the index ride the background pool, not the job money channel
+			context: null,
+			activity: work.activity,
 		});
 	}
 	blobs.sort((a, b) => a.startedAt - b.startedAt);
@@ -434,10 +458,12 @@ function ActivityBlobRow({
 	abortState: AbortState | undefined;
 	onAbort: () => void;
 }) {
-	const Icon = blob.process === "extraction" ? WaypointsIcon : (blob.jobKind && KIND_ICON[blob.jobKind]) || BotIcon;
+	const Icon = blob.process === "extraction" ? WaypointsIcon : blob.process === "materials" ? FileTextIcon : (blob.jobKind && KIND_ICON[blob.jobKind]) || BotIcon;
 	const label =
 		blob.process === "extraction"
 			? `Extraction — ${blob.phase ?? "running"}`
+			: blob.process === "materials"
+				? "PDF reading and indexing"
 			: blob.jobKind === "research"
 				? "Researcher"
 				: blob.jobKind === "demo"

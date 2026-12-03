@@ -26,6 +26,7 @@ import { catalogContextLimits } from "./model-catalog.ts";
 import { listJobs } from "./jobs.ts";
 import { jobCost } from "./pricing.ts";
 import { pluginWorkerActivities, type PluginWorkerActivity } from "./plugin-worker-activity.ts";
+import { materialActivities, type ActivityMaterialWork } from "./material-activity.ts";
 import type { JobRecord } from "../core/contracts.ts";
 
 export { abortExtraction, extractionStatuses, type ExtractionPhase, type RunningExtraction } from "../agent/subagents/extraction.ts";
@@ -79,6 +80,8 @@ export function activityFeed(): {
 	jobs: ActivityJob[];
 	pluginWorkers: ActivityPluginWorker[];
 	extractions: ActivityExtraction[];
+	/** Fork addition (2026-12-03): PDF reading and indexing per course or lesson (material-activity.ts). */
+	materials: ActivityMaterialWork[];
 	graphRevision: number;
 } {
 	const chats = chatStore.listChats();
@@ -127,6 +130,7 @@ export function activityFeed(): {
 		jobs,
 		pluginWorkers,
 		extractions: extractions.sort((a, b) => a.startedAt - b.startedAt),
+		materials: materialActivities(),
 		graphRevision: graphRevision(),
 	};
 }

@@ -1003,6 +1003,8 @@ export function CoursePage({ courseId, initial }: { courseId: string; initial: C
 	useServerEvent("courses-changed", schedule);
 	useServerEvent("turn-settled", schedule);
 	useServerEvent("chats-changed", schedule);
+	// PDF reading and indexing (fork addition, 2026-12-03): the not-indexed line and Index now follow the queue
+	useServerEvent("activity-changed", schedule);
 	useServerResync(() => void refresh());
 	useEffect(() => () => debounceRef.current && clearTimeout(debounceRef.current), []);
 	useEffect(() => setTitle(data.course.title), [data.course.title]);
@@ -1193,6 +1195,7 @@ data={data}
 						edit: (target, edit) => void call(`/api/courses/${courseId}/vocabulary`, { target, ...edit }),
 						map: (target) => void call(`/api/courses/${courseId}/vocabulary`, { map: true, ...(target === "draft" ? { target: "draft" } : {}) }),
 						approveLeaving: () => void call(`/api/courses/${courseId}/approve`, { leaveUnassigned: true }),
+						indexNow: () => void call(`/api/courses/${courseId}/materials/index`, {}),
 					}}
 				/>
 				</WeightEditContext.Provider>

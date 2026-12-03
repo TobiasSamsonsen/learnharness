@@ -7,6 +7,7 @@ import { courseDraftCount, courseWeighCount } from "./courses.ts";
 import { courseTermMapCount } from "./course-vocabulary.ts";
 import { wakeWorkCount } from "./jobs.ts";
 import { materialRunCount } from "./materials.ts";
+import { digestWorkCount } from "./material-digest-run.ts";
 import { syncStatus } from "./sync-service.ts";
 import { turnsInFlight } from "./turn-liveness.ts";
 
@@ -39,6 +40,7 @@ export function serverBusy(): BusyReport {
 		["exam weights are being read", courseWeighCount()],
 		["a class's terms are being mapped", courseTermMapCount()],
 		["a material is being read", materialRunCount()],
+		["a PDF is being indexed", digestWorkCount()],
 		["a background model call is running", slots.active + slots.queue.length + workerRequestLoad()],
 		["a sync round is running", syncStatus().running ? 1 : 0],
 	];

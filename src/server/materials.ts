@@ -14,7 +14,8 @@ import {
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
 import { piEngineForSpec } from "../agent/models.ts";
 import { profileMaterial, type MaterialProfile, type MaterialProfileInput } from "../agent/subagents/material-profiler.ts";
-import { queueDigest, queueMissingDigests } from "./material-digest-run.ts";
+import { abortDigests, queueDigest, queueDigestsNow, queueMissingDigests } from "./material-digest-run.ts";
+import { emit } from "../core/events.ts";
 import { fetchLink } from "../agent/tools/web.ts";
 import { materialTools } from "../agent/tools/materials.ts";
 import type { MaterialStore } from "../core/ports.ts";
@@ -121,6 +122,22 @@ export function materialRunCount(): number {
 	return runs().size;
 }
 
+/** A run added or gone: the Background agents dock shows first reads per owner (owner, 2026-12-03). */
+function setRun(run: Run): void {
+	runs().set(run.key, run);
+	emit("activity-changed", {});
+}
+function dropRun(key: string): void {
+	if (runs().delete(key)) emit("activity-changed", {});
+}
+
+/** First reads per owner (a course or a lesson), queued or running, for the dock. */
+export function materialReadsByOwner(): Map<string, number> {
+	const out = new Map<string, number>();
+	for (const run of runs().values()) out.set(run.chatId, (out.get(run.chatId) ?? 0) + 1);
+	return out;
+}
+
 /** How long a turn waits for profiles still being read. */
 const TURN_WAIT_MS = 180_000;
 
@@ -145,7 +162,7 @@ function startProfile(chatId: string, material: LessonMaterial): Promise<void> {
 		resolveDone = resolve;
 	});
 	const run: Run = { key, chatId, materialId: material.id, state: "queued", promise, controller };
-	runs().set(key, run);
+	setRun(run);
 
 	const entry: QueueEntry = {
 		key,
@@ -158,7 +175,7 @@ function startProfile(chatId: string, material: LessonMaterial): Promise<void> {
 			if (!controller.signal.aborted) {
 				materialStore.update(chatId, material.id, { status: "error", error: reason });
 			}
-			runs().delete(key);
+			dropRun(key);
 			resolveDone();
 		},
 		start: () => {
@@ -197,7 +214,7 @@ function startProfile(chatId: string, material: LessonMaterial): Promise<void> {
 					// The whole-document index (material-digest-run.ts) runs after the profile, in the background: the material is
 					// ready without it, and material_search uses it once written. Not with a test's profiler override.
 					if (material.kind === "pdf" && !materialProfilerOverride.current) {
-						queueDigest(chatId, material, materialStore, () => digestModel(chatId, controller.signal));
+						queueDigest(chatId, material, materialStore, () => digestModel(chatId));
 					}
 				} catch (err) {
 					if (controller.signal.aborted) return; // removed while reading
@@ -207,7 +224,7 @@ function startProfile(chatId: string, material: LessonMaterial): Promise<void> {
 				}
 			})().finally(() => {
 				queueState().active--;
-				runs().delete(key);
+				dropRun(key);
 				resolveDone();
 				drainQueue();
 			});
@@ -222,7 +239,7 @@ function startProfile(chatId: string, material: LessonMaterial): Promise<void> {
 			const q = queueState().queue;
 			const idx = q.indexOf(entry);
 			if (idx >= 0) q.splice(idx, 1);
-			runs().delete(key);
+			dropRun(key);
 			resolveDone();
 		},
 		{ once: true },
@@ -319,7 +336,15 @@ export async function addLinkMaterial(chatId: string, url: string): Promise<Resu
 /** Remove one material, stopping its read if one is running. */
 export function removeMaterial(chatId: string, id: string): boolean {
 	runs().get(runKey(chatId, id))?.controller.abort();
+	abortDigests(chatId, id); // its index too: it would otherwise be written for a removed material
 	return stores.materialStore.remove(chatId, id);
+}
+
+/** Index now (owner, 2026-12-03): queue an owner's PDFs that have a text layer and no index, also those tried before. */
+export function indexMaterialsNow(ownerId: string): Result<{ queued: number }> {
+	if (!ownerExists(ownerId)) return { ok: false, status: 404, error: "Unknown chat or course" };
+	const { materialStore } = stores;
+	return { ok: true, value: { queued: queueDigestsNow(ownerId, listMaterials(ownerId), materialStore, () => digestModel(ownerId)) } };
 }
 
 /** Retry reading one failed material whose original file is stored locally. */
@@ -383,9 +408,9 @@ export function sessionMaterials(chatId: string): MaterialStore {
  *  lookup tools; undefined when the lesson has none. A course session
  *  also sees its course's material. */
 /** The digest's model: the vision slot (pdfReader), like the profiler; undefined when none is configured. */
-function digestModel(chatId: string, abortSignal?: AbortSignal) {
+function digestModel(chatId: string) {
 	const spec = resolveRoleSpec("pdfReader", stores.settingsStore.readSettings());
-	return spec ? { engine: piEngineForSpec(spec), chatId, ...(abortSignal ? { abortSignal } : {}) } : undefined;
+	return spec ? { engine: piEngineForSpec(spec), chatId } : undefined;
 }
 
 export function materialsForTurn(chatId: string): { section: string; tools: AgentTool<any>[] } | undefined {
@@ -406,7 +431,10 @@ function sourceMaterialsForTurn(chatId: string): { section: string; tools: Agent
 		| undefined;
 	// catalog mode pins what this conversation has read (core/materials.ts), from the stored tool calls
 	// PDFs without a whole-document index on this device (synced, or added before the index existed) get one in the background
-	queueMissingDigests(chatId, materials, store, () => digestModel(chatId));
+	// queued under each material's real owner (the course, or this lesson), so the dock row and END find them
+	const courseId = stores.chatStore.getChat(chatId)?.course?.courseId;
+	if (courseId && store !== stores.materialStore) queueMissingDigests(courseId, listMaterials(courseId), stores.materialStore, () => digestModel(chatId));
+	queueMissingDigests(chatId, store === stores.materialStore ? materials : listMaterials(chatId), stores.materialStore, () => digestModel(chatId));
 	const section = materialsPromptSection(materials, (m) => store.filePath(chatId, m), lastAssistant?.timestamp, readMaterialIds(messages, materials));
 	if (!section) return undefined;
 	return { section, tools: Object.values(materialTools({ chatId, store })) };
