@@ -877,7 +877,7 @@ function QuestionDockForm({
 				// buttons since 2026-10-28): the SAME pattern as ↑/↓ over the
 				// rows — works wherever focus sits. ←/→ move the highlight over
 				// the five levels and Enter presses it. Dead on "I don't know".
-				if (kind !== "quiz" || sel.dontKnow) return;
+				if (kind !== "quiz" || sel.dontKnow || confidenceControl === "slider") return; // the slider owns its own keys
 				e.preventDefault();
 				const first = CONFIDENCE_LEVELS[0]!.index;
 				const last = CONFIDENCE_LEVELS[CONFIDENCE_LEVELS.length - 1]!.index;
@@ -887,7 +887,7 @@ function QuestionDockForm({
 						? CONFIDENCE_STOPS.indexOf(50)
 						: Math.min(last, Math.max(first, i + (e.key === "ArrowRight" ? 1 : -1))),
 				);
-			} else if (kind === "quiz" && /^[0-5]$/.test(e.key)) {
+			} else if (kind === "quiz" && (confidenceControl === "slider" ? e.key === "0" : /^[0-5]$/.test(e.key))) {
 				// 1-5 press Guess..Certain and submit, 0 presses "I don't know" (owner, 2026-10-28)
 				e.preventDefault();
 				if (e.key === "0") pressDontKnow();

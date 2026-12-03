@@ -186,6 +186,10 @@ export function ConfidenceSlider({
 						onClick={(e) => {
 							if (!disabled && value === null) onChange(clampConfidenceStep(Number(e.currentTarget.value)));
 						}}
+						// a drag released outside the track still reaches pointerup, so the answer is sent (there is no Submit button)
+						onPointerDown={(e) => {
+							if (!disabled) e.currentTarget.setPointerCapture?.(e.pointerId);
+						}}
 						onPointerUp={(e) => {
 							if (!disabled && onCommit) onCommit(clampConfidenceStep(Number(e.currentTarget.value)));
 						}}
