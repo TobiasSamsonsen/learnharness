@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
+import { PATHS } from "../../config.ts";
 import type {
 	ChatCourseLink,
+	ChatRecord,
 	LessonResult,
 	RatingChange,
 	CourseDraft,
@@ -110,13 +114,153 @@ function allSkills(nodeIds: ReadonlySet<string>): Map<string, Skill> {
 	return new Map(mergeSkillLines(stores.skillStore.readSkillLines(), nodeIds).map((s) => [s.id, s]));
 }
 
-/** Every course-linked session record. */
-function courseChats() {
-	return stores.chatStore
-		.listChats()
-		.filter((c) => c.course)
-		.map((c) => stores.chatStore.getChat(c.id))
-		.filter((r) => r !== null && r.course !== undefined);
+/** Derived course evidence for one chat file (never holds the ChatRecord or its messages). */
+interface ChatCourseEvidence {
+	readonly link: ChatCourseLink;
+	readonly events: readonly SkillEvent[];
+	readonly note: LessonNote | null;
+	readonly problems: readonly ConcludedProblem[];
+}
+
+interface EvidenceCacheEntry {
+	readonly mtimeMs: number;
+	readonly size: number;
+	readonly ino: number;
+	readonly evidence: ChatCourseEvidence | null;
+}
+
+interface EvidenceCacheState {
+	entries: Map<string, EvidenceCacheEntry>;
+	floor: number;
+	ceiling: number;
+	maxEntries: number;
+}
+
+/** Bump whenever `extractChatCourseEvidence` or `ChatCourseEvidence` changes so dev hot reloads never serve stale cached extractions. */
+export const COURSE_EVIDENCE_CACHE_VERSION = 1;
+export const COURSE_EVIDENCE_CACHE_KEY = Symbol.for(`lh.courseEvidenceCache.v${COURSE_EVIDENCE_CACHE_VERSION}`);
+/** Minimum LRU capacity even for small data directories. */
+export const COURSE_EVIDENCE_CACHE_FLOOR = 1_000;
+/** Hard memory-minded ceiling (~2–5 KB/entry -> ~40–100 MB worst-case). */
+export const COURSE_EVIDENCE_CACHE_CEILING = 20_000;
+const EVIDENCE_CACHE_HEADROOM = 1.25;
+
+function computeEvidenceCacheLimit(scannedCourseChats: number, floor: number, ceiling: number): number {
+	const target = Math.max(floor, Math.ceil(scannedCourseChats * EVIDENCE_CACHE_HEADROOM));
+	return Math.min(ceiling, Math.max(1, target));
+}
+
+function evictOverflow(state: EvidenceCacheState): void {
+	while (state.entries.size > state.maxEntries) {
+		const oldest = state.entries.keys().next().value;
+		if (oldest === undefined) break;
+		state.entries.delete(oldest);
+	}
+}
+
+/** Process-shared bounded LRU cache across Next.js route bundles (same pattern as draftRuns/weighRuns). */
+function evidenceCacheState(): EvidenceCacheState {
+	const g = globalThis as Record<symbol, EvidenceCacheState | undefined>;
+	g[COURSE_EVIDENCE_CACHE_KEY] ??= {
+		entries: new Map(),
+		floor: COURSE_EVIDENCE_CACHE_FLOOR,
+		ceiling: COURSE_EVIDENCE_CACHE_CEILING,
+		maxEntries: COURSE_EVIDENCE_CACHE_FLOOR,
+	};
+	return g[COURSE_EVIDENCE_CACHE_KEY];
+}
+
+/** Test/diagnostic seam: clear the per-chat course evidence cache. */
+export function clearCourseEvidenceCache(): void {
+	evidenceCacheState().entries.clear();
+}
+
+/** Test/diagnostic seam: current number of cached chat evidence entries. */
+export function courseEvidenceCacheSize(): number {
+	return evidenceCacheState().entries.size;
+}
+
+/** Test/diagnostic seam: active effective cache entry limit. */
+export function courseEvidenceCacheLimit(): number {
+	return evidenceCacheState().maxEntries;
+}
+
+/** Test/diagnostic seam: configure floor and ceiling bounds (restoring defaults when omitted). */
+export function setCourseEvidenceCacheBounds(bounds?: { floor?: number; ceiling?: number }): void {
+	const state = evidenceCacheState();
+	const ceiling = Math.max(1, Math.floor(bounds?.ceiling ?? COURSE_EVIDENCE_CACHE_CEILING));
+	const floor = Math.min(ceiling, Math.max(1, Math.floor(bounds?.floor ?? COURSE_EVIDENCE_CACHE_FLOOR)));
+	state.ceiling = ceiling;
+	state.floor = floor;
+	state.maxEntries = Math.min(ceiling, Math.max(floor, state.maxEntries));
+	evictOverflow(state);
+}
+
+/** Test/diagnostic seam: pin the hard ceiling (or restore default floor/ceiling when omitted). */
+export function setCourseEvidenceCacheLimit(maxEntries?: number): void {
+	const state = evidenceCacheState();
+	if (maxEntries === undefined) {
+		state.floor = COURSE_EVIDENCE_CACHE_FLOOR;
+		state.ceiling = COURSE_EVIDENCE_CACHE_CEILING;
+		state.maxEntries = COURSE_EVIDENCE_CACHE_FLOOR;
+		evictOverflow(state);
+		return;
+	}
+	const cap = Math.max(1, Math.floor(maxEntries));
+	state.ceiling = cap;
+	state.floor = Math.min(state.floor, cap);
+	state.maxEntries = Math.min(state.maxEntries, cap);
+	evictOverflow(state);
+}
+
+function chatEvidenceFile(id: string): string | null {
+	if (!/^[A-Za-z0-9_-]+$/.test(id)) return null;
+	return path.join(/* turbopackIgnore: true */ PATHS.chats, `${id}.json`);
+}
+
+function extractChatCourseEvidence(chat: ChatRecord | null): ChatCourseEvidence | null {
+	const link = chat?.course;
+	if (!chat || !link) return null;
+	const events = skillEventsOf(chat.messages, link);
+	// a learn session's skipped lesson parts are misses too (core/missed-problems.ts), cached with the rest of the chat
+	const problems =
+		link.mode === "practice" || link.mode === "review" || link.mode === "check"
+			? concludedProblemsOf(chat.messages, chat.id)
+			: link.mode === "learn"
+				? skippedLessonPartsOf(chat.messages, chat.tree, chat.id, link.skillIds)
+				: [];
+	const rawNote = link.mode === "learn" ? finishSummaryOf(chat.messages) : null;
+	const note = rawNote ? { summary: rawNote.summary, at: rawNote.at, chatId: chat.id } : null;
+	return { link, events, note, problems };
+}
+
+/**
+ * Read one chat's derived course evidence, reusing the cached extraction while the file's mtime, size, and inode match.
+ * Accepted limit: a same-size rewrite within one mtime tick can serve stale data, since the stat key cannot see it.
+ */
+function chatCourseEvidence(id: string): ChatCourseEvidence | null {
+	const file = chatEvidenceFile(id);
+	if (!file) return null;
+	const state = evidenceCacheState();
+	let st: fs.Stats;
+	try {
+		st = fs.statSync(/* turbopackIgnore: true */ file);
+	} catch {
+		state.entries.delete(file);
+		// Fallback for non-filesystem chat stores in tests without caching.
+		return extractChatCourseEvidence(stores.chatStore.getChat(id));
+	}
+	const hit = state.entries.get(file);
+	if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) {
+		state.entries.delete(file);
+		state.entries.set(file, hit);
+		return hit.evidence;
+	}
+	const evidence = extractChatCourseEvidence(stores.chatStore.getChat(id));
+	state.entries.delete(file);
+	state.entries.set(file, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, evidence });
+	evictOverflow(state);
+	return evidence;
 }
 
 /** A skill's lesson note: the summary its newest finished lesson gave (core/course-session.ts finishSummaryOf). */
@@ -126,7 +270,6 @@ interface LessonNote {
 	chatId: string;
 }
 
-/** Every course session's skill evidence, by course, and each skill's lesson note, in one pass over the chats. */
 /** The course page's list of open misses: newest first, the skills that still exist in the course map, at most 20. */
 function missedViews(open: readonly MissedProblem[], ctx: ReadContext): MissedProblemView[] {
 	const out: MissedProblemView[] = [];
@@ -142,26 +285,42 @@ function missedViews(open: readonly MissedProblem[], ctx: ReadContext): MissedPr
 /** How a miss is put to the tutor. */
 const MISS_HOW: Partial<Record<string, string>> = { surrendered: "gave up", movedOn: "moved on", taught: "was taught the answer", solvedWithHints: "needed hints" };
 
+/** Every course session's skill evidence, by course, and each skill's lesson note, in one pass over the chats (through the per-chat evidence cache). */
 function courseEvidence(): { byCourse: Map<string, SkillEvent[]>; notes: Map<string, LessonNote>; problems: Map<string, ConcludedProblem[]> } {
 	const byCourse = new Map<string, SkillEvent[]>();
 	const problems = new Map<string, ConcludedProblem[]>();
 	const notes = new Map<string, LessonNote>();
-	for (const chat of courseChats()) {
-		const link = chat!.course!;
-		byCourse.set(link.courseId, [...(byCourse.get(link.courseId) ?? []), ...skillEventsOf(chat!.messages, link)]);
-		if (link.mode === "practice" || link.mode === "review" || link.mode === "check") {
-			problems.set(link.courseId, [...(problems.get(link.courseId) ?? []), ...concludedProblemsOf(chat!.messages, chat!.id)]);
+	const presentFiles = new Set<string>();
+	const courseChats = stores.chatStore.listChats().filter((summary) => Boolean(summary.course));
+	const state = evidenceCacheState();
+	// Size the LRU cap from the number of course chats in this scan (bounded by [floor, ceiling])
+	// so scanning more chats than the floor never thrashes the cache.
+	state.maxEntries = computeEvidenceCacheLimit(courseChats.length, state.floor, state.ceiling);
+	for (const summary of courseChats) {
+		const file = chatEvidenceFile(summary.id);
+		if (file) presentFiles.add(file);
+		const ev = chatCourseEvidence(summary.id);
+		if (!ev) continue;
+		const { link, events, note, problems: chatProblems } = ev;
+		byCourse.set(link.courseId, [...(byCourse.get(link.courseId) ?? []), ...events]);
+		// a concluding session opens its course's problem list even when it holds none yet
+		if (link.mode === "practice" || link.mode === "review" || link.mode === "check" || chatProblems.length > 0) {
+			problems.set(link.courseId, [...(problems.get(link.courseId) ?? []), ...chatProblems]);
 		}
-		if (link.mode !== "learn") continue;
-		const skipped = skippedLessonPartsOf(chat!.messages, chat!.tree, chat!.id, link.skillIds);
-		if (skipped.length > 0) problems.set(link.courseId, [...(problems.get(link.courseId) ?? []), ...skipped]);
-		const note = finishSummaryOf(chat!.messages);
-		if (!note) continue;
+		if (link.mode !== "learn" || !note) continue;
 		for (const skillId of link.skillIds) {
 			const held = notes.get(skillId);
-			if (!held || held.at < note.at) notes.set(skillId, { summary: note.summary, at: note.at, chatId: chat!.id });
+			if (!held || held.at < note.at) notes.set(skillId, { ...note });
 		}
 	}
+	const chatsPrefix = PATHS.chats.endsWith(path.sep) ? PATHS.chats : `${PATHS.chats}${path.sep}`;
+	for (const key of [...state.entries.keys()]) {
+		if (key.startsWith(chatsPrefix) && !presentFiles.has(key)) {
+			// Pruning deleted/non-course files keeps memory tight.
+			state.entries.delete(key);
+		}
+	}
+	evictOverflow(state);
 	return { byCourse, notes, problems };
 }
 
