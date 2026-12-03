@@ -238,6 +238,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			compactSessionList: appearance.compactSessionList ?? factoryAppearance.compactSessionList,
 			transcriptMaxWidth: appearance.transcriptMaxWidth ?? factoryAppearance.transcriptMaxWidth,
 			adaptiveQuestions: appearance.adaptiveQuestions ?? factoryAppearance.adaptiveQuestions,
+			confidenceControl: appearance.confidenceControl ?? factoryAppearance.confidenceControl,
 			mdRendering: {
 				headingWeight: md.headingWeight ?? factoryMd.headingWeight,
 				boldColor: md.boldColor ?? factoryMd.boldColor,

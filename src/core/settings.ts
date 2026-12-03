@@ -474,6 +474,15 @@ export const DISCLOSURES = {
 export type DisclosureKind = keyof typeof DISCLOSURES;
 export const DISCLOSURE_KINDS = Object.keys(DISCLOSURES) as DisclosureKind[];
 
+/** How a lesson check asks for confidence (ported from YasushikoX/learnharness, owner 2026-12-03): the Anki-style buttons
+ *  (owner, 2026-10-28; default) or a 5–100 slider whose release submits. Practice and the sketch page keep the buttons. */
+export const CONFIDENCE_CONTROLS = ["buttons", "slider"] as const;
+export type ConfidenceControl = (typeof CONFIDENCE_CONTROLS)[number];
+export const DEFAULT_CONFIDENCE_CONTROL: ConfidenceControl = "buttons";
+export function isConfidenceControl(value: unknown): value is ConfidenceControl {
+	return typeof value === "string" && (CONFIDENCE_CONTROLS as readonly string[]).includes(value);
+}
+
 /** Appearance settings — theme, color overrides, type, markdown emphasis. */
 export interface AppearanceSettings {
 	/** The active theme id (core/themes.ts presets or a custom file under
@@ -507,6 +516,8 @@ export interface AppearanceSettings {
 	/** Native questions adapt the bottom region's width/layout while
 	 *  expanded (wide content; question/answers side by side). Default true. */
 	adaptiveQuestions?: boolean;
+	/** Confidence on lesson checks: buttons (default) or slider. */
+	confidenceControl?: ConfidenceControl;
 	mdRendering?: MdRenderingSettings;
 	/** Which DISCLOSURES kinds start expanded; an absent kind takes its
 	 *  factory value. */
@@ -651,6 +662,7 @@ export interface FactorySettings {
 		/** null = Full (no transcript cap). */
 		transcriptMaxWidth: number | null;
 		adaptiveQuestions: boolean;
+		confidenceControl: ConfidenceControl;
 		mdRendering: {
 			headingWeight: number;
 			boldColor: string | null;
@@ -678,6 +690,7 @@ export const FACTORY_SETTINGS: FactorySettings = {
 		compactSessionList: false,
 		transcriptMaxWidth: null, // Full
 		adaptiveQuestions: false, // fork (owner, 2026-11-25): the fork's own dock layout until the learner turns the adaptive one on
+		confidenceControl: DEFAULT_CONFIDENCE_CONTROL,
 		mdRendering: { headingWeight: 900, boldColor: null, italicColor: null },
 		expandByDefault: Object.fromEntries(
 			DISCLOSURE_KINDS.map((kind) => [kind, DISCLOSURES[kind].expandByDefault]),
@@ -983,6 +996,7 @@ function sanitizeAppearance(raw: Record<string, unknown>): AppearanceSettings {
 	if (isTranscriptMaxWidth(raw.transcriptMaxWidth)) out.transcriptMaxWidth = raw.transcriptMaxWidth;
 	const adaptiveQuestions = boolOrDrop(raw.adaptiveQuestions);
 	if (adaptiveQuestions !== undefined) out.adaptiveQuestions = adaptiveQuestions;
+	if (isConfidenceControl(raw.confidenceControl)) out.confidenceControl = raw.confidenceControl;
 	if (raw.mdRendering !== undefined) out.mdRendering = sanitizeMdRendering(raw.mdRendering);
 	if (raw.expandByDefault !== null && typeof raw.expandByDefault === "object" && !Array.isArray(raw.expandByDefault)) {
 		const stored = raw.expandByDefault as Record<string, unknown>;

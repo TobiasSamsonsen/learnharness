@@ -58,6 +58,8 @@ import {
 	type Phase3,
 } from "@/src/core";
 import { ConfidenceButtons } from "@/components/confidence-buttons";
+import { ConfidenceSlider } from "@/components/confidence-slider";
+import { useAppearance } from "@/components/settings/appearance";
 import type { PrepareBuiltinSubmission } from "./plugin-submission-adapters";
 import {
 	ANSWER_COLUMN_FRAME,
@@ -571,7 +573,8 @@ function QuestionDockForm({
 	const steerOffered = phase === "teach" && (kind === "quiz" || kind === "explain");
 	const [steerOpen, setSteerOpen] = useState(false);
 	const [steerText, setSteerText] = useState("");
-	type SubmitOverride = { confIdx?: number; dontKnow?: boolean };
+	// confValue: a slider release (5–100 in steps of 5, any value, not only a stop); confIdx: a button press
+	type SubmitOverride = { confIdx?: number; confValue?: number; dontKnow?: boolean };
 	const selFor = (ov?: SubmitOverride): DockSelection =>
 		ov?.dontKnow ? { ...sel, selected: new Set(), otherSelected: false, dontKnow: true } : sel;
 	const gateFor = (ov?: SubmitOverride) =>
@@ -581,7 +584,7 @@ function QuestionDockForm({
 			sel: selFor(ov),
 			other,
 			text,
-			confidenceSet: ov?.confIdx !== undefined || confIdx !== null,
+			confidenceSet: ov?.confIdx !== undefined || ov?.confValue !== undefined || confIdx !== null,
 			hasSketch: photo !== null || inkWaiting,
 			requireConfidence: placementRecall,
 		});
@@ -675,6 +678,13 @@ function QuestionDockForm({
 		submitWith({ confIdx: stopIndex });
 	};
 	const pressDontKnow = () => submitWith({ dontKnow: true });
+	// The slider mode (Settings → Appearance → Confidence input): moving sets the value, letting go sends it.
+	const confidenceControl = useAppearance().appearance.confidenceControl;
+	const [sliderValue, setSliderValue] = useState<number | null>(null);
+	const releaseSlider = (value: number) => {
+		setSliderValue(value);
+		submitWith({ confValue: value });
+	};
 	/** The answer exactly as the form holds it now — read from the refs, so dictation finals that landed after an await are
 	 *  included — with a button press's override applied. */
 	const captureRequest = (ov?: SubmitOverride): AnswerRequest => {
@@ -689,7 +699,7 @@ function QuestionDockForm({
 			thinking: qd.mode !== "text" ? thinkingTextRef.current.trim() || undefined : undefined,
 			// Always chosen on a picked quiz answer (canSubmit waits for it);
 			// buildAnswer drops it on "I don't know".
-			confidence: showConfidence && conf !== null ? CONFIDENCE_STOPS[conf] : undefined,
+			confidence: !showConfidence ? undefined : ov?.confValue !== undefined ? ov.confValue : conf !== null ? CONFIDENCE_STOPS[conf] : undefined,
 			...(hintsRef.current.length > 0 ? { hints: hintsRef.current } : {}),
 			// ink left off a free-text answer on purpose: the tutor is told, so "my drawing failed" is not graded as work
 			...(skipInk && qd.kind === "explain" && hasNewInk(inkState) ? { sketchUnsent: true } : {}),
@@ -706,7 +716,7 @@ function QuestionDockForm({
 		if (!(gateFor(ov).canSubmit || pendingInput)) return;
 		if (photo) {
 			// a photo answer rides the sketch path (the answer carries its SketchRef); the photo is dropped once it is sent
-			void submitSketch(photo.payload, ov?.confIdx).then((sent) => {
+			void submitSketch(photo.payload, ov?.confIdx, undefined, undefined, ov?.confValue).then((sent) => {
 				if (sent) setPhoto(null);
 			});
 			return;
@@ -735,14 +745,14 @@ function QuestionDockForm({
 	 * the picked answer (and confidence) is the answer and the sketch rides
 	 * as thinking. Dictation's tail lands first, exactly as for the Submit
 	 * button. */
-	const submitSketch = async (sketch: SketchPayload, pressedIdx?: number, dontKnow?: boolean, onAccepted?: () => void): Promise<boolean> => {
+	const submitSketch = async (sketch: SketchPayload, pressedIdx?: number, dontKnow?: boolean, onAccepted?: () => void, sliderValue?: number): Promise<boolean> => {
 		if (compactionRunning) return false;
 		setSketching(false);
 		if (isDictationActive()) await finishDictation();
 		// The dock's own gate (the view disables Submit with the same one). The sketch page asks for the confidence itself
 		// (its Submit expands into the confidence buttons), so a press there counts like one in the dock.
-		const ov: SubmitOverride | undefined = pressedIdx === undefined && !dontKnow ? undefined : { ...(pressedIdx !== undefined ? { confIdx: pressedIdx } : {}), ...(dontKnow ? { dontKnow: true } : {}) };
-		if (!dockSubmitGate({ kind, mode: qd.mode, sel: selFor(ov), other, text: answerTextRef.current, confidenceSet: pressedIdx !== undefined || confIdx !== null, hasSketch: true, requireConfidence: placementRecall }).canSubmit) return false;
+		const ov: SubmitOverride | undefined = pressedIdx === undefined && sliderValue === undefined && !dontKnow ? undefined : { ...(pressedIdx !== undefined ? { confIdx: pressedIdx } : {}), ...(sliderValue !== undefined ? { confValue: sliderValue } : {}), ...(dontKnow ? { dontKnow: true } : {}) };
+		if (!dockSubmitGate({ kind, mode: qd.mode, sel: selFor(ov), other, text: answerTextRef.current, confidenceSet: pressedIdx !== undefined || sliderValue !== undefined || confIdx !== null, hasSketch: true, requireConfidence: placementRecall }).canSubmit) return false;
 		const req: AnswerRequest = { ...captureRequest(ov), sketch: sketchRefOf(sketch) };
 		return (await onSubmit(buildAnswer(qd, req, toolName), sketch, onAccepted)) ?? true;
 	};
@@ -1174,7 +1184,16 @@ function QuestionDockForm({
 			    levels wait for one. Keys: 1-5 press the levels, 0 presses "I don't know", ←/→ move the highlight, Enter presses it. */}
 			{showConfidence && (
 				<div className={cn("border-t border-border/60 px-4 py-2.5", wordingOnly && "hidden")} data-testid="confidence-row">
-					<ConfidenceButtons
+					{confidenceControl === "slider" ? (
+						<ConfidenceSlider
+							value={sliderValue}
+							onChange={setSliderValue}
+							onCommit={releaseSlider}
+							disabled={!answerPicked || compactionRunning || preparing}
+							onDontKnow={pressDontKnow}
+							dontKnowDisabled={compactionRunning || preparing}
+						/>
+					) : <ConfidenceButtons
 						onPick={pressLevel}
 						disabled={!answerPicked || compactionRunning || preparing}
 						highlight={confIdx}
@@ -1189,7 +1208,7 @@ function QuestionDockForm({
 								I don't know
 							</button>
 						}
-					/>
+					/>}
 				</div>
 			)}
 
