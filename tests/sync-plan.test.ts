@@ -98,6 +98,7 @@ describe("syncScope", () => {
 			"prompts/teacher/style.md",
 			"materials/chat_1/index.json",
 			"materials/chat_1/mat_1/content.md",
+			"materials/chat_1/mat_1/digest.json",
 		]) {
 			assert.equal(syncScope(p), "include", p);
 		}

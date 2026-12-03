@@ -108,6 +108,8 @@ const INCLUDE: readonly RegExp[] = [
 	/^prompts\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.md$/,
 	new RegExp(`^materials/${ID}/index\\.json$`),
 	new RegExp(`^materials/${ID}/${ID}/content\\.md$`),
+	// A PDF's term index (2026-12-03): built once, shared so every device has the same class terms. Derived text, so it travels without sources sync.
+	new RegExp(`^materials/${ID}/${ID}/digest\\.json$`),
 	// Lecture notes (2026-11-19): the title record, the ink segments and their readings. Not thumb.png (derived), pending.json (device-local) or a .tmp half-write.
 	new RegExp(`^lecture-notes/${ID}/${ID}/(?:note\\.json|digest\\.json|(?:seg|tr)-g[a-z0-9]{6,12}\\.json)$`),
 ];
