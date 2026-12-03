@@ -126,6 +126,11 @@ mac:
   # reads this string; macOS asks regardless of Electron's own handlers.
   extendInfo:
     NSMicrophoneUsageDescription: "LearnHarness uses the microphone only for speech-to-text input into your sessions."
+    # Fork, 2026-12-03: the prompt macOS shows when an attached file sits in a guarded folder
+    # (electron/file-access.cjs asks at attach time; an AirDropped screenshot lands in Downloads).
+    NSDownloadsFolderUsageDescription: "LearnHarness reads the files you attach from your Downloads folder, such as AirDropped screenshots, so your tutor can see them."
+    NSDesktopFolderUsageDescription: "LearnHarness reads the files you attach from your Desktop so your tutor can see them."
+    NSDocumentsFolderUsageDescription: "LearnHarness reads the files you attach from your Documents folder so your tutor can see them."
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
   # Signing + notarization (flipped 2026-10-08): identity auto-detects the

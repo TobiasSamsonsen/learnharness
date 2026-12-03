@@ -9,6 +9,7 @@ import { Hint } from "@/components/ui/hint";
 import { CONTROL_CLASS } from "@/components/control-variant";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
 import { BROWSER_NOTICE } from "@/components/file-path-drop-zone";
+import { checkAttachedFileAccess, openFileAccessSettings } from "@/components/file-access-check";
 import { InteractionLayerOwner, useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "./interaction-layers";
 import { INTERACTION_LAYER_Z_BASE } from "./host-dialog";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
@@ -99,6 +100,10 @@ export function AttachFilesButton({ editorRef, edge = false }: { editorRef: Reac
 	const choosingFolder = useRef(false);
 	const [open, setOpen] = useState(false);
 	const [notice, setNotice] = useState("");
+	// macOS denied a guarded folder (components/file-access-check.ts): the notice gets an Open Settings button.
+	const [accessText, setAccessText] = useState("");
+	const accessBlocked = notice !== "" && notice === accessText;
+	const flagBlocked = (paths: string[]) => { void checkAttachedFileAccess(paths).then((blocked) => { if (blocked) { setAccessText(blocked); setNotice(blocked); } }); };
 	const [placement, setPlacement] = useState<ReturnType<typeof attachmentPopupPlacement> | null>(null);
 	const positioned = placement !== null;
 	// Like MenuShell, portal to body with viewport-capped, reanchored placement.
@@ -145,7 +150,7 @@ export function AttachFilesButton({ editorRef, edge = false }: { editorRef: Reac
 			const chosen = await choose();
 			if (chosen === null) return; // Native cancellation leaves the draft intact.
 			const path = directoryReferencePath(chosen);
-			if (editor?.isConnected && editor === editorRef.current) editor.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: [path] }));
+			if (editor?.isConnected && editor === editorRef.current) { editor.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: [path] })); flagBlocked([path]); }
 		} catch { setNotice("Could not choose a folder. Try again."); }
 		finally { choosingFolder.current = false; }
 	};
@@ -162,7 +167,7 @@ export function AttachFilesButton({ editorRef, edge = false }: { editorRef: Reac
 				onChange={(e) => {
 					const resolve = window.lh?.getPathForFile;
 					const { paths } = resolve ? pathsForFiles(Array.from(e.currentTarget.files ?? []), resolve) : { paths: [] };
-					if (paths.length > 0) editorRef.current?.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: paths }));
+					if (paths.length > 0) { editorRef.current?.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: paths })); flagBlocked(paths); }
 					e.currentTarget.value = ""; // allow re-picking the same file
 				}}
 			/>
@@ -203,7 +208,7 @@ export function AttachFilesButton({ editorRef, edge = false }: { editorRef: Reac
 						onClick={() => { setOpen(false); pickerRef.current?.click(); }}>Files</button>
 					<button type="button" role="menuitem" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent"
 						onClick={() => { void chooseFolder(); }}>Folder</button>
-				</> : notice}
+				</> : <>{notice}{accessBlocked && <button type="button" data-testid="file-access-settings" onClick={openFileAccessSettings} className="mt-2 block rounded border px-2 py-1 text-foreground hover:bg-accent">Open Settings</button>}</>}
 			</div></AttachmentPopup>}
 		</div>
 	);

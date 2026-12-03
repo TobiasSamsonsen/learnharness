@@ -3,7 +3,7 @@ import { Type } from "typebox";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute, type ImageFileResult } from "../tool-execute.ts";
-import { resolveSourcePath } from "./fs-shared.ts";
+import { explainBlockedRead, resolveSourcePath } from "./fs-shared.ts";
 import { detectSupportedImageMimeTypeFromFile, processImage } from "../image-processing/index.ts";
 
 /**
@@ -124,8 +124,14 @@ export function createReadTool(model?: ReadModel): AgentTool<typeof readInput> {
 		parameters: readInput,
 		execute: serverExecute("read", readInput, async ({ path: rawPath, offset, limit }, { signal }): Promise<string | ImageFileResult> => {
 			const absolute = resolveSourcePath(rawPath);
-			const mime = await detectSupportedImageMimeTypeFromFile(absolute);
-			const buffer = await fs.readFile(absolute, { signal });
+			let mime: Awaited<ReturnType<typeof detectSupportedImageMimeTypeFromFile>>;
+			let buffer: Buffer;
+			try {
+				mime = await detectSupportedImageMimeTypeFromFile(absolute);
+				buffer = await fs.readFile(absolute, { signal });
+			} catch (error) {
+				throw explainBlockedRead(error, absolute) ?? error;
+			}
 			if (mime) {
 				const processed = await processImage(buffer, mime, { resizeOptions: model?.inputLimits?.images?.resize });
 				signal?.throwIfAborted();

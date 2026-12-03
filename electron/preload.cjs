@@ -50,6 +50,10 @@ contextBridge.exposeInMainWorld("lh", {
 	// uploads, copies, or DOM File IPC to main; sandbox/isolation stay on.
 	getPathForFile: (file) => webUtils.getPathForFile(file),
 	chooseAttachmentFolder: () => ipcRenderer.invoke("lh:attachment:pick", "folder"),
+	// macOS folder permission (fork, 2026-12-03): main touches attached paths in Downloads/Desktop/Documents so macOS
+	// asks for access, and answers only which of those folders stay denied. Nothing is read back to the renderer.
+	checkFileAccess: (paths) => ipcRenderer.invoke("lh:file-access:check", paths),
+	openFileAccessSettings: () => ipcRenderer.invoke("lh:file-access:open-settings"),
 	...(process.argv?.includes("--lh-web-subscriptions") ? {
 		subscriptionTransport: "web",
 		openSubscriptionBrowser: (action) => ipcRenderer.invoke("lh:subscriptions:web-browser", action),

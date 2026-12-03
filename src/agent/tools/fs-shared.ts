@@ -372,3 +372,20 @@ export function truncateGrepLine(line: string): { text: string; wasTruncated: bo
 	if (line.length <= GREP_MAX_LINE_LENGTH) return { text: line, wasTruncated: false };
 	return { text: `${line.slice(0, GREP_MAX_LINE_LENGTH)}… [truncated]`, wasTruncated: true };
 }
+
+/**
+ * macOS refuses an app's reads in Downloads, Desktop and Documents until the user allows it (fork, 2026-12-03: an
+ * AirDropped iPad screenshot in Downloads; the tutor only said it could not read the file). A plain EPERM/EACCES there
+ * becomes an error the tutor can act on: tell the learner where to allow access, or to move the file.
+ */
+export function explainBlockedRead(error: unknown, absolute: string, platform: string = process.platform, home: string = os.homedir()): Error | null {
+	const code = (error as NodeJS.ErrnoException | undefined)?.code;
+	if (platform !== "darwin" || (code !== "EPERM" && code !== "EACCES")) return null;
+	const folder = ["Downloads", "Desktop", "Documents"].find((name) => isWithin(comparisonPath(absolute), comparisonPath(path.join(home, name)), true));
+	if (!folder) return null;
+	return new Error(
+		`macOS is blocking LearnHarness from reading the learner's ${folder} folder, so ${absolute} cannot be opened. ` +
+			"Tell the learner, in their language, to allow it in System Settings → Privacy & Security → Files and Folders → LearnHarness, " +
+			`or to move the file out of ${folder}, and then attach it again. Do not guess what the file contains.`,
+	);
+}

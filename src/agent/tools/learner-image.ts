@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { createHash } from "node:crypto";
-import { resolveSourcePath } from "./fs-shared.ts";
+import { explainBlockedRead, resolveSourcePath } from "./fs-shared.ts";
 import { detectSupportedImageMimeType, detectSupportedImageMimeTypeFromFile, type ResizedImage } from "../image-processing/index.ts";
 import { checkImageDimensions, MAX_LEARNER_IMAGE_BYTES } from "./learner-image-dimensions.ts";
 import type { ImageSnapshot } from "../../core/contracts.ts";
@@ -22,6 +22,8 @@ export async function checkLearnerImage(rawPath: string): Promise<string> {
 		if (stat.size > MAX_LEARNER_IMAGE_BYTES) throw new Error("image exceeds 25 MiB; provide a smaller image");
 		if (!await detectSupportedImageMimeTypeFromFile(absolute)) throw new Error("not a supported image (jpg, png, gif, webp, or bmp)");
 	} catch (error) {
+		const blocked = explainBlockedRead(error, absolute);
+		if (blocked) throw blocked;
 		const reason = (error as NodeJS.ErrnoException).code === "ENOENT" ? "no such file" : error instanceof Error ? error.message : String(error);
 		throw new Error(`Cannot open image ${absolute}: ${reason}`);
 	}

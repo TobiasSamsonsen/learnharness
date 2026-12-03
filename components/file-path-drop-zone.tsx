@@ -5,6 +5,7 @@ import { FileSymlinkIcon, XIcon } from "lucide-react";
 import { directoryReferencePath, quoteFilePath } from "@/src/core";
 import { appendToPrimaryInput } from "@/components/dictation";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
+import { checkAttachedFileAccess, openFileAccessSettings } from "@/components/file-access-check";
 
 export const BROWSER_NOTICE = "Local file paths can only be attached in the desktop app. You can paste a full path instead.";
 
@@ -23,6 +24,9 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 	const depth = useRef(0);
 	const [dragging, setDragging] = useState(false);
 	const [notice, setNotice] = useState("");
+	// macOS denied a guarded folder (components/file-access-check.ts): the notice gets an Open Settings button.
+	const [accessBlocked, setAccessBlocked] = useState(false);
+	const showNotice = (text: string, blocked = false) => { setNotice(text); setAccessBlocked(blocked); };
 	const hasFiles = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
 	const clearDrag = () => { depth.current = 0; setDragging(false); };
 	useEffect(() => {
@@ -96,7 +100,8 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 					setNotice("Open a chat to attach file paths.");
 					return;
 				}
-				setNotice(skipped ? "Some dropped items had no available file path." : "");
+				showNotice(skipped ? "Some dropped items had no available file path." : "");
+				void checkAttachedFileAccess(paths).then((blocked) => { if (blocked) showNotice(blocked, true); });
 			}}
 		>
 			{children}
@@ -110,7 +115,8 @@ export function FilePathDropZone({ children, className, onContentRoot }: {
 			)}
 			{notice && <div role="status" className="absolute bottom-2 left-1/2 z-50 flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-md border bg-card px-3 py-2 font-ui text-xs shadow-sm">
 				<span>{notice}</span>
-				<button type="button" aria-label="Dismiss attachment notice" onClick={() => setNotice("")} className="shrink-0 rounded-sm p-1 hover:bg-accent"><XIcon className="size-3" aria-hidden /></button>
+				{accessBlocked && <button type="button" data-testid="file-access-settings" onClick={openFileAccessSettings} className="shrink-0 rounded-sm border px-2 py-1 hover:bg-accent">Open Settings</button>}
+				<button type="button" aria-label="Dismiss attachment notice" onClick={() => showNotice("")} className="shrink-0 rounded-sm p-1 hover:bg-accent"><XIcon className="size-3" aria-hidden /></button>
 			</div>}
 		</main>
 	);

@@ -96,6 +96,10 @@ declare global {
 			getPathForFile?: (file: File) => string;
 			/** Choose one original directory path, without reading its contents. */
 			chooseAttachmentFolder?: () => Promise<string | null>;
+			/** macOS: ask for access to attached paths in Downloads/Desktop/Documents; resolves the folders still denied. */
+			checkFileAccess?: (paths: string[]) => Promise<string[]>;
+			/** macOS: open System Settings → Privacy & Security → Files and Folders. */
+			openFileAccessSettings?: () => Promise<void>;
 			/** Upstream's startup announcement (switched off in the fork: electron/main.cjs STARTUP_MESSAGES). */
 			takeStartupMessage?: () => Promise<StartupMessageOffer | null>;
 			dismissStartupMessage?: (id: string) => Promise<boolean>;
