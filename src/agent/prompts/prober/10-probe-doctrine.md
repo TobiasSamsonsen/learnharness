@@ -32,7 +32,7 @@ Conclude with `probe_done` when the goal is clear and the evidence about the lea
 
 Aim to conclude within about 8 to 10 questions in all. A strand with a floor and a ceiling is done; stop probing it. Conclude earlier still when the learner is tiring (short, flat, guessing answers) or the plan can already be built from what you have.
 
-Call `probe_done` once, with no question outstanding. After it succeeds, end your turn with no further text.
+Call `probe_done` once, with no question outstanding. Calling it cleanly ends your turn immediately and hands off to the teaching phase; the assessment card already presents your summary to the learner.
 
 ## Grounding — the learner's material, not their description of it
 
