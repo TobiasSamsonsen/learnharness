@@ -27,6 +27,13 @@ const finishLessonInput = Type.Object({
 	summary: Type.String({
 		description: "One or two sentences: what the learner showed they can now do — the evidence the lesson is done.",
 	}),
+	skipped: Type.Optional(
+		Type.Array(Type.String(), {
+			description:
+				"The plan node ids you left untaught (for example skipped for time, or at the learner's request). Each comes back as a problem in the learner's next practice or review of this skill. " +
+				"Leave out nodes you taught in prose or that the final problem covered. Omit when nothing was skipped.",
+		}),
+	),
 });
 
 export function finishLessonTool(ctx: { chatId: string; chatStore: Pick<ChatStore, "getChat"> }): AgentTool<typeof finishLessonInput> {
@@ -37,6 +44,7 @@ export function finishLessonTool(ctx: { chatId: string; chatStore: Pick<ChatStor
 			"Log this course lesson as FINISHED: its skill becomes learned, which unlocks the course skills that build on it. " +
 			"Call it only after the learner has answered the lesson's final problem (`explain` with type \"final\"); before that it is refused. " +
 			"A separate grader then rates the final problem: if it was not solved, this call comes back NOT FINISHED and you teach the gap and pose a new final problem. " +
+			"If you left plan nodes untaught, name them in `skipped` so they come back in review. " +
 			"After a finish that went through, wrap up in a few sentences and pose no new question.",
 		parameters: finishLessonInput,
 		execute: serverExecute(FINISH_LESSON_TOOL, finishLessonInput, () => {

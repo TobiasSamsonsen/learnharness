@@ -99,3 +99,34 @@ export function difficultySection(difficulty: Difficulty): string {
 	}
 	return `<difficulty>\n${lines.join("\n")}\n</difficulty>`;
 }
+
+// ─── the Short pose check (owner, 2026-12-03) ────────────────────────────────
+// A Short practice session (2026-11-30) still posed "Sett svaret inn i ligningen for å sjekke det" and the learner asked
+// twice for shorter problems. The yardstick above is prompt text; these two parts of it are countable, so the problem
+// tool refuses them: a check by substituting the answer back into the equation, and a statement split into parts.
+
+const SUBSTITUTE_BACK = [
+	/\bsett\w*\s+(?:\S+\s+){0,3}inn\s+i\s+(?:\S+\s+){0,2}(?:differensial)?(?:ligning|likning)\w*/i,
+	/\bved\s+innsetting\b/i,
+	/\b(?:substitut\w*|plug\w*)\s+(?:\S+\s+){0,3}(?:back\b|in(?:to)?\s+the\s+(?:original\s+)?(?:differential\s+)?equation)/i,
+];
+
+const PART_LABELS = [/(?:^|\n)\s*\(?a\)\s/i, /(?:^|\n)\s*\(?b\)\s/i];
+const NUMBERED_PARTS = [/(?:^|\n)\s*1[.)]\s/, /(?:^|\n)\s*2[.)]\s/];
+
+/** Why a Short problem statement is not Short (empty = fine). */
+export function shortStatementProblems(statement: string): string[] {
+	const out: string[] = [];
+	if (SUBSTITUTE_BACK.some((re) => re.test(statement))) {
+		out.push(
+			"this session is SHORT: do not ask the learner to substitute the answer back into the equation to check it. " +
+				"Drop that check, or ask for a one-glance check (one value, one point).",
+		);
+	}
+	if (PART_LABELS.every((re) => re.test(statement)) || NUMBERED_PARTS.every((re) => re.test(statement))) {
+		out.push(
+			"this session is SHORT: one problem asks for ONE result. Remove the extra parts, or pose one step of the task now and the rest as later problems.",
+		);
+	}
+	return out;
+}

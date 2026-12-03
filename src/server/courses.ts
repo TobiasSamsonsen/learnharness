@@ -69,7 +69,7 @@ import {
 } from "../core/mastery.ts";
 import { DEFAULT_LESSON_LANGUAGE, type LessonLanguage } from "../core/language.ts";
 import { materialBlock } from "../core/materials.ts";
-import { concludedProblemsOf, missesForSession, openMisses, recentSolvedForSession, type ConcludedProblem, type MissedProblem } from "../core/missed-problems.ts";
+import { concludedProblemsOf, missesForSession, openMisses, recentSolvedForSession, skippedLessonPartsOf, type ConcludedProblem, type MissedProblem } from "../core/missed-problems.ts";
 import type { PlacementSkillInfo } from "../core/placement-frontier.ts";
 import { normalizePaceNote, type Pace } from "../core/pace.ts";
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
@@ -133,7 +133,7 @@ function missedViews(open: readonly MissedProblem[], ctx: ReadContext): MissedPr
 	for (const m of open) {
 		const skills = m.skills.filter((id) => ctx.skills.has(id)).map((id) => ({ id, name: ctx.skills.get(id)!.name }));
 		if (skills.length === 0) continue;
-		out.push({ id: m.id, at: new Date(m.at).toISOString(), statement: m.statement, how: MISS_HOW[m.outcome] ?? "missed it", skills });
+		out.push({ id: m.id, at: new Date(m.at).toISOString(), statement: m.statement, how: m.skippedInLesson ? "skipped it in the lesson (not taught yet)" : (MISS_HOW[m.outcome] ?? "missed it"), skills });
 		if (out.length >= 20) break;
 	}
 	return out;
@@ -153,6 +153,8 @@ function courseEvidence(): { byCourse: Map<string, SkillEvent[]>; notes: Map<str
 			problems.set(link.courseId, [...(problems.get(link.courseId) ?? []), ...concludedProblemsOf(chat!.messages, chat!.id)]);
 		}
 		if (link.mode !== "learn") continue;
+		const skipped = skippedLessonPartsOf(chat!.messages, chat!.tree, chat!.id, link.skillIds);
+		if (skipped.length > 0) problems.set(link.courseId, [...(problems.get(link.courseId) ?? []), ...skipped]);
 		const note = finishSummaryOf(chat!.messages);
 		if (!note) continue;
 		for (const skillId of link.skillIds) {
@@ -1056,7 +1058,7 @@ export function courseForTurn(
 		missed.map((m) => ({
 			statement: m.statement,
 			skillNames: m.skills.filter((s) => link.skillIds.includes(s)).map(nameOf),
-			how: MISS_HOW[m.outcome] ?? "missed it",
+			how: m.skippedInLesson ? "skipped it in the lesson (not taught yet)" : (MISS_HOW[m.outcome] ?? "missed it"),
 			date: new Date(m.at).toISOString().slice(0, 10),
 		})),
 		recentSolved.map((s) => ({

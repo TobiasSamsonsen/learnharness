@@ -253,6 +253,10 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 	// What `send_to_user` has already delivered in the assistant group being built: a plain text that only repeats it is
 	// not shown a second time (see echoesOutput).
 	const groupOutputs: string[] = [];
+	// The message just before this one was a successful probe_done result. Its result tells the prober to end the turn with
+	// no text, and the assessment card already shows the assessment; a closing text written anyway (owner, 2026-12-03: an
+	// English re-telling of the assessment in a Norwegian session) is not shown. The record keeps it.
+	let afterProbeDone = false;
 
 	// Figures wait for the tutor (owner, 2026-11-12 — figure-show.ts): a visual/demo dispatch, its delivery and its
 	// abort stay hidden; show_figure renders the figure where the tutor calls it, joined here by job id.
@@ -268,6 +272,9 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 		const role = (m as { role?: string }).role;
 		// a new group starts wherever the view's last entry is not an assistant one
 		if (!lastAssistant()) groupOutputs.length = 0;
+		// only the message right after the result counts
+		const probeDoneBefore = afterProbeDone;
+		afterProbeDone = false;
 
 		if (compaction && m.id === compaction.details.firstKeptMessageId) {
 			out.push({
@@ -301,6 +308,7 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 
 		if (role === "toolResult") {
 			applyResultTo(findToolPart(m as LhMessage & ToolResultMessage), m as ToolResultMessage);
+			afterProbeDone = (m as ToolResultMessage).toolName === "probe_done" && !(m as ToolResultMessage).isError;
 			continue;
 		}
 
@@ -327,6 +335,8 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 			const streamingMessage = live?.streamingIds.has(m.id) === true;
 			// the turn's last message: it stopped by itself and called nothing
 			const closesTurn = assistant.stopReason === "stop" && !assistant.content.some((b) => b.type === "toolCall");
+			// right after probe_done, a message with no call is the closing text the result forbade (hidden while it streams too)
+			const textAfterProbeDone = probeDoneBefore && !assistant.content.some((b) => b.type === "toolCall");
 			for (const [contentIndex, block] of assistant.content.entries()) {
 				if (block.type === "text") {
 					// The model said it again after send_to_user: either a wording of the same message, or the turn's closing
@@ -334,6 +344,7 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 					// answer (owner, 2026-10-28: seen live, "57 m/s er riktig" twice with different words), so once the group has
 					// sent something, the final text of the turn is not shown. Mid-turn text still is, unless it echoes.
 					if (groupOutputs.length > 0 && (closesTurn || echoesOutput(block.text, groupOutputs))) continue;
+					if (textAfterProbeDone) continue;
 					rest.push({ type: "text", id: `${m.id}-t${textN++}`, text: block.text, state: "done" });
 				} else if (block.type === "thinking") {
 					// Owner ruling (2026-11-05): a SETTLED thinking block with no text is not a row. The Claude CLI omits the

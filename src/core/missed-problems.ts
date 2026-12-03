@@ -9,6 +9,8 @@
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { ProblemOutcome } from "./mastery.ts";
 import { PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
+import type { PlanTree } from "./contracts/plan.ts";
+import { FINISH_LESSON_TOOL } from "./course-session.ts";
 
 /** The outcomes that make a problem a miss. */
 const MISS_OUTCOMES = new Set<string>(["surrendered", "movedOn", "taught", "solvedWithHints"]);
@@ -24,6 +26,9 @@ export interface ConcludedProblem {
 	/** The skill ids the problem was tagged with. */
 	skills: string[];
 	outcome: ProblemOutcome;
+	/** A part of a finished lesson's plan that was never taught (skipped for time): no problem was posed, the statement
+	 *  names the plan node. */
+	skippedInLesson?: true;
 }
 
 /** A miss that is still open. */
@@ -112,4 +117,47 @@ export function recentSolvedForSession(
 		if (picked.length >= maxTotal) break;
 	}
 	return picked;
+}
+
+/**
+ * The parts of a finished Learn lesson that were skipped (owner, 2026-12-03): the plan nodes the tutor names in
+ * finish_lesson's `skipped` (left untaught, e.g. for time). The skill still counts as learned; each named node becomes
+ * a miss on the lesson's skills, so the next practice or review of them poses a problem on it, and the course page lists
+ * it. Like every miss it closes once a later problem on those skills is solved cleanly. The tutor names them because
+ * "no question tagged this node" was measured on 13 lessons and flagged 7, nearly all nodes taught in prose or covered
+ * by the final problem; only one was a real skip. Ids not in the plan are ignored.
+ */
+export function skippedLessonPartsOf(
+	messages: readonly LhMessage[],
+	tree: PlanTree | null | undefined,
+	chatId: string,
+	skillIds: readonly string[],
+): ConcludedProblem[] {
+	if (!tree || tree.nodes.length === 0 || skillIds.length === 0) return [];
+	const results = new Map<string, ToolResultMessage>();
+	for (const m of messages) {
+		if ((m as { role?: string }).role === "toolResult") results.set((m as ToolResultMessage).toolCallId, m as ToolResultMessage);
+	}
+	for (const m of messages) {
+		if ((m as { role?: string }).role !== "assistant") continue;
+		for (const block of (m as AssistantMessage).content) {
+			if (block.type !== "toolCall" || block.name !== FINISH_LESSON_TOOL) continue;
+			const result = results.get(block.id);
+			if (!result || result.isError) continue;
+			const named = (block.arguments as { skipped?: unknown } | undefined)?.skipped;
+			const ids = new Set(Array.isArray(named) ? named.filter((s): s is string => typeof s === "string") : []);
+			const at = (m as AssistantMessage).timestamp;
+			return tree.nodes
+				.filter((node) => ids.has(node.id))
+				.map((node) => ({
+					chatId,
+					at,
+					statement: `Skipped in the lesson: ${node.title}${node.summary ? ` (${node.summary})` : ""}`.slice(0, MISSED_STATEMENT_MAX),
+					skills: [...skillIds],
+					outcome: "movedOn" as ProblemOutcome,
+					skippedInLesson: true as const,
+				}));
+		}
+	}
+	return [];
 }

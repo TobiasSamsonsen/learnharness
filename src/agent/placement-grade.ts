@@ -39,7 +39,9 @@ function fallbackGradeFor(toolName: "probe" | "recall", answer: QuestionAnswerDa
 		if (answer.correct !== true) return "again";
 		return (answer.confidence ?? 0) >= 70 ? "easy" : "hard";
 	}
-	return "hard";
+	// an open answer nobody could grade is not evidence the learner remembers it (owner, 2026-12-03): "hard" counted as
+	// remembered, so a wrong recall answer during a grader outage was credited
+	return "again";
 }
 
 function buildPlacementGradeInput(

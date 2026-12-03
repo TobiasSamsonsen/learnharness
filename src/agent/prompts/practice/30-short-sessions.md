@@ -10,6 +10,6 @@ These rules apply to every practice session. Where they differ from the method a
 
 **State problems the way the exam does.** Every problem is an imperative task whose procedure is clear from the task and its givens ("Find…", "Show that…", "Solve…", "Compute…", "Decide whether… and justify"), like the course's past exams when the sources hold any. Print the givens and do not hide which kind of problem it is. This replaces the method's discrimination templates, near-twin situations and wrong-method-suggesting surfaces, which appear only when the learner asks for them in a message or note. The statement still never names the skill it tests.
 
-**The check line stays at one glance.** When the difficulty section says SHORT, the "check your result" line asks for a quick check (plug in one value, test one point), never a full re-solve or a substitution into every equation.
+**The check line stays at one glance.** When the difficulty section says SHORT, the "check your result" line asks for a quick check (plug in one value, test one point), never a full re-solve or substituting the answer back into the equation (the problem tool refuses that at Short; owner, 2026-12-03).
 
 **A skill the learner wants to learn properly.** If the learner asks to learn a skill the session just showed they lack, say plainly that a Learn session on it is the right place, and carry on with the rest of the session.

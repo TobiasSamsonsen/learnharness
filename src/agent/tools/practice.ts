@@ -33,7 +33,7 @@ import { concludeResult, invalidInputResult, problemResult } from "../tool-execu
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
 import { readSketchTool } from "./sketch.ts";
 import { noteSketchRead, sketchConcludeProblems, sketchGateOf, sketchIdsOf, type SketchGate } from "../../core/sketch-gate.ts";
-import { difficultyInfo, maxSkillsFor, type Difficulty } from "../../core/difficulty.ts";
+import { difficultyInfo, maxSkillsFor, shortStatementProblems, type Difficulty } from "../../core/difficulty.ts";
 import type { ResolvedModelSpec } from "../models.ts";
 
 
@@ -146,7 +146,10 @@ export function problemTool(
 			"Pose one practice problem. Ends the turn — the learner works in the thinking field; their thinking " +
 			"traces and answer commits arrive back as labeled messages. The modelSolution rides this call's " +
 			"arguments and stays hidden from the learner until you conclude (conclude shows it verbatim — the " +
-			"reveal needs no new field). Only one problem may be active — conclude it before posing the next.",
+			"reveal needs no new field). Only one problem may be active — conclude it before posing the next." +
+			(difficulty === "short"
+				? " This session is SHORT: one procedure and one result, no parts, and no check by substituting the answer back into the equation (a check of one value at most). Such a statement is refused."
+				: ""),
 		parameters: parameters as typeof problemInputObject,
 		executionMode: "sequential",
 		prepareArguments: (args: unknown) => {
@@ -207,7 +210,7 @@ export interface PracticeAdmissionContext {
  */
 export function admitPracticeProblem(
 	gate: PracticeGate,
-	input: { target?: string[]; skills?: unknown },
+	input: { target?: string[]; skills?: unknown; statement?: unknown },
 	graphNodes?: PracticeToolContext["graphNodes"],
 	toolName = "problem",
 	admission: PracticeAdmissionContext = {},
@@ -235,6 +238,11 @@ export function admitPracticeProblem(
 				]);
 			}
 		}
+	}
+	// SHORT (owner, 2026-12-03): the countable parts of the Short yardstick are refused at the pose, not only asked for.
+	if (difficulty === "short" && typeof input.statement === "string") {
+		const short = shortStatementProblems(input.statement);
+		if (short.length > 0) return invalidInputResult(toolName, short);
 	}
 	// TARGET VALIDATION (owner round 9, round 12): against the WHOLE graph, and ONLY when targets are present — absent
 	// means an untagged problem (topic sessions), which poses freely. A one-line rejection: the proposition list already
