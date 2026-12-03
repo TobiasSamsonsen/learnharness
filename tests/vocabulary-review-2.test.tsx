@@ -309,12 +309,16 @@ describe("findings 4 and 9: matching, both reviews' tables re-run row by row", (
 		const matcher = buildMatcher(glossary);
 		return foldLedger(resolveCoverage({ items, links }, glossary, null), glossary, [{ chatId: "c1", mode: "learn", skillIds, vocabulary: chatVocabularyOf(messages, matcher) }]);
 	};
-	it("r1 ambiguity: bit as one entry's name and another's alias: neither until linked, then both", () => {
+	it("r1 ambiguity: bit as one entry's name and another's alias: the own name wins until linked, then both (owner, 2026-12-03)", () => {
 		const bits = glossaryOf([{ material: LEC, terms: [term("bit"), term("binary digit", { aliases: ["bit"] })] }]);
 		const items = [item("t_bit", ["sk_1"]), item("t_binary~20~digit", ["sk_1"])];
 		const keys = Object.keys(bits.terms);
 		const unlinked = fold(bits, items.map((i, n) => ({ ...i, entryId: keys[n]! })), [], [say("One bit.")]);
-		assert.deepEqual([...unlinked.values()].map((l) => l.introduced), [false, false]);
+		assert.deepEqual([unlinked.get(keys.find((k) => bits.terms[k]!.term === "bit")!)!.introduced, unlinked.get(keys.find((k) => bits.terms[k]!.term === "binary digit")!)!.introduced], [true, false]);
+		// two entries listing the word only as an alias stay ambiguous
+		const aliasesOnly = glossaryOf([{ material: LEC, terms: [term("binary digit", { aliases: ["bit"] }), term("bit flag", { aliases: ["bit"] })] }]);
+		const ak = Object.keys(aliasesOnly.terms);
+		assert.deepEqual([...fold(aliasesOnly, ak.map((k) => item(k, ["sk_1"])), [], [say("One bit.")]).values()].map((l) => l.introduced), [false, false]);
 		const linked = fold(bits, items.map((i, n) => ({ ...i, entryId: keys[n]! })), [keys], [say("One bit.")]);
 		assert.deepEqual([...linked.values()].map((l) => l.introduced), [true, true]);
 	});

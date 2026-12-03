@@ -8,8 +8,9 @@
  * repeated mention. Every uncertain case below resolves to "not introduced".
  *
  *   INTRODUCED: the entry's name or one of its aliases appeared in text the learner actually saw in a session of the
- *     class, and that name is unambiguous in the class (findTermCandidates gives exactly one entry, or every candidate is
- *     in one link group). Nothing else introduces: a question's tag never does.
+ *     class, and that name is unambiguous in the class (findTermCandidates gives exactly one entry, exactly one candidate
+ *     has it as its own name (owner, 2026-12-03: own name wins over another entry's alias), or every candidate is in one
+ *     link group). Nothing else introduces: a question's tag never does.
  *   CHECKED: the learner answered (not dismissed, not refused, not skipped) a `quiz` or `explain` whose `conceptIds`
  *     resolves to the item (resolveConceptId). The best `level` reached is kept, and whether any such answer was graded
  *     right. Independent of introduced: a question tagged with a term it never names leaves the term CHECKED and NOT
@@ -514,7 +515,11 @@ export function keysForName(form: string, glossary: Pick<CoverageGlossary, "term
  *  introducing (a homonym with two or more senses eligible in the chat; each is introduced only with a sense-keyed
  *  answered check of the same chat). Pure. */
 export function namedKeys(form: string, glossary: Pick<CoverageGlossary, "terms" | "lookup">, resolved: ResolvedCoverage, chatSkills: ReadonlySet<string>): { keys: string[]; senses: string[] } {
-	const entries = findTermCandidates(glossary, form).map((c) => c.entry.id);
+	const candidates = findTermCandidates(glossary, form);
+	// an entry whose own name is the form wins over entries that only list it as an alias (owner, 2026-12-03: the digest files
+	// related words as aliases, "kontinuerlig" with the alias "kontinuitet", and the tie otherwise credited neither)
+	const own = candidates.filter((c) => matchText(normalizeName(c.entry.term)) === matchText(normalizeName(form)));
+	const entries = (own.length === 1 ? own : candidates).map((c) => c.entry.id);
 	if (entries.length === 0) return { keys: [], senses: [] };
 	if (entries.length > 1) {
 		// unambiguous only when every candidate is one linked concept

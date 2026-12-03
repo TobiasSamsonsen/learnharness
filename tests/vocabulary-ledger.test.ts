@@ -233,10 +233,10 @@ const chat = (chatId: string, messages: LhMessage[], mode: CourseMode = "learn",
 const fold = (items: CoverageItem[], links: string[][], chats: LedgerChat[]) => foldLedger(resolveCoverage({ items, links }, glossary, null), glossary, chats);
 
 describe("introduced", () => {
-	it("an ambiguous name introduces nothing; linked as one concept, it introduces both", () => {
+	it("own name wins over a case variant (owner, 2026-12-03); linked as one concept, it introduces both", () => {
 		const items = [item("t_entropy", ["sk_1"]), item("t_Entropy", ["sk_1"])];
 		const unlinked = fold(items, [], [chat("c1", [say("Here entropy grows.")])]);
-		assert.equal(unlinked.get("t_entropy")!.introduced, false);
+		assert.deepEqual([unlinked.get("t_entropy")!.introduced, unlinked.get("t_Entropy")!.introduced], [true, false]);
 		const linked = fold(items, [["t_entropy", "t_Entropy"]], [chat("c1", [say("Here entropy grows.")])]);
 		assert.equal(linked.get("t_entropy")!.introduced, true);
 		assert.equal(linked.get("t_Entropy")!.introduced, true);
