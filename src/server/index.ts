@@ -116,7 +116,10 @@ export {
 	todayCourses,
 	graphSkillLayer,
 	startCourseDraft,
+	startCourseTermMap,
 } from "./courses.ts";
+// Vocabulary coverage (ported 2026-12-03 from YasushikoX/learnharness WP5).
+export { courseTermMapping, editCourseCoverage } from "./course-vocabulary.ts";
 export { refreshModelCatalog } from "./remote-model-catalog.ts";
 export { subscriptionControlsResponse, subscriptionBrowserResponse } from "./web-subscription-http.ts";
 export { sessionCost } from "./pricing.ts";

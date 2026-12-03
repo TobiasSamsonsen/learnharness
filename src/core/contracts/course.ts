@@ -73,6 +73,99 @@ export interface CourseDraft {
 	/** The owner's change request this draft answered. */
 	feedback?: string;
 	skills: DraftSkill[];
+	/** The proposed vocabulary mapping (WP5, 2026-11-25; core/coverage-items.ts): present only on a draft made while the
+	 *  class glossary had core entries. Its items' `skills` are DRAFT KEYS ("s1"); approval turns them into skill ids. */
+	coverage?: DraftCoverage;
+}
+
+// ─── Vocabulary coverage (WP5, 2026-11-25; core/coverage-items.ts, core/coverage-ledger.ts) ─────────────────────────
+
+/** One cited sense of a glossary entry, for a word the class uses in two meanings: the material and the page of the
+ *  occurrence that defines this sense. */
+export interface CoverageSense {
+	materialId: string;
+	page: number;
+}
+
+/**
+ * One coverage item: one class-glossary entry (by its exact id, `t_…` or `c_…`), or one cited sense of it, in exactly
+ * one of two states: ASSIGNED to one or more skills (`skills`, non-empty), or EXCLUDED with a short reason (`excluded`).
+ * Its key is the entry id, or `<entryId>#<materialId>:<page>` for a sense (core/coverage-items.ts itemKey; "#" never
+ * appears in an entry id).
+ */
+export interface CoverageItem {
+	entryId: string;
+	sense?: CoverageSense;
+	/** The entry's name when the item was made: shown when the entry is no longer in the material. */
+	name: string;
+	/** Assigned: the skills that owe it (skill ids on the record, draft keys in a draft). */
+	skills?: string[];
+	/** Excluded: why (a few words). */
+	excluded?: string;
+	/** Excluded by the student's "leave N terms unassigned" at approval. */
+	leftAtApproval?: true;
+}
+
+/** One link decision a student made on a draft (DraftCoverage.linkEdits). */
+export type CoverageLinkEdit = { link: string[] } | { unlink: string };
+
+/** `CourseRecord.coverage`: the approved vocabulary mapping. Absent on every class approved without an indexed glossary.
+ *  JSON `null` is an EXPLICIT deletion (sync keeps a mapping a side merely lacks; see core/sync-merge.ts). */
+export interface CourseCoverage {
+	/** ISO — when the mapping was approved, mapped or last edited. */
+	updatedAt: string;
+	items: CoverageItem[];
+	/** Groups of item keys confirmed as ONE concept under several names (each group two or more keys, no key in two
+	 *  groups): introducing or checking one satisfies the group. Unlinked suggested duplicates stay separate items. */
+	links: string[][];
+	/** A mapping pass's proposals that would change a decision (an exclusion, a link): shown for the student to accept one
+	 *  by one; never applied by the pass itself. */
+	suggested?: CoverageSuggestions;
+	/** Earlier decisions an approval (or a removed skill) could not keep, with why: shown on the page after approval. */
+	displaced?: CoverageDropped[];
+}
+
+/** A mapping pass's proposals awaiting the student. */
+export interface CoverageSuggestions {
+	excluded: Array<{ key: string; reason: string }>;
+	links: string[][];
+}
+
+/** One earlier decision that could not be kept. */
+export interface CoverageDropped {
+	key: string;
+	name: string;
+	reason: string;
+}
+
+/** `CourseDraft.coverage`: the planner's proposal, validated against the real glossary (unknown ids dropped, listed). */
+export interface DraftCoverage {
+	items: CoverageItem[];
+	links: string[][];
+	/** Ids the planner named that are not in the class glossary: dropped, never invented. */
+	dropped: string[];
+	/** The materials whose index was incomplete when the draft was made (names). */
+	incomplete: string[];
+	/** How many core entries the planner was shown with their definition, by name only, and not at all (the input bound). */
+	shown: { full: number; names: number; omitted: number };
+	/** A mapping pass's proposals on the draft that would change a decision (see CourseCoverage.suggested). */
+	suggested?: CoverageSuggestions;
+	/** The class's earlier approved decisions were carried into this proposal (core/coverage-items.ts carryForward). That
+	 *  carry is advice for the page: approval carries again from the approved map as it is then (review 2, finding 7). */
+	carried?: true;
+	/** The approved map's fingerprint when it was carried in (core/coverage-items.ts mappingFingerprint). */
+	carriedFrom?: string;
+	/** The item keys that came from the approved map when it was carried in. */
+	carriedKeys?: string[];
+	/** The item keys the student changed on this draft (assign, unassign, exclude, remove, remap): they win over the
+	 *  approved map's item when approval carries again. */
+	edited?: string[];
+	/** The links and unlinks the student made on this draft, in order (WP5 review 3): replayed after approval carries
+	 *  again, so a link stays a link and an unlink stays an unlink whatever changed on the approved map. A removed item
+	 *  is recorded as an unlink of its key; a remap renames the key in the earlier entries. */
+	linkEdits?: CoverageLinkEdit[];
+	/** Earlier decisions the carrying could not keep, with why (moved to CourseCoverage.displaced at approval). */
+	displaced?: CoverageDropped[];
 }
 
 /** One drafting run's usage (the money channel — like ExtractionRunUsage). */
@@ -127,6 +220,11 @@ export interface CourseRecord {
 	error?: string;
 	/** Append-only planner usage log. */
 	drafts?: CourseDraftUsage[];
+	/** The approved vocabulary mapping (WP5, 2026-11-25): every core term of the class's material assigned to a skill or
+	 *  excluded. Absent = the class has no coverage behaviour at all. Moves with the approval unit in a sync. */
+	coverage?: CourseCoverage;
+	/** Why the last "Map the class's terms" pass failed. */
+	coverageError?: string;
 	/** Schema stamp — lazy v1, same rule as chat records. */
 	version?: number;
 }
@@ -153,6 +251,10 @@ export interface ChatCourseLink {
 	/** A placement session that is a RETEST: it asks only about skills not learned yet and learned skills that are due
 	 *  or fading before the exam, and a miss on a learned skill is a lapse (core/mastery.ts). */
 	retest?: boolean;
+	/** The vocabulary items LISTED to this session when it started (WP5, core/coverage-ledger.ts listVocabulary): the item
+	 *  keys its prompt shows and, for a Learn session, its whole vocabulary obligation at finish. Absent: the class had no
+	 *  vocabulary mapping when the session started, and the session owes none. */
+	vocabulary?: string[];
 }
 
 // ─── The API payloads ───────────────────────────────────────────────────────
@@ -244,6 +346,87 @@ export interface LessonResult {
 	summary: string | null;
 	/** The next skill in the course's order, when one is ready (not this skill). */
 	next: { id: string; name: string } | null;
+	/** The skill's core terms (WP5): how many it owes, how many were introduced, and the names of those left for next
+	 *  time. Absent when the class has no coverage or the skill owes no core term. */
+	coverage?: { total: number; covered: number; left: string[]; language: LessonLanguage };
+}
+
+// ─── The coverage views (WP5, 2026-11-25; server/course-coverage.ts) ─────────────────────────────────────────────────
+
+/** new: never introduced; introduced: named where the learner saw it, not checked; checked: introduced, and an answered
+ *  question tagged it; asked: an answered question tagged it but it was never named (not introduced). */
+export type CoverageTermState = "new" | "introduced" | "checked" | "asked";
+
+/** A glossary entry as the coverage screens show it. */
+export interface CoverageEntryView {
+	/** The item key (entry id, or entry id + sense). */
+	key: string;
+	name: string;
+	tier: "core" | "supporting";
+	/** The material's definition (of this sense, for a sense), or null when the material uses it without defining it. */
+	definition: string | null;
+	page: number | null;
+	/** The material the definition (or the first use) is in. */
+	material: string | null;
+}
+
+export interface CoverageTermView extends CoverageEntryView {
+	state: CoverageTermState;
+	/** The best level an answered question on it reached, and whether any answer was graded right. */
+	level?: "recall" | "apply" | "analyze" | "transfer";
+	right?: boolean;
+	/** The names it is linked with (one concept). */
+	linked?: string[];
+	/** How many finished lessons left it for later (`deferred`). */
+	deferredCount?: number;
+}
+
+/** One suggested duplicate pair, side by side, for the "same thing" action. */
+export interface CoverageDuplicateView {
+	a: CoverageEntryView;
+	b: CoverageEntryView;
+	reasons: ("alias" | "plural" | "similar_name")[];
+	linked: boolean;
+}
+
+/** GET /api/courses/[id]: `coverage`. */
+export interface CourseCoverageView {
+	/** none: the class has no indexed core term (no coverage behaviour); unmapped: it has, but no mapping was approved
+	 *  (offer "Map the class's terms"); mapped: the record carries a mapping. */
+	status: "none" | "unmapped" | "mapped";
+	/** A "Map the class's terms" pass is running. */
+	mapping: boolean;
+	error?: string;
+	language: LessonLanguage;
+	/** Per approved skill: its terms with their state, core first. */
+	skills: Record<string, { total: number; introduced: number; checked: number; terms: CoverageTermView[] }>;
+	/** Core entries of the glossary with no item (new since approval, or never mapped). */
+	unassigned: CoverageEntryView[];
+	/** Items whose entry (or sense) is no longer in the material: they count toward nothing until removed or remapped. */
+	flagged: Array<{ key: string; name: string; skills: string[] }>;
+	excluded: Array<{ key: string; name: string; reason: string }>;
+	/** A mapping pass's proposals awaiting the student, one by one. */
+	suggested?: { excluded: Array<{ key: string; name: string; reason: string }>; links: Array<{ keys: string[]; names: string[] }> };
+	/** Earlier decisions the last approval (or a removed skill) could not keep, with why. */
+	displaced?: CoverageDropped[];
+	/** Materials whose index is missing or out of date. */
+	incomplete: string[];
+	/** The pending draft's proposal, for the approval screen. */
+	draft?: {
+		/** The draft carries no proposal yet (indexing finished after drafting): every core term is unassigned. */
+		empty?: boolean;
+		/** Per draft key: its terms. */
+		skills: Record<string, CoverageEntryView[]>;
+		unassigned: CoverageEntryView[];
+		excluded: Array<{ key: string; name: string; reason: string }>;
+		duplicates: CoverageDuplicateView[];
+		dropped: string[];
+		incomplete: string[];
+		shown: DraftCoverage["shown"];
+		suggested?: { excluded: Array<{ key: string; name: string; reason: string }>; links: Array<{ keys: string[]; names: string[] }> };
+		/** Earlier decisions the draft could not carry, with why. */
+		displaced?: CoverageDropped[];
+	};
 }
 
 /** One open missed problem on the course page (owner, 2026-11-16). */
@@ -287,4 +470,6 @@ export interface CourseView {
 	sessions: Array<{ id: string; title: string; mode: CourseMode; updatedAt: string; finished?: boolean }>;
 	/** Existing skills a draft reuses, by id (to show their names). */
 	reused: Record<string, { name: string; statement: string }>;
+	/** The class's vocabulary coverage (WP5). Absent when the class has no indexed core term and no mapping. */
+	coverage?: CourseCoverageView;
 }

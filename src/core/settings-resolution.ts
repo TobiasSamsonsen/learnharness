@@ -210,6 +210,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			dictationOnline: record?.general?.dictationOnline ?? FACTORY_SETTINGS.general.dictationOnline,
 				pace: record?.general?.pace ?? FACTORY_SETTINGS.general.pace,
 			difficulty: record?.general?.difficulty ?? FACTORY_SETTINGS.general.difficulty,
+			refuseFinishWithUnintroducedTerms: record?.general?.refuseFinishWithUnintroducedTerms ?? FACTORY_SETTINGS.general.refuseFinishWithUnintroducedTerms,
 		},
 		dictation: {
 			language: record?.dictation?.language ?? FACTORY_SETTINGS.dictation.language,

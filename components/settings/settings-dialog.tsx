@@ -24,6 +24,7 @@
 import { LanguageSection } from "@/components/settings/language-section";
 import { PracticeSection } from "@/components/settings/practice-section";
 import { PaceSection } from "@/components/settings/pace-section";
+import { LessonSection } from "@/components/settings/lesson-section";
 import { LearnerSection } from "@/components/settings/learner-section";
 import {
 	createContext,
@@ -649,6 +650,10 @@ export function SettingsDialogBody({
 										onChange={(next) => void write("general", next)}
 									/>
 									<PracticeSection
+										general={record.general}
+										onChange={(next) => void write("general", next)}
+									/>
+									<LessonSection
 										general={record.general}
 										onChange={(next) => void write("general", next)}
 									/>

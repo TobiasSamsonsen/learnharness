@@ -31,6 +31,7 @@ import { createShowImageTool } from "./tools/show-image.ts";
 import { healToolRecord } from "./tools/heal.ts";
 import { verifyQuestion } from "./question-verify.ts";
 import type { GraphStore } from "../core/ports.ts";
+import type { LessonVocabulary } from "../core/vocabulary-ledger.ts";
 
 export { jobTools };
 export type { ProbeDoneContext } from "./tools/probe.ts";
@@ -199,7 +200,10 @@ function quizDescription(delta: { name: "quiz" | "probe"; nodeId: boolean; types
 		"\nExample arguments — copy the escaping exactly: inside JSON strings a LaTeX backslash is \\\\ and a newline is \\n.\n```json\n" +
 		JSON.stringify(example, null, 2) +
 		"\n```" +
-		(delta.nodeId ? " The example's nodeId is illustrative — copy an exact id from this session's plan_init." : "")
+		(delta.nodeId
+			? " The example's nodeId is illustrative — copy an exact id from this session's plan_init. Its conceptIds spells the term as the material does, " +
+				"which is the form for a session without a VOCABULARY list; when the course section lists VOCABULARY, copy the bracketed ids from it instead."
+			: "")
 	);
 }
 
@@ -478,7 +482,14 @@ export interface TeacherToolContext extends PlanToolContext {
 	/** A course Learn session (owner, 2026-11-13 — core/final-problem.ts): its one skill. Present → `explain` accepts
 	 *  type final whatever the quizzing mechanic, `finish_lesson` waits for an answered final problem, and the grader
 	 *  rates it on finish. Absent → no final problem. */
-	lesson?: { skill: { id: string; name: string }; sessionModel?: ResolvedModelSpec; /** The learned prerequisites a recall opener may test (owner, 2026-11-13). */ openerSkills?: ReadonlyArray<{ id: string; name: string }> };
+	lesson?: {
+		skill: { id: string; name: string };
+		sessionModel?: ResolvedModelSpec;
+		/** The learned prerequisites a recall opener may test (owner, 2026-11-13). */
+		openerSkills?: ReadonlyArray<{ id: string; name: string }>;
+		/** The skill's vocabulary finish check (WP5, core/vocabulary-ledger.ts); absent without coverage. */
+		vocabulary?: LessonVocabulary;
+	};
 }
 
 /**

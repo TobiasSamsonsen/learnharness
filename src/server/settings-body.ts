@@ -176,6 +176,12 @@ export function parseGeneralSettingsBody(body: unknown): SettingsBodyResult<Gene
 		}
 		settings.dictationOnline = raw.dictationOnline;
 	}
+	if (raw.refuseFinishWithUnintroducedTerms !== undefined) {
+		if (typeof raw.refuseFinishWithUnintroducedTerms !== "boolean") {
+			return { ok: false, error: "refuseFinishWithUnintroducedTerms must be a boolean" };
+		}
+		settings.refuseFinishWithUnintroducedTerms = raw.refuseFinishWithUnintroducedTerms;
+	}
 	return { ok: true, settings };
 }
 

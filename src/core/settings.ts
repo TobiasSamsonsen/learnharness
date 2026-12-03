@@ -406,6 +406,11 @@ export interface GeneralSettings {
 	pace?: Pace;
 	/** The default problem difficulty (fork addition, 2026-11-07 - core/difficulty.ts): stamped onto every new session. */
 	difficulty?: Difficulty;
+	/** Vocabulary coverage (WP5, 2026-11-25; core/vocabulary-ledger.ts): refuse a course lesson's `finish_lesson` once while
+	 *  a core term listed to it was neither introduced nor deferred. OFF by default (experimental until a trial with a real
+	 *  model measures its false refusals); the term lists, the lesson-result line and the course page's counts work without
+	 *  it. Read when a turn's agent is built, so a change applies from the next turn. */
+	refuseFinishWithUnintroducedTerms?: boolean;
 }
 
 /** One app-wide dictation preference, shared by every composer. */
@@ -676,7 +681,7 @@ export interface FactorySettings {
 
 export const FACTORY_SETTINGS: FactorySettings = {
 	version: CURRENT_SETTINGS_VERSION,
-	general: { autoUpdate: true, language: DEFAULT_LESSON_LANGUAGE, dictationEngine: DEFAULT_DICTATION_ENGINE, dictationOnline: false, pace: DEFAULT_PACE, difficulty: DEFAULT_DIFFICULTY },
+	general: { autoUpdate: true, language: DEFAULT_LESSON_LANGUAGE, dictationEngine: DEFAULT_DICTATION_ENGINE, dictationOnline: false, pace: DEFAULT_PACE, difficulty: DEFAULT_DIFFICULTY, refuseFinishWithUnintroducedTerms: false },
 	agent: { workerRequestConcurrency: 8 },
 	dictation: { language: "en" },
 	appearance: {
@@ -738,6 +743,8 @@ function sanitizeGeneral(raw: Record<string, unknown>): GeneralSettings {
 	if (dictationOnline !== undefined) out.dictationOnline = dictationOnline;
 	if (isPace(raw.pace)) out.pace = raw.pace;
 	if (isDifficulty(raw.difficulty)) out.difficulty = raw.difficulty;
+	const refuseFinish = boolOrDrop(raw.refuseFinishWithUnintroducedTerms);
+	if (refuseFinish !== undefined) out.refuseFinishWithUnintroducedTerms = refuseFinish;
 	return out;
 }
 
