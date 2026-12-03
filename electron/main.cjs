@@ -773,7 +773,7 @@ async function main() {
 	ipcMain.handle("lh:attachment:pick", (event, mode) => pickAttachmentPath(event, mode, {
 		BrowserWindow, dialog, trustedAppWindows, origin: new URL(url).origin,
 	}));
-	registerFileAccessIpc({ ipcMain, BrowserWindow, shell, trustedAppWindows, origin: new URL(url).origin });
+	registerFileAccessIpc({ ipcMain, BrowserWindow, shell, trustedAppWindows, origin: () => new URL(url).origin });
 
 	installMenu();
 

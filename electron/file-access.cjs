@@ -48,7 +48,7 @@ async function deniedProtectedFolders(paths, { platform = process.platform, home
 const PRIVACY_FILES_AND_FOLDERS = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders";
 
 function registerFileAccessIpc({ ipcMain, BrowserWindow, shell, trustedAppWindows, origin }) {
-	const trusted = (event) => trustedAppWindows.has(BrowserWindow.fromWebContents(event.sender)) && trustedSender(event, origin, BrowserWindow);
+	const trusted = (event) => trustedAppWindows.has(BrowserWindow.fromWebContents(event.sender)) && trustedSender(event, origin(), BrowserWindow);
 	ipcMain.handle("lh:file-access:check", async (event, paths) => {
 		if (!trusted(event)) throw new Error("Untrusted desktop request.");
 		return deniedProtectedFolders(paths);

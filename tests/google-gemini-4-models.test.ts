@@ -21,11 +21,12 @@ describe("Gemini 4 Hydrogen and Neon on the google provider", () => {
 		assert.deepEqual(neon?.cost, { input: 3, output: 15, cacheRead: 0.15, cacheWrite: 0 });
 	});
 
-	it("offer low, medium and high only, with no off, minimal or xhigh", () => {
+	// pi-ai 1.7.0 ships both models and maps XHIGH; its catalog entry wins over ours.
+	it("offer low through xhigh, with no off or minimal", () => {
 		for (const id of ["gemini-4-hydrogen", "gemini-4-neon"]) {
 			const model = piModels().getModel("google", id);
 			assert.ok(model);
-			assert.deepEqual(getSupportedThinkingLevels(model), ["low", "medium", "high"]);
+			assert.deepEqual(getSupportedThinkingLevels(model), ["low", "medium", "high", "xhigh"]);
 		}
 	});
 
