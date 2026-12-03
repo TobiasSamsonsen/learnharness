@@ -6,6 +6,7 @@ import { capOutput, GREP_MAX_LINE_LENGTH, truncateGrepLine } from "./fs-shared.t
 import { pdfExtract, pdfSearch } from "../subagents/pdf-ops.ts";
 import type { LessonMaterial } from "../../core/materials.ts";
 import type { MaterialStore } from "../../core/ports.ts";
+import { digestIndexLines, readMaterialDigest } from "./material-index.ts";
 
 /**
  * The source-material lookup tools (fork addition, 2026-10-24): exact
@@ -92,6 +93,13 @@ export function materialTools(ctx: MaterialToolContext): Record<string, AgentToo
 					return `Invalid regex: ${(err as Error).message}`;
 				}
 				const out: string[] = [];
+				// The whole-document index (digest.json, PDFs added since 2026-12-03): matching terms with their definition and pages.
+				const indexed = chosen.flatMap((m) => {
+					const digest = m.kind === "pdf" ? readMaterialDigest(ctx.chatId, m.id, ctx.store) : null;
+					return digest ? [{ name: m.name, digest }] : [];
+				});
+				const indexLines = digestIndexLines(indexed, query);
+				if (indexLines.length > 0) out.push(`Index of terms:\n${indexLines.join("\n")}`);
 				let hits = 0;
 				for (const m of chosen) {
 					if (hits >= MAX_HITS) break;

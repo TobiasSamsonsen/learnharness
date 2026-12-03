@@ -14,6 +14,7 @@ import {
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
 import { piEngineForSpec } from "../agent/models.ts";
 import { profileMaterial, type MaterialProfile, type MaterialProfileInput } from "../agent/subagents/material-profiler.ts";
+import { digestPdfMaterial } from "./material-digest-run.ts";
 import { fetchLink } from "../agent/tools/web.ts";
 import { materialTools } from "../agent/tools/materials.ts";
 import type { MaterialStore } from "../core/ports.ts";
@@ -193,6 +194,16 @@ function startProfile(chatId: string, material: LessonMaterial): Promise<void> {
 						...(result.pages !== undefined ? { pages: result.pages } : {}),
 						error: undefined,
 					});
+					// The whole-document index (material-digest-run.ts) runs after the profile, in the background: the material is
+					// ready without it, and material_search uses it once written. Not with a test's profiler override.
+					if (material.kind === "pdf" && !materialProfilerOverride.current) {
+						const spec = resolveRoleSpec("pdfReader", stores.settingsStore.readSettings());
+						if (spec) {
+							digestPdfMaterial(chatId, material, materialStore, { engine: piEngineForSpec(spec), abortSignal: controller.signal, chatId }).catch((err: unknown) => {
+								if (!controller.signal.aborted) console.warn(`[materials] indexing ${material.name} failed: ${err instanceof Error ? err.message : String(err)}`);
+							});
+						}
+					}
 				} catch (err) {
 					if (controller.signal.aborted) return; // removed while reading
 					const msg = err instanceof Error ? err.message : String(err);
