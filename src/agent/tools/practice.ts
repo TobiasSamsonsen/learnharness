@@ -25,7 +25,7 @@ import { grepTool } from "./grep.ts";
 import { jobTools, type JobToolContext } from "./jobs.ts";
 import { proberGraphTools, type GraphToolContext } from "./graph.ts";
 import { activeProblemOf } from "../../core/native-messages.ts";
-import { hintOutcomeProblems, practiceHintsOf, type HintSize } from "../../core/hints.ts";
+import { givenConcludeProblems, hintOutcomeProblems, practiceHintsOf, type HintSize } from "../../core/hints.ts";
 import { figureInputProblems } from "../../core/figures/index.ts";
 import { circuitSolveTool, figureGuideTool } from "./figures.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
@@ -336,7 +336,10 @@ export function concludeTool(gate: PracticeGate): AgentTool<typeof concludeInput
 			const waiting = sketchConcludeProblems(gate.sketch ?? null, input.outcome);
 			if (waiting.length > 0) return invalidInputResult("conclude", waiting);
 			// THE HINT RULE (owner, 2026-11-17): a nudge or carry from the Hint button makes a solve a hinted solve; slips alone do not.
-			const hintProblems = hintOutcomeProblems(input.outcome, input.rung, gate.hints ?? []);
+			const hintProblems = [
+				...hintOutcomeProblems(input.outcome, input.rung, gate.hints ?? []),
+				...givenConcludeProblems({ outcome: input.outcome, missClass: input.missClass ?? null, retest: input.retest }, { revealed: (gate.hints ?? []).some((h) => h.size === "reveal"), surrendered: false }),
+			];
 			if (hintProblems.length > 0) return invalidInputResult("conclude", hintProblems);
 			gate.problemActive = false;
 			return concludeResult();

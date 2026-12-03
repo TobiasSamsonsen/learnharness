@@ -13,7 +13,7 @@ import { after, describe, it } from "node:test";
 const TMP_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "lh-practice-hints-"));
 process.env.LH_DATA_DIR = TMP_DATA;
 
-const { HINT_MAX, capGradeByHint, hintOutcomeProblems, hintPrompt, parseHintReply, practiceHintEligible, practiceHintPrompt, practiceHintsOf, stripHintLabel } = await import("../src/core/hints.ts");
+const { HINT_MAX, capGradeByHint, givenConcludeProblems, hintOutcomeProblems, hintPrompt, parseHintReply, practiceHintEligible, practiceHintMarkerText, practiceHintPrompt, practiceHintsOf, stripHintLabel } = await import("../src/core/hints.ts");
 const { newPracticeHintMarker, isSideQuestionMarker } = await import("../src/core/native-messages.ts");
 const { gradesForSkills } = await import("../src/agent/subagents/grader.ts");
 const { renderProblemSpan } = await import("../src/core/practice-grading.ts");
@@ -169,11 +169,64 @@ describe("the practice hint marker", () => {
 		const text = practiceHintPrompt({ n: 2, earlier: [{ size: "slip", text: "Check the sign." }], thinking: "x=3", ink: true });
 		assert.match(text, /hint \(2 of 3\)/);
 		assert.match(text, /slip:.*nudge:|slip:[\s\S]*nudge:[\s\S]*carry:/);
-		assert.match(text, /`SIZE: slip`, `SIZE: nudge` or `SIZE: carry`/);
+		assert.match(text, /`SIZE: slip`, `SIZE: nudge`, `SIZE: carry`, `SIZE: cue` or `SIZE: reveal`/);
 		assert.match(text, /1 \(slip\): Check the sign\./);
 		assert.match(text, /x=3/);
 		assert.match(text, /CURRENT handwriting/);
 		assert.ok(!practiceHintPrompt({ n: 1, earlier: [] }).includes("CURRENT handwriting"));
+	});
+
+	it("a cue caps a recall at hard, a reveal at again", () => {
+		assert.equal(capGradeByHint("easy", "cue"), "hard");
+		assert.equal(capGradeByHint("hard", "cue"), "hard");
+		assert.equal(capGradeByHint("again", "cue"), "again");
+		assert.equal(capGradeByHint("easy", "reveal"), "again");
+		assert.equal(capGradeByHint("good", "reveal"), "again");
+	});
+
+	it("reads the cue and reveal sizes from the model's label", () => {
+		assert.deepEqual(parseHintReply("SIZE: cue\nWhere did you meet this term?"), { size: "cue", text: "Where did you meet this term?", labelled: true });
+		assert.deepEqual(parseHintReply("SIZE: reveal\nThe treaty was signed in 1648: remember it as the end of the war."), { size: "reveal", text: "The treaty was signed in 1648: remember it as the end of the war.", labelled: true });
+	});
+
+	it("a reveal is never a solve: solved and solvedWithHints are refused, taught is fine", () => {
+		const reveal = [{ size: "reveal" as const }];
+		assert.equal(hintOutcomeProblems("solved", null, reveal).length, 1);
+		assert.equal(hintOutcomeProblems("solvedWithHints", "R1", reveal).length, 1);
+		assert.equal(hintOutcomeProblems("taught", null, reveal).length, 0);
+	});
+
+	it("a cue makes a solve a hinted solve, like a nudge", () => {
+		assert.equal(hintOutcomeProblems("solved", null, [{ size: "cue" }]).length, 1);
+		assert.equal(hintOutcomeProblems("solvedWithHints", null, [{ size: "cue" }]).length, 0);
+	});
+
+	it("givenConcludeProblems: a revealed fact is taught or surrendered, retested and classed cue; a surrender needs a class", () => {
+		const given = { revealed: true, surrendered: false };
+		assert.deepEqual(givenConcludeProblems({ outcome: "taught", missClass: "cue", retest: true }, given), []);
+		assert.equal(givenConcludeProblems({ outcome: "solved", missClass: "cue", retest: true }, given).length, 1);
+		assert.equal(givenConcludeProblems({ outcome: "taught", missClass: "cue", retest: false }, given).length, 1);
+		assert.equal(givenConcludeProblems({ outcome: "taught", missClass: "execution", retest: true }, given).length, 1);
+		assert.deepEqual(givenConcludeProblems({ outcome: "solved", missClass: null, retest: false }, { revealed: false, surrendered: false }), [], "nothing given: no rule");
+		assert.equal(givenConcludeProblems({ outcome: "taught", missClass: null, retest: true }, { revealed: false, surrendered: true }).length, 1, "a surrender needs a class");
+		assert.deepEqual(givenConcludeProblems({ outcome: "surrendered", missClass: "execution", retest: true }, { revealed: false, surrendered: true }), []);
+	});
+
+	it("the reveal marker says the fact was not recalled and must be re-asked; the cue marker names a retrieval cue", () => {
+		const text = practiceHintMarkerText({ n: 2, size: "reveal", text: "The treaty was signed in 1648." });
+		assert.match(text, /NOT recalled/);
+		assert.match(text, /missClass cue and retest true/);
+		assert.match(text, /re-ask/);
+		assert.match(practiceHintMarkerText({ n: 1, size: "cue", text: "Where did you meet it?" }), /retrieval cue/);
+	});
+
+	it("the practice instruction diagnoses the gap, names the cue and reveal sizes, and lets a reveal state the answer", () => {
+		const text = practiceHintPrompt({ n: 1, earlier: [] });
+		assert.match(text, /First diagnose what is missing/);
+		assert.match(text, /RECALL GAP/);
+		assert.match(text, /cue: ONE retrieval cue/);
+		assert.match(text, /reveal: a cue already failed/);
+		assert.match(text, /A reveal is the one exception/);
 	});
 
 	it("every posed problem offers the button", () => {

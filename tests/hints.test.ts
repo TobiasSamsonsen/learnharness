@@ -53,6 +53,12 @@ describe("the instruction texts", () => {
 		assert.ok(!first.includes("has written so far"));
 	});
 
+	it("the lesson hint prompt is unchanged: no recall-gap rule, the three levels only", () => {
+		const text = hintPrompt({ n: 1, earlier: [] });
+		assert.match(text, /Give exactly one hint at this level:/);
+		assert.doesNotMatch(text, /recall|reveal|retrieval|cue|diagnose/i);
+	});
+
 	it("the tutor is told the answer was aided, and that a right one moves on with no recheck", () => {
 		assert.match(hintsNextText(1), /^He took 1 hint on this question/);
 		assert.match(hintsNextText(2), /^He took 2 hints on this question \(in `hints`\), so the answer is not unaided\./);

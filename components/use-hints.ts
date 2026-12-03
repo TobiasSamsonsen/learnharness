@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { ChatActionsContext } from "@/components/chat";
 import { pagePayload, readInk, readKept } from "@/components/sketch/ink-memory";
 import { nativeInkBridge, nativeInkEnabled } from "@/components/sketch/use-native-ink";
-import { HINT_MAX, HINT_NUDGE_MS, hintsOf, type HintSize, type SketchPayload } from "@/src/core";
+import { HINT_MAX, HINT_NUDGE_MS, HINT_SIZES, hintsOf, type HintSize, type SketchPayload } from "@/src/core";
 
 /**
  * The Hint button's state, shared by the question dock (a lesson check), the practice dock and the sketch view
@@ -19,7 +19,7 @@ import { HINT_MAX, HINT_NUDGE_MS, hintsOf, type HintSize, type SketchPayload } f
 
 export interface HintLine {
 	text: string;
-	/** A practice hint's size (slip, nudge, carry); absent on a lesson hint. */
+	/** A practice hint's size (slip, nudge, carry, cue, reveal); absent on a lesson hint. */
 	size?: HintSize;
 }
 
@@ -67,7 +67,7 @@ function practiceLinesOf(raw: unknown): HintLine[] {
 		.flatMap((h): HintLine[] => {
 			const line = h as { text?: unknown; size?: unknown } | null;
 			if (!line || typeof line.text !== "string" || line.text.trim() === "") return [];
-			const size: HintSize | undefined = line.size === "slip" || line.size === "nudge" || line.size === "carry" ? line.size : undefined;
+			const size: HintSize | undefined = (HINT_SIZES as readonly unknown[]).includes(line.size) ? (line.size as HintSize) : undefined;
 			return [size ? { text: line.text, size } : { text: line.text }];
 		})
 		.slice(0, HINT_MAX);
