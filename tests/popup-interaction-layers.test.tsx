@@ -216,9 +216,10 @@ test("separate popup registration ref preserves legacy metadata outside-pointer 
 	assert.equal(document.querySelector('[data-testid="metadata-panel"]'), null, "do not silently fix the separately deferred metadata containment behavior");
 }));
 
-function KeysSettings() {
+// Fork: the Dictation group (Deepgram key) renders only in the "dictation" scope of the keys section.
+function KeysSettings({ scope }: { scope?: "providers" | "dictation" } = {}) {
 	const [open, setOpen] = useState(true);
-	return <HostDialog open={open} onClose={() => { setOpen(false); return "closed"; }} aria-label="Settings"><KeysSection /></HostDialog>;
+	return <HostDialog open={open} onClose={() => { setOpen(false); return "closed"; }} aria-label="Settings"><KeysSection scope={scope} /></HostDialog>;
 }
 const byTest = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 async function type(id: string, value: string) {
@@ -367,7 +368,7 @@ test("ordinary credential mutations keep drafts and signal only acknowledged sav
 	const clickRow = (action: string) => click(`[data-testid="${row}-${action}"]`);
 	const draft = () => (byTest(`${row}-input`) as HTMLInputElement).value;
 	try {
-		await render(<KeysSettings />);
+		await render(<KeysSettings scope="dictation" />);
 		await clickRow("row");
 		await type(`${row}-input`, "synthetic-draft");
 		const before = reads;
@@ -397,6 +398,7 @@ test("ordinary credential mutations keep drafts and signal only acknowledged sav
 		assert.equal(document.querySelector(`[data-testid="${row}-error"]`), null);
 		assert.equal(signals, 2);
 		assert.deepEqual(writes.slice(0, 6).map(write => write.method), ["PUT", "DELETE", "PUT", "DELETE", "PUT", "DELETE"]);
+		await render(<KeysSettings key="providers-scope" />);
 
 		await chooseProvider("alpha");
 		await type("key-alpha-input", "synthetic-new-provider");
