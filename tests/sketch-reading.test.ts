@@ -333,9 +333,12 @@ describe("the dispute input", () => {
 		assert.match((marker as { content: string }).content, /sk_reading000000001.*«it was x\^3».*call read_sketch again/s);
 		// An unread sketch cannot be disputed.
 		assert.throws(() => inputAppends({ messages: [...posed(), thinking("call_p1")], kind: "practice" }, input), /has not been read/);
-		// A question waiting owns the moment.
+		// A question waiting is withdrawn by the dispute (owner, 2026-11-29): a disputed dismissal, then the marker.
 		const dangling = [...readRecord, call("q1", "quiz", { type: "check", lead: "Next.", nodeId: "n", question: "Which is even?", options: [{ label: "2", value: "a" }, { label: "3", value: "b" }], correctAnswer: "a", explanation: "E" })];
-		assert.throws(() => inputAppends({ messages: dangling, kind: "practice" }, input), /no open question/);
+		const appended = inputAppends({ messages: dangling, kind: "practice" }, input) as unknown as { role?: string; toolCallId?: string; details?: { disputed?: boolean }; customType?: string }[];
+		const withdrawn = appended.find((m) => m.role === "toolResult" && m.toolCallId === "q1");
+		assert.equal(withdrawn?.details?.disputed, true);
+		assert.equal(appended.at(-1)?.customType, "sketch-dispute");
 	});
 
 	it("reaches the model as a user message, and re-opens the sketch for replay", () => {

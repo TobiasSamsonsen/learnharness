@@ -32,7 +32,7 @@ interface Mark extends AskMark {
  */
 export function createAskAction({ onAsk }: { onAsk: (mark: AskMark) => void }): SelectionAction {
 	const markOf = (): AskMark | null => {
-		const sel = document.getSelection();
+		const sel = document.getSelection?.();
 		if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
 		return anchorFromSelection(document, sel.getRangeAt(0));
 	};
@@ -54,7 +54,7 @@ export function createAskAction({ onAsk }: { onAsk: (mark: AskMark) => void }): 
 /** What is marked right now, or null: a non-empty selection inside one lesson passage. Pure of React state.
  *  `exclude` is a region the shared selection toolbar already serves (the transcript): the floating button stays out of it. */
 export function currentMark(doc: Document, win: Window, exclude?: Element | null): Mark | null {
-	const sel = doc.getSelection();
+	const sel = doc.getSelection?.();
 	if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
 	const range = sel.getRangeAt(0);
 	const node = range.commonAncestorContainer;
