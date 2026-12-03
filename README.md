@@ -18,6 +18,8 @@
 
 This is a fork of [LearnHarness](https://github.com/amosblomqvist/learnharness) by Amos Blomqvist (AGPL-3.0). It keeps upstream's teaching engine and builds a study system around it.
 
+Some features are ported from [YasushikoX/learnharness](https://github.com/YasushikoX/learnharness), a fork of this fork (AGPL-3.0): the whole-document index of PDFs, recall-aware practice hints, the optional confidence slider, the turn-stream keepalive and the course-evidence cache.
+
 Give it a curriculum and an exam date. It drafts a map of the skills, finds where you start, teaches what is missing, schedules spaced practice, and shows how ready you are for the exam. It runs on desktop, on an Android tablet or phone with stylus handwriting, and on your Claude subscription.
 
 ![LearnHarness teaching session](docs/assets/teaching-session.png)
