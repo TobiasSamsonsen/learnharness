@@ -3,6 +3,40 @@ import { ToolCallIdUniquifier } from "./call-ids.ts";
 import type { ChatGPTRequestCycle } from "../../agent/chatgpt-request-cycle.ts";
 import { pluginQuestionLedgerFor } from "../../agent/plugin-question-tools.ts";
 
+export const TURN_KEEPALIVE_MS = 15_000;
+export const TURN_KEEPALIVE = ": ping\n\n";
+
+export function turnKeepalive(ping: () => void) {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return {
+		wrote() {
+			clearTimeout(timer);
+			timer = setTimeout(ping, TURN_KEEPALIVE_MS);
+			timer.unref?.();
+		},
+		stop() { clearTimeout(timer); },
+	};
+}
+
+/** Keepalives for a view written straight to its controller: a timer can never throw, and a view that errored or
+ *  refuses the write stops its timer for good. A ping waits while the reader still has a frame queued. */
+export function viewKeepalive(controller: Pick<ReadableStreamDefaultController<Uint8Array>, "desiredSize" | "enqueue">) {
+	const frame = new TextEncoder().encode(TURN_KEEPALIVE);
+	let stopped = false;
+	const stop = () => { stopped = true; timer.stop(); };
+	const ping = () => {
+		if (stopped) return;
+		const room = controller.desiredSize;
+		if (room === null) { stop(); return; }
+		try {
+			if (room > 0) controller.enqueue(frame);
+			timer.wrote();
+		} catch { stop(); }
+	};
+	const timer = turnKeepalive(ping);
+	return { ping, stop };
+}
+
 /**
  * THE NATIVE WIRE (Wave D, owner-approved 2026-09-26): one agent turn, streamed
  * to every view as pi AgentEvents — no translation, no part assembly. The one
@@ -310,23 +344,41 @@ export function runPiTurn(spec: PiTurnSpec): PiTurnHandle {
 	return {
 		subscribe() {
 			let sub: PiTurnSubscriber | undefined;
+			let detach: (() => void) | undefined;
 			const stream = new ReadableStream<Uint8Array>({
 				start(controller) {
 					const encoder = new TextEncoder();
 					let closed = false;
+					const keepalive = turnKeepalive(() => {
+						if (closed) return;
+						// Skip a ping while the reader has a queued frame.
+						if ((controller.desiredSize ?? 0) > 0) write(TURN_KEEPALIVE);
+						else keepalive.wrote();
+					});
+					const close = () => {
+						closed = true;
+						keepalive.stop();
+						if (sub) subscribers.delete(sub);
+					};
+					detach = () => {
+						if (closed) return;
+						close();
+					};
+					const write = (frame: string) => {
+						try {
+							controller.enqueue(encoder.encode(frame));
+							if (!settled) keepalive.wrote();
+						} catch { detach?.(); }
+					};
 					sub = {
 						push(event) {
 							if (closed) return;
-							try {
-								controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-							} catch {
-								/* reader cancelled — stop emitting, keep running */
-								closed = true;
-							}
+							try { write(`data: ${JSON.stringify(event)}\n\n`); }
+							catch { detach?.(); }
 						},
 						done() {
 							if (closed) return;
-							closed = true;
+							close();
 							try {
 								controller.enqueue(encoder.encode("data: [DONE]\n\n"));
 								controller.close();
@@ -342,6 +394,7 @@ export function runPiTurn(spec: PiTurnSpec): PiTurnHandle {
 					// in-flight message — the full content, once, never the chunk
 					// history (COMPACTION LAW).
 					subscribers.add(sub);
+					if (!settled) write(TURN_KEEPALIVE);
 					for (const event of log) sub.push(event);
 					// A subscriber that attached after settle (the unregister
 					// race) still gets the full history + [DONE].
@@ -351,7 +404,7 @@ export function runPiTurn(spec: PiTurnSpec): PiTurnHandle {
 					// THE OWNER RULING (2026-09-25): a view leaving NEVER kills
 					// the turn — only the explicit abort channel does. The turn
 					// runs on; the compacted log keeps the state for the next view.
-					if (sub) subscribers.delete(sub);
+					detach?.();
 				},
 			});
 			return stream;

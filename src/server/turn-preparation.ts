@@ -4,7 +4,7 @@
  * through handoff; only the real teacher owns replay/events. View cancellation
  * never aborts preparation or another view.
  */
-import type { PiTurnHandle } from "./pi/ui-stream.ts";
+import { viewKeepalive, type PiTurnHandle } from "./pi/ui-stream.ts";
 import { beginTurn, endTurn, handoffTurn, isTurnOwner } from "./turn-liveness.ts";
 import { registerTurn, runningTurn, settledTurnResponse, unregisterTurn } from "./turn-runs.ts";
 
@@ -30,6 +30,7 @@ export function claimPreparingTurn(chatId: string): TurnPreparation | null {
 		subscribe() {
 			let cancelled = false;
 			let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+			let heartbeat: ReturnType<typeof viewKeepalive> | undefined;
 			let resolveReady!: (reader: ReadableStreamDefaultReader<Uint8Array> | null) => void;
 			let rejectReady!: (error: unknown) => void;
 			const ready = new Promise<ReadableStreamDefaultReader<Uint8Array> | null>((resolve, reject) => {
@@ -38,6 +39,7 @@ export function claimPreparingTurn(chatId: string): TurnPreparation | null {
 			});
 			const connect = () => {
 				waiting.delete(connect);
+				heartbeat?.stop();
 				if (cancelled) return;
 				try {
 					// A handed-off handle always supplies its own replay, even if
@@ -49,9 +51,13 @@ export function claimPreparingTurn(chatId: string): TurnPreparation | null {
 				}
 			};
 			return new ReadableStream<Uint8Array>({
-				start() {
+				start(controller) {
 					if (real || finished) connect();
-					else waiting.add(connect);
+					else {
+						waiting.add(connect);
+						heartbeat = viewKeepalive(controller);
+						heartbeat.ping();
+					}
 				},
 				async pull(controller) {
 					try {
@@ -72,6 +78,7 @@ export function claimPreparingTurn(chatId: string): TurnPreparation | null {
 				},
 				async cancel(reason) {
 					cancelled = true;
+					heartbeat?.stop();
 					waiting.delete(connect);
 					resolveReady(null);
 					const source = reader;
