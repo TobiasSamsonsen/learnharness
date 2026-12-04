@@ -728,7 +728,8 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 			engine: general.engine,
 			language: chatId ? resolveLessonLanguage(lessonRef.current) : general.language,
 		});
-		if (nativeSpeechReady()) {
+		// the Deepgram engine skips the shell: picking it in Settings means Deepgram, also in the Android app (owner, 2026-12-04)
+		if (config.engine !== "deepgram" && nativeSpeechReady()) {
 			// the Android shell's on-device recognizer, streamed like a keyboard's voice typing: every partial replaces the
 			// last in the field, a final replaces its partial and stays (nothing is deferred to the end of the run)
 			const transcript = (transcriptRef.current = createLiveTranscript(() => runTarget()));
