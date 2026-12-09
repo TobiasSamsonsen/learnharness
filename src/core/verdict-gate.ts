@@ -33,7 +33,7 @@ interface CallLike {
 }
 
 export interface VerdictGateProblem {
-	kind: "missing" | "contradiction" | "advanced" | "skipped-graded" | "skipped-moved";
+	kind: "missing" | "contradiction" | "advanced" | "final-retry" | "skipped-graded" | "skipped-moved";
 	nodeId?: string;
 }
 
@@ -108,6 +108,9 @@ export function verdictGateProblem(
 	// retrieval practice on an earlier skill and moves straight into the lesson after a brief repair.
 	const prior = argsOf(callOf(history, answered.toolCallId));
 	if (prior.type === "recall" && typeof prior.skill === "string" && prior.skill.trim() !== "") return null;
+	// a missed final problem (owner, 2026-12-09): the next question is a NEW final problem, not a check, on any node
+	// (a final takes the whole skill); the repair goes in a message before it, so its lead stays unaided
+	if (prior.type === "final") return now.type === "final" ? null : { kind: "final-retry" };
 	if (typeof prior.nodeId !== "string" || prior.nodeId === "") return null;
 	const sameNode = now.nodeId === prior.nodeId;
 	const allowed = now.type === "check" || (prior.type === "recall" && now.type === "recall");
@@ -139,6 +142,12 @@ export function verdictGateReason(problem: VerdictGateProblem): string {
 			return (
 				`Refused: you set \`previous\` to skipped, so nothing was answered. The next question is the same question again: node \`${problem.nodeId}\`, ` +
 				"the same type and the same instance. Do not mention this to the learner."
+			);
+		case "final-retry":
+			return (
+				"Refused: his last answer was a final problem that was not right, so the next question is a NEW final problem: `explain` with type \"final\", " +
+				"a different case of the same size, never the one you just explained. Put the repair (what was right, what went wrong and the step he is missing, worked out) " +
+				"in a `send_to_user` message first, then pose the final with an unaided lead: no hint and no method reminder. Do not mention this to the learner."
 			);
 		case "advanced":
 			return (

@@ -53,8 +53,14 @@ export type GradeVerdict = Static<typeof gradeSchema>;
 export const LESSON_HINTS_SENTENCE =
 	"A lesson's final problem is unaided, but hints from the learner's earlier checks in the same lesson are listed under HINTS ON EARLIER CHECKS: they have no size, so size them yourself, and name `hint` as their combined weight on the lesson's skill. Grade what the final problem shows; do not lower the grade twice for the same hint.";
 
-export function graderInstructions(input: { lessonHints?: boolean }): string {
-	return input.lessonHints ? BASE_INSTRUCTIONS.replace("A slip hint never lowers a grade.", () => "A slip hint never lowers a grade. " + LESSON_HINTS_SENTENCE) : BASE_INSTRUCTIONS;
+/** Added when grading a lesson's final problem (owner, 2026-12-09): a final whose only errors are slips passes at good. */
+export const LESSON_FINAL_SLIPS_SENTENCE =
+	"This is a lesson's final problem. When its ONLY errors are mechanical slips (a plus/minus sign anywhere, also in a known derivative or formula; a dropped, miscopied or wrongly simplified constant or term; an arithmetic or copying error), and every step of the method is right and present, it is solved: grade it good, not again or hard, even when the slips make the final answer wrong and the learner did not catch them. A method error (a wrong or missing step of the procedure, the wrong approach, a misunderstood concept) is not a slip: it stays again.";
+
+export function graderInstructions(input: { lessonHints?: boolean; lessonFinal?: boolean }): string {
+	let text = input.lessonHints ? BASE_INSTRUCTIONS.replace("A slip hint never lowers a grade.", () => "A slip hint never lowers a grade. " + LESSON_HINTS_SENTENCE) : BASE_INSTRUCTIONS;
+	if (input.lessonFinal) text += "\n\n" + LESSON_FINAL_SLIPS_SENTENCE;
+	return text;
 }
 
 export interface GradeInput {
@@ -65,6 +71,8 @@ export interface GradeInput {
 	difficulty?: string;
 	/** The transcript ends with a block of hints from the lesson's earlier checks (core/final-problem.ts lessonHintsBlock). */
 	lessonHints?: boolean;
+	/** The problem is a lesson's final problem: slips alone pass at good (LESSON_FINAL_SLIPS_SENTENCE). */
+	lessonFinal?: boolean;
 }
 
 export function graderPrompt(input: GradeInput): string {

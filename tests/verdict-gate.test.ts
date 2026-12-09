@@ -68,8 +68,15 @@ describe("previous: skipped (a text answer that is not an attempt)", () => {
 		const afterTooHard = [user, assistant([final]), result("q1", "explain", { kind: "explain", text: "too hard for a crash course" })];
 		assert.equal(problem(afterTooHard, "explain", { type: "final", nodeId: "eksamen", question: "small", previous: "skipped" }), null);
 		assert.deepEqual(problem(afterTooHard, "explain", { type: "final", nodeId: "other", question: "small", previous: "skipped" }), { kind: "skipped-moved", nodeId: "eksamen" });
-		// graded wrong instead, the gate forces a repair check before any new final
-		assert.deepEqual(problem(afterTooHard, "explain", { type: "final", nodeId: "eksamen", question: "small", previous: "wrong" }), { kind: "advanced", nodeId: "eksamen" });
+		// graded wrong instead, a new final comes straight back (owner, 2026-12-09), and a check in between is refused
+		assert.equal(problem(afterTooHard, "explain", { type: "final", nodeId: "eksamen", question: "small", previous: "wrong" }), null);
+		const check = problem(afterTooHard, "explain", { type: "check", nodeId: "eksamen", previous: "wrong" });
+		assert.deepEqual(check, { kind: "final-retry" });
+		assert.match(verdictGateReason(check!), /NEW final problem/);
+		// a missed check still may not jump to a final
+		const checkCall = call("q1", "explain", { type: "check", nodeId: "n1", lead: "x", question: "q", correctAnswer: "a" });
+		const afterCheckMiss = [user, assistant([checkCall]), result("q1", "explain", { kind: "explain", text: "x" })];
+		assert.deepEqual(problem(afterCheckMiss, "explain", { type: "final", nodeId: "n1", previous: "wrong" }), { kind: "advanced", nodeId: "n1" });
 	});
 
 	it("cannot skip an answer that carries a recorded verdict", () => {

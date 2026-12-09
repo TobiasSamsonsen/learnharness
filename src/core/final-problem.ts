@@ -80,8 +80,8 @@ export const FINISH_GATE_REASON_NONE =
 	"with no hint in its lead. Call `finish_lesson` again after the learner has answered it.";
 
 export const FINISH_GATE_REASON_DONT_KNOW =
-	"Refused: the learner did not know the final problem, so the lesson is not finished. Teach the gap it showed, " +
-	"then pose a NEW final problem with `explain` and type \"final\": a different case, never the one you just explained. Call `finish_lesson` again after the learner has answered it.";
+	"Refused: the learner did not know the final problem, so the lesson is not finished: " +
+	"first write the repair in a `send_to_user` message (what was right, what went wrong, the missing step worked out), then, in the same turn, pose a NEW final problem with `explain` and type \"final\" (a different case of the same size, never the one you just explained, with an unaided lead), and call `finish_lesson` again after the answer.";
 
 export function finishGateReason(problem: "none" | "dontKnow"): string {
 	return problem === "none" ? FINISH_GATE_REASON_NONE : FINISH_GATE_REASON_DONT_KNOW;
@@ -89,8 +89,8 @@ export function finishGateReason(problem: "none" | "dontKnow"): string {
 
 /** What `finish_lesson` returns when the grader rated the final problem `again`: the finish did not go through. */
 export const FINISH_NOT_PASSED_TEXT =
-	"NOT FINISHED: the grader rated the final problem as not solved unaided, so the skill is not learned yet. Tell the learner plainly, " +
-	"teach the gap the final problem showed, then pose a NEW final problem with `explain` and type \"final\" (a different case, never the one you just explained) and call `finish_lesson` again after the answer.";
+	"NOT FINISHED: the grader rated the final problem as not solved unaided, so the skill is not learned yet. Tell the learner plainly: " +
+	"first write the repair in a `send_to_user` message (what was right, what went wrong, the missing step worked out), then, in the same turn, pose a NEW final problem with `explain` and type \"final\" (a different case of the same size, never the one you just explained, with an unaided lead), and call `finish_lesson` again after the answer.";
 
 /** The messages the grader reads for a finish: from the message that posed the newest answered final problem through
  *  the message holding the finish call. Empty when there is no such problem before the call. */

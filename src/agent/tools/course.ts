@@ -59,7 +59,7 @@ export function finishLessonTool(ctx: { chatId: string; chatStore: Pick<ChatStor
 		description:
 			"Log this course lesson as FINISHED: its skill becomes learned, which unlocks the course skills that build on it. " +
 			"Call it only after the learner has answered the lesson's final problem (`explain` with type \"final\"); before that it is refused. " +
-			"A separate grader then rates the final problem: if it was not solved, this call comes back NOT FINISHED and you teach the gap and pose a new final problem. " +
+			"A separate grader then rates the final problem: small slips alone (a sign, a dropped constant) with the right method pass; if it was not solved, this call comes back NOT FINISHED, and you write the repair in a message and pose a new final problem at once. " +
 			"If you left plan nodes untaught, name them in `skipped` so they come back in review. " +
 			"After a finish that went through, wrap up in a few sentences and pose no new question.",
 		parameters: finishLessonInput,

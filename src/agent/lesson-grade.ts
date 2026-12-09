@@ -70,7 +70,7 @@ export function lessonGradeHook(ctx: LessonGradeContext): (call: AfterToolCallCo
 			// the hints taken on the lesson's earlier checks ride after the final problem's lines (owner, 2026-11-19)
 			const hints = lessonHintsBlock(live, toolCall.id);
 			const transcript = [renderFinalProblemSpan(span, toolCall.id), hints].filter(Boolean).join("\n\n");
-			const outcome = await grader({ skills: [ctx.skill], transcript, difficulty: "final problem of a lesson", ...(hints ? { lessonHints: true } : {}) }, signal, ctx.sessionModel);
+			const outcome = await grader({ skills: [ctx.skill], transcript, difficulty: "final problem of a lesson", lessonFinal: true, ...(hints ? { lessonHints: true } : {}) }, signal, ctx.sessionModel);
 			const details = { grades: outcome.grades, ...(outcome.gradedBy ? { gradedBy: outcome.gradedBy } : {}), ...(outcome.gradeError ? { gradeError: outcome.gradeError } : {}) };
 			const grade = outcome.grades.find((g) => g.skill === ctx.skill.id)?.grade;
 			if (grade === "again") return { content: [{ type: "text", text: FINISH_NOT_PASSED_TEXT }], details, isError: true };
