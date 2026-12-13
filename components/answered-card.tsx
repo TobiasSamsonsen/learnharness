@@ -3,13 +3,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ClarifyWording } from "@/components/clarify-wording";
 import { ConfidenceRail } from "@/components/confidence-rail";
-import { GlyphMark } from "@/components/ui/glyph-mark";
+import { AnsweredOptionRow, ANSWERED_OPTION_LIST } from "@/components/question-option-presentation";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { SubmittedImages } from "./submitted-images";
 import { ThinkingBlock } from "@/components/thinking-block";
 import { useDisclosure } from "@/components/disclosure-store";
 import { PathText } from "@/components/file-path-chip";
-import { cn } from "@/lib/utils";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { FigureScope } from "@/components/figures/figure-scope";
 import { SketchReadingBody } from "@/components/artifacts/read-sketch-card";
@@ -213,53 +212,23 @@ export function AnsweredCard({ answer: savedAnswer, input, chatId, reading, mess
 			<div className={columns ? "flex min-w-0 flex-col justify-center" : "contents"}>
 
 			{((answer.options?.length ?? 0) > 0 || answer.other) && (
-				<div ref={optionsRef} className="flex flex-col gap-1.5 text-sm">
+				<div ref={optionsRef} className={ANSWERED_OPTION_LIST}>
 					{answer.options?.map((opt) => {
 						const sel = selectedIdx.has(opt.index);
 						const key = isQuiz && correctIdx.has(opt.index);
 						const letter = optionLetters.get(opt.index);
 						return (
-							<div
-								key={opt.index}
-								className={cn(
-									"flex items-center gap-2 rounded-lg border px-3 py-1.5",
-									sel && key && "border-success/60 bg-success/10",
-									sel && !key && isQuiz && "border-error/60 bg-error/10",
-									sel && !isQuiz && "border-primary bg-accent",
-									!sel && key && "border-success/40",
+							<AnsweredOptionRow key={opt.index} selected={sel} correct={isQuiz ? key : undefined} letter={letter}>
+								<ToolContentResponse>{opt.label}</ToolContentResponse>
+								{descByIndex.get(opt.index) && (
+									// Ask-option subtext (owner, 2026-10-12): same markdown path
+									// as the pending dock — LaTeX included. Quiz options carry
+									// none (owner ruling 2026-09-26); the map stays empty for them.
+									<ToolContentResponse className="lh-prose block text-xs text-muted-foreground">
+										{descByIndex.get(opt.index)}
+									</ToolContentResponse>
 								)}
-							>
-								{letter && <span data-option-letter={letter} className="w-3 shrink-0 text-center text-xs font-medium text-muted-foreground/70">{letter}</span>}
-								{isQuiz && (
-									// Zapf-Dingbats-derived SVG outlines — the exact LaTeX \ding{51}/
-									// \ding{55} hand-drawn shapes (owner, round 6); see ui/glyph-mark.
-									<span
-										aria-hidden
-										data-mark={sel && key ? "check" : sel && !key ? "x" : !sel && key ? "check" : undefined}
-										className={cn(
-											"flex shrink-0 items-center",
-											sel && key && "text-success",
-											sel && !key && "text-error",
-											!sel && key && "text-success",
-										)}
-									>
-										{/* Owner round 8: a touch smaller than the text (size-4→size-3.5,
-											   ≈14px vs the 16px row) while centered. */}
-										{(key || sel) && <GlyphMark kind={key ? "check" : "x"} className="size-3.5" />}
-									</span>
-								)}
-								<span data-answered-option-label="" className={cn(!sel && "text-muted-foreground")}>
-									<ToolContentResponse>{opt.label}</ToolContentResponse>
-									{descByIndex.get(opt.index) && (
-										// Ask-option subtext (owner, 2026-10-12): same markdown path
-										// as the pending dock — LaTeX included. Quiz options carry
-										// none (owner ruling 2026-09-26); the map stays empty for them.
-										<ToolContentResponse className="lh-prose block text-xs text-muted-foreground">
-											{descByIndex.get(opt.index)}
-										</ToolContentResponse>
-									)}
-								</span>
-							</div>
+							</AnsweredOptionRow>
 						);
 					})}
 					{/* The learner's own typed option is an OPTION — same container,

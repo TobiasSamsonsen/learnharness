@@ -40,6 +40,7 @@ import {
 } from "react";
 import { BotIcon, GraduationCapIcon, KeyIcon, KeyboardIcon, MicIcon, PaletteIcon, PlugIcon, PuzzleIcon, RefreshCwIcon, SettingsIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
 import { HostDialog } from "@/components/host-dialog";
+import { PluginIcon } from "@/components/plugin-icon";
 import { useInteractionLayers, type CloseOutcome, type CloseReason } from "@/components/interaction-layers";
 import {
 	CURRENT_SETTINGS_VERSION,
@@ -281,11 +282,11 @@ export function SettingsDialogBody({
 		if (missingPlugin) setActive(management);
 	}, [missingPlugin, management]);
 	const selected = missingPlugin ? management : active;
-	const navSections: { id: SectionId; label: string; icon?: LucideIcon; summary?: string }[] = [
+	const navSections: ({ id: SectionId; label: string; summary?: string } & ({ icon: LucideIcon } | { pluginIcon?: string }))[] = [
 		...SECTIONS,
 		{ id: "core-plugins", label: "Core plugins", icon: PlugIcon },
 		{ id: "plugins", label: "Community plugins", icon: PuzzleIcon },
-		...enabledPlugins.map(plugin => ({ id: `plugin:${plugin.info.id}` as const, label: plugin.info.manifest?.name ?? plugin.info.id })),
+		...enabledPlugins.map(({ info }) => ({ id: `plugin:${info.id}` as const, label: info.manifest?.name ?? info.id, pluginIcon: info.manifest?.icon })),
 	];
 
 	// A save may finish after its original dialog closes. Publish its
@@ -559,7 +560,8 @@ export function SettingsDialogBody({
 								}`}
 								onClick={() => setActive(s.id)}
 							>
-								{s.icon && <s.icon aria-hidden="true" focusable="false" className="size-3.5 shrink-0" />}
+								{"icon" in s ? <s.icon aria-hidden="true" focusable="false" className="size-3.5 shrink-0" />
+									: <PluginIcon name={s.pluginIcon} className="size-3.5 shrink-0" />}
 								<span className="min-w-0">{s.label}</span>
 							</button>
 							{s.id === "plugins" && <hr className="my-2 border-border" />}

@@ -16,10 +16,11 @@ import {
 	type ChatSettings,
 	type DictationEngine,
 	type LessonLanguage,
-	type LocalSttStatus,
+	type WhisperModelStatus,
 	type UserSettings,
 } from "@/src/core";
-import { deepgramListenUrl, type DictationLanguage } from "@/src/core";
+import { deepgramListenUrl, type DictationEngineId, type DictationLanguage } from "@/src/core";
+import { DictationSetupError, startDictationSession, type DictationSession } from "@/components/dictation-engines";
 import { useDictationLanguage } from "@/components/dictation-preference";
 import { setDictationActive } from "@/components/dictation-state";
 import { dispatchFocusedPluginShortcut } from "@/components/plugin-input-focus";
@@ -122,7 +123,8 @@ export { isDictationActive } from "@/components/dictation-state";
 /** Where this page's dictation runs and in which language: the default
  *  engine, and the lesson's language (the default one on a draft). */
 export interface DictationConfig {
-	engine: DictationEngine;
+	/** Upstream's engine registry (fork adds "local", the default). */
+	engine: DictationEngineId;
 	language: LessonLanguage;
 }
 
@@ -137,7 +139,7 @@ async function readLessonSettings(chatId: string | undefined): Promise<ChatSetti
 
 /** The stop-phase line while the local engine works: a first-run model
  *  download shows its progress; otherwise it is transcribing. Pure. */
-export function localStopLabel(status: LocalSttStatus | undefined): string {
+export function localStopLabel(status: WhisperModelStatus | undefined): string {
 	if (status?.state === "downloading") {
 		const pct = status.progress !== undefined ? ` ${Math.round(status.progress * 100)}%` : "";
 		return `Downloading speech model${pct}`;
@@ -434,6 +436,8 @@ export type Dictation = {
 	 * the keyless click leaves for Settings and the surface must come
 	 * back clean. */
 	clearError: () => void;
+	/** The Settings → Dictation row that fixes the last setup failure (upstream: no model, no key, no server), or null. */
+	setupRow?: string | null;
 	/** Re-send the last local recording whose transcription failed (owner,
 	 *  2026-10-25: a failure must not cost the learner the dictation);
 	 *  null when there is no such clip. A new recording or a success
@@ -457,7 +461,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 }): Dictation {
 	const primary = destination === "primary";
 	const owner = useRef(Symbol("dictation")).current;
-	const { getLanguage, getGeneral, load } = useDictationLanguage();
+	const { getLanguage, getGeneral, load, selectedEngine } = useDictationLanguage();
 	const [phase, setPhaseState] = useState<DictationPhase>("idle");
 	const phaseRef = useRef<DictationPhase>("idle");
 	const setPhase = useCallback((next: DictationPhase) => {
@@ -470,6 +474,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 	disabledRef.current = disabled;
 	const [error, setError] = useState<string | null>(null);
 	const [stopLabel, setStopLabel] = useState<string | null>(null);
+	const [setupRow, setSetupRow] = useState<string | null>(null);
 	/** Engine + language of the run in progress (or the last one): resolved at start from the shared settings read
 	 *  and this lesson's own language, and kept for the whole run (stop, retry, warm tokens). */
 	const runConfigRef = useRef<DictationConfig>({ engine: DEFAULT_DICTATION_ENGINE, language: DEFAULT_LESSON_LANGUAGE });
@@ -490,6 +495,11 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 	/** The Android shell's speech recognizer run (docs/android/m12-plan.md step 6): when the shell answers the probe,
 	 *  dictation uses it instead of any engine above — no microphone capture, no server round trip. */
 	const nativeRef = useRef<NativeSpeechRun | null>(null);
+	/** Upstream's batch engines (Parakeet, a custom server, OpenAI, Groq): the run's audio goes to this session; its text lands at stop. */
+	const batchRef = useRef<DictationSession | null>(null);
+	const flushRef = useRef<(() => void) | null>(null);
+	/** stop() for the batch session's ten-minute limit (stop is declared after start). */
+	const stopRef = useRef<() => void>(() => {});
 	/** True while the native run uses the online recognizer (the learner's opt-in and no offline pack): the bar says so. */
 	const [online, setOnline] = useState(false);
 	/** What that run has put in the field so far: its live partial and its finals (Esc takes them back out). */
@@ -502,15 +512,12 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 	}, [chatId]);
 	useEffect(refreshLesson, [refreshLesson]);
 	/** Pre-mint for a Deepgram page (mitigation D) — silent if keyless. The engine comes from the shared settings read. */
-	const warmForEngine = useCallback(() => {
-		void getGeneral().then((g) => {
-			if (g.engine === "deepgram") warmTokens.refresh();
-		});
-	}, [getGeneral]);
-	useEffect(warmForEngine, [warmForEngine]);
+	// The cached read (upstream: navigation never rereads a confirmed preference); a recording's start confirms afresh.
+	useEffect(() => { void load().catch(() => {}); }, [load]);
+	useEffect(() => { if (selectedEngine === "deepgram") warmTokens.refresh(); }, [selectedEngine]);
 	useSettingsSaved((section) => {
 		if (section === "lesson") refreshLesson();
-		if (section === "general") void load(true).catch(() => {}).then(warmForEngine);
+		if (section === "general") void load(true).catch(() => {});
 	});
 	/** Latest RMS from the worklet — the meter samples this (dictate pattern). */
 	const levelRef = useRef(0);
@@ -564,19 +571,23 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 	}, []);
 
 	/** Full teardown of one run's machinery. Idempotent; generation-guarded by callers. */
-	const cleanup = useCallback((warmNext = true) => {
+	const cleanup = useCallback((warmNext = true, failed?: { error: unknown }) => {
 		const endGen = ++genRef.current;
 		setOnline(false);
 		nativeRef.current?.dispose();
 		nativeRef.current = null;
+		batchRef.current?.cancel(); // a finished session has settled already; an aborted one's late text goes nowhere
+		batchRef.current = null;
+		flushRef.current = null;
 		transcriptRef.current?.settle(); // what is in the field stays
 		transcriptRef.current = null;
 		let appended: unknown;
 		// A second cleanup (cancel/dispose) cannot turn an unfinished async
 		// append into a successful finish: that would send the old draft.
+		// `failed` (upstream): a batch transcription that failed rejects the waiting submit too, so it never sends without the dictation.
 		let failure: { error: unknown } | null = appendPendingRef.current
 			? { error: new DOMException("Dictation transcript delivery canceled", "AbortError") }
-			: null;
+			: (failed ?? null);
 		appendPendingRef.current = false;
 		try {
 			appended = flush(); // exactly one append, after the final transcript
@@ -630,7 +641,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 			appendPendingRef.current = true;
 			setPhase("stopping");
 			// Both branches consume the promise, including stop-without-finish.
-			void Promise.resolve(appended).then(() => complete(null), (error: unknown) => complete({ error }));
+			void Promise.resolve(appended).then(() => complete(failure), (error: unknown) => complete({ error }));
 		} else complete(failure);
 	}, [flush, owner, setPhase]);
 
@@ -685,14 +696,11 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 							if (gen === genRef.current) openSocket(gen, t, language);
 						})
 						.catch(() => {
-							if (gen === genRef.current) {
-								setError("Deepgram reconnect failed");
-								cleanup();
-							}
+							if (gen === genRef.current) cleanup(true, { error: new Error("Deepgram reconnect failed") });
 						});
 				} else {
-					setError(`Deepgram connection lost (${ev.code})`);
-					cleanup();
+					// upstream: the finalized words still land, and a waiting submit is refused (it must not send without the rest)
+					cleanup(true, { error: new Error(`Deepgram connection lost (${ev.code})`) });
 				}
 			});
 		},
@@ -712,6 +720,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		recordingTarget = target.append;
 		setDictationActive(true);
 		setError(null);
+		setSetupRow(null);
 		// a new recording replaces a failed one's retry
 		failedClipRef.current = null;
 		setCanRetry(false);
@@ -722,14 +731,22 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		pendingRef.current = []; // fresh run, fresh queue (mitigation A)
 		const gen = ++genRef.current;
 		// the engine and default language come from the shared settings read: a start waits for it to settle
-		const general = await getGeneral();
+		let general: Awaited<ReturnType<typeof getGeneral>>;
+		try {
+			general = await getGeneral();
+		} catch (e) {
+			// fail closed (owner, 2026-12-13): no confirmed engine, no microphone
+			if (gen === genRef.current) cleanup(false, { error: e instanceof Error ? e : new Error("Could not load dictation settings. Try again.") });
+			return;
+		}
 		if (gen !== genRef.current) return;
 		const config = (runConfigRef.current = {
 			engine: general.engine,
 			language: chatId ? resolveLessonLanguage(lessonRef.current) : general.language,
 		});
-		// the Deepgram engine skips the shell: picking it in Settings means Deepgram, also in the Android app (owner, 2026-12-04)
-		if (config.engine !== "deepgram" && nativeSpeechReady()) {
+		// only the Local engine uses the shell's recognizer: picking another engine in Settings means that engine, also in the
+		// Android app (owner, 2026-12-04, for Deepgram; the same rule for upstream's engines since 2026-12-13)
+		if (config.engine === "local" && nativeSpeechReady()) {
 			// the Android shell's on-device recognizer, streamed like a keyboard's voice typing: every partial replaces the
 			// last in the field, a final replaces its partial and stays (nothing is deferred to the end of the run)
 			const transcript = (transcriptRef.current = createLiveTranscript(() => runTarget()));
@@ -761,6 +778,25 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 			return;
 		}
 		const local = config.engine === "local";
+		// upstream's batch engines: refuse a missing setup (no model, no key, no server) before the mic opens; no other
+		// engine is tried. The audio is sent when the learner stops.
+		const batch = !local && config.engine !== "deepgram";
+		if (batch) {
+			try {
+				batchRef.current = await startDictationSession(general.config, {
+					ready: () => {},
+					limit: () => { if (gen === genRef.current) stopRef.current(); },
+				}, AbortSignal.timeout(15_000));
+			} catch (e) {
+				if (gen !== genRef.current) return;
+				setError(e instanceof Error ? e.message : "Dictation is not set up");
+				setSetupRow(e instanceof DictationSetupError ? e.row : null);
+				cleanup();
+				return;
+			}
+			if (gen !== genRef.current) { batchRef.current?.cancel(); return; }
+			batchRef.current.connect();
+		}
 		if (local) {
 			// live: each piece is transcribed while the learner keeps talking,
 			// and lands in whichever field holds the dictation claim right then
@@ -796,7 +832,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		}
 		// the Deepgram engine's language is the global dictation setting; the local engine opens no socket
 		let language: DictationLanguage = "en";
-		if (!local) {
+		if (!local && !batch) {
 			try {
 				language = await getLanguage();
 			} catch (e) {
@@ -814,7 +850,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		// the token runs concurrently with it. 127.0.0.1 is a secure
 		// context, so getUserMedia works without TLS; macOS TCC prompts on
 		// first use.
-		const tokenPromise = local ? Promise.resolve("") : warmTokens.mint();
+		const tokenPromise = local || batch ? Promise.resolve("") : warmTokens.mint();
 		tokenPromise.catch(() => {}); // surfaced below; no unhandled rejection
 		const micPromise = navigator.mediaDevices.getUserMedia({
 			audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -841,9 +877,15 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 				if (gen !== genRef.current) return;
 				// `buffer` is the worklet's Int16Array frame (ArrayBuffer-compatible for ws.send)
 				const msg = e.data as { type: string; rms?: number; buffer?: Int16Array<ArrayBuffer> };
-				if (msg.type === "level") {
+				if (msg.type === "flushed") {
+					flushRef.current?.(); // upstream: the worklet drained its last frame (batch stop)
+				} else if (msg.type === "level") {
 					levelRef.current = msg.rms ?? 0; // never reset to zero (dictate pattern)
 				} else if (msg.type === "audio") {
+					if (batch) {
+						batchRef.current?.push(msg.buffer!);
+						return;
+					}
 					if (local) {
 						// a pause after enough speech ends a piece: off to the GPU now
 						const piece = segmenterRef.current?.push(msg.buffer!);
@@ -879,7 +921,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 			return;
 		}
 		if (gen !== genRef.current) return;
-		if (local) {
+		if (local || batch) {
 			setPhase("recording"); // no socket: a live capture graph IS recording
 			return;
 		}
@@ -914,7 +956,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 			setStopLabel(localStopLabel(undefined));
 			const poll = setInterval(() => {
 				fetch("/api/stt/local")
-					.then((r) => r.json() as Promise<{ models?: LocalSttStatus[] }>)
+					.then((r) => r.json() as Promise<{ models?: WhisperModelStatus[] }>)
 					.then((b) => {
 						if (gen === genRef.current) setStopLabel(localStopLabel(b.models?.find((m) => m.language === language)));
 					})
@@ -963,6 +1005,31 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		streamRef.current = null;
 		sourceRef.current?.disconnect();
 		sourceRef.current = null;
+		const worklet = workletRef.current;
+		const session = batchRef.current;
+		if (session) {
+			// upstream's batch engines: drain the worklet's last short frame first (the tail of the speech), then the whole
+			// recording is transcribed; its text joins the buffer cleanup flushes, and a failure rejects the waiting submit
+			setStopLabel("Transcribing");
+			const finishBatch = () => {
+				flushRef.current = null;
+				if (gen !== genRef.current) return;
+				worklet?.disconnect();
+				if (workletRef.current === worklet) workletRef.current = null;
+				session.finish();
+				void session.result.then(
+					(text) => { if (gen !== genRef.current) return; if (text) bufferRef.current.push(text); cleanup(); },
+					(e: unknown) => { if (gen === genRef.current) cleanup(true, { error: e instanceof Error ? e : new Error("Transcription failed") }); },
+				);
+			};
+			if (!worklet || typeof worklet.port.postMessage !== "function") { finishBatch(); return; }
+			const timer = setTimeout(() => {
+				if (gen === genRef.current && flushRef.current) cleanup(true, { error: new Error("Could not finish audio capture") });
+			}, 1000);
+			flushRef.current = () => { clearTimeout(timer); finishBatch(); };
+			worklet.port.postMessage({ type: "flush" });
+			return;
+		}
 		workletRef.current?.disconnect();
 		workletRef.current = null;
 
@@ -988,6 +1055,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 			cleanup();
 		}
 	}, [cleanup, setPhase, transcribeLocalRun]);
+	stopRef.current = stop;
 
 	const cancel = useCallback(() => {
 		if (phaseRef.current === "idle") return;
@@ -996,6 +1064,8 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		// flush already underway is abandoned (its timer is cleared inside).
 		bufferRef.current = [];
 		nativeRef.current?.cancel(); // the shell stops listening and nothing more arrives
+		batchRef.current?.cancel(); // a batch run's audio is dropped, nothing is sent
+		batchRef.current = null;
 		transcriptRef.current?.discard(); // the live partial and the finals of this run come back out of the field
 		// A live run (owner, 2026-10-25): nothing more lands, and the pieces
 		// it already added are taken back out, newest first, from the field
@@ -1048,6 +1118,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		recordingTarget = target.append;
 		setDictationActive(true);
 		setError(null);
+		setSetupRow(null);
 		bufferRef.current = [];
 		setPhase("stopping");
 		void transcribeLocalRun(++genRef.current, failed);
@@ -1088,7 +1159,8 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		stop,
 		finish,
 		cancel,
-		clearError: () => setError(null),
+		setupRow,
+		clearError: () => { setError(null); setSetupRow(null); },
 		retry: canRetry && phase === "idle" ? retry : null,
 	};
 }
@@ -1111,7 +1183,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
  * the meter across whatever width the edge has free.
  */
 export function DictationBar({ dictation, compact = false, disabled = false }: { dictation: Dictation; compact?: boolean; disabled?: boolean }) {
-	const { phase, error, levelRef, toggle, active, clearError, blocked } = dictation;
+	const { phase, error, levelRef, toggle, active, clearError, blocked, setupRow } = dictation;
 	const { open: openSettings } = useSettingsDialog();
 	/** The keyless click (zero-keys wave, owner dictation trio): the errored
 	 *  idle button deep-links Settings → Keys → the Deepgram row and clears
@@ -1176,6 +1248,10 @@ export function DictationBar({ dictation, compact = false, disabled = false }: {
 						if (keyless) {
 							clearError();
 							openSettings("dictation", DEEPGRAM_KEY_ID);
+						} else if (setupRow) {
+							// upstream's engines: a missing model, key or server opens the row that fixes it
+							clearError();
+							openSettings("dictation", setupRow === "dictation" ? undefined : setupRow);
 						} else if (toSettings) {
 							clearError();
 							openSettings("dictation");

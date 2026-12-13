@@ -40,36 +40,34 @@ describe("lesson language — render", () => {
 		const html = renderToStaticMarkup(
 			<>
 				<LanguageSection general={{ language: "nb", dictationEngine: "local" }} onChange={() => {}} />
-				<DictationEngineRows general={{ language: "nb", dictationEngine: "local" }} onChange={() => {}} />
+				<DictationEngineRows general={{ language: "nb" }} engine="local" onChange={() => {}} />
 			</>,
 		);
 		assert.match(html, /data-testid="select-default-language"/);
 		assert.match(html, /<option value="nb" selected="">Norsk \(bokmål\)<\/option>/);
-		assert.match(html, /<option value="local" selected="">Local<\/option>/);
-		assert.match(html, /audio never leaves the machine/);
+		// the engine picker is upstream's (dictation-settings.tsx) since the 2026-12-13 merge
 	});
 
 	it("settings: the online-dictation opt-in shows only in the Android shell, off by default, and says what it sends", () => {
-		const off = renderToStaticMarkup(<DictationEngineRows general={{}} onChange={() => {}} onlineRow />);
+		const off = renderToStaticMarkup(<DictationEngineRows general={{}} engine="local" onChange={() => {}} onlineRow />);
 		assert.match(off, /data-testid="row-dictation-online"/);
 		assert.match(off, /audio is sent to Google/);
 		assert.match(off, /English stays on the device/);
 		assert.match(off, /aria-checked="false"/, "off until the learner turns it on");
-		const on = renderToStaticMarkup(<DictationEngineRows general={{ dictationOnline: true }} onChange={() => {}} onlineRow />);
+		const on = renderToStaticMarkup(<DictationEngineRows general={{ dictationOnline: true }} engine="local" onChange={() => {}} onlineRow />);
 		assert.match(on, /aria-checked="true"/);
-		const web = renderToStaticMarkup(<DictationEngineRows general={{}} onChange={() => {}} />);
+		const web = renderToStaticMarkup(<DictationEngineRows general={{}} engine="local" onChange={() => {}} />);
 		assert.doesNotMatch(web, /row-dictation-online/, "no shell, no row");
 	});
 
-	it("settings: the Deepgram engine explains its key requirement", () => {
+	it("settings: another engine hides the Local rows, also the Android online opt-in", () => {
 		const html = renderToStaticMarkup(
 			<>
-				<LanguageSection general={{ dictationEngine: "deepgram" }} onChange={() => {}} />
-				<DictationEngineRows general={{ dictationEngine: "deepgram" }} onChange={() => {}} />
+				<LanguageSection general={{}} onChange={() => {}} />
+				<DictationEngineRows general={{ dictationOnline: true }} engine="deepgram" onChange={() => {}} onlineRow />
 			</>,
 		);
-		assert.match(html, /<option value="deepgram" selected="">/);
-		assert.match(html, /needs the Deepgram key/);
+		assert.doesNotMatch(html, /row-dictation-online/);
 		assert.match(html, /<option value="en" selected="">English<\/option>/, "absent language = English");
 	});
 });

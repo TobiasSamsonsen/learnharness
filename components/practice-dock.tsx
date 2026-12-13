@@ -20,6 +20,7 @@ import { pagePayload, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { useKeptPage } from "@/components/sketch/kept-page";
 import { hintLabel, useHints } from "@/components/use-hints";
 import { SketchView } from "@/components/sketch/sketch-view";
+import { LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
 import { cn } from "@/lib/utils";
 import { CONFIDENCE_STOPS, repairMathForDisplay, SketchPayloadError, type SketchPayload, type SketchRef } from "@/src/core";
 
@@ -117,6 +118,7 @@ export function PracticeDock({
 	sketchAvailable = false,
 }: PracticeDockProps) {
 	const controller = useOptionalInteractionLayers();
+	const clipboard = useLearnerImageClipboard(Boolean(expanded && onPrepareSubmission && !customInput));
 	const rootRef = useRef<HTMLElement>(null);
 	const [nativeThinking, setNativeThinking] = useState("");
 	const custom = useRef(customInput); custom.current = customInput;
@@ -182,7 +184,7 @@ export function PracticeDock({
 		const read = () => (customInput ? thinkingRef.current : thinkingRef.current.trim());
 		prepare(() => { capturedRevision = editRevision.current; return read(); }, captured => {
 			if (editRevision.current === capturedRevision && read() === captured) { thinkingRef.current = ""; setThinking(""); }
-		}, mark);
+		}, customInput ? undefined : clipboard.capture, mark);
 	};
 
 	/** Submit (the button, or Enter). A plugin's own editor goes straight through its prepare; the native field asks for the
@@ -194,7 +196,7 @@ export function PracticeDock({
 			runPrepare(customInput.prepare);
 			return;
 		}
-		if (thinkingRef.current.trim().length === 0 && !photo && !hasPendingInput) return;
+		if (thinkingRef.current.trim().length === 0 && !photo && !hasPendingInput && !clipboard.images.length) return;
 		setAsking(true);
 	};
 
@@ -202,10 +204,11 @@ export function PracticeDock({
 	const send = (mark: ThinkingMark) => {
 		if (compactionRunning || preparing) return;
 		const text = thinkingRef.current.trim();
-		if (text.length === 0 && !photo && !hasPendingInput) return;
+		if (text.length === 0 && !photo && !hasPendingInput && !clipboard.images.length) return;
 		setAsking(false);
 		const hasInk = attach && (ink.strokes.length > 0 || keptSketch !== null);
-		if (hasPendingInput && (photo || hasInk)) {
+		// Pasted clipboard images (upstream) ride the same host capture step as an adapter's images.
+		if ((hasPendingInput || clipboard.images.length > 0) && (photo || hasInk)) {
 			// A thinking carries a sketch OR images, never both (the input contract says so too).
 			setSketchError("A sketch and attached images can't be sent together — remove one.");
 			return;
@@ -331,7 +334,9 @@ export function PracticeDock({
 				<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 					YOUR THINKING
 				</div>
+				<LearnerImageStrip clipboard={clipboard} />
 				<PathInput
+					onPasteImages={clipboard.onPasteImages}
 					value={thinking}
 					onValueChange={(value) => {
 						thinkingRef.current = value; editRevision.current++;
@@ -482,7 +487,7 @@ export function PracticeDock({
 						<Button
 							type="button"
 							data-testid="practice-send"
-							disabled={(customInput ? !customInput.ready : (!thinking.trim() && !photo && !hasPendingInput)) || compactionRunning || preparing}
+							disabled={(customInput ? !customInput.ready : (!thinking.trim() && !photo && !hasPendingInput && !clipboard.images.length)) || compactionRunning || preparing}
 							onClick={() => submit()}
 							className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
 						>

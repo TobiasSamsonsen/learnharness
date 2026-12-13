@@ -36,7 +36,8 @@ import { LESSON_LANGUAGES, isDictationEngine, isLessonLanguage } from "../core/l
 import { PACES, PACE_NOTE_MAX, isPace, normalizePaceNote, type Pace } from "../core/pace.ts";
 import { DIFFICULTIES, isDifficulty, type Difficulty } from "../core/difficulty.ts";
 import { isSearchEngineId, SEARCH_ENGINES } from "../core/search.ts";
-import { isDictationLanguage } from "../core/dictation.ts";
+import { isDictationLanguage, isDictationEngineId, isGroqDictationModel } from "../core/dictation.ts";
+import { normalizeBaseUrl, sanitizeDictationSettings } from "../core/settings.ts";
 import { parseFileAccessSettings } from "../core/file-access.ts";
 import { LEARNER_NOTE_MAX, normalizeLearnerNote, parseLearnerApplied, type LearnerSettings } from "../core/learner.ts";
 
@@ -207,6 +208,11 @@ export function parseSyncSettingsBody(body: unknown): SettingsBodyResult<{ repo?
 	const parsed = parseRepo(raw.repo);
 	if (!parsed) return { ok: false, error: "repo must look like owner/repo" };
 	return { ok: true, settings: { repo: `${parsed.owner}/${parsed.repo}`, ...sources } };
+}
+
+/** antigravity: explicit app-wide opt-in. Empty section resets to off. */
+export function parseAntigravitySettingsBody(body: unknown): SettingsBodyResult<{ enabled?: boolean }> {
+	return parseClaudeCodeSettingsBody(body);
 }
 
 /** agent.models: only the six known background roles; each override's
@@ -605,13 +611,16 @@ export function parseLearnerSettingsBody(body: unknown): SettingsBodyResult<Lear
 	return { ok: true, settings };
 }
 
-/** dictation: { language?: one of Nova-3's supported language codes } */
+/** Dictation preferences replace the whole section, like other settings. */
 export function parseDictationSettingsBody(body: unknown): SettingsBodyResult<DictationSettings> {
 	const raw = asRecord(body);
 	if (!raw) return { ok: false, error: "Invalid JSON body" };
-	if (raw.language === undefined) return { ok: true, settings: {} };
-	if (!isDictationLanguage(raw.language)) return { ok: false, error: "Unsupported dictation language" };
-	return { ok: true, settings: { language: raw.language } };
+	if (raw.language !== undefined && !isDictationLanguage(raw.language)) return { ok: false, error: "Unsupported dictation language" };
+	if (raw.engine !== undefined && !isDictationEngineId(raw.engine)) return { ok: false, error: "Unsupported dictation engine" };
+	if (raw.groqModel !== undefined && !isGroqDictationModel(raw.groqModel)) return { ok: false, error: "Unsupported Groq dictation model" };
+	if (raw.customBaseUrl !== undefined && (typeof raw.customBaseUrl !== "string" || raw.customBaseUrl.length > 2048 || (raw.customBaseUrl.trim() && !normalizeBaseUrl(raw.customBaseUrl)))) return { ok: false, error: "Invalid transcription server base URL" };
+	if (raw.customModel !== undefined && (typeof raw.customModel !== "string" || raw.customModel.length > 256)) return { ok: false, error: "Invalid transcription model name" };
+	return { ok: true, settings: sanitizeDictationSettings(raw) };
 }
 
 /** The custom endpoint's per-model pins (PATCH /api/custom-provider): the
@@ -667,6 +676,7 @@ export const SETTINGS_SECTIONS = {
 	dictation: parseDictationSettingsBody,
 	claudeCode: parseClaudeCodeSettingsBody,
 	sync: parseSyncSettingsBody,
+	antigravity: parseAntigravitySettingsBody,
 } as const;
 
 export type SettingsSectionName = keyof typeof SETTINGS_SECTIONS;

@@ -9,7 +9,9 @@ import { useCamera } from "@/components/use-camera";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
 import { enterSends, useEnterSubmits } from "@/components/enter-submits";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { isInteractionScopeEligible, isPluginWidgetLocalKey } from "./plugin-input-focus";
+import { composingQuestionKey, pluginQuestionKeySuppressed } from "./plugin-question-keys";
+import { rightPanelOrigin } from "./right-panel-state";
 import { PathInput, pathInputClassName } from "@/components/path-input";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { ToolContentResponse } from "@/components/ai-elements/message";
@@ -61,6 +63,10 @@ import { ConfidenceButtons } from "@/components/confidence-buttons";
 import { ConfidenceSlider } from "@/components/confidence-slider";
 import { useAppearance } from "@/components/settings/appearance";
 import type { PrepareBuiltinSubmission } from "./plugin-submission-adapters";
+import { LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
+import type { ClipboardImageDraft } from "./clipboard-images";
+import { ConfidenceControl, QC_CONFIDENCE_ROW, QC_CONFIDENCE_LABEL, QC_CONFIDENCE_TRACK, QC_CONFIDENCE_VALUE } from "@/components/confidence-rail";
+import { QuestionOptionRow, QuestionOptionMark, QC_OPTION_LIST, QC_OPTION_ROW, QC_OPTION_MARK, QC_OPTION_LABEL, QC_OPTION_LETTER, QC_NUMBER_HINT } from "@/components/question-option-presentation";
 import {
 	ANSWER_COLUMN_FRAME,
 	ANSWER_OPTIONS_PAD,
@@ -82,10 +88,6 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 const QC_LABEL = "mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground";
 const QC_QUESTION = "mb-3 font-medium";
 const QC_CONTEXT = "mb-3 text-sm text-muted-foreground";
-const QC_OPTION_LIST = "flex flex-col gap-2 pb-2";
-const QC_OPTION_ROW = "flex items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors";
-const QC_OPTION_MARK = "flex size-4 shrink-0 items-center justify-center border";
-const QC_OPTION_LETTER = "text-[0.625rem] font-medium leading-none";
 const QC_OTHER_INPUT = "lh-input w-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground";
 const OTHER_PLACEHOLDER = "Type your own answer…";
 // The fork's landscape two-pane dock (owner, 2026-11-10; CSS container queries): used while the adaptive layout is off.
@@ -136,17 +138,23 @@ export function questionCardStandIn(doc: Document, c: QuestionCardContent): { qu
 	if (c.context) question.append(el("div", QC_CONTEXT, ...contents(c.context)));
 	const mark = (round: boolean) => el("span", cn(QC_OPTION_MARK, round ? "rounded-full" : "rounded-sm", "border-muted-foreground/40"));
 	const list = el("div", QC_OPTION_LIST);
+	// Number hints mirror the live rows exactly: the same classes, one per
+	// option up to 9, and the trailing rows only while options are under 9.
+	const hint = (n: number, last: boolean) => el("kbd", cn(last && "order-last", QC_NUMBER_HINT), String(n));
+	const trailingHint = c.options.length < 9;
 	for (const [i, option] of c.options.entries()) {
 		const icon = mark(!c.multiSelect);
 		const letter = c.optionLetters?.[i];
 		if (letter) icon.append(el("span", QC_OPTION_LETTER, letter));
-		list.append(el("button", QC_OPTION_ROW, icon, el("span", "", ...contents(option))));
+		const numbered = i < 9 ? [hint(i + 1, true)] : [];
+		list.append(el("button", QC_OPTION_ROW, icon, ...numbered, el("span", QC_OPTION_LABEL, ...contents(option))));
 	}
 	if (c.kind === "ask") {
 		const input = el("div", cn(pathInputClassName(true), QC_OTHER_INPUT));
 		input.dataset.empty = "true";
 		input.dataset.placeholder = OTHER_PLACEHOLDER;
-		list.append(el("div", cn(QC_OPTION_ROW, "border-dashed"), mark(!c.multiSelect), input));
+		list.append(el("div", cn(QC_OPTION_ROW, "border-dashed"), mark(!c.multiSelect),
+			...(trailingHint ? [hint(c.options.length + 1, true)] : []), input));
 	}
 	const options = el("div", "", list);
 	// No "I don't know" row and no confidence row: the fork's dock keeps both in the button row below the answer area.
@@ -200,6 +208,7 @@ export interface QuestionDockProps {
 	/** The host's capture step for an answer that carries more than the form (a plugin adapter's images). It runs inside
 	 *  the confidence-first flow: after the confidence press, with the request read at that moment. */
 	onPrepareSubmission?: PrepareBuiltinSubmission;
+	imageDraft?: ClipboardImageDraft;
 	/** Images are waiting to go with the answer (so an empty form may still be sent). */
 	hasPendingInput?: (question: QuestionData) => boolean;
 	preparing?: boolean;
@@ -249,6 +258,7 @@ export function QuestionDock({
 	onExpand,
 	onSubmit,
 	onPrepareSubmission,
+	imageDraft,
 	hasPendingInput,
 	preparing,
 	initialDraft,
@@ -289,7 +299,10 @@ export function QuestionDock({
 				<QuestionDockBar
 					toolName={canonical}
 					question={parsed.question}
-					onExpand={onExpand}
+					onExpand={() => {
+						if (isDictationActive()) void finishDictation().then(onExpand, () => {});
+						else onExpand();
+					}}
 					variant={reveal ? "reveal" : "collapsed"}
 					toolLabel={toolLabel}
 					label={
@@ -316,6 +329,7 @@ export function QuestionDock({
 					active={expanded}
 					onSubmit={onSubmit}
 					onPrepareSubmission={onPrepareSubmission}
+					imageDraft={imageDraft}
 					hasPendingInput={hasPendingInput}
 					preparing={preparing}
 					initialDraft={initialDraft}
@@ -414,6 +428,7 @@ function QuestionDockForm({
 	active,
 	onSubmit,
 	onPrepareSubmission,
+	imageDraft,
 	hasPendingInput,
 	preparing,
 	initialDraft,
@@ -428,6 +443,7 @@ function QuestionDockForm({
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
 	const controller = useOptionalInteractionLayers();
+	const clipboard = useLearnerImageClipboard(Boolean(active && onPrepareSubmission), imageDraft);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const questionPartRef = useRef<HTMLDivElement>(null);
 	const optionsRef = useRef<HTMLDivElement>(null);
@@ -588,8 +604,9 @@ function QuestionDockForm({
 			hasSketch: photo !== null || inkWaiting,
 			requireConfidence: placementRecall,
 		});
-	// Images waiting in the host's adapter count as an answer (upstream): an empty form may still be sent with them.
-	const pendingInput = hasPendingInput?.(qd) === true;
+	// Images waiting in the host's adapter count as an answer (upstream): an empty form may still be sent with them. Pasted
+	// clipboard images (upstream) do too on a written answer; on a select question they accompany the thinking, not the choice.
+	const pendingInput = hasPendingInput?.(qd) === true || (qd.mode === "text" && clipboard.images.length > 0);
 	const { canSubmit: formCanSubmit } = gateFor();
 	const canSubmit = formCanSubmit || pendingInput;
 	// An answer is picked (the confidence buttons wait for this and nothing else).
@@ -637,6 +654,7 @@ function QuestionDockForm({
 					question: qd,
 					isCurrent: () => mounted.current && currentQuestion.current === qd && isInteractionScopeEligible(rootRef.current, controller),
 					capture: () => captureRequest(ov),
+					captureImages: clipboard.capture,
 				});
 				return;
 			}
@@ -652,7 +670,8 @@ function QuestionDockForm({
 			go();
 			return;
 		}
-		void finishDictation().then(go);
+		// The recorder already displays the failure. Keep the answer editable.
+		void finishDictation().then(go, () => {});
 	};
 	const submit = () => submitWith();
 
@@ -786,6 +805,9 @@ function QuestionDockForm({
 	   expanded — collapsed, the bar's native Enter expands it. */
 	const [kbdIdx, setKbdIdx] = useState<number | null>(null);
 	const otherInputRef = useRef<HTMLDivElement>(null);
+	// Selecting Other moves focus into its input during keydown. Remember only
+	// that physical shortcut's repeats, not fresh typing in the newly focused field.
+	const otherFocusKey = useRef<string | null>(null);
 	const thinkingRef = useRef<HTMLDivElement>(null);
 	// One row past the options is the trailing row: quiz → don't-know,
 	// ask → Other (a question never has both). Text mode (ask/explain)
@@ -794,12 +816,12 @@ function QuestionDockForm({
 	// (the quiz's "I don't know" is a button beside the confidence buttons now, not a row)
 	const rowCount = qd.mode === "text" ? 0 : optionCount + (kind === "quiz" ? 0 : 1);
 
-	const kbdAct = (idx: number) => {
+	const kbdAct = (idx: number, event: KeyboardEvent) => {
 		if (idx < optionCount) toggle(idx);
 		else {
-			// Space on the ask's Other row (owner refinement round,
+			// Space (or a digit) on the ask's Other row (owner refinement round,
 			// 2026-09-24): SELECTING it focuses the input for typing, but
-			// the Space that DESELECTS an already-selected Other must never
+			// the key that DESELECTS an already-selected Other must never
 			// drop the user back into the typing field — the core's
 			// toggleOther has no single-select off-path (it displaces), so
 			// the off-path lives here: clear the pick, keep the typed text,
@@ -807,6 +829,7 @@ function QuestionDockForm({
 			// the field.
 			if (sel.otherSelected) setSel((prev) => ({ ...prev, otherSelected: false, dontKnow: false }));
 			else {
+				otherFocusKey.current = event.code || event.key;
 				otherInputRef.current?.focus();
 				selectOther();
 			}
@@ -823,11 +846,20 @@ function QuestionDockForm({
 	};
 
 	useEffect(() => {
-		if (!active || rowCount === 0) return;
+		if (!active || rowCount === 0) {
+			otherFocusKey.current = null;
+			return;
+		}
+		const onKeyUp = (e: KeyboardEvent) => {
+			if (otherFocusKey.current === (e.code || e.key)) otherFocusKey.current = null;
+		};
 		const onKeyDown = (e: KeyboardEvent) => {
+			const key = e.code || e.key;
+			// A fresh press is also a release boundary if keyup was missed.
+			if (!e.repeat && otherFocusKey.current === key) otherFocusKey.current = null;
 			// Tab is already default-prevented by provider capture; do not
 			// treat that as a claim. Eligibility, not focus alone, owns rows.
-			if (!isInteractionScopeEligible(rootRef.current, controller)) return;
+			if (rightPanelOrigin(e.target) || !isInteractionScopeEligible(rootRef.current, controller)) return;
 			const t = e.target as HTMLElement | null;
 			// A TYPING field is where keys mean text (owner round 4): the
 			// thinking/answer fields, search boxes, renames — never a range
@@ -841,6 +873,13 @@ function QuestionDockForm({
 			// Alt/Cmd/Ctrl combos are never ours (Alt+arrows cycle sessions
 			// globally — they must not ALSO walk the question rows).
 			const modded = e.altKey || e.metaKey || e.ctrlKey;
+			// The shortcut's own repeat can now target Other rather than a row.
+			// Consume it before the typing guard, without claiming ordinary editing.
+			if (e.repeat && otherFocusKey.current === key && t && otherInputRef.current?.contains(t)
+				&& !modded && !e.defaultPrevented && !pluginQuestionKeySuppressed(e) && !composingQuestionKey(e)) {
+				e.preventDefault();
+				return;
+			}
 			// Plain Tab toggles focus: rows → thinking. The confidence
 			// slider takes NO focus at all (owner, UI round 2026-10-01) —
 			// global ←/→ own its keyboard, so it never joins the chain.
@@ -859,8 +898,26 @@ function QuestionDockForm({
 			}
 			// Keys from a typing surface keep their meaning (arrows move
 			// the caret, space types).
-			if (typing || modded) return;
-			if (e.key === "ArrowDown") {
+			if (typing || modded || e.isComposing || isPluginWidgetLocalKey(e)) return;
+			if (/^[1-9]$/.test(e.key)) {
+				// Number keys pick the row at that on-screen position; Enter still submits.
+				// Respect leaf claims and the shared IME fallback, just like global shortcuts.
+				if (e.defaultPrevented || pluginQuestionKeySuppressed(e) || composingQuestionKey(e)) return;
+				// Range inputs and selects are controls too: digits belong to them.
+				if (t?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
+				const idx = Number(e.key) - 1;
+				if (idx >= rowCount) return;
+				e.preventDefault();
+				// A held digit auto-repeats keydowns; each one would toggle the row again.
+				if (e.repeat) return;
+				// Deselecting Other keeps focus where it is (kbdAct's rule), so the
+				// walked row is not focused in that one case.
+				const deselectsOther = kind === "ask" && idx === optionCount && sel.otherSelected;
+				setKbdIdx(idx);
+				kbdAct(idx, e);
+				// Focus follows the walk while the user is IN the rows, as ↑/↓ do.
+				if (!deselectsOther && t?.closest?.("[data-kbdrow]")) focusRow(idx);
+			} else if (e.key === "ArrowDown") {
 				e.preventDefault();
 				const next = Math.min((kbdIdx ?? -1) + 1, rowCount - 1);
 				setKbdIdx(next);
@@ -895,7 +952,9 @@ function QuestionDockForm({
 			} else if (e.key === " ") {
 				if (kbdIdx === null) return; // plain Space keeps scrolling the page
 				e.preventDefault();
-				kbdAct(kbdIdx);
+				// A held Space auto-repeats; only the first keydown acts.
+				if (e.repeat) return;
+				kbdAct(kbdIdx, e);
 			} else if (e.key === "Enter") {
 				if (kbdIdx === null || !canSubmit) return;
 				e.preventDefault();
@@ -903,7 +962,11 @@ function QuestionDockForm({
 			}
 		};
 		document.addEventListener("keydown", onKeyDown);
-		return () => document.removeEventListener("keydown", onKeyDown);
+		document.addEventListener("keyup", onKeyUp, true);
+		return () => {
+			document.removeEventListener("keydown", onKeyDown);
+			document.removeEventListener("keyup", onKeyUp, true);
+		};
 	});
 
 	// Keep the walked row visible (the question area scrolls internally).
@@ -1003,37 +1066,8 @@ function QuestionDockForm({
 					const isSel = sel.selected.has(i);
 					const letter = displayedOptionLetter(qd.optionOrder, i + 1);
 					return (
-						<button
-							key={opt.value}
-							type="button"
-							role={qd.mode === "multi-select" ? "checkbox" : "radio"}
-							aria-checked={isSel}
-							data-kbdrow={i}
-							onClick={() => toggle(i)}
-							className={cn(
-								QC_OPTION_ROW,
-								isSel ? "border-primary bg-accent" : "hover:bg-accent/50",
-								i === kbdIdx && !isSel && "ring-1 ring-border bg-accent/40",
-							)}
-						>
-							<span
-								className={cn(
-									QC_OPTION_MARK,
-									qd.mode === "multi-select" ? "rounded-sm" : "rounded-full",
-									isSel ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40",
-								)}
-							>
-								{letter ? (
-									<span data-option-letter={letter} className={cn(QC_OPTION_LETTER, !isSel && "text-muted-foreground/70")}>
-										{letter}
-									</span>
-								) : isSel && (
-									<span className={cn(qd.mode === "multi-select" ? "text-base leading-none" : "size-1.5 rounded-full bg-current")}>
-										{qd.mode === "multi-select" ? "✓" : ""}
-									</span>
-								)}
-							</span>
-							<span>
+						<QuestionOptionRow key={opt.value} multiple={qd.mode === "multi-select"} selected={isSel}
+							highlighted={i === kbdIdx} letter={letter} numberHint={i < 9 ? i + 1 : undefined} data-kbdrow={i} onClick={() => toggle(i)}>
 								<ToolContentResponse>{opt.label}</ToolContentResponse>
 								{kind !== "quiz" && opt.description && (
 									// Option subtext renders in Source Sans 3 (owner's mockup);
@@ -1047,8 +1081,7 @@ function QuestionDockForm({
 										{opt.description}
 									</ToolContentResponse>
 								)}
-							</span>
-						</button>
+						</QuestionOptionRow>
 					);
 				})}
 
@@ -1067,21 +1100,8 @@ function QuestionDockForm({
 							kbdIdx === optionCount && !sel.otherSelected && "ring-1 ring-border bg-accent/40",
 						)}
 					>
-						<span
-							className={cn(
-								QC_OPTION_MARK,
-								qd.mode === "multi-select" ? "rounded-sm" : "rounded-full",
-								sel.otherSelected
-									? "border-primary bg-primary text-primary-foreground"
-									: "border-muted-foreground/40",
-							)}
-						>
-							{sel.otherSelected && (
-								<span className={cn(qd.mode === "multi-select" ? "text-base leading-none" : "size-1.5 rounded-full bg-current")}>
-									{qd.mode === "multi-select" ? "✓" : ""}
-								</span>
-							)}
-						</span>
+						<QuestionOptionMark multiple={qd.mode === "multi-select"} selected={sel.otherSelected} />
+						{optionCount < 9 && <kbd aria-hidden="true" className={cn("order-last", QC_NUMBER_HINT)}>{optionCount + 1}</kbd>}
 						<PathInput
 							ref={otherInputRef}
 							singleLine
@@ -1264,8 +1284,10 @@ function QuestionDockForm({
 					<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 						{qd.mode === "text" ? "Your answer" : "YOUR THINKING"}
 					</div>
+					<LearnerImageStrip clipboard={clipboard} />
 					{qd.mode === "text" ? (
 						<PathInput
+							onPasteImages={clipboard.onPasteImages}
 							value={text}
 							onValueChange={(value) => {
 								answerTextRef.current = value;
@@ -1295,6 +1317,7 @@ function QuestionDockForm({
 						/>
 					) : (
 						<PathInput
+							onPasteImages={clipboard.onPasteImages}
 							ref={thinkingRef}
 							value={thinking}
 							onValueChange={(value) => {

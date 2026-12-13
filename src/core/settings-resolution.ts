@@ -212,9 +212,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			difficulty: record?.general?.difficulty ?? FACTORY_SETTINGS.general.difficulty,
 			refuseFinishWithUnintroducedTerms: record?.general?.refuseFinishWithUnintroducedTerms ?? FACTORY_SETTINGS.general.refuseFinishWithUnintroducedTerms,
 		},
-		dictation: {
-			language: record?.dictation?.language ?? FACTORY_SETTINGS.dictation.language,
-		},
+		dictation: { ...FACTORY_SETTINGS.dictation, ...record?.dictation },
 		agent: {
 			workerRequestConcurrency: agent.workerRequestConcurrency ?? FACTORY_SETTINGS.agent.workerRequestConcurrency,
 			models,

@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-	DEFAULT_DICTATION_ENGINE,
 	DEFAULT_LESSON_LANGUAGE,
 	LESSON_LANGUAGES,
-	isDictationEngine,
 	isLessonLanguage,
 	lessonLanguageInfo,
+	type DictationEngineId,
 	type GeneralSettings,
-	type LocalSttStatus,
+	type WhisperModelStatus,
 } from "@/src/core";
 import { SettingsGroup, SettingsRow, ThinSelect, Toggle } from "@/components/settings/controls";
 import { nativeSpeechReady } from "@/components/dictation-native";
@@ -29,7 +28,7 @@ import { nativeSpeechReady } from "@/components/dictation-native";
  */
 
 /** A model row's status line. Pure — exported for pins. */
-export function localModelLine(status: LocalSttStatus): string {
+export function localModelLine(status: WhisperModelStatus): string {
 	// where the last dictation ran (owner, 2026-10-25): the GPU model, or
 	// the small CPU fallback when the GPU path could not run, or the CPU
 	// model by choice (LH_STT_DEVICE=cpu)
@@ -37,7 +36,7 @@ export function localModelLine(status: LocalSttStatus): string {
 	return modelState(status) + where;
 }
 
-function modelState(status: LocalSttStatus): string {
+function modelState(status: WhisperModelStatus): string {
 	switch (status.state) {
 		case "absent":
 			return `not downloaded · ${status.sizeMb} MB`;
@@ -54,23 +53,27 @@ function modelState(status: LocalSttStatus): string {
 	}
 }
 
-/** The dictation engine and the local speech models: rows for the Providers → Dictation group. */
+/** The fork's dictation rows beside upstream's engine picker (Settings → Dictation): the Android shell's online opt-in,
+ *  and the Local engine's Whisper speech models. */
 export function DictationEngineRows({
 	general,
 	onChange,
+	engine,
 	onlineRow,
 }: {
 	general: GeneralSettings | undefined;
 	/** Writes the WHOLE general section (replace-whole). */
 	onChange: (next: GeneralSettings) => void;
+	/** The engine that runs (upstream's dictation.engine, resolved by the server; "local" by default). */
+	engine: DictationEngineId | null | undefined;
 	/** Show the Android shell's online-dictation opt-in (default: the shell answered the speech probe). */
 	onlineRow?: boolean;
 }) {
-	const showOnline = onlineRow ?? nativeSpeechReady();
-	const [models, setModels] = useState<LocalSttStatus[] | null>(null);
+	const showOnline = (onlineRow ?? nativeSpeechReady()) && engine === "local";
+	const [models, setModels] = useState<WhisperModelStatus[] | null>(null);
 	const read = useCallback(() => {
 		fetch("/api/stt/local")
-			.then((r) => r.json() as Promise<{ models?: LocalSttStatus[] }>)
+			.then((r) => r.json() as Promise<{ models?: WhisperModelStatus[] }>)
 			.then((b) => setModels(b.models ?? []))
 			.catch(() => setModels([]));
 	}, []);
@@ -83,7 +86,7 @@ export function DictationEngineRows({
 		return () => clearInterval(id);
 	}, [busy, read]);
 
-	const download = (language: LocalSttStatus["language"]) => {
+	const download = (language: WhisperModelStatus["language"]) => {
 		void fetch("/api/stt/local/prepare", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
@@ -91,30 +94,8 @@ export function DictationEngineRows({
 		}).then(() => setTimeout(read, 300));
 	};
 
-	const engine = general?.dictationEngine ?? DEFAULT_DICTATION_ENGINE;
 	return (
 		<>
-		<SettingsRow
-			label="Dictation engine"
-			hint={
-				engine === "local"
-					? "On this device: free, offline after the first download, audio never leaves the machine"
-					: "Deepgram's cloud: needs the Deepgram key below"
-			}
-			testid="row-dictation-engine"
-		>
-			<ThinSelect
-				value={engine}
-				ariaLabel="dictation engine"
-				testid="select-dictation-engine"
-				onChange={(v) => {
-					if (isDictationEngine(v)) onChange({ ...general, dictationEngine: v });
-				}}
-			>
-				<option value="local">Local</option>
-				<option value="deepgram">Deepgram (cloud)</option>
-			</ThinSelect>
-		</SettingsRow>
 		{showOnline && (
 			<SettingsRow
 				label="Online dictation when no offline pack"

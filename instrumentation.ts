@@ -14,6 +14,8 @@
  */
 export async function register(): Promise<void> {
 	if (process.env.NEXT_RUNTIME !== "nodejs") return;
+	// Node's 250 ms per-address default abandons slow IPv4 connects on DNS64 networks with no IPv6 route (upstream).
+	(await import("node:net")).setDefaultAutoSelectFamilyAttemptTimeout(2000);
 	const { startSyncLoop } = await import("./src/server/sync-service.ts");
 	startSyncLoop();
 	const { initializeModelCatalog } = await import("./src/server/remote-model-catalog.ts");

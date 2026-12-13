@@ -11,14 +11,24 @@
  * Section writes go through PUT /api/settings/[section]; the chat defaults
  * also remain writable via the legacy /api/settings/defaults alias.
  * Resolution to concrete values is the client's/core's job
- * (core/settings-resolution.ts resolveSettings — browser-safe).
+ * (core/settings-resolution.ts resolveSettings — browser-safe). The response
+ * also carries a non-persisted dictationEngine selection: the saved engine,
+ * then the fork's older general.dictationEngine, then local Whisper.
  */
 
-import { settingsStore, fileAccessConfigurationError } from "@/src/server";
+import { readSettingsSnapshot, fileAccessConfigurationError } from "@/src/server";
+import { selectedDictationEngine } from "@/src/core";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
 	const fileAccessError = fileAccessConfigurationError();
-	return Response.json({ settings: settingsStore.readSettings(), ...(fileAccessError ? { fileAccessError } : {}) });
+	const { settings, dictationRoutingValid } = readSettingsSnapshot();
+	// Runtime selection, not part of the saved record (fork: never null —
+	// local Whisper is the default). Reconfirmed by the recorder before it
+	// captures any audio.
+	const dictationEngine = dictationRoutingValid
+		? selectedDictationEngine(settings?.dictation?.engine, settings?.general?.dictationEngine)
+		: undefined;
+	return Response.json({ settings, dictationEngine, ...(fileAccessError ? { fileAccessError } : {}) }, { headers: { "Cache-Control": "no-store" } });
 }

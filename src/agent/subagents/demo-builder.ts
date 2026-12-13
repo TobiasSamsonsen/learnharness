@@ -66,7 +66,7 @@ Build quality:
 - The demo must directly serve the brief: every control named in the brief must exist and do the thing.
 - Controls need labels; sliders/inputs need current-value readouts. A learner should operate it unguided.
 - Smooth enough interaction; requestAnimationFrame for animation, not setInterval when it matters.
-- Dark-mode neutral: pick a clean light background for the demo area so it reads on any card.
+- Match the embedding lesson's light or dark color scheme using prefers-color-scheme. Use CSS color-scheme: light dark for native controls, an opaque background and high-contrast foregrounds in both modes (including controls, labels, plots and canvas drawings), and update colors if the scheme changes while the demo is open. Preserve the meaning of instructional colors.
 - HiDPI: the learner's screen is a tablet or phone with devicePixelRatio 2-3, and run_demo loads your page at 2. For a
   <canvas>, keep the CSS size (a fixed number, or style.height) separate from the backing-store size
   (canvas.width = cssW * dpr). NEVER read canvas.height / canvas.width (or the height attribute) back as the layout

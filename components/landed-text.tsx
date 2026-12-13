@@ -14,7 +14,8 @@ import { blockScrollTarget, isLandedText, isLongBlock, revealStagger, REVEAL_MS,
  */
 export const SettledContext = createContext<{ current: boolean }>({ current: false });
 
-export function LandedText({ children }: { children: string }) {
+/** `streaming` (upstream): the part is still arriving, so incomplete Markdown is repaired while it streams. */
+export function LandedText({ children, streaming = false }: { children: string; streaming?: boolean }) {
 	const settled = useContext(SettledContext);
 	// Decided once, at mount: the same text part keeps its component across the id swap at turn end.
 	const [landed] = useState(() => settled.current && isLandedText(children));
@@ -67,6 +68,7 @@ export function LandedText({ children }: { children: string }) {
 	return (
 		<div ref={ref}>
 			<MessageResponse
+				streaming={streaming}
 				{...(landed
 					? { animated: { animation: "fadeIn", duration: 220, sep: "word", stagger: revealStagger(wordCount(children)) }, isAnimating: animating }
 					: {})}

@@ -20,3 +20,4 @@ export * from "./contracts/models.ts";
 export * from "./contracts/course.ts";
 // Sketch answers (fork addition, 2026-10-26 — the Android plan M1).
 export * from "./contracts/sketch.ts";
+export type * from "./contracts/model-catalog-http.ts";

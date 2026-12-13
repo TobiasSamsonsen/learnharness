@@ -180,9 +180,9 @@ describe("the Ask offer beside the shared selection toolbar", () => {
 		try {
 			const marks: unknown[] = [];
 			const action = createAskAction({ onAsk: (m) => marks.push(m) });
-			assert.equal(action.id, "ask");
-			assert.equal(action.visible({} as never), true);
-			assert.equal(action.onSelect({} as never), true);
+			assert.equal(action.key, "core/ask");
+			assert.notEqual(action.availability({} as never), null);
+			assert.equal(action.invoke({} as never), true);
 			assert.deepEqual(marks, [{ quote: "rule", anchor: { messageId: "m1", text: "rule", occurrence: 1 } }]);
 		} finally {
 			if (previous) Object.defineProperty(globalThis, "document", previous);

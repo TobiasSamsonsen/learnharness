@@ -12,7 +12,7 @@ import {
 	lessonLanguageInfo,
 	sttModelFiles,
 	type LessonLanguage,
-	type LocalSttStatus,
+	type WhisperModelStatus,
 	type SttEngine,
 	type SttModelSpec,
 } from "../core/language.ts";
@@ -41,7 +41,7 @@ import { prepareWhisperCpp, transcribeWhisperCpp, whisperCppStatuses } from "./s
  */
 
 /** One engine's answer to a prepare or transcribe request. */
-export type SttReply = { ok: true; text?: string; ranOn?: LocalSttStatus["ranOn"] } | { ok: false; error: string };
+export type SttReply = { ok: true; text?: string; ranOn?: WhisperModelStatus["ranOn"] } | { ok: false; error: string };
 
 const WORKER = path.join(PATHS.root, "src", "server", "stt", "worker.mjs");
 const CACHE_DIR = path.join(PATHS.models, "stt");
@@ -58,9 +58,9 @@ interface LocalSttState {
 	pending: Map<number, (reply: Reply) => void>;
 	idle: ReturnType<typeof setTimeout> | null;
 	/** repo → live state; absent = derive from disk */
-	models: Map<string, { state: LocalSttStatus["state"]; progress?: number; error?: string }>;
+	models: Map<string, { state: WhisperModelStatus["state"]; progress?: number; error?: string }>;
 	/** language → where its last run went (the GPU model or the CPU fallback) */
-	ranOn: Map<LessonLanguage, NonNullable<LocalSttStatus["ranOn"]>>;
+	ranOn: Map<LessonLanguage, NonNullable<WhisperModelStatus["ranOn"]>>;
 }
 
 // globalThis: one worker per server process, even across dev HMR re-imports
@@ -170,7 +170,7 @@ export function sttDevice(): SttDevice {
 }
 
 /** Every language's local model, with its live (or on-disk) state. */
-export function localSttStatuses(): LocalSttStatus[] {
+export function localSttStatuses(): WhisperModelStatus[] {
 	if (sttEngine() === "whispercpp") return whisperCppStatuses();
 	const s = shared();
 	return LESSON_LANGUAGES.map(({ id }) => {

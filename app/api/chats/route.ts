@@ -20,7 +20,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown; pace?: unknown; paceNote?: unknown; difficulty?: unknown };
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown; pace?: unknown; paceNote?: unknown; difficulty?: unknown } | null;
+	if (body === null) return Response.json({ error: "Invalid JSON body" }, { status: 400 });
 	// The new-session setup panel's pace and time note (fork addition, 2026-11-01): strict, before anything is created.
 	let pace: Pace | undefined;
 	if (body.pace !== undefined) {

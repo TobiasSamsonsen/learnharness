@@ -30,12 +30,13 @@
  * lands here.
  */
 
-import { isBuiltinThemeId, syncActiveProfile, type AgentSettings, type AppearanceSettings, type ChatSettings, type ModelsSettings } from "@/src/core";
+import { isBuiltinThemeId, syncActiveProfile, type AgentSettings, type AppearanceSettings, type ChatSettings, type DictationSettings, type ModelsSettings } from "@/src/core";
 import {
 	SETTINGS_SECTIONS,
 	allSegmentPaths,
 	clampChatLevel,
 	clampModelsLevels,
+	clearCustomSttKey,
 	effectiveSettings,
 	fileAccessConfigurationError,
 	promptOverrides,
@@ -147,6 +148,15 @@ export async function PUT(request: Request, ctx: { params: Promise<{ section: st
 	// (a built-in active profile forks into a user copy) — core/profiles.ts.
 	const written = { ...record, [section]: sectionOut };
 	const next = section === "models" || section === "agent" ? syncActiveProfile(record, written) : written;
+	if (section === "dictation" && (record.dictation?.customBaseUrl ?? "") !== ((sectionOut as DictationSettings).customBaseUrl ?? "")) {
+		try {
+			// Rebinding must not retain a usable credential even if a later
+			// settings write fails or the old URL is subsequently restored.
+			clearCustomSttKey();
+		} catch {
+			return Response.json({ error: "Unable to clear the previous custom transcription credential." }, { status: 500 });
+		}
+	}
 	const stored = writeSettingsRecord(next);
 	// Only a successful durable write changes admission. Increasing the
 	// limit immediately drains queued requests; decreasing never cancels active work.

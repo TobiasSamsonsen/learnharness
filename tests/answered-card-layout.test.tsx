@@ -129,6 +129,8 @@ test("the question card stand-in mirrors the pending card: its options (the fork
 	assert.equal(quiz.question.textContent, "PredictionQ");
 	const rows = quiz.options.firstElementChild!.children;
 	assert.equal(rows.length, 2, "two options; no I don't know row");
+	assert.ok(rows[0]!.lastElementChild!.classList.contains("min-w-0"), "quiz option label shrinks like the pending row");
+	assert.ok(rows[1]!.lastElementChild!.classList.contains("min-w-0"));
 	for (const row of rows) {
 		assert.match(row.className, /items-center/);
 		assert.doesNotMatch(row.firstElementChild!.className, /mt-0\.5/);
@@ -141,5 +143,6 @@ test("the question card stand-in mirrors the pending card: its options (the fork
 	});
 	assert.equal(ask.question.textContent, "Question · select all that applyQctx");
 	assert.equal(ask.options.firstElementChild!.children.length, 2, "option + the empty Other field");
+	assert.ok(ask.options.firstElementChild!.firstElementChild!.lastElementChild!.classList.contains("min-w-0"), "ask option label shrinks like the pending row");
 	assert.equal(ask.confidence, null);
 });

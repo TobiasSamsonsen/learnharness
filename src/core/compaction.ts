@@ -42,6 +42,8 @@ import { newMessageId, requestSketchPages } from "./native-messages.ts";
 import { sketchOfMessage } from "./sketch.ts";
 import { leadOf } from "./tutor-prose.ts";
 import { sketchStatesOf } from "./sketch-gate.ts";
+import { ANTIGRAVITY_PROVIDER } from "./contracts/antigravity.ts";
+import { antigravityContextUsed } from "./context-usage.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Api, AssistantMessage, Model, ToolResultMessage, SystemMessage } from "@earendil-works/pi-ai";
 
@@ -194,12 +196,18 @@ export function lastAssistantUsageIndex(
 		const m = messages[i]!;
 		if ((m as { role?: string }).role === "custom" && (m as LhMarkerMessage).customType === "compaction") return null;
 		if ((m as { role?: string }).role !== "assistant") continue;
-		const a = m as AssistantMessage & { stopReason?: string };
+		const a = m as AssistantMessage & Pick<LhMessage, "cliContextUsed">;
 		if (a.stopReason === "aborted" || a.stopReason === "error") continue;
-		if (calculateContextTokens((a.usage ?? {}) as Parameters<typeof calculateContextTokens>[0]) === 0) continue;
+		if (assistantContextTokens(a) === 0) continue;
 		return i;
 	}
 	return null;
+}
+
+function assistantContextTokens(message: AssistantMessage & Pick<LhMessage, "cliContextUsed">): number {
+	return message.provider === ANTIGRAVITY_PROVIDER
+		? antigravityContextUsed(message) ?? 0
+		: calculateContextTokens(message.usage ?? {});
 }
 
 export interface ContextTokenEstimate {
@@ -230,8 +238,8 @@ export function estimateContextTokens(
 		for (const m of messages) trailing += estimateMessageTokens(m, model);
 		return { tokens: trailing, usageTokens: 0, trailingTokens: trailing, lastUsageIndex: null };
 	}
-	const anchored = messages[anchor]! as AssistantMessage;
-	const usageTokens = calculateContextTokens(anchored.usage as Parameters<typeof calculateContextTokens>[0]);
+	const anchored = messages[anchor]! as AssistantMessage & Pick<LhMessage, "cliContextUsed">;
+	const usageTokens = assistantContextTokens(anchored);
 	let trailing = 0;
 	for (let i = anchor + 1; i < messages.length; i++) trailing += estimateMessageTokens(messages[i]!, model);
 	return { tokens: usageTokens + trailing, usageTokens, trailingTokens: trailing, lastUsageIndex: anchor };

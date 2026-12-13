@@ -7,7 +7,7 @@ import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { PATHS } from "../../../config.ts";
 import { parseMaxRequestSeconds, splitPcm } from "../../core/dictation-pieces.ts";
 import { dropPromptEcho } from "../../core/dictation-vocabulary.ts";
-import { LESSON_LANGUAGES, WHISPERCPP_MODELS, type LessonLanguage, type LocalSttStatus } from "../../core/language.ts";
+import { LESSON_LANGUAGES, WHISPERCPP_MODELS, type LessonLanguage, type WhisperModelStatus } from "../../core/language.ts";
 import type { SttReply } from "../stt-local.ts";
 import { toFloat } from "./pcm.mjs";
 import { wavFromPcm } from "./wav.ts";
@@ -52,7 +52,7 @@ interface WhisperCppState {
 	slots: Map<LessonLanguage, Slot>;
 	downloads: Map<LessonLanguage, Promise<string>>;
 	/** language → live model state; absent = derive from disk / the slot */
-	models: Map<LessonLanguage, { state: LocalSttStatus["state"]; progress?: number; error?: string }>;
+	models: Map<LessonLanguage, { state: WhisperModelStatus["state"]; progress?: number; error?: string }>;
 	/** URL mode: the outcome of the language's last request */
 	reached: Map<LessonLanguage, { ok: true } | { ok: false; error: string }>;
 }
@@ -330,7 +330,7 @@ export async function prepareWhisperCpp(language: LessonLanguage): Promise<SttRe
 }
 
 /** Every language's model, as GET /api/stt/local reports it. */
-export function whisperCppStatuses(): LocalSttStatus[] {
+export function whisperCppStatuses(): WhisperModelStatus[] {
 	const s = shared();
 	return LESSON_LANGUAGES.map(({ id }) => {
 		const model = WHISPERCPP_MODELS[id];

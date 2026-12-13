@@ -2,8 +2,9 @@
  * Local dictation (fork addition, 2026-10-24) — on-device Whisper, see
  * src/server/stt-local.ts.
  *
- *   GET  → { models: LocalSttStatus[] } — every language's model state
- *          (absent / downloading + progress / loading / cached / ready / error).
+ *   GET  → { models: WhisperModelStatus[], model } — every language's Whisper model state
+ *          (absent / downloading + progress / loading / cached / ready / error), and
+ *          upstream's managed Parakeet model (`model`, the Parakeet engine's preflight reads it).
  *   POST ?language=en|nb, body = the whole utterance as 16 kHz mono Int16
  *          little-endian PCM (application/octet-stream) → { text }.
  *          The first call for a language downloads its model (hundreds of
@@ -14,7 +15,7 @@
  * Audio never leaves the machine: the model runs in a local worker.
  */
 import { isLessonLanguage } from "@/src/core";
-import { localSttStatuses, transcribeLocal, vocabularyForChat } from "@/src/server";
+import { localSttStatuses, localSttStatusResponse, transcribeLocal, vocabularyForChat } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,9 @@ export const dynamic = "force-dynamic";
 const MAX_BYTES = 10 * 60 * 16_000 * 2;
 
 export async function GET() {
-	return Response.json({ models: localSttStatuses() });
+	// one path, two local engines: the fork's Whisper packs and upstream's Parakeet model
+	const parakeet = await localSttStatusResponse().json() as Record<string, unknown>;
+	return Response.json({ models: localSttStatuses(), ...parakeet }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: Request) {

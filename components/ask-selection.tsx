@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { MessageSquareIcon } from "lucide-react";
-import type { SelectionAction } from "@/components/selection-toolbar";
+import { nativeSelectionAction, type SelectionAction } from "@/components/selection-action-registry";
 import type { ClarifyAnchor } from "@/src/core";
 import { anchorFromSelection } from "@/components/clarify-anchor";
 
@@ -36,9 +36,10 @@ export function createAskAction({ onAsk }: { onAsk: (mark: AskMark) => void }): 
 		if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
 		return anchorFromSelection(document, sel.getRangeAt(0));
 	};
-	return {
+	// upstream's registry shape (nativeSelectionAction): the same availability/admission contract as Cite
+	return nativeSelectionAction({
 		id: "ask",
-		label: "Ask",
+		name: "Ask",
 		ariaLabel: "Ask about this in the margin",
 		icon: MessageSquareIcon,
 		visible: () => markOf() !== null,
@@ -48,7 +49,7 @@ export function createAskAction({ onAsk }: { onAsk: (mark: AskMark) => void }): 
 			onAsk({ quote: mark.quote, anchor: mark.anchor });
 			return true;
 		},
-	};
+	});
 }
 
 /** What is marked right now, or null: a non-empty selection inside one lesson passage. Pure of React state.

@@ -2,67 +2,71 @@
 
 import { useSyncExternalStore } from "react";
 import {
-	DEFAULT_DICTATION_ENGINE, DEFAULT_LESSON_LANGUAGE, FACTORY_SETTINGS, isDictationLanguage, sanitizeUserSettings,
-	type DictationEngine, type DictationLanguage, type LessonLanguage, type UserSettings,
+	DEFAULT_LESSON_LANGUAGE, FACTORY_SETTINGS, sanitizeDictationSettings, sanitizeUserSettings, isDictationEngineId,
+	type DictationEngineId, type DictationLanguage, type DictationSettings, type LessonLanguage, type UserSettings,
 } from "@/src/core";
 import { notifySettingsSaved, onSettingsSaved } from "@/components/settings-signal";
 
-const INITIAL = { language: undefined as DictationLanguage | undefined, saving: false, error: null as string | null };
+export type DictationRunConfig = Required<DictationSettings>;
+const resolve = (section: DictationSettings): DictationRunConfig => ({ ...FACTORY_SETTINGS.dictation, ...section });
+const INITIAL = { section: undefined as DictationSettings | undefined, language: undefined as DictationLanguage | undefined, selectedEngine: undefined as DictationEngineId | null | undefined, saving: false, error: null as string | null };
 
-/** The fork's General dictation settings, read from the same record (and the same GET) as the language: which engine
- * runs, and the lesson language a draft page uses. Defaults until a read succeeds. */
+/** The fork's dictation run settings: which engine runs (the server's resolved choice), the lesson language a draft page
+ * uses (general.language), and the Android online opt-in. `config` is the engine's full settings for upstream's engines
+ * (Parakeet, a custom server, OpenAI, Groq). Defaults until a read succeeds. */
 export interface DictationGeneral {
-	engine: DictationEngine;
+	engine: DictationEngineId;
 	language: LessonLanguage;
 	/** The Android shell may use the online recognizer for a language with no offline pack (Settings → Dictation, off by default). */
 	online: boolean;
+	config: DictationRunConfig;
 }
-const DEFAULT_GENERAL: DictationGeneral = { engine: DEFAULT_DICTATION_ENGINE, language: DEFAULT_LESSON_LANGUAGE, online: FACTORY_SETTINGS.general.dictationOnline };
+const DEFAULT_LEGACY = { language: DEFAULT_LESSON_LANGUAGE, online: FACTORY_SETTINGS.general.dictationOnline };
 
-/** One confirmed preference and one write in flight, shared by every surface.
- * The factory keeps transport tests isolated without a second persistence path.
- */
+/** One confirmed section and one write in flight, shared by every surface. */
 export function createDictationLanguageStore(request: typeof fetch, saved: () => void = () => {}) {
 	let snapshot = INITIAL;
-	let general = DEFAULT_GENERAL;
-	let reading: Promise<DictationLanguage> | null = null;
+	let legacy = DEFAULT_LEGACY;
+	let reading: Promise<DictationRunConfig> | null = null;
 	let writing: Promise<boolean> | null = null;
 	let revision = 0;
 	let needsRead = true;
+	let unconfirmedSelection = false;
 	const listeners = new Set<() => void>();
 	const publish = (patch: Partial<typeof INITIAL>) => {
 		snapshot = { ...snapshot, ...patch };
 		for (const listener of listeners) listener();
 	};
 
-	function load(refresh = false): Promise<DictationLanguage> {
-		if (writing) return getLanguage();
+	function loadConfig(refresh = false, preserveSaveError = false): Promise<DictationRunConfig> {
+		if (writing) return refresh ? writing.then(() => loadConfig(true, preserveSaveError)) : getConfig();
 		if (reading && !refresh) return reading;
-		if (!refresh && !needsRead && snapshot.language !== undefined) return Promise.resolve(snapshot.language);
+		if (!refresh && !needsRead && snapshot.section !== undefined) return Promise.resolve(resolve(snapshot.section));
 		const version = ++revision;
 		needsRead = true;
 		reading = Promise.resolve().then(async () => {
 			try {
-				const res = await request("/api/settings");
+				const res = await request("/api/settings", { cache: "no-store" });
 				if (!res.ok) throw new Error();
-				const body = await res.json() as { settings: UserSettings | null };
+				const body = await res.json() as { settings: UserSettings | null; dictationEngine?: unknown };
 				if (!("settings" in body)) throw new Error();
 				const record = sanitizeUserSettings(body.settings);
 				if (body.settings !== null && record === null) throw new Error();
-				if (version !== revision) return getLanguage();
-				const language = record?.dictation?.language ?? FACTORY_SETTINGS.dictation.language;
+				if (version !== revision) return getConfig();
+				const section = record?.dictation ?? {};
 				needsRead = false;
-				general = {
-					engine: record?.general?.dictationEngine ?? DEFAULT_GENERAL.engine,
-					language: record?.general?.language ?? DEFAULT_GENERAL.language,
-					online: record?.general?.dictationOnline ?? DEFAULT_GENERAL.online,
+				legacy = {
+					language: record?.general?.language ?? DEFAULT_LEGACY.language,
+					online: record?.general?.dictationOnline ?? DEFAULT_LEGACY.online,
 				};
-				publish({ language, error: null });
-				return language;
+				unconfirmedSelection = false;
+				const selectedEngine = isDictationEngineId(body.dictationEngine) || body.dictationEngine === null ? body.dictationEngine : undefined;
+				publish({ section, language: resolve(section).language, selectedEngine, error: preserveSaveError && snapshot.error === "Could not save dictation settings. Try again." ? snapshot.error : null });
+				return resolve(section);
 			} catch {
-				if (version !== revision) return getLanguage();
-				const message = "Could not load dictation language. Try again.";
-				publish({ error: message });
+				if (version !== revision) return getConfig();
+				const message = "Could not load dictation settings. Try again.";
+				publish({ selectedEngine: undefined, error: message });
 				throw new Error(message);
 			} finally {
 				if (version === revision) reading = null;
@@ -71,27 +75,30 @@ export function createDictationLanguageStore(request: typeof fetch, saved: () =>
 		return reading;
 	}
 
-	function save(language: DictationLanguage): Promise<boolean> {
-		// A different selection must never inherit the previous write's success.
-		if (writing || snapshot.language === undefined) return Promise.resolve(false);
+	function savePatch(patch: Partial<DictationSettings>): Promise<boolean> {
+		if (writing || snapshot.section === undefined) return Promise.resolve(false);
+		const desired = sanitizeDictationSettings({ ...snapshot.section, ...patch });
+		const changesRouting = Object.keys(patch).some(key => key !== "language");
 		revision++;
 		reading = null;
 		writing = Promise.resolve().then(async () => {
 			try {
 				const res = await request("/api/settings/dictation", {
 					method: "PUT", headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ language }),
+					body: JSON.stringify(desired),
 				});
 				if (!res.ok) throw new Error();
 				const body = await res.json() as { settings: UserSettings };
-				const confirmed = body.settings?.dictation?.language;
-				if (!isDictationLanguage(confirmed)) throw new Error();
+				const confirmed = body.settings?.dictation;
+				if (!confirmed || JSON.stringify(sanitizeDictationSettings(confirmed as Record<string, unknown>)) !== JSON.stringify(desired)) throw new Error();
 				needsRead = false;
-				publish({ language: confirmed, error: null });
+				unconfirmedSelection = false;
+				publish({ section: desired, language: resolve(desired).language, selectedEngine: desired.engine ?? snapshot.selectedEngine, error: null });
 				saved();
 				return true;
 			} catch {
-				publish({ error: "Could not save dictation language. Try again." });
+				if (changesRouting) unconfirmedSelection = true;
+				publish({ error: "Could not save dictation settings. Try again." });
 				return false;
 			} finally {
 				writing = null;
@@ -102,23 +109,41 @@ export function createDictationLanguageStore(request: typeof fetch, saved: () =>
 		return writing;
 	}
 
-	async function getLanguage(): Promise<DictationLanguage> {
+	async function getConfig(): Promise<DictationRunConfig> {
 		for (;;) {
 			if (writing) await writing;
 			else if (reading) await reading;
-			else if (needsRead || snapshot.language === undefined) await load();
-			else return snapshot.language;
+			else if (unconfirmedSelection) throw new Error("Dictation engine change was not confirmed. Check Settings.");
+			else if (needsRead || snapshot.section === undefined) await loadConfig();
+			else return resolve(snapshot.section);
 		}
 	}
 
-	/** The engine and default lesson language, once the settings read settles. Never rejects: a failed read leaves the defaults. */
+	/** The engine and default lesson language at a recording's start (fork): a fresh server snapshot, as upstream's
+	 *  confirmRecordingConfig. Fails closed like upstream (owner, 2026-12-13): a failed read rejects, so nothing records
+	 *  with an engine the learner did not pick. No engine chosen at all is Local. */
 	async function getGeneral(): Promise<DictationGeneral> {
-		try { await getLanguage(); } catch { /* defaults */ }
-		return general;
+		const config = (await confirmRecordingConfig()) ?? resolve({});
+		return { engine: config.engine, language: legacy.language, online: legacy.online, config };
+	}
+
+	/** Preferences can remain cached for UI/navigation, but audio routing
+	 * must use a fresh server snapshot at each start. Failed engine writes
+	 * remain fail-closed until a confirmed save/explicit refresh. */
+	async function confirmRecordingConfig(): Promise<DictationRunConfig | null> {
+		await getConfig();
+		await loadConfig(true, true);
+		const config = await getConfig();
+		if (snapshot.selectedEngine === undefined) throw new Error("Could not confirm dictation engine. Try again.");
+		return snapshot.selectedEngine === null ? null : { ...config, engine: snapshot.selectedEngine };
 	}
 
 	return {
-		load, save, getLanguage, getGeneral,
+		confirmRecordingConfig, getGeneral,
+		load: async (refresh = false) => (await loadConfig(refresh)).language,
+		save: (language: DictationLanguage) => savePatch({ language }),
+		getLanguage: async () => (await getConfig()).language,
+		loadConfig, savePatch, getConfig,
 		getSnapshot: () => snapshot,
 		getServerSnapshot: () => INITIAL,
 		subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
@@ -127,8 +152,6 @@ export function createDictationLanguageStore(request: typeof fetch, saved: () =>
 
 let announcingSave = false;
 const store = createDictationLanguageStore((...args) => fetch(...args), () => {
-	// All our readers already received the confirmed PUT response. Keep the
-	// repo's notification contract without depending on a redundant GET.
 	announcingSave = true;
 	try { notifySettingsSaved("dictation"); } finally { announcingSave = false; }
 });
@@ -139,16 +162,14 @@ function subscribe(listener: () => void) {
 	const off = store.subscribe(listener);
 	if (readers++ === 0) {
 		stopSignals = onSettingsSaved((section) => {
-			if (section === "dictation" && !announcingSave) void store.load(true).catch(() => {});
+			if ((section === "dictation" && !announcingSave) || section === "keys") void store.loadConfig(true).catch(() => {});
 		});
-		// A confirmed preference lives for the window, not the page. Navigation
-		// and reopening Settings must not add a new network failure point.
-		void store.getLanguage().catch(() => {});
+		void store.getConfig().catch(() => {});
 	}
 	return () => { off(); if (--readers === 0) { stopSignals?.(); stopSignals = undefined; } };
 }
 
 export function useDictationLanguage() {
 	const snapshot = useSyncExternalStore(subscribe, store.getSnapshot, store.getServerSnapshot);
-	return { ...snapshot, load: store.load, save: store.save, getLanguage: store.getLanguage, getGeneral: store.getGeneral };
+	return { ...snapshot, load: store.load, save: store.save, getLanguage: store.getLanguage, getGeneral: store.getGeneral, getConfig: store.getConfig, confirmRecordingConfig: store.confirmRecordingConfig, savePatch: store.savePatch };
 }

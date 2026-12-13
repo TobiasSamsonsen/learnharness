@@ -189,7 +189,8 @@ export function sttModelFiles(dtype: SttDtype): string[] {
 }
 
 /** One local model's state, as GET /api/stt/local reports it. */
-export interface LocalSttStatus {
+/** One language's local Whisper model (fork). Upstream's Parakeet status is `LocalSttStatus` (core/local-stt.ts). */
+export interface WhisperModelStatus {
 	language: LessonLanguage;
 	repo: string;
 	sizeMb: number;

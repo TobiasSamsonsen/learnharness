@@ -10,6 +10,7 @@ import { PathInput } from "@/components/path-input";
 import { AttachFilesButton } from "@/components/attach-files-button";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { LearnerImageStrip, type LearnerImageClipboard } from "./learner-image-clipboard";
 
 /**
  * The chat composer — content row ONLY (the persistent rounded shell lives in
@@ -67,6 +68,7 @@ export function ChatSessionComposer({
 	onPlanContinue,
 	edge,
 	pendingInput = false,
+	clipboard,
 }: {
 	busy: boolean;
 	value: string;
@@ -89,12 +91,13 @@ export function ChatSessionComposer({
 	edge?: { chatId?: string; mic?: React.ReactNode };
 	/** A plugin adapter has input waiting (images): an empty draft may still be sent. */
 	pendingInput?: boolean;
+	clipboard?: LearnerImageClipboard;
 }) {
 	const [draft, setDraft] = useState(value);
 	useLayoutEffect(() => { setDraft(value); }, [revision, value]);
 	// Send waits while the server is not reachable (it is starting again after the Android app rested it): the text can be typed meanwhile.
 	const reachable = useServerReachable();
-	const canSend = reachable && sendAllowed && (draft.trim().length > 0 || dictationActive || pendingInput);
+	const canSend = reachable && sendAllowed && (draft.trim().length > 0 || dictationActive || pendingInput || !!clipboard?.images.length);
 	const applyDraft = useCallback((next: string) => {
 		setDraft(next);
 		onChange(next);
@@ -117,6 +120,7 @@ export function ChatSessionComposer({
 			planContinue={planContinue}
 			onPlanContinue={onPlanContinue}
 			edge={edge}
+			clipboard={clipboard}
 		/>
 	);
 }
@@ -139,6 +143,7 @@ export function Composer({
 	edge,
 	defaultDropTarget = true,
 	fileInsertion = true,
+	clipboard,
 }: {
 	busy: boolean;
 	value: string;
@@ -175,6 +180,8 @@ export function Composer({
 	/** Neutral plugin composers opt out without changing core defaults. */
 	defaultDropTarget?: boolean;
 	fileInsertion?: boolean;
+	/** Only the in-session native composer opts into learner image paste. */
+	clipboard?: LearnerImageClipboard;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const act = () => {
@@ -235,16 +242,19 @@ export function Composer({
 	return (
 		<form
 			data-testid="composer"
-			className={edge ? "flex flex-col gap-0.5 p-1.5" : "flex items-end gap-1.5 p-1.5"}
+			className={edge ? "flex flex-col gap-0.5 p-1.5" : "flex flex-col gap-1.5 p-1.5"}
 			onSubmit={(e) => {
 				e.preventDefault();
 				act();
 			}}
 		>
+			{clipboard && <LearnerImageStrip clipboard={clipboard} />}
+			<div className={edge ? "flex flex-col gap-0.5" : "flex items-end gap-1.5"}>
 			<PathInput
 				ref={editorRef}
 				value={value}
 				onValueChange={onChange}
+				onPasteImages={clipboard?.onPasteImages}
 				defaultDropTarget={defaultDropTarget}
 				fileInsertion={fileInsertion}
 				onKeyDown={(e) => {
@@ -290,6 +300,7 @@ export function Composer({
 				 returns the regular send. The green is the app's correct-
 				 answer register (answered-card's success token). */}
 				{edge ? <ComposerEdge chatId={edge.chatId} mic={edge.mic} trailing={submit} leading={<AttachFilesButton editorRef={editorRef} edge />} /> : <><AttachFilesButton editorRef={editorRef} />{submit}</>}
+			</div>
 		</form>
 	);
 }
