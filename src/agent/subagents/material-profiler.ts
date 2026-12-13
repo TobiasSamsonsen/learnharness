@@ -169,7 +169,7 @@ export async function profileMaterial(input: MaterialProfileInput, opts: Materia
 	}
 	if (input.kind === "image") {
 		opts.onActivity?.(`reading ${input.name}`);
-		const raw = await fs.readFile(input.path);
+		const raw = await fs.readFile(/* turbopackIgnore: true */ input.path);
 		// A phone photo is stored sideways with an EXIF tag a model never reads, and at full camera size: upright it and cap it
 		// first (M17). Bytes that cannot be decoded are sent as they are, as before.
 		const photo = await normalizePhoto(raw).catch(() => null);
@@ -183,7 +183,7 @@ export async function profileMaterial(input: MaterialProfileInput, opts: Materia
 	}
 	// text and web (its extracted Markdown)
 	opts.onActivity?.(`reading ${input.name}`);
-	let text = await fs.readFile(input.path, "utf8");
+	let text = await fs.readFile(/* turbopackIgnore: true */ input.path, "utf8");
 	if (!text.trim()) throw new Error("the material is empty");
 	const cut = text.length > TEXT_LIMIT;
 	if (cut) text = text.slice(0, TEXT_LIMIT);

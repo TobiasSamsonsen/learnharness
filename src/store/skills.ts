@@ -40,7 +40,7 @@ export const skillStore: SkillStore = {
 		assertGraphFormat(); // honest refusal on a newer-stamped data dir
 		let raw: string;
 		try {
-			raw = fs.readFileSync(LEDGER_FILES.skills, "utf-8");
+			raw = fs.readFileSync(/* turbopackIgnore: true */ LEDGER_FILES.skills, "utf-8");
 		} catch {
 			return []; // no ledger yet — no course has been approved
 		}
@@ -60,7 +60,7 @@ export const skillStore: SkillStore = {
 
 	appendSkillLines(lines: readonly SkillLine[]): void {
 		if (lines.length === 0) return;
-		fs.mkdirSync(path.dirname(LEDGER_FILES.skills), { recursive: true });
+		fs.mkdirSync(/* turbopackIgnore: true */ path.dirname(LEDGER_FILES.skills), { recursive: true });
 		ensureGraphFormat(); // the lazy format stamp
 		fs.appendFileSync(LEDGER_FILES.skills, lines.map((l) => `${JSON.stringify(l)}\n`).join(""), "utf-8");
 	},

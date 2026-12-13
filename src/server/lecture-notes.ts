@@ -101,8 +101,8 @@ export async function lectureNoteThumbnail(courseId: string, noteId: string): Pr
 	const inkAt = notes.inkModifiedAt(courseId, noteId);
 	if (inkAt === 0) return null;
 	try {
-		const st = fs.statSync(file);
-		if (st.mtimeMs >= inkAt) return { png: new Uint8Array(fs.readFileSync(file)), etag: `"${Math.round(st.mtimeMs)}-${st.size}"` };
+		const st = fs.statSync(/* turbopackIgnore: true */ file);
+		if (st.mtimeMs >= inkAt) return { png: new Uint8Array(fs.readFileSync(/* turbopackIgnore: true */ file)), etag: `"${Math.round(st.mtimeMs)}-${st.size}"` };
 	} catch {
 		// not rendered yet (a change to the ink removes it)
 	}
@@ -111,8 +111,8 @@ export async function lectureNoteThumbnail(courseId: string, noteId: string): Pr
 	if (svg === null) return null;
 	const { Resvg } = await import("@resvg/resvg-js");
 	const png = new Uint8Array(new Resvg(svg, { fitTo: { mode: "width", value: THUMB_W } }).render().asPng());
-	fs.writeFileSync(file, png);
-	const st = fs.statSync(file);
+	fs.writeFileSync(/* turbopackIgnore: true */ file, png);
+	const st = fs.statSync(/* turbopackIgnore: true */ file);
 	return { png, etag: `"${Math.round(st.mtimeMs)}-${st.size}"` };
 }
 

@@ -45,7 +45,7 @@ export async function digestPdfMaterial(
 	onPart?: (part: { i: number; n: number }) => void,
 ): Promise<MaterialDigest | null> {
 	if (material.kind !== "pdf") return null;
-	const bytes = fs.readFileSync(store.filePath(ownerId, material));
+	const bytes = fs.readFileSync(/* turbopackIgnore: true */ store.filePath(ownerId, material));
 	const sourceHash = createHash("sha256").update(bytes).digest("hex");
 	const stored = readMaterialDigest(ownerId, material.id, store);
 	if (stored && stored.sourceHash === sourceHash && stored.converter === CONVERTER && stored.converterVersion === CONVERTER_VERSION) return stored;
@@ -231,7 +231,7 @@ export function queueDigest(
 /** A ready PDF here that has neither a digest nor a skip marker for this very file. */
 function needsDigest(ownerId: string, m: LessonMaterial, store: MaterialStore): boolean {
 	if (m.kind !== "pdf" || m.status !== "ready") return false;
-	if (!fs.existsSync(store.filePath(ownerId, m))) return false; // not synced here yet: try on a later turn
+	if (!fs.existsSync(/* turbopackIgnore: true */ store.filePath(ownerId, m))) return false; // not synced here yet: try on a later turn
 	if (readMaterialDigest(ownerId, m.id, store)) return false;
 	return !readMaterialDigestSkip(ownerId, m.id, store);
 }

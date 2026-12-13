@@ -11,7 +11,7 @@ export const MATERIAL_DIGEST_FILE = "digest.json";
 export function readMaterialDigest(ownerId: string, materialId: string, store: MaterialStore): MaterialDigest | null {
 	let raw: string;
 	try {
-		raw = fs.readFileSync(store.auxPath(ownerId, materialId, MATERIAL_DIGEST_FILE), "utf8");
+		raw = fs.readFileSync(/* turbopackIgnore: true */ store.auxPath(ownerId, materialId, MATERIAL_DIGEST_FILE), "utf8");
 	} catch {
 		return null;
 	}
@@ -36,7 +36,7 @@ export interface MaterialDigestSkip {
 /** The stored skip marker of a material, or null (none, or unreadable). */
 export function readMaterialDigestSkip(ownerId: string, materialId: string, store: MaterialStore): MaterialDigestSkip | null {
 	try {
-		const raw = JSON.parse(fs.readFileSync(store.auxPath(ownerId, materialId, MATERIAL_DIGEST_SKIP_FILE), "utf8")) as Partial<MaterialDigestSkip>;
+		const raw = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ store.auxPath(ownerId, materialId, MATERIAL_DIGEST_SKIP_FILE), "utf8")) as Partial<MaterialDigestSkip>;
 		return raw.reason === "no_text" && typeof raw.sourceHash === "string" ? { reason: raw.reason, sourceHash: raw.sourceHash } : null;
 	} catch {
 		return null;

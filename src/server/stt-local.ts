@@ -73,16 +73,16 @@ function shared(): LocalSttState {
 }
 
 function onDisk(model: SttModelSpec): boolean {
-	return sttModelFiles(model.dtype).every((f) => fs.existsSync(path.join(/* turbopackIgnore: true */ CACHE_DIR, model.repo, f)));
+	return sttModelFiles(model.dtype).every((f) => fs.existsSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ CACHE_DIR, model.repo, f)));
 }
 
 function startWorker(s: LocalSttState): ChildProcess {
-	fs.mkdirSync(CACHE_DIR, { recursive: true });
+	fs.mkdirSync(/* turbopackIgnore: true */ CACHE_DIR, { recursive: true });
 	// spawn + an "ipc" stdio slot = fork's channel, minus fork(): the
 	// bundler treats fork(path) as a module reference and fails the build.
 	// process.execPath is Electron (node mode) in the packaged app: the
 	// server already runs with ELECTRON_RUN_AS_NODE=1 and passes it on.
-	const worker = spawn(process.execPath, [WORKER], {
+	const worker = spawn(/* turbopackIgnore: true */ process.execPath, [WORKER], {
 		env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", LH_STT_CACHE_DIR: CACHE_DIR, LH_ACCESS_TOKEN: undefined },
 		serialization: "advanced",
 		stdio: ["ignore", "inherit", "inherit", "ipc"],

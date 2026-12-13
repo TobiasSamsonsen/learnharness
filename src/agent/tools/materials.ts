@@ -39,7 +39,7 @@ function textPathOf(ctx: MaterialToolContext, m: LessonMaterial): string {
 /** The plain answer for a material whose original file is not on this device (it arrived by sync), or null when the file is here. */
 async function originalElsewhere(ctx: MaterialToolContext, m: LessonMaterial): Promise<string | null> {
 	try {
-		await fs.access(textPathOf(ctx, m)); // the file the tools actually open
+		await fs.access(/* turbopackIgnore: true */ textPathOf(ctx, m)); // the file the tools actually open
 		return null;
 	} catch {
 		return `[${m.name}] its original file is on another device, so it cannot be searched or read here. Its profile (in the lesson's material list) is still available.`;
@@ -116,7 +116,7 @@ export function materialTools(ctx: MaterialToolContext): Record<string, AgentToo
 								hits++;
 							}
 						} else {
-							const lines = (await fs.readFile(textPathOf(ctx, m), "utf8")).split(/\r?\n/);
+							const lines = (await fs.readFile(/* turbopackIgnore: true */ textPathOf(ctx, m), "utf8")).split(/\r?\n/);
 							for (let i = 0; i < lines.length && hits < MAX_HITS; i++) {
 								if (!pattern.test(lines[i]!)) continue;
 								const from = Math.max(0, i - 2);
@@ -153,7 +153,7 @@ export function materialTools(ctx: MaterialToolContext): Record<string, AgentToo
 						const text = await pdfExtract(ctx.store.filePath(ctx.chatId, m), pages ?? "1");
 						return capOutput(text.split("\n")).content;
 					}
-					const all = (await fs.readFile(textPathOf(ctx, m), "utf8")).split(/\r?\n/);
+					const all = (await fs.readFile(/* turbopackIgnore: true */ textPathOf(ctx, m), "utf8")).split(/\r?\n/);
 					const [start, end] = lineRange(lines, all.length);
 					const body = all
 						.slice(start - 1, end)

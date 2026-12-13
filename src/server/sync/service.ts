@@ -128,7 +128,7 @@ function countFiles(dir: string, cap = 1000): number {
 	const walk = (d: string) => {
 		let entries: fs.Dirent[];
 		try {
-			entries = fs.readdirSync(d, { withFileTypes: true });
+			entries = fs.readdirSync(/* turbopackIgnore: true */ d, { withFileTypes: true });
 		} catch {
 			return;
 		}

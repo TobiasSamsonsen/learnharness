@@ -203,7 +203,7 @@ function startProfile(chatId: string, material: LessonMaterial): Promise<void> {
 					}
 					if (controller.signal.aborted) return;
 					if (result.transcript !== undefined) {
-						fs.writeFileSync(materialStore.auxPath(chatId, material.id, "content.md"), result.transcript, "utf8");
+						fs.writeFileSync(/* turbopackIgnore: true */ materialStore.auxPath(chatId, material.id, "content.md"), result.transcript, "utf8");
 					}
 					materialStore.update(chatId, material.id, {
 						status: "ready",
@@ -259,7 +259,7 @@ export function listMaterials(chatId: string): LessonMaterial[] {
 		if (m.status === "reading") {
 			return runs().get(runKey(chatId, m.id))?.state === "queued" ? { ...m, queued: true } : m;
 		}
-		return !fs.existsSync(stores.materialStore.filePath(chatId, m)) ? { ...m, originalElsewhere: true } : m;
+		return !fs.existsSync(/* turbopackIgnore: true */ stores.materialStore.filePath(chatId, m)) ? { ...m, originalElsewhere: true } : m;
 	});
 }
 
@@ -357,7 +357,7 @@ export function retryMaterial(chatId: string, id: string): Result<LessonMaterial
 		return { ok: true, value: material };
 	}
 	if (material.status === "ready") return { ok: true, value: material };
-	if (!fs.existsSync(stores.materialStore.filePath(chatId, material))) {
+	if (!fs.existsSync(/* turbopackIgnore: true */ stores.materialStore.filePath(chatId, material))) {
 		return { ok: false, status: 409, error: "Original file is on another device and cannot be re-read here" };
 	}
 	const updated = stores.materialStore.update(chatId, id, { status: "reading", error: undefined })!;
@@ -370,7 +370,7 @@ export function retryFailedMaterials(chatId: string): Result<LessonMaterial[]> {
 	if (!ownerExists(chatId)) return { ok: false, status: 404, error: "Unknown chat or course" };
 	const failed = stores.materialStore
 		.list(chatId)
-		.filter((m) => m.status === "error" && fs.existsSync(stores.materialStore.filePath(chatId, m)));
+		.filter((m) => m.status === "error" && fs.existsSync(/* turbopackIgnore: true */ stores.materialStore.filePath(chatId, m)));
 	const updated = failed
 		.map((m) => stores.materialStore.update(chatId, m.id, { status: "reading", error: undefined }))
 		.filter((m): m is LessonMaterial => m !== null);

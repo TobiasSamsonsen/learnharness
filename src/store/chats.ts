@@ -165,7 +165,7 @@ function listChats(projectMessages?: (record: StoredChatRecord) => readonly LhMe
 			present.add(id);
 			let st: fs.Stats;
 			try {
-				st = fs.statSync(chatFile(id));
+				st = fs.statSync(/* turbopackIgnore: true */ chatFile(id));
 			} catch {
 				summaryCache.delete(id);
 				continue; // vanished between readdir and stat

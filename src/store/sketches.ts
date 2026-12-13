@@ -39,8 +39,8 @@ export const sketchStore: SketchStore = {
 		const dir = sketchDir(chatId, sketch.id);
 		fs.mkdirSync(/* turbopackIgnore: true */ dir, { recursive: true });
 		sketch.pages.forEach((p, i) => {
-			fs.writeFileSync(path.join(/* turbopackIgnore: true */ dir, `${i}.svg`), p.svg, "utf8");
-			fs.writeFileSync(path.join(/* turbopackIgnore: true */ dir, `${i}.png`), p.png);
+			fs.writeFileSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ dir, `${i}.svg`), p.svg, "utf8");
+			fs.writeFileSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ dir, `${i}.png`), p.png);
 		});
 		// The strokes land last: their presence marks a complete write.
 		fs.writeFileSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ dir, "strokes.json"), sketch.strokesJson, "utf8");
@@ -66,7 +66,7 @@ export const sketchStore: SketchStore = {
 		const sketches = readOrNull(() => fs.readdirSync(/* turbopackIgnore: true */ root, { withFileTypes: true })) ?? [];
 		for (const s of sketches) {
 			if (!s.isDirectory() || !SAFE_ID.test(s.name)) continue;
-			const files = new Set(readOrNull(() => fs.readdirSync(path.join(/* turbopackIgnore: true */ root, s.name))) ?? []);
+			const files = new Set(readOrNull(() => fs.readdirSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ root, s.name))) ?? []);
 			for (const f of files) {
 				const m = /^(\d{1,2})\.svg$/.exec(f);
 				if (m && !files.has(`${m[1]}.png`)) out.push({ sketchId: s.name, page: Number(m[1]) });

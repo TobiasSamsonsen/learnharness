@@ -53,10 +53,10 @@ export function forkBaseVersion(): string {
 
 /** The fork's git checkout, when it can still be found on this machine. */
 export function forkRepoPath(): string | null {
-	const isRepo = (dir: string | undefined | null) => !!dir && fs.existsSync(path.join(/* turbopackIgnore: true */ dir, ".git"));
+	const isRepo = (dir: string | undefined | null) => !!dir && fs.existsSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ dir, ".git"));
 	if (isRepo(process.env.LH_FORK_REPO)) return process.env.LH_FORK_REPO!;
 	try {
-		const baked = JSON.parse(fs.readFileSync(path.join(PATHS.root, "fork-build.json"), "utf8")) as { repoPath?: string };
+		const baked = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ path.join(PATHS.root, "fork-build.json"), "utf8")) as { repoPath?: string };
 		if (isRepo(baked.repoPath)) return baked.repoPath!;
 	} catch {
 		/* not a packaged build, or built outside a checkout */
@@ -158,7 +158,7 @@ export async function launchClaudeUpdate(): Promise<{ ok: true } | { ok: false; 
 		if (process.platform === "win32") {
 			// a .cmd script: no prompt text ever crosses a nested cmd /k quote
 			const script = path.join(dir, "update-fork.cmd");
-			fs.writeFileSync(
+			fs.writeFileSync(/* turbopackIgnore: true */ 
 				script,
 				["@echo off", `title ${title}`, `cd /d "${status.repoPath}"`, `"${claude}" "${status.prompt}"`, ""].join("\r\n"),
 			);
@@ -171,10 +171,10 @@ export async function launchClaudeUpdate(): Promise<{ ok: true } | { ok: false; 
 		} else {
 			const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 			const script = path.join(dir, process.platform === "darwin" ? "update-fork.command" : "update-fork.sh");
-			fs.writeFileSync(script, `#!/bin/bash\ncd ${q(status.repoPath)}\nexec ${q(claude)} ${q(status.prompt)}\n`, { mode: 0o755 });
+			fs.writeFileSync(/* turbopackIgnore: true */ script, `#!/bin/bash\ncd ${q(status.repoPath)}\nexec ${q(claude)} ${q(status.prompt)}\n`, { mode: 0o755 });
 			const [cmd, args] =
 				process.platform === "darwin" ? ["open", ["-a", "Terminal", script]] : ["x-terminal-emulator", ["-e", "bash", script]];
-			const child = spawn(cmd, args, { env, detached: true, stdio: "ignore" });
+			const child = spawn(/* turbopackIgnore: true */ cmd, args, { env, detached: true, stdio: "ignore" });
 			await new Promise<void>((resolve, reject) => {
 				child.once("error", reject);
 				child.once("spawn", () => resolve());

@@ -68,7 +68,7 @@ const glossaryReads = new Map<string, { stamp: string; read: MaterialGlossaryRea
 /** digest.json's identity for the cache: modification time, size and inode ("-" when it is missing). */
 function fileStamp(file: string): string {
 	try {
-		const s = fs.statSync(file);
+		const s = fs.statSync(/* turbopackIgnore: true */ file);
 		return `${s.mtimeMs}:${s.size}:${s.ino}`;
 	} catch {
 		return "-";

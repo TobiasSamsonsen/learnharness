@@ -51,13 +51,13 @@ const segFile = (courseId: string, noteId: string, segId: string) => {
 export const thumbFile = (courseId: string, noteId: string) => path.join(noteDir(courseId, noteId), "thumb.png");
 
 function writeNote(note: LectureNote): void {
-	fs.mkdirSync(noteDir(note.courseId, note.id), { recursive: true });
-	fs.writeFileSync(noteFile(note.courseId, note.id), JSON.stringify(note, null, "\t"), "utf8");
+	fs.mkdirSync(/* turbopackIgnore: true */ noteDir(note.courseId, note.id), { recursive: true });
+	fs.writeFileSync(/* turbopackIgnore: true */ noteFile(note.courseId, note.id), JSON.stringify(note, null, "\t"), "utf8");
 }
 
 export function getNote(courseId: string, noteId: string): LectureNote | null {
 	try {
-		const parsed = JSON.parse(fs.readFileSync(noteFile(courseId, noteId), "utf8")) as LectureNote;
+		const parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ noteFile(courseId, noteId), "utf8")) as LectureNote;
 		return typeof parsed?.id === "string" ? parsed : null;
 	} catch {
 		return null;
@@ -68,7 +68,7 @@ export function getNote(courseId: string, noteId: string): LectureNote | null {
 export function listNotes(courseId: string): LectureNote[] {
 	let ids: string[];
 	try {
-		ids = fs.readdirSync(courseDir(courseId)).filter((f) => NOTE_ID_RE.test(f));
+		ids = fs.readdirSync(/* turbopackIgnore: true */ courseDir(courseId)).filter((f) => NOTE_ID_RE.test(f));
 	} catch {
 		return [];
 	}
@@ -126,13 +126,13 @@ export function touchNote(_courseId: string, _noteId: string): void {
 
 export function deleteNote(courseId: string, noteId: string): boolean {
 	if (!getNote(courseId, noteId)) return false;
-	fs.rmSync(noteDir(courseId, noteId), { recursive: true, force: true });
+	fs.rmSync(/* turbopackIgnore: true */ noteDir(courseId, noteId), { recursive: true, force: true });
 	emit("courses-changed", {});
 	return true;
 }
 
 export function deleteCourseNotes(courseId: string): void {
-	fs.rmSync(courseDir(courseId), { recursive: true, force: true });
+	fs.rmSync(/* turbopackIgnore: true */ courseDir(courseId), { recursive: true, force: true });
 }
 
 /** The ids of a note's segment files, in write order, without reading them. */
@@ -151,7 +151,7 @@ export function readSegmentFiles(courseId: string, noteId: string): { id: string
 /** One segment with its strokes (null: none, or unreadable). */
 export function readSegment(courseId: string, noteId: string, segId: string): NoteSegment | null {
 	try {
-		const raw = JSON.parse(fs.readFileSync(segFile(courseId, noteId, segId), "utf8")) as Partial<NoteSegment>;
+		const raw = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ segFile(courseId, noteId, segId), "utf8")) as Partial<NoteSegment>;
 		return Array.isArray(raw.strokes) ? { id: segId, startedAt: Number(raw.startedAt) || 0, endedAt: Number(raw.endedAt) || 0, strokes: raw.strokes as SketchStroke[] } : null;
 	} catch {
 		return null;
@@ -162,7 +162,7 @@ export function readSegment(courseId: string, noteId: string, segId: string): No
 export function readSegments(courseId: string, noteId: string): NoteSegment[] {
 	let files: string[];
 	try {
-		files = fs.readdirSync(noteDir(courseId, noteId)).filter((f) => /^seg-g[a-z0-9]{6,12}\.json$/.test(f));
+		files = fs.readdirSync(/* turbopackIgnore: true */ noteDir(courseId, noteId)).filter((f) => /^seg-g[a-z0-9]{6,12}\.json$/.test(f));
 	} catch {
 		return [];
 	}
@@ -170,7 +170,7 @@ export function readSegments(courseId: string, noteId: string): NoteSegment[] {
 	for (const f of files.sort()) {
 		const id = f.slice(4, -5);
 		try {
-			const raw = JSON.parse(fs.readFileSync(path.join(noteDir(courseId, noteId), f), "utf8")) as Partial<NoteSegment>;
+			const raw = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ path.join(noteDir(courseId, noteId), f), "utf8")) as Partial<NoteSegment>;
 			if (Array.isArray(raw.strokes)) {
 				out.push({ id, startedAt: Number(raw.startedAt) || 0, endedAt: Number(raw.endedAt) || 0, strokes: raw.strokes as SketchStroke[] });
 			}
@@ -187,15 +187,15 @@ export function writeSegment(courseId: string, noteId: string, seg: NoteSegment)
 	const file = segFile(courseId, noteId, seg.id);
 	fingerprints.delete(file);
 	// the overview is of the ink as it was: any change to a segment drops it (it is drawn again when the card asks)
-	fs.rmSync(thumbFile(courseId, noteId), { force: true });
+	fs.rmSync(/* turbopackIgnore: true */ thumbFile(courseId, noteId), { force: true });
 	if (seg.strokes.length === 0) {
-		fs.rmSync(file, { force: true });
-		fs.rmSync(trFile(courseId, noteId, seg.id), { force: true });
+		fs.rmSync(/* turbopackIgnore: true */ file, { force: true });
+		fs.rmSync(/* turbopackIgnore: true */ trFile(courseId, noteId, seg.id), { force: true });
 		return true;
 	}
 	const tmp = `${file}.tmp`;
-	fs.writeFileSync(tmp, JSON.stringify({ startedAt: seg.startedAt, endedAt: seg.endedAt, strokes: seg.strokes }), "utf8");
-	fs.renameSync(tmp, file);
+	fs.writeFileSync(/* turbopackIgnore: true */ tmp, JSON.stringify({ startedAt: seg.startedAt, endedAt: seg.endedAt, strokes: seg.strokes }), "utf8");
+	fs.renameSync(/* turbopackIgnore: true */ tmp, file);
 	return true;
 }
 
@@ -214,11 +214,11 @@ const fingerprints = new Map<string, { mtimeMs: number; size: number; ino: numbe
 export function segmentFingerprint(courseId: string, noteId: string, segId: string): string | null {
 	const file = segFile(courseId, noteId, segId);
 	try {
-		const st = fs.statSync(file);
+		const st = fs.statSync(/* turbopackIgnore: true */ file);
 		const hit = fingerprints.get(file);
 		// a write renames a new file into place (new inode), and drops the entry besides: two writes inside one clock tick cannot share a hash
 		if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) return hit.value;
-		const value = `${st.size}-${createHash("sha1").update(fs.readFileSync(file)).digest("hex").slice(0, 16)}`;
+		const value = `${st.size}-${createHash("sha1").update(fs.readFileSync(/* turbopackIgnore: true */ file)).digest("hex").slice(0, 16)}`;
 		fingerprints.set(file, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, value });
 		return value;
 	} catch {
@@ -230,13 +230,13 @@ export function readTranscripts(courseId: string, noteId: string): Map<string, N
 	const out = new Map<string, NoteTranscript>();
 	let files: string[];
 	try {
-		files = fs.readdirSync(noteDir(courseId, noteId)).filter((f) => /^tr-g[a-z0-9]{6,12}\.json$/.test(f));
+		files = fs.readdirSync(/* turbopackIgnore: true */ noteDir(courseId, noteId)).filter((f) => /^tr-g[a-z0-9]{6,12}\.json$/.test(f));
 	} catch {
 		return out;
 	}
 	for (const f of files) {
 		try {
-			const tr = JSON.parse(fs.readFileSync(path.join(noteDir(courseId, noteId), f), "utf8")) as NoteTranscript;
+			const tr = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ path.join(noteDir(courseId, noteId), f), "utf8")) as NoteTranscript;
 			if (typeof tr?.text === "string" && typeof tr.fingerprint === "string") out.set(f.slice(3, -5), { ...tr, segId: f.slice(3, -5) });
 		} catch {
 			// a torn reading is as good as none: the segment reads as unread
@@ -246,12 +246,12 @@ export function readTranscripts(courseId: string, noteId: string): Map<string, N
 }
 
 export function writeTranscript(courseId: string, noteId: string, tr: NoteTranscript): void {
-	fs.writeFileSync(trFile(courseId, noteId, tr.segId), JSON.stringify(tr), "utf8");
+	fs.writeFileSync(/* turbopackIgnore: true */ trFile(courseId, noteId, tr.segId), JSON.stringify(tr), "utf8");
 }
 
 export function readDigest(courseId: string, noteId: string): NoteDigest | null {
 	try {
-		const d = JSON.parse(fs.readFileSync(path.join(noteDir(courseId, noteId), "digest.json"), "utf8")) as NoteDigest;
+		const d = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ path.join(noteDir(courseId, noteId), "digest.json"), "utf8")) as NoteDigest;
 		return typeof d?.text === "string" && Array.isArray(d.from) ? d : null;
 	} catch {
 		return null;
@@ -259,7 +259,7 @@ export function readDigest(courseId: string, noteId: string): NoteDigest | null 
 }
 
 export function writeDigest(courseId: string, noteId: string, digest: NoteDigest): void {
-	fs.writeFileSync(path.join(noteDir(courseId, noteId), "digest.json"), JSON.stringify(digest), "utf8");
+	fs.writeFileSync(/* turbopackIgnore: true */ path.join(noteDir(courseId, noteId), "digest.json"), JSON.stringify(digest), "utf8");
 }
 
 // ─── device-local: which notes this device wrote ink for (only the writer reads it) ──────────────────────
@@ -268,7 +268,7 @@ const pendingFile = () => path.join(/* turbopackIgnore: true */ PATHS.lectureNot
 
 function readPending(): string[] {
 	try {
-		const v = JSON.parse(fs.readFileSync(pendingFile(), "utf8")) as unknown;
+		const v = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ pendingFile(), "utf8")) as unknown;
 		return Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : [];
 	} catch {
 		return [];
@@ -276,8 +276,8 @@ function readPending(): string[] {
 }
 
 function writePending(keys: string[]): void {
-	fs.mkdirSync(PATHS.lectureNotes, { recursive: true });
-	fs.writeFileSync(pendingFile(), JSON.stringify(keys), "utf8");
+	fs.mkdirSync(/* turbopackIgnore: true */ PATHS.lectureNotes, { recursive: true });
+	fs.writeFileSync(/* turbopackIgnore: true */ pendingFile(), JSON.stringify(keys), "utf8");
 }
 
 /** This device wrote ink for the note: it, and only it, reads the note's segments to text. */
@@ -305,8 +305,8 @@ export function inkModifiedAt(courseId: string, noteId: string): number {
 	let newest = 0;
 	try {
 		const dir = noteDir(courseId, noteId);
-		for (const f of fs.readdirSync(dir)) {
-			if (/^seg-g[a-z0-9]{6,12}\.json$/.test(f)) newest = Math.max(newest, fs.statSync(path.join(dir, f)).mtimeMs);
+		for (const f of fs.readdirSync(/* turbopackIgnore: true */ dir)) {
+			if (/^seg-g[a-z0-9]{6,12}\.json$/.test(f)) newest = Math.max(newest, fs.statSync(/* turbopackIgnore: true */ path.join(dir, f)).mtimeMs);
 		}
 	} catch {
 		// no folder: no ink

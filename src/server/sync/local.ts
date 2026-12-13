@@ -24,7 +24,7 @@ const ROOTS = ["chats", "courses", "graph", "sketches", "prompts", "materials", 
 function* walk(dir: string, rel: string): Generator<string> {
 	let entries: fs.Dirent[];
 	try {
-		entries = fs.readdirSync(dir, { withFileTypes: true });
+		entries = fs.readdirSync(/* turbopackIgnore: true */ dir, { withFileTypes: true });
 	} catch {
 		return; // an absent folder is an empty one
 	}
@@ -56,7 +56,7 @@ function isPhotoSketch(dataDir: string, pngRel: string): boolean {
 export function readSyncedFile(dataDir: string, rel: string): Buffer | null {
 	let bytes: Buffer;
 	try {
-		bytes = fs.readFileSync(path.join(dataDir, rel));
+		bytes = fs.readFileSync(/* turbopackIgnore: true */ path.join(dataDir, rel));
 	} catch {
 		return null;
 	}
@@ -107,7 +107,7 @@ export function quickFingerprint(dataDir: string, opts: SyncScopeOptions = {}): 
 	for (const rel of candidates) {
 		if (syncScope(rel, opts) !== "include") continue;
 		try {
-			const st = fs.statSync(path.join(dataDir, rel));
+			const st = fs.statSync(/* turbopackIgnore: true */ path.join(dataDir, rel));
 			h.update(`${rel}\0${st.size}\0${Math.trunc(st.mtimeMs)}\n`);
 		} catch {
 			/* gone */
@@ -139,7 +139,7 @@ const MANIFEST_FILE = "manifest.json";
 export function readManifest(syncDir: string, repo: string, branch: string): SyncManifest {
 	const empty: SyncManifest = { version: 1, repo, branch, commit: null, files: {} };
 	try {
-		const parsed = JSON.parse(fs.readFileSync(path.join(syncDir, MANIFEST_FILE), "utf8")) as Partial<SyncManifest>;
+		const parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ path.join(syncDir, MANIFEST_FILE), "utf8")) as Partial<SyncManifest>;
 		if (parsed.version !== 1 || parsed.repo !== repo || parsed.branch !== branch) return empty;
 		if (!parsed.files || typeof parsed.files !== "object") return empty;
 		const files: Record<string, string> = {};
@@ -152,9 +152,9 @@ export function readManifest(syncDir: string, repo: string, branch: string): Syn
 
 /** Atomic (tmp + rename): a crash never leaves half a manifest. */
 export function writeManifest(syncDir: string, manifest: SyncManifest): void {
-	fs.mkdirSync(syncDir, { recursive: true });
+	fs.mkdirSync(/* turbopackIgnore: true */ syncDir, { recursive: true });
 	const file = path.join(syncDir, MANIFEST_FILE);
 	const tmp = `${file}.tmp`;
-	fs.writeFileSync(tmp, `${JSON.stringify(manifest, null, "\t")}\n`, "utf8");
-	fs.renameSync(tmp, file);
+	fs.writeFileSync(/* turbopackIgnore: true */ tmp, `${JSON.stringify(manifest, null, "\t")}\n`, "utf8");
+	fs.renameSync(/* turbopackIgnore: true */ tmp, file);
 }

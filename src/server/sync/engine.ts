@@ -75,15 +75,15 @@ function emptyReport(): SyncReport {
 /** tmp + rename, creating folders: a crash never leaves half a file. */
 export function writeFileAtomic(dataDir: string, rel: string, bytes: Uint8Array): void {
 	const file = path.join(dataDir, rel);
-	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.mkdirSync(/* turbopackIgnore: true */ path.dirname(file), { recursive: true });
 	const tmp = `${file}.sync-tmp`;
-	fs.writeFileSync(tmp, bytes);
-	fs.renameSync(tmp, file);
+	fs.writeFileSync(/* turbopackIgnore: true */ tmp, bytes);
+	fs.renameSync(/* turbopackIgnore: true */ tmp, file);
 }
 
 /** Remove a file and any folders it leaves empty, never above a top-level folder of the data dir. */
 function removeFile(dataDir: string, rel: string): void {
-	fs.rmSync(path.join(dataDir, rel), { force: true });
+	fs.rmSync(/* turbopackIgnore: true */ path.join(dataDir, rel), { force: true });
 	let dir = path.posix.dirname(rel);
 	while (dir !== "." && dir.includes("/")) {
 		try {
@@ -140,7 +140,7 @@ async function fetchOptional(remote: RemoteRepo, shas: readonly string[]): Promi
 function preferSide(dataDir: string, rel: string, head: RepoHead | null): Side {
 	if (!head?.date) return "local";
 	try {
-		return fs.statSync(path.join(dataDir, rel)).mtimeMs >= Date.parse(head.date) ? "local" : "remote";
+		return fs.statSync(/* turbopackIgnore: true */ path.join(dataDir, rel)).mtimeMs >= Date.parse(head.date) ? "local" : "remote";
 	} catch {
 		return "remote";
 	}
@@ -195,7 +195,7 @@ async function round(deps: SyncDeps): Promise<SyncReport> {
 
 	const readFull = (rel: string): string | null => {
 		try {
-			return fs.readFileSync(path.join(dataDir, rel), "utf8");
+			return fs.readFileSync(/* turbopackIgnore: true */ path.join(dataDir, rel), "utf8");
 		} catch {
 			return null;
 		}
@@ -398,7 +398,7 @@ export async function runReplace(deps: SyncDeps, opts: { dryRun?: boolean } = {}
 	};
 	const backup = (rel: string): void => {
 		try {
-			const raw = fs.readFileSync(path.join(dataDir, rel));
+			const raw = fs.readFileSync(/* turbopackIgnore: true */ path.join(dataDir, rel));
 			writeFileAtomic(syncDir, path.posix.join(backupDir, rel), raw);
 			backedUp++;
 		} catch {
@@ -428,7 +428,7 @@ export async function runReplace(deps: SyncDeps, opts: { dryRun?: boolean } = {}
 		backup(rel);
 		let existing: string | null = null;
 		try {
-			existing = fs.readFileSync(path.join(dataDir, rel), "utf8");
+			existing = fs.readFileSync(/* turbopackIgnore: true */ path.join(dataDir, rel), "utf8");
 		} catch {
 			/* a new file */
 		}
@@ -446,7 +446,7 @@ export async function runReplace(deps: SyncDeps, opts: { dryRun?: boolean } = {}
 		}
 		backup(rel);
 		// a materials index keeps this device's own still-reading items
-		const kept = projectionOf(rel) ? applyProjection(rel, fs.existsSync(path.join(dataDir, rel)) ? fs.readFileSync(path.join(dataDir, rel), "utf8") : null, "[]") : null;
+		const kept = projectionOf(rel) ? applyProjection(rel, fs.existsSync(/* turbopackIgnore: true */ path.join(dataDir, rel)) ? fs.readFileSync(/* turbopackIgnore: true */ path.join(dataDir, rel), "utf8") : null, "[]") : null;
 		if (kept !== null && kept !== "[]") writeFileAtomic(dataDir, rel, Buffer.from(kept, "utf8"));
 		else removeFile(dataDir, rel);
 		applied.push({ path: rel, kind: kept !== null && kept !== "[]" ? "written" : "removed" });

@@ -32,7 +32,7 @@ function answersVersion(cmd: string, args: string[]): Promise<boolean> {
 		let out = "";
 		let child;
 		try {
-			child = spawn(cmd, [...args, "--version"], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+			child = spawn(/* turbopackIgnore: true */ cmd, [...args, "--version"], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 		} catch {
 			resolve(false);
 			return;
@@ -73,7 +73,7 @@ export async function runPython(code: string, signal?: AbortSignal): Promise<Run
 	if (!py) return null;
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lh-py-"));
 	const file = path.join(dir, "snippet.py");
-	fs.writeFileSync(file, code, "utf8");
+	fs.writeFileSync(/* turbopackIgnore: true */ file, code, "utf8");
 	// Cast: the project types NODE_ENV as always present; this env drops
 	// it (and everything else) on purpose.
 	const env: Record<string, string | undefined> = {
@@ -85,7 +85,7 @@ export async function runPython(code: string, signal?: AbortSignal): Promise<Run
 	};
 	try {
 		return await new Promise<RunOutcome>((resolve) => {
-			const child = spawn(py.cmd, [...py.args, "-I", file], { cwd: dir, env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+			const child = spawn(/* turbopackIgnore: true */ py.cmd, [...py.args, "-I", file], { cwd: dir, env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 			let stdout = "";
 			let stderr = "";
 			let timedOut = false;
@@ -112,6 +112,6 @@ export async function runPython(code: string, signal?: AbortSignal): Promise<Run
 			});
 		});
 	} finally {
-		fs.rmSync(dir, { recursive: true, force: true });
+		fs.rmSync(/* turbopackIgnore: true */ dir, { recursive: true, force: true });
 	}
 }

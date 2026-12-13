@@ -33,7 +33,7 @@ const indexFile = (chatId: string) => path.join(dirOf(chatId), "index.json");
 function readIndex(chatId: string): LessonMaterial[] {
 	const file = indexFile(chatId); // outside the try: a bad id must throw, not read as empty
 	try {
-		const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+		const parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ file, "utf8"));
 		return Array.isArray(parsed) ? (parsed as LessonMaterial[]) : [];
 	} catch {
 		return [];
@@ -41,8 +41,8 @@ function readIndex(chatId: string): LessonMaterial[] {
 }
 
 function writeIndex(chatId: string, materials: LessonMaterial[]): void {
-	fs.mkdirSync(dirOf(chatId), { recursive: true });
-	fs.writeFileSync(indexFile(chatId), JSON.stringify(materials, null, "\t"), "utf8");
+	fs.mkdirSync(/* turbopackIgnore: true */ dirOf(chatId), { recursive: true });
+	fs.writeFileSync(/* turbopackIgnore: true */ indexFile(chatId), JSON.stringify(materials, null, "\t"), "utf8");
 }
 
 export const materialStore: MaterialStore = {
@@ -53,8 +53,8 @@ export const materialStore: MaterialStore = {
 		const ext = /^\.[a-z0-9]{1,10}$/i.test(input.ext) ? input.ext.toLowerCase() : "";
 		const file = `source${ext}`;
 		const dir = materialDir(chatId, id);
-		fs.mkdirSync(dir, { recursive: true });
-		fs.writeFileSync(path.join(dir, file), input.bytes);
+		fs.mkdirSync(/* turbopackIgnore: true */ dir, { recursive: true });
+		fs.writeFileSync(/* turbopackIgnore: true */ path.join(dir, file), input.bytes);
 		const material: LessonMaterial = {
 			id,
 			kind: input.kind,
@@ -85,12 +85,12 @@ export const materialStore: MaterialStore = {
 		const materials = readIndex(chatId);
 		if (!materials.some((m) => m.id === id)) return false;
 		writeIndex(chatId, materials.filter((m) => m.id !== id));
-		fs.rmSync(materialDir(chatId, id), { recursive: true, force: true });
+		fs.rmSync(/* turbopackIgnore: true */ materialDir(chatId, id), { recursive: true, force: true });
 		return true;
 	},
 
 	removeAll(chatId) {
-		fs.rmSync(dirOf(chatId), { recursive: true, force: true });
+		fs.rmSync(/* turbopackIgnore: true */ dirOf(chatId), { recursive: true, force: true });
 	},
 
 	filePath(chatId, material) {

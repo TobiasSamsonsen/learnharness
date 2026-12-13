@@ -128,7 +128,7 @@ export function createReadTool(model?: ReadModel): AgentTool<typeof readInput> {
 			let buffer: Buffer;
 			try {
 				mime = await detectSupportedImageMimeTypeFromFile(absolute);
-				buffer = await fs.readFile(absolute, { signal });
+				buffer = await fs.readFile(/* turbopackIgnore: true */ absolute, { signal });
 			} catch (error) {
 				throw explainBlockedRead(error, absolute) ?? error;
 			}

@@ -82,7 +82,7 @@ function errorText(err: unknown): string {
 function ensureModel(language: LessonLanguage): Promise<string> {
 	const s = shared();
 	const dest = modelFile(language);
-	if (fs.existsSync(dest)) return Promise.resolve(dest);
+	if (fs.existsSync(/* turbopackIgnore: true */ dest)) return Promise.resolve(dest);
 	let p = s.downloads.get(language);
 	if (!p) {
 		p = download(language, dest).finally(() => s.downloads.delete(language));
@@ -97,7 +97,7 @@ async function download(language: LessonLanguage, dest: string): Promise<string>
 	s.models.set(language, { state: "downloading", progress: 0 });
 	const part = `${dest}.part`;
 	try {
-		fs.mkdirSync(GGML_DIR, { recursive: true });
+		fs.mkdirSync(/* turbopackIgnore: true */ GGML_DIR, { recursive: true });
 		const res = await fetch(`https://huggingface.co/${repo}/resolve/main/${file}`, { redirect: "follow" });
 		if (!res.ok || !res.body) throw new Error(`model download failed (${res.status}) — ${repo}/${file}`);
 		const total = Number(res.headers.get("content-length")) || 0;
@@ -114,11 +114,11 @@ async function download(language: LessonLanguage, dest: string): Promise<string>
 			}
 		}
 		await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())));
-		fs.renameSync(part, dest);
+		fs.renameSync(/* turbopackIgnore: true */ part, dest);
 		s.models.delete(language);
 		return dest;
 	} catch (err) {
-		fs.rmSync(part, { force: true });
+		fs.rmSync(/* turbopackIgnore: true */ part, { force: true });
 		s.models.set(language, { state: "error", error: errorText(err) });
 		throw err;
 	}
@@ -157,7 +157,7 @@ function startServer(language: LessonLanguage): Promise<string> {
 	if (!bin) {
 		return Promise.reject(new Error("whisper.cpp: set LH_WHISPER_BIN (the whisper-server binary), or LH_WHISPER_URL_NB / LH_WHISPER_URL_EN to use a server that is already running"));
 	}
-	if (!fs.existsSync(bin)) return Promise.reject(new Error(`whisper.cpp: LH_WHISPER_BIN does not exist: ${bin}`));
+	if (!fs.existsSync(/* turbopackIgnore: true */ bin)) return Promise.reject(new Error(`whisper.cpp: LH_WHISPER_BIN does not exist: ${bin}`));
 
 	// The slot is registered BEFORE the model download and the spawn, so a
 	// second request during either joins this start instead of launching its own.
@@ -172,7 +172,7 @@ function startServer(language: LessonLanguage): Promise<string> {
 		const args = ["-m", model, "--host", "127.0.0.1", "--port", String(port), ...threadArgs()];
 		// a .cmd shim only runs through the shell on Windows (same rule as the claude provider)
 		const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
-		const proc = spawn(shell ? `"${bin}"` : bin, shell ? args.map((a) => `"${a}"`) : args, {
+		const proc = spawn(/* turbopackIgnore: true */ shell ? `"${bin}"` : bin, shell ? args.map((a) => `"${a}"`) : args, {
 			shell,
 			// the server's access token (Android plan M6) is not the engine's business
 			env: { ...process.env, LH_ACCESS_TOKEN: undefined },
@@ -216,8 +216,8 @@ function touchWant(language: LessonLanguage): boolean {
 	const dir = process.env.LH_WHISPER_WANT_DIR?.trim();
 	if (!dir) return false;
 	try {
-		fs.mkdirSync(dir, { recursive: true });
-		fs.writeFileSync(path.join(/* turbopackIgnore: true */ dir, language), String(Date.now()));
+		fs.mkdirSync(/* turbopackIgnore: true */ dir, { recursive: true });
+		fs.writeFileSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ dir, language), String(Date.now()));
 	} catch {
 		// the want file is a hint; a missing one only means no on-demand start
 	}
@@ -346,7 +346,7 @@ export function whisperCppStatuses(): WhisperModelStatus[] {
 			};
 		}
 		const live = s.models.get(id);
-		const state = live?.state ?? (fs.existsSync(modelFile(id)) ? "cached" : "absent");
+		const state = live?.state ?? (fs.existsSync(/* turbopackIgnore: true */ modelFile(id)) ? "cached" : "absent");
 		return {
 			language: id,
 			repo: `${model.repo}/${model.file}`,
