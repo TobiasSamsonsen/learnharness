@@ -164,7 +164,7 @@ export function PracticeDock({
 		setCodeFor(problemCallId);
 		setCodeMode(codeOffered && !!input.code?.trim());
 	}
-	const codeLanguage = codeLanguageOf(input.code, input.statement);
+	const codeLanguage = codeLanguageOf(typeof input.code === "string" ? input.code : undefined, typeof input.statement === "string" ? input.statement : undefined);
 	/** The text a submission carries: in code mode, the editor's content as a fenced block. */
 	const outgoing = (raw: string) => (codeMode ? fencedCodeAnswer(raw, codeLanguage) : raw.trim());
 	// HINTS (owner, 2026-11-17 — core/hints.ts): up to three from the button, sized by the tutor and written into the chat; a hint
