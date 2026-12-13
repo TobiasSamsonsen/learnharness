@@ -43,8 +43,8 @@ import { prepareWhisperCpp, transcribeWhisperCpp, whisperCppStatuses } from "./s
 /** One engine's answer to a prepare or transcribe request. */
 export type SttReply = { ok: true; text?: string; ranOn?: WhisperModelStatus["ranOn"] } | { ok: false; error: string };
 
-const WORKER = path.join(PATHS.root, "src", "server", "stt", "worker.mjs");
-const CACHE_DIR = path.join(PATHS.models, "stt");
+const WORKER = path.join(/* turbopackIgnore: true */ PATHS.root, "src", "server", "stt", "worker.mjs");
+const CACHE_DIR = path.join(/* turbopackIgnore: true */ PATHS.models, "stt");
 const IDLE_MS = 10 * 60_000;
 type Reply = SttReply;
 type WorkerMessage =
@@ -73,7 +73,7 @@ function shared(): LocalSttState {
 }
 
 function onDisk(model: SttModelSpec): boolean {
-	return sttModelFiles(model.dtype).every((f) => fs.existsSync(path.join(CACHE_DIR, model.repo, f)));
+	return sttModelFiles(model.dtype).every((f) => fs.existsSync(path.join(/* turbopackIgnore: true */ CACHE_DIR, model.repo, f)));
 }
 
 function startWorker(s: LocalSttState): ChildProcess {

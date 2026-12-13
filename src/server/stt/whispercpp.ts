@@ -31,7 +31,7 @@ import { wavFromPcm } from "./wav.ts";
  * quietest frames and the texts are joined. Unset = no splitting.
  */
 
-const GGML_DIR = path.join(PATHS.models, "stt", "ggml");
+const GGML_DIR = path.join(/* turbopackIgnore: true */ PATHS.models, "stt", "ggml");
 const IDLE_MS = 10 * 60_000;
 const READY_TIMEOUT_MS = 180_000;
 /** How long a request waits for the supervisor to bring an on-demand language up (model load + GPU self-test). */
@@ -71,7 +71,7 @@ function externalUrl(language: LessonLanguage): string | null {
 }
 
 function modelFile(language: LessonLanguage): string {
-	return path.join(GGML_DIR, WHISPERCPP_MODELS[language].file);
+	return path.join(/* turbopackIgnore: true */ GGML_DIR, WHISPERCPP_MODELS[language].file);
 }
 
 function errorText(err: unknown): string {
@@ -217,7 +217,7 @@ function touchWant(language: LessonLanguage): boolean {
 	if (!dir) return false;
 	try {
 		fs.mkdirSync(dir, { recursive: true });
-		fs.writeFileSync(path.join(dir, language), String(Date.now()));
+		fs.writeFileSync(path.join(/* turbopackIgnore: true */ dir, language), String(Date.now()));
 	} catch {
 		// the want file is a hint; a missing one only means no on-demand start
 	}
