@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ViewReaderRef, NativeQuestionViewState } from "./session-view-readers";
-import { ArrowDownIcon, CameraIcon, ChevronRightIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlayIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlayIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PhotoError, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
 import { useCamera } from "@/components/use-camera";
@@ -77,6 +77,7 @@ import {
 } from "@/components/question-layout";
 import { useQuestionLayout, type QuestionLayoutRequest } from "@/components/use-question-layout";
 import { captureReadingPosition, holdAcrossSwitch, restoreReadingPosition, revealFocused, trackReadingPosition, visibleFocused } from "@/components/dock-switch";
+import { CodeAnswerField, codeLanguageOf, fencedCodeAnswer } from "@/components/code-answer-field";
 
 export type { QuestionLayoutRequest } from "@/components/use-question-layout";
 
@@ -493,6 +494,7 @@ function QuestionDockForm({
 			// One field, reasoning included — no separate explanation
 			// (owner ruling 2026-09-27).
 			q.committedAnswer = explainInput.correctAnswer;
+			if (explainInput.code?.trim()) q.code = explainInput.code.trim();
 		}
 		return q;
 	}, [toolCallId, kind, input]);
@@ -517,6 +519,13 @@ function QuestionDockForm({
 	 * in time — submit reads these, kept current at every write site. */
 	const thinkingTextRef = useRef(initialDraft?.thinking ?? "");
 	const answerTextRef = useRef(initialDraft?.text ?? "");
+	/** A written answer in the code editor (owner, 2026-12-13): on when the tutor marks the question as code, or by the
+	 *  learner's Code toggle. The language is the tutor's, else the question's own fenced example's. */
+	const codeOffered = kind === "explain" && qd.mode === "text";
+	const [codeMode, setCodeMode] = useState(() => codeOffered && !!qd.code);
+	const codeModeRef = useRef(codeMode);
+	codeModeRef.current = codeMode;
+	const codeLanguage = codeLanguageOf(qd.code, qd.question, qd.context);
 	// Confidence (owner, 2026-10-01): an index into CONFIDENCE_STOPS, or
 	// null while unset — NO default (owner, 2026-10-25): a picked quiz
 	// answer cannot be sent until the learner chooses a stop. The dock
@@ -714,7 +723,7 @@ function QuestionDockForm({
 			dontKnow,
 			values: dontKnow ? [] : [...sel.selected].map((i) => qd.options[i]!.value),
 			other: !dontKnow && sel.otherSelected ? other : undefined,
-			text: qd.mode === "text" ? answerTextRef.current : undefined,
+			text: qd.mode === "text" ? (codeModeRef.current ? fencedCodeAnswer(answerTextRef.current, codeLanguage) : answerTextRef.current) : undefined,
 			thinking: qd.mode !== "text" ? thinkingTextRef.current.trim() || undefined : undefined,
 			// Always chosen on a picked quiz answer (canSubmit waits for it);
 			// buildAnswer drops it on "I don't know".
@@ -885,6 +894,8 @@ function QuestionDockForm({
 			// global ←/→ own its keyboard, so it never joins the chain.
 			// Shift+Tab falls through (the global thinking-level cycle owns
 			// it), so the shift check matters.
+			// The code editor owns Tab, Shift+Tab and Enter (indent, dedent, newline); Escape then Tab leaves it.
+			if (t?.closest?.("[data-code-answer]")) return;
 			if (e.key === "Tab" && !e.shiftKey && !modded) {
 				e.preventDefault();
 				e.stopPropagation();
@@ -1281,11 +1292,35 @@ function QuestionDockForm({
 					data-testid={qd.mode === "text" ? "answer-field" : "thinking-field"}
 					className="rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
 				>
-					<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-						{qd.mode === "text" ? "Your answer" : "YOUR THINKING"}
+					<div className="flex items-center gap-2 px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+						<span>{qd.mode === "text" ? "Your answer" : "YOUR THINKING"}</span>
+						{codeOffered && (
+							<button
+								type="button"
+								data-testid="answer-code-toggle"
+								aria-pressed={codeMode}
+								title={codeMode ? "Write the answer as text" : "Write the answer as code (Enter = new line, Tab indents, Ctrl+Enter submits)"}
+								onClick={() => setCodeMode(on => !on)}
+								className={cn("ml-auto inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 normal-case tracking-normal transition-colors hover:bg-accent/60 hover:text-foreground", codeMode && "bg-accent text-foreground")}
+							>
+								<CodeIcon className="size-3.5" />
+								{codeMode && codeLanguage ? codeLanguage : "Code"}
+							</button>
+						)}
 					</div>
 					<LearnerImageStrip clipboard={clipboard} />
-					{qd.mode === "text" ? (
+					{qd.mode === "text" && codeMode ? (
+						<CodeAnswerField
+							value={text}
+							language={codeLanguage}
+							autoFocus={!qd.code}
+							onChange={(value) => {
+								answerTextRef.current = value;
+								setText(value);
+							}}
+							onSubmit={submit}
+						/>
+					) : qd.mode === "text" ? (
 						<PathInput
 							onPasteImages={clipboard.onPasteImages}
 							value={text}

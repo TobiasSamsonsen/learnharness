@@ -710,7 +710,8 @@ describe("explainInputBase / explainInputProblems (the commitment contract)", ()
 		// The MC quiz's explanation/answer split was quiz baggage: free
 		// recall commits a single correctAnswer, reasoning included.
 		const keys = Object.keys(explainInputBase.properties);
-		assert.deepEqual(keys, ["question", "correctAnswer", "details"]);
+		// `code` (owner, 2026-12-13) is the answer format, not a second answer field
+		assert.deepEqual(keys, ["question", "correctAnswer", "details", "code"]);
 	});
 
 	it("the teach object LEADS with the required pair (type, nodeId) — base fields follow", () => {

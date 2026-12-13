@@ -401,6 +401,13 @@ export const explainInputBase = Type.Object({
 	details: Type.Optional(
 		Type.String({ description: "Optional extra context or instructions shown under the question." }),
 	),
+	code: Type.Optional(
+		Type.String({
+			description:
+				"Set when the learner must WRITE CODE as the answer: the language, e.g. \"python\". The answer field becomes a code editor " +
+				"(Enter is a newline, Tab indents) and his answer reaches you as a fenced block in that language. Omit for prose answers.",
+		}),
+	),
 });
 
 /** The TEACH-side explain object: base + the plan-position field (same
@@ -523,6 +530,8 @@ export interface QuestionData {
 	correctIndices?: number[];
 	// explain only. NEVER send to the client before answering:
 	committedAnswer?: string;
+	/** explain/recall only (owner, 2026-12-13): the answer is code in this language — the dock opens a code editor. */
+	code?: string;
 	// quiz only (the MC "why"). NEVER send to the client before answering:
 	explanation?: string;
 	createdAt: string;

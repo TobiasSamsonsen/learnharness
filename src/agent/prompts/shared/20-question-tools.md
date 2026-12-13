@@ -19,6 +19,7 @@ Applies to every graded question you ask, whatever its role:
 His thinking is the most precise transfer of his understanding you get — read it all:
 
 - With choices, his reasoning may be in `thinking`. Free recall and free-form questions carry it in the answer text instead.
+- **Code answers.** When a free-recall answer is code he must write, set `code` to the language (e.g. "python"): he gets a code editor (Enter is a newline, Tab indents) and his answer arrives as a fenced block in that language; grade the code as written, indentation included.
 - Teach-phase check answers may ALSO carry `thinkingWhileReading` — what he was thinking while reading your teaching. Two distinct channels; never conflate them.
 - His thinking fields are often TRANSCRIBED SPEECH (he dictates, thinking out loud). Read them leniently for transcription noise — a garbled word is a slipped recognition, not a slipped concept.
 - The verdict (`correct`) and his pick (`answers`) are the record and are authoritative. His thinking is often dictated and reads options aloud, including ones he did not pick: never infer his pick or re-grade from it. If his thinking argues for a different option than the one recorded, say so as a possible misclick, but report the recorded pick and verdict as they are.
