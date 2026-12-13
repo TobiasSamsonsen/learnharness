@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ViewReaderRef } from "./session-view-readers";
-import { CameraIcon, ChevronRightIcon, LightbulbIcon, PenLineIcon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, PenLineIcon, XIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { RichLine } from "@/components/rich-text";
 import { ClarifyWording } from "@/components/clarify-wording";
@@ -15,6 +15,7 @@ import { enterSends, useEnterSubmits } from "@/components/enter-submits";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { PathInput } from "@/components/path-input";
+import { CodeAnswerField, codeLanguageOf, fencedCodeAnswer } from "@/components/code-answer-field";
 import type { PrepareThinkingSubmission } from "./plugin-submission-adapters";
 import { pagePayload, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { useKeptPage } from "@/components/sketch/kept-page";
@@ -58,7 +59,7 @@ export interface PracticeDockProps {
 	wordingOnly?: boolean;
 	/** The pose's arguments — only the statement is the learner's (the
 	 *  mode badge would edge toward announcing the target; dropped). */
-	input: { statement: string };
+	input: { statement: string; code?: string };
 	/** Collapse state, owned by the DockOverlay. */
 	expanded: boolean;
 	onExpand: () => void;
@@ -153,6 +154,19 @@ export function PracticeDock({
 	// discipline): a submit resuming after `await finishDictation()` reads
 	// the tail, never a stale closure.
 	const thinkingRef = useRef(thinking); thinkingRef.current = thinking;
+	/** The thinking written in the code editor (owner, 2026-12-13, as on recall): on when the tutor's pose sets `code`, or by
+	 *  the learner's Code toggle; it replaces the field and goes out as a fenced block. A plugin problem's own editor has none. */
+	const codeOffered = !customInput;
+	const [codeMode, setCodeMode] = useState(() => codeOffered && !!input.code?.trim());
+	// A new problem in the same dock starts from its own pose's choice.
+	const [codeFor, setCodeFor] = useState(problemCallId);
+	if (codeFor !== problemCallId) {
+		setCodeFor(problemCallId);
+		setCodeMode(codeOffered && !!input.code?.trim());
+	}
+	const codeLanguage = codeLanguageOf(input.code, input.statement);
+	/** The text a submission carries: in code mode, the editor's content as a fenced block. */
+	const outgoing = (raw: string) => (codeMode ? fencedCodeAnswer(raw, codeLanguage) : raw.trim());
 	// HINTS (owner, 2026-11-17 — core/hints.ts): up to three from the button, sized by the tutor and written into the chat; a hint
 	// reads the learner's current ink. The same controller feeds the sketch view's button. A plugin problem's own editor has none.
 	const hintCtl = useHints({ callId: problemCallId, kind: "practice", offered: !customInput, thinking: () => thinkingRef.current, blocked: compactionRunning || preparing });
@@ -203,7 +217,7 @@ export function PracticeDock({
 	/** The send itself, once a confidence button (or "I don't know") has been pressed. */
 	const send = (mark: ThinkingMark) => {
 		if (compactionRunning || preparing) return;
-		const text = thinkingRef.current.trim();
+		const text = outgoing(thinkingRef.current);
 		if (text.length === 0 && !photo && !hasPendingInput && !clipboard.images.length) return;
 		setAsking(false);
 		const hasInk = attach && (ink.strokes.length > 0 || keptSketch !== null);
@@ -259,7 +273,7 @@ export function PracticeDock({
 		if (compactionRunning) return false;
 		setSketching(false);
 		if (isDictationActive()) await finishDictation();
-		const text = thinkingRef.current.trim();
+		const text = outgoing(thinkingRef.current);
 		thinkingRef.current = "";
 		setThinking("");
 		const mark: ThinkingMark | undefined = confidenceIndex === undefined ? undefined : { confidence: CONFIDENCE_STOPS[confidenceIndex] };
@@ -331,10 +345,37 @@ export function PracticeDock({
 				data-testid="practice-thinking-field"
 				className={cn("m-1.5 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50", wordingOnly && "hidden")}
 			>
-				<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-					YOUR THINKING
+				<div className="flex items-center gap-2 px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					<span>YOUR THINKING</span>
+					{codeOffered && (
+						<button
+							type="button"
+							data-testid="practice-code-toggle"
+							aria-pressed={codeMode}
+							title={codeMode ? "Write as text" : "Write as code (Enter = new line, Tab indents, Ctrl+Enter submits)"}
+							onClick={() => { setCodeMode(on => !on); setAsking(false); }}
+							className={cn("ml-auto inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 normal-case tracking-normal transition-colors hover:bg-accent/60 hover:text-foreground", codeMode && "bg-accent text-foreground")}
+						>
+							<CodeIcon className="size-3.5" />
+							{codeMode && codeLanguage ? codeLanguage : "Code"}
+						</button>
+					)}
 				</div>
 				<LearnerImageStrip clipboard={clipboard} />
+				{codeMode ? (
+					<CodeAnswerField
+						value={thinking}
+						language={codeLanguage}
+						autoFocus={!input.code}
+						ariaLabel="Code"
+						onChange={(value) => {
+							thinkingRef.current = value; editRevision.current++;
+							setThinking(value);
+							setAsking(false);
+						}}
+						onSubmit={() => submit()}
+					/>
+				) : (
 				<PathInput
 					onPasteImages={clipboard.onPasteImages}
 					value={thinking}
@@ -366,6 +407,7 @@ export function PracticeDock({
 						"field-sizing-content lh-input max-h-64 min-h-16 w-full resize-none bg-transparent px-2.5 pb-2 outline-none placeholder:text-muted-foreground",
 					)}
 				/>
+				)}
 				{photo && (
 					<div className="px-2.5 pb-1.5">
 						<span data-testid="practice-photo-chip" className="inline-flex items-center gap-1.5 rounded-full border bg-muted/50 py-0.5 pr-1 pl-1 text-xs text-muted-foreground">
@@ -482,7 +524,7 @@ export function PracticeDock({
 							</Button>
 						)}
 						<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
-							{compactionRunning ? "compacting session…" : (sketchError ?? <span className="lh-enter-hint [@media(pointer:coarse)]:hidden">↵ submits · ⇧↵ newline</span>)}
+							{compactionRunning ? "compacting session…" : (sketchError ?? <span className="lh-enter-hint [@media(pointer:coarse)]:hidden">{codeMode ? "Ctrl+↵ submits · ↵ newline" : "↵ submits · ⇧↵ newline"}</span>)}
 						</span>
 						<Button
 							type="button"

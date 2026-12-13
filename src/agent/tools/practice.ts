@@ -110,7 +110,18 @@ export function createPracticeGate(ctx: PracticeToolContext): PracticeGate {
 
 // ─── problem: the pose ───────────────────────────────────────────────────────
 
-export const problemInputObject = practiceProblemInputSchema;
+/** The native pose: the shared fields plus `code` (owner, 2026-12-13), the native dock's code editor; plugin poses keep the
+ *  shared fields only (they bring their own editors). */
+export const problemInputObject = Type.Object({
+	...practiceProblemInputSchema.properties,
+	code: Type.Optional(
+		Type.String({
+			description:
+				"Set when the learner must WRITE CODE to solve the problem: the language, e.g. \"python\". The thinking field becomes a " +
+				"code editor (Enter is a newline, Tab indents) and his submissions reach you as fenced blocks in that language. Omit otherwise.",
+		}),
+	),
+});
 
 export type ProblemInput = Static<typeof problemInputObject>;
 

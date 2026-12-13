@@ -3511,7 +3511,7 @@ export function DockOverlay({
 									problemCallId={practice.toolCallId}
 									messageId={practice.messageId}
 									wordingOnly={wordingOnly}
-									input={practice.input as { statement: string }}
+									input={practice.input as { statement: string; code?: string }}
 									expanded={expanded}
 									onExpand={expandPractice}
 									onSubmit={onSubmitThinking}
