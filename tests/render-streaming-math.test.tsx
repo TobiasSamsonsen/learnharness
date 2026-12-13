@@ -198,7 +198,9 @@ describe("finished text is rendered as written", () => {
 				const root = createRoot(host);
 				try {
 					await act(async () => root.render(render(true)));
-					assert.match(host.textContent ?? "", /incomplete-link|\[blocked\]/, `${name}: the live repair must actually run`);
+					// Fork: link repair is off (owner, 2026-11-15), so no marker shows even while streaming.
+					assert.ok(host.textContent?.includes("share no point."), `${name}: the streamed prose must render`);
+					assert.ok(!/incomplete-link|\[blocked\]/.test(host.textContent ?? ""), `${name}: no marker while streaming`);
 					await act(async () => root.render(render(false)));
 					assert.ok(!host.textContent?.includes("incomplete-link"), `${name}: ${host.textContent}`);
 					assert.ok(!host.textContent?.includes("[blocked]"), `${name}: ${host.textContent}`);

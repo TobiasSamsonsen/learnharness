@@ -21,5 +21,6 @@ it("the scroll-to-bottom button is labelled", () => {
 			<ConversationScrollButton />
 		</Conversation>,
 	);
-	assert.match(html, /<button[^>]*aria-label="Scroll to bottom"/);
+	// Fork: the button is labelled "Jump to the latest message" (commit 4b935e33).
+	assert.match(html, /<button[^>]*aria-label="Jump to the latest message"/);
 });

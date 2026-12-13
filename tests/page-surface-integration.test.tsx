@@ -185,8 +185,9 @@ it("floating reveal and graph chrome reserve additive native overlay clearance",
 	assert.match(css, /\.lh-wco-reveal\s*\{\s*margin-right: var\(--lh-wco-right, 0px\);/);
 	const graph = /\.lh-wco-floating\s*\{([^}]*)\}/.exec(css)?.[1];
 	assert.ok(graph);
-	assert.match(graph, /right: calc\(0\.5rem \+ var\(--lh-wco-right, 0px\) \+ var\(--lh-panel-reveal-offset, 0px\)\)/);
-	assert.match(graph, /max-width: max\(0px, calc\(100% - 5\.5rem - var\(--lh-wco-right, 0px\) - var\(--lh-panel-reveal-offset, 0px\)\)\)/);
+	// Fork: the Android shell's landscape cutout/gesture inset (--lh-safe-right) is added on top of the WCO clearance.
+	assert.match(graph, /right: calc\(0\.5rem \+ var\(--lh-safe-right, 0px\) \+ var\(--lh-wco-right, 0px\) \+ var\(--lh-panel-reveal-offset, 0px\)\)/);
+	assert.match(graph, /max-width: max\(0px, calc\(100% - 5\.5rem - var\(--lh-safe-right, 0px\) - var\(--lh-wco-right, 0px\) - var\(--lh-panel-reveal-offset, 0px\)\)\)/);
 	assert.match(css, /\[data-page-frame\]:has\(\[data-right-panel-reveal\]:not\(\[hidden\]\)\) \[data-graph-right-chrome\]\s*\{\s*--lh-panel-reveal-offset: 3rem;/);
 });
 

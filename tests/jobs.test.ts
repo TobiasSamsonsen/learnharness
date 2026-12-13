@@ -1014,8 +1014,18 @@ describe("wake pipeline (src/server/jobs.ts)", () => {
 		await delay(1200);
 		assert.equal(fired.length, 0, "subagent-steer is parked while awaiting plan approval");
 
-		// 3. probe-handoff is never parked even when tree is present.
-		const handoff = buildProbeHandoffSteer(chat.id);
+		// 3. probe-handoff is never parked even when tree is present. Fork: a fresh
+		// chat, because the step-1 pre-plan wake already delivered this chat's
+		// handoff (deterministic id steer_probe_<chatId>); a redelivery dedupes.
+		const chat2 = chatStore.createChat("Test: plan-approval handoff");
+		trackChat(chat2.id);
+		chatStore.saveMessages(chat2.id, nativeToolMessages("teach me calc", "probe_done", "call-pd3", { ok: true }));
+		chatStore.saveTree(chat2.id, {
+			rootId: "root",
+			nodes: [{ id: "root", label: "Root", parentId: null, kind: "concept", summary: "s" }],
+		} as never);
+		fired = [];
+		const handoff = buildProbeHandoffSteer(chat2.id);
 		void deliverJobResult(handoff);
 		await waitFor(() => fired.some((s) => s.id === handoff.id), 8000, "probe-handoff never parked");
 	});

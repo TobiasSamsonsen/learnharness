@@ -56,7 +56,7 @@ rl.on('line', async line => {
    return reply({stopReason:'end_turn',usage:{inputTokens:7,outputTokens:3,totalTokens:10}});
   }
   if(graded){
-   const plan=await tool('plan_init',{mermaid:'graph TD\\n  node[Square functions] --> composition[Composition]'});
+   const plan=await tool('plan_init',{mermaid:'graph TD\\n  node[Square functions] --> composition[Composition]',visual:{use:'none',reason:'Symbolic rules only; no picture helps this lesson.'}});
    if(plan?.isError) return reply({stopReason:'refusal'});
   }
   const result=text.includes('Start coding')?await tool('probe_done',{assessment:{strands:[{strand:'functions',assessment:'Learner can read functions.'}],summary:'Proceed to coding.'}}):await tool(graded?'coding_question':'community_question',graded?${JSON.stringify(codingInput)}:{question:'Describe your reasoning',payload:{privateReference:'PRIVATE-PROBE-REFERENCE'}});

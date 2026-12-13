@@ -44,7 +44,7 @@ test("dictation editors claim leaf Escape, retain drafts through folding and eng
 	function Settings() {
 		interactions = useInteractionLayers();
 		const [open, setOpen] = useState(true);
-		return <HostDialog open={open} onClose={() => { setOpen(false); return "closed"; }} aria-label="Settings"><KeysSection /></HostDialog>;
+		return <HostDialog open={open} onClose={() => { setOpen(false); return "closed"; }} aria-label="Settings">{/* Fork: Dictation is its own Settings category (owner, 2026-12-13), so this test renders that scope. */}<KeysSection scope="dictation" /></HostDialog>;
 	}
 	const byTest = (id: string) => {
 		const element = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -94,7 +94,7 @@ test("dictation editors claim leaf Escape, retain drafts through folding and eng
 		await click(byTest("dictation-engine"));
 		await key(byTest("dictation-engine-custom"), "Escape");
 		assert.equal(folded(), false, "higher menu closes before editor");
-		await key(document.querySelector('[data-testid="group-search"]')!, "Escape");
+		await key(document.querySelector('[data-testid="group-dictation"]')!, "Escape"); // Fork: the dictation scope has no Search group; use the Dictation group as the focus target.
 		assert.equal(folded(), true, "open editor owns Escape even with focus elsewhere");
 		assert.deepEqual(writes, []);
 		await selectEngine("deepgram");

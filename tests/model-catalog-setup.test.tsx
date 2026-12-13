@@ -298,11 +298,11 @@ for (const chatId of [undefined, "fixture"] as const) test(`${chatId ? "session"
 	};
 	await warm(body);
 	await render(<><Reader /><StatsBar turns={[]} chatId={chatId} /></>);
-	await click("stats-thinking");
-	assert.deepEqual(levels(), ["off", "low✓", "high"]);
-	assert.ok(element("thinking-menu").lastElementChild === element("thinking-option-high"), "no trailing footer or divider");
-	await click("stats-thinking");
+	// Fork: the stats bar has one model-and-effort pill (no stats-thinking); the effort row leads the model menu,
+	// and the selected level is marked by aria-pressed rather than a check glyph.
 	await click("stats-model");
+	assert.deepEqual([...document.querySelectorAll<HTMLElement>('[data-testid^="thinking-option-"]')].map((e) => `${e.textContent}${e.getAttribute("aria-pressed") === "true" ? "✓" : ""}`), ["off", "low✓", "high"]);
+	assert.ok(element("model-menu").firstElementChild === element("effort-row"), "effort row leads the menu");
 	assert.ok(element("model-option-claude-opus-5-5"));
 	assert.ok(element("model-menu").lastElementChild === element("model-list"), "no trailing footer or divider");
 	await answer(requests.length - 1, catalog(false));

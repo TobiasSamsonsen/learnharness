@@ -8,6 +8,7 @@ import { Chat } from "../components/chat.tsx";
 import { findCurrentSurfaceBoundary } from "../components/plugin-surface-targets.ts";
 import { rightPanelLayouts, type PanelLayout } from "../components/right-panel-layout.ts";
 import { NATIVE_SIDE_PANEL, NATIVE_SIDE_PANEL_IDENTITY } from "../components/right-panel-state.ts";
+import { upstreamSelectionTools } from "../components/fork-switches.ts";
 import type { LhMessage, SideChatThread, PluginSidePanelRegistration } from "../src/core/index.ts";
 import { mountPluginChrome } from "./helpers/plugin-chrome.tsx";
 
@@ -36,7 +37,9 @@ const listed = (threads = [thread], answering: Record<string, string> = {}) => R
 
 /** Real Chat, page boundary, right split, storage and plugin registration;
  * only the browser APIs and same-origin record reads are synthetic. */
-async function fixture(storage = new Map<string, string>(), { list = () => listed() }: { list?: () => Response | Promise<Response> } = {}) {
+async function fixture(storage = new Map<string, string>(), { list = () => listed(), sideTools = false }: { list?: () => Response | Promise<Response>; sideTools?: boolean } = {}) {
+	// Fork: the side companion and its "?" buttons are switched off (components/fork-switches.ts); only the cases that use them opt in.
+	upstreamSelectionTools.current = sideTools;
 	let listRead = list, attachRead = settled as () => Response | Promise<Response>;
 	let registration!: PluginSidePanelRegistration;
 	const pluginMounts: AbortSignal[] = [], pluginCleanups: AbortSignal[] = [];
@@ -87,6 +90,7 @@ async function fixture(storage = new Map<string, string>(), { list = () => liste
 		},
 	});
 	return { ...f, requests, pluginMounts, pluginCleanups,
+		async close() { upstreamSelectionTools.current = false; await f.close(); },
 		panel() { const panel = findCurrentSurfaceBoundary(document)?.rightPanel; assert.ok(panel); return panel; },
 		layout: () => rightPanelLayouts(document).get(sessionKey),
 		async enter(hidden = false) { await f.render(view(hidden)); },
@@ -103,7 +107,7 @@ const mainInput = () => document.querySelector<HTMLElement>('[data-file-path-inp
 
 test("actual Chat restores a hidden older native dock beside a registered tab across retained Activity", async () => {
 	const storage = new Map<string, string>();
-	const f = await fixture(storage);
+	const f = await fixture(storage, { sideTools: true });
 	try {
 		await f.openPlugin();
 		await f.clickSelector('[data-side-segment-id="earlier"]');
@@ -184,7 +188,7 @@ test("actual Chat restores a hidden older native dock beside a registered tab ac
 test("actual Chat restores a visible exact dock without autofocus, and explicit open supersedes another pending restore", async () => {
 	const storage = stored(remembered(true));
 	const first = deferred<Response>();
-	const f = await fixture(storage, { list: () => first.promise.then(response => response.clone()) });
+	const f = await fixture(storage, { sideTools: true, list: () => first.promise.then(response => response.clone()) });
 	try {
 		assert.equal(nativeRoot(), undefined);
 		assert.equal(sideInput(), null);
@@ -221,7 +225,7 @@ test("actual Chat restores a visible exact dock without autofocus, and explicit 
 for (const interaction of ["untouched", "synthetic input", "typed", "typed then blurred", "typed then hidden", "selected", "opened"] as const) test(`late native restore respects fallback state: ${interaction}`, async () => {
 	const saved: PanelLayout = { ...remembered(true), entries: [{ id: pluginIdentity }, nativeIntent], recent: [pluginIdentity, NATIVE_SIDE_PANEL_IDENTITY] };
 	const pending = deferred<Response>();
-	const f = await fixture(stored(saved), { list: () => pending.promise.then(response => response.clone()) });
+	const f = await fixture(stored(saved), { sideTools: true, list: () => pending.promise.then(response => response.clone()) });
 	try {
 		const panel = f.panel();
 		const fallback = panel.getSnapshot().entries.find(entry => entry.identity?.[0] === "plugin");

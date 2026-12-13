@@ -54,11 +54,11 @@ test("settings reports the live engine choice, without exposing credentials or p
 	const first = await getSettings();
 	assert.equal(first.headers.get("cache-control"), "no-store");
 	const absent = await first.json();
-	assert.equal(absent.dictationEngine, null, "unrelated API keys never select dictation");
+	assert.equal(absent.dictationEngine, "local", "unrelated API keys never select dictation"); // Fork: absent settings resolve to local Whisper, never null.
 	assert.equal(absent.settings.dictation.engine, undefined);
 	fs.writeFileSync(authFile, JSON.stringify({ ...fakeKeys, DEEPGRAM_API_KEY: "fake-deepgram" }));
 	const legacy = await (await getSettings()).json();
-	assert.equal(legacy.dictationEngine, "deepgram");
+	assert.equal(legacy.dictationEngine, "local"); // Fork: a Deepgram key alone never selects Deepgram (src/core/dictation.ts).
 	assert.equal(legacy.settings.dictation.engine, undefined);
 	assert.ok(!JSON.stringify(legacy).includes("fake-deepgram"));
 	writeSettings({ version: 1, dictation: { engine: "parakeet" } });
@@ -76,7 +76,7 @@ test("malformed persisted engine cannot fall back to a legacy Deepgram key", asy
 		assert.equal(body.dictationEngine, undefined, `invalid routing: ${raw}`);
 	}
 	fs.rmSync(SETTINGS_FILE);
-	assert.equal((await (await getSettings()).json()).dictationEngine, "deepgram", "genuinely absent settings are legacy eligible");
+	assert.equal((await (await getSettings()).json()).dictationEngine, "local", "genuinely absent settings resolve to local Whisper"); // Fork: no legacy Deepgram fallback.
 });
 
 test("unreadable settings cannot fall back to a legacy Deepgram key", async (t) => {

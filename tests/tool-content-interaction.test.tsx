@@ -74,9 +74,10 @@ test("half-open quiz option survives pending, selection, saving and the answered
 		const choice = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(button => button.querySelector(".lh-prose")?.textContent === label);
 		assert.ok(choice, "the original interval text is visible before submission");
 		await act(async () => choice.click());
-		const submit = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Submit answer"))!;
-		assert.equal(submit.disabled, false);
-		await act(async () => submit.closest("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
+		// Fork: quizzes have no Submit button; pressing a confidence level submits (owner, 2026-10-28).
+		const level = host.querySelector<HTMLButtonElement>('[data-testid="confidence-btn-70"]');
+		assert.ok(level && !level.disabled, "a confidence level is offered once an answer is picked");
+		await act(async () => level.click());
 		assert.ok(answer);
 		assert.equal(answer.correct, true);
 		assert.equal(answer.answers[0]!.value, "right");
