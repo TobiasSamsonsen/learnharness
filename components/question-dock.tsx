@@ -944,11 +944,11 @@ function QuestionDockForm({
 						? CONFIDENCE_STOPS.indexOf(50)
 						: Math.min(last, Math.max(first, i + (e.key === "ArrowRight" ? 1 : -1))),
 				);
-			} else if (kind === "quiz" && (confidenceControl === "slider" ? e.key === "0" : /^[0-5]$/.test(e.key))) {
-				// 1-5 press Guess..Certain and submit, 0 presses "I don't know" (owner, 2026-10-28)
+			} else if (kind === "quiz" && e.key === "0") {
+				// 0 presses "I don't know" (owner, 2026-10-28). Digits 1-9 pick answer rows, upstream's rule
+				// (owner, 2026-12-13: it replaced the fork's 1-5 = confidence); confidence is ←/→ then Enter.
 				e.preventDefault();
-				if (e.key === "0") pressDontKnow();
-				else if (answerPicked) pressLevel(CONFIDENCE_LEVELS[Number(e.key) - 1]!.index);
+				pressDontKnow();
 			} else if (e.key === " ") {
 				if (kbdIdx === null) return; // plain Space keeps scrolling the page
 				e.preventDefault();

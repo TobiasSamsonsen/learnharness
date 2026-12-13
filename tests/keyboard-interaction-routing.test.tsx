@@ -218,8 +218,10 @@ it("a walked native question coexists with focused plugin controls without steal
 			ui.mountTextarea(get("plugin-textarea"), { label: "Text", value: "", onChange: report }, options);
 		});
 		const dock = get("question-dock"), nativeRow = dock.querySelector<HTMLElement>('[data-kbdrow="0"]')!;
-		const nativeConfidence = dock.querySelector<HTMLElement>('[data-testid="confidence-slider"]')!;
-		const before = nativeConfidence.getAttribute("aria-valuetext");
+		// Fork: the default confidence control is the buttons row; ←/→ move its highlight
+		const nativeConfidence = dock.querySelector<HTMLElement>('[data-testid="confidence-buttons"]')!;
+		const confidenceState = () => nativeConfidence.querySelector("[data-highlighted]")?.getAttribute("data-testid") ?? null;
+		const before = confidenceState();
 		assert.equal((await f.key(document.body, "ArrowDown")).defaultPrevented, true);
 		const [a, b] = [...get("plugin-options").querySelectorAll<HTMLElement>("button")];
 		a!.focus(); assert.equal((await f.key(a!, "ArrowDown")).defaultPrevented, true); assert.equal(f.focus(), b);
@@ -239,7 +241,7 @@ it("a walked native question coexists with focused plugin controls without steal
 		await f.key(confidence, "ArrowRight"); assert.equal(changes.at(-1), 70);
 		const segment = get("plugin-segments").querySelector<HTMLElement>("button")!; segment.focus();
 		await f.key(segment, "ArrowRight"); assert.equal(changes.at(-1), "b");
-		assert.equal(nativeRow.getAttribute("aria-checked"), "false"); assert.equal(nativeConfidence.getAttribute("aria-valuetext"), before);
+		assert.equal(nativeRow.getAttribute("aria-checked"), "false"); assert.equal(confidenceState(), before);
 		// Number hints and shortcuts are exclusively the native dock's feature.
 		assert.equal(nativeRow.querySelector("kbd")?.textContent, "1");
 		assert.equal(get("plugin-options").querySelector("kbd"), null);
@@ -254,7 +256,7 @@ it("a walked native question coexists with focused plugin controls without steal
 		document.body.focus(); assert.equal((await f.key(document.body, " ")).defaultPrevented, true);
 		assert.equal(nativeRow.getAttribute("aria-checked"), "true");
 		assert.equal((await f.key(document.body, "ArrowRight")).defaultPrevented, true);
-		assert.notEqual(nativeConfidence.getAttribute("aria-valuetext"), before);
+		assert.notEqual(confidenceState(), before);
 		assert.equal((await f.key(document.body, "2")).defaultPrevented, true);
 		assert.equal(dock.querySelector('[data-kbdrow="1"]')?.getAttribute("aria-checked"), "true");
 		// The disclosure trigger alone claims its own key; its arbitrary content

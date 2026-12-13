@@ -11,6 +11,7 @@ import { NATIVE_SIDE_PANEL_IDENTITY } from "../components/right-panel-state.ts";
 import { findCurrentSurfaceBoundary } from "../components/plugin-surface-targets.ts";
 import type { LhMessage } from "../src/core/index.ts";
 import { mountPluginChrome } from "./helpers/plugin-chrome.tsx";
+import { upstreamSelectionTools } from "../components/fork-switches.ts";
 
 const error = "Fixture transcription failed";
 class AudioGraph {
@@ -171,7 +172,10 @@ test("Plugin standard composer keeps its draft and does not report transcription
 	} finally { await f.close(); }
 });
 
-test("side send, close and navigation leave the companion and draft intact on failed speech", async () => {
+test("side send, close and navigation leave the companion and draft intact on failed speech", async (t) => {
+	// Fork: side questions are switched off by default (fork-switches.ts); this upstream test exercises them.
+	upstreamSelectionTools.current = true;
+	t.after(() => { upstreamSelectionTools.current = false; });
 	const messages: LhMessage[] = [
 		{ ...lesson[0]!, id: "earlier", content: [{ type: "text", text: "Earlier lesson." }], stopReason: "stop" } as LhMessage,
 		{ role: "user", id: "learner", timestamp: 2, content: "I follow." },
@@ -201,7 +205,10 @@ test("side send, close and navigation leave the companion and draft intact on fa
 	} finally { await f.close(); }
 });
 
-test("a held side dictation close or switch cannot undo newer pin, float or hide choices", async () => {
+test("a held side dictation close or switch cannot undo newer pin, float or hide choices", async (t) => {
+	// Fork: side questions are switched off by default (fork-switches.ts); this upstream test exercises them.
+	upstreamSelectionTools.current = true;
+	t.after(() => { upstreamSelectionTools.current = false; });
 	const messages: LhMessage[] = [
 		{ ...lesson[0]!, id: "earlier", content: [{ type: "text", text: "Earlier lesson." }], stopReason: "stop" } as LhMessage,
 		{ role: "user", id: "learner", timestamp: 2, content: "I follow." },

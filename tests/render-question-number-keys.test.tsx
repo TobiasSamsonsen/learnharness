@@ -37,9 +37,11 @@ test("number keys select the displayed radio row, highlight it and leave submiss
 		assert.equal(row(host, 0).querySelector("kbd")?.textContent, "1");
 		await key("2"); assert.equal(row(host, 1).getAttribute("aria-checked"), "true"); assert.equal(submissions.length, 0);
 		await key("ArrowUp"); await key(" "); assert.equal(row(host, 0).getAttribute("aria-checked"), "true");
-		await key("3"); assert.equal(row(host, 2).getAttribute("aria-pressed"), "true"); assert.equal(submissions.length, 0);
+		// Fork: "I don't know" sits in the confidence row (0), not as a third answer row, and a quiz sends through a
+		// confidence press, so the digits only pick rows here and the send is a confidence button.
+		assert.equal(row(host, 2), null);
 		await key("2"); assert.equal(submissions.length, 0);
-		await key("Enter");
+		await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="confidence-btn-70"]')!.click());
 		assert.equal(submissions.length, 1);
 		const [answer] = submissions;
 		assert.ok(answer);
@@ -88,7 +90,7 @@ test("typing, modifiers, composition, out-of-range keys and foreground dialogs l
 		leaf.remove();
 		const dialog = document.createElement("div"); dialog.setAttribute("role", "dialog"); document.body.append(dialog);
 		try { await key("1", dialog); assert.equal(row(host, 0).getAttribute("aria-checked"), "false", "dialog"); } finally { dialog.remove(); }
-		assert.equal(row(host, 0).getAttribute("aria-checked"), "false"); assert.equal(row(host, 1).getAttribute("aria-checked"), "false"); assert.equal(row(host, 2).getAttribute("aria-pressed"), "false");
+		assert.equal(row(host, 0).getAttribute("aria-checked"), "false"); assert.equal(row(host, 1).getAttribute("aria-checked"), "false");
 	});
 });
 
@@ -143,10 +145,11 @@ test("holding a digit or Space that focuses Other does not type the shortcut int
 
 test("a digit moves DOM focus to the row it walks to, and deselecting Other leaves focus alone", async () => {
 	await exercise("quiz", false, async (host, key) => {
+		// Fork: a quiz has two answer rows ("I don't know" is in the confidence row)
 		row(host, 0).focus();
-		await key("3", row(host, 0));
-		assert.equal(row(host, 2).getAttribute("aria-pressed"), "true");
-		assert.ok(document.activeElement === row(host, 2), "focus follows the digit, as ArrowDown does");
+		await key("2", row(host, 0));
+		assert.equal(row(host, 1).getAttribute("aria-checked"), "true");
+		assert.ok(document.activeElement === row(host, 1), "focus follows the digit, as ArrowDown does");
 	});
 	await exercise("ask_user_question", false, async (host, key) => {
 		await key("3");
@@ -174,6 +177,7 @@ test("the layout probe stand-in carries the same number hints as the live card",
 		});
 		const standRows = stand.options.firstElementChild!.children;
 		assert.deepEqual(hints(standRows), live, `${kind} hints match the live rows`);
-		assert.equal((live as Array<{ text: string | null }>).map(hint => hint?.text).join(","), "1,2,3");
+		// Fork: a quiz has no "I don't know" row (it sits in the confidence row), so two hints; ask keeps Other
+		assert.equal((live as Array<{ text: string | null }>).map(hint => hint?.text).join(","), kind === "quiz" ? "1,2" : "1,2,3");
 	}
 });

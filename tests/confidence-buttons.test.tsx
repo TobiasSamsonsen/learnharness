@@ -12,6 +12,8 @@ import type { QuestionAnswerData } from "../src/core/index.ts";
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element,
 	HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+// linkedom has no scrollIntoView; the walked row scrolls into view after a digit picks it
+(dom.window.HTMLElement.prototype as { scrollIntoView?: () => void }).scrollIntoView ??= () => {};
 
 const input = { question: "Which planet is closest to the sun?", options: [{ label: "Venus" }, { label: "Mercury" }], correctAnswer: "Mercury", explanation: "Mercury is the innermost planet." };
 
@@ -56,14 +58,12 @@ test("I don't know submits at once with no answer and no confidence", async () =
 	assert.equal(answers[0]!.answers.length, 0);
 });
 
-test("number keys press the levels (1-5) and I don't know (0); a level key waits for a pick", async () => {
-	await press("3");
-	assert.equal(answers.length, 0, "no answer picked yet");
-	await pick("Venus");
+// Owner, 2026-12-13: digits pick answer rows (upstream's rule) instead of pressing a level; 0 stays "I don't know".
+test("number keys pick answer rows, never a confidence level", async () => {
+	await press("1");
+	assert.equal(answers.length, 0, "a digit only picks a row");
 	await press("4");
-	assert.equal(answers.length, 1);
-	assert.equal(answers[0]!.confidence, 90);
-	assert.equal(answers[0]!.correct, false);
+	assert.equal(answers.length, 0);
 });
 
 test("0 presses I don't know even before a pick", async () => {

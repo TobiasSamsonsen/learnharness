@@ -585,7 +585,9 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		// A second cleanup (cancel/dispose) cannot turn an unfinished async
 		// append into a successful finish: that would send the old draft.
 		// `failed` (upstream): a batch transcription that failed rejects the waiting submit too, so it never sends without the dictation.
-		let failure: { error: unknown } | null = appendPendingRef.current
+		// Only a DELIVERY failure stays sticky for the next finish (upstream); a transport failure refuses this submit only.
+		let delivery = appendPendingRef.current;
+		let failure: { error: unknown } | null = delivery
 			? { error: new DOMException("Dictation transcript delivery canceled", "AbortError") }
 			: (failed ?? null);
 		appendPendingRef.current = false;
@@ -593,6 +595,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 			appended = flush(); // exactly one append, after the final transcript
 		} catch (error) {
 			failure = { error };
+			delivery = true;
 		}
 		if (safetyRef.current) {
 			clearTimeout(safetyRef.current);
@@ -621,7 +624,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		const complete = (failed: { error: unknown } | null) => {
 			if (endGen !== genRef.current) return;
 			appendPendingRef.current = false;
-			appendFailureRef.current = failed;
+			appendFailureRef.current = delivery && failed ? failed : null;
 			if (failed) setError(failed.error instanceof Error ? failed.error.message : "Dictation transcript could not be applied");
 			if (recordingOwner === owner) {
 				recordingOwner = null;
@@ -641,7 +644,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 			appendPendingRef.current = true;
 			setPhase("stopping");
 			// Both branches consume the promise, including stop-without-finish.
-			void Promise.resolve(appended).then(() => complete(failure), (error: unknown) => complete({ error }));
+			void Promise.resolve(appended).then(() => complete(failure), (error: unknown) => { delivery = true; complete({ error }); });
 		} else complete(failure);
 	}, [flush, owner, setPhase]);
 
@@ -688,8 +691,9 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 					return;
 				}
 				// Abnormal close mid-run: ONE reconnect with a fresh token (the
-				// research pass: resume is our job, no SDK to lean on).
-				if (reconnectsRef.current < 1) {
+				// research pass: resume is our job, no SDK to lean on). Not while
+				// stopping: the run is ending, so the loss is a failure (upstream).
+				if (reconnectsRef.current < 1 && phaseRef.current !== "stopping") {
 					reconnectsRef.current++;
 					mintFreshToken() // always FRESH — a stale warm token is the likely culprit
 						.then((t) => {
