@@ -347,7 +347,7 @@ function toolBatch(...blocks: string[][]): string[] {
 for (const rejection of ["bare-name", "invalid-json"] as const) test(`a send_to_user with ${rejection} rejection holds the question until the message is resent through MCP (#791)`, async (t) => {
 	const explanation = "A SYN carries the client's initial sequence number.";
 	const quiz = {
-		type: "check", nodeId: "tcp-syn", question: "What does a SYN carry?",
+		type: "check", nodeId: "tcp-syn", lead: "Before you answer, think about the first packet of the handshake.", question: "What does a SYN carry?",
 		options: [{ label: "The client's initial sequence number" }, { label: "A port number" }],
 		correctAnswer: "The client's initial sequence number", explanation: "The SYN announces where the client's numbering starts.",
 	};
