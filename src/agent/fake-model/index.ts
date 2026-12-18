@@ -1,0 +1,263 @@
+/**
+ * The fake model (owner, 2026-12-18): a DEV-ONLY scripted model, so every UI
+ * state of a session can be inspected without a provider key. It plays
+ * scripted turns through the real turn pipeline (pi-ai's faux stream, timed
+ * chunks, honours Stop), picked by a keyword in the learner's message:
+ *
+ *   /long /tools /error /slow /question /quiz /problem /plan /research
+ *
+ * Any other message gets a default reply. It also plays the background calls
+ * a turn can trigger (the answer checker, graders, the researcher, the
+ * compaction summarizer, clarify threads): an answer containing "wrong" is
+ * graded incorrect, anything else correct.
+ *
+ * Gate: LH_FAKE_MODEL=1 AND NODE_ENV !== "production". When on, EVERY engine
+ * is the fake one (models.ts piEngineForSpec), so nothing ever reaches a real
+ * provider. Launched by `npm run dev:fake` (scripts/dev-fake.mjs).
+ */
+
+import {
+	createFauxCore,
+	fauxAssistantMessage,
+	fauxText,
+	fauxThinking,
+	fauxToolCall,
+	type AssistantMessage,
+	type Message,
+	type Model,
+	type Api,
+	type StreamFunction,
+	type TranscriptContext,
+} from "@earendil-works/pi-ai";
+
+/** The fake model's catalog coordinates: an overlay entry in an existing provider's catalog, so the picker and the
+ *  "configured" gates accept it without new provider plumbing. */
+export const FAKE_MODEL_PROVIDER = "openrouter";
+export const FAKE_MODEL_ID = "fake-dev";
+export const FAKE_MODEL_NAME = "Fake (dev)";
+
+export function fakeModelEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+	return env.LH_FAKE_MODEL === "1" && env.NODE_ENV !== "production";
+}
+
+/** The picker's catalog entry: a copy of a real model of the provider, renamed. */
+export function fakeCatalogModel<T extends { id: string; name: string }>(template: T): T {
+	return { ...template, id: FAKE_MODEL_ID, name: FAKE_MODEL_NAME };
+}
+
+// ─── Scripts ─────────────────────────────────────────────────────────────────
+
+export const FAKE_KEYWORDS = ["/long", "/tools", "/error", "/slow", "/question", "/quiz", "/problem", "/plan", "/research"] as const;
+export type FakeKeyword = (typeof FAKE_KEYWORDS)[number];
+
+/** Tool arguments the scripts send; tests validate each against the live tool schema. */
+export const FAKE_TOOL_ARGS = {
+	ask_user_question: { question: "Which topic should this test session cover next?", options: [{ label: "Chemistry" }, { label: "History" }] },
+	quiz: {
+		question: "Which planet is closest to the sun?",
+		options: [{ label: "Venus" }, { label: "Mercury" }, { label: "Mars" }],
+		correctAnswer: "Mercury",
+		explanation: "Mercury is the innermost planet.",
+		type: "check",
+		lead: "Right. Next, which planet is closest to the sun.",
+	},
+	problem: { statement: "What is two plus two? (Fake problem: answer with \"wrong\" in your text to be graded incorrect.)", mode: "recall", modelSolution: "Four." },
+	plan_init: {
+		mermaid: "graph TD\n  basics[Basics] --> apply[Applying it]\n  apply --> practice[Practice]",
+		visual: { use: "none", reason: "Fake plan for UI inspection." },
+	},
+	research: { question: "What is the latest stable sigma.js version?", context: "Fake research job for UI inspection." },
+	list_sessions: {},
+} as const;
+
+/** The plan node quizzes and problems attach to once a plan exists (the first node of plan_init's graph). */
+export const FAKE_PLAN_NODE = "basics";
+
+/** probe_done's argument (validated in tests like FAKE_TOOL_ARGS). */
+export const FAKE_PROBE_DONE = {
+	assessment: { strands: [{ strand: "Fake strand", assessment: "Fake assessment: the learner is exploring scripted UI states." }], summary: "Fake probe, concluded by a keyword." },
+} as const;
+
+const LONG_URL = "https://example.com/a/very/long/path/that/never/breaks/naturally/" + "a".repeat(80);
+const LONG_TEXT = [
+	"Here is a **long answer** to inspect streaming and wide content.",
+	"",
+	"A wide code block:",
+	"",
+	"```ts",
+	"const aVeryLongVariableNameThatKeepsGoing = someFunctionWithAnEvenLongerName(argumentNumberOne, argumentNumberTwo, argumentNumberThree, argumentNumberFour);",
+	"```",
+	"",
+	"A wide table:",
+	"",
+	"| Column one | Column two | Column three | Column four | Column five | Column six | Column seven | Column eight |",
+	"|---|---|---|---|---|---|---|---|",
+	"| alpha value | beta value | gamma value | delta value | epsilon value | zeta value | eta value | theta value |",
+	"",
+	"Display math:",
+	"",
+	"$$\\sum_{k=1}^{n} \\frac{a_k b_k c_k d_k e_k f_k g_k h_k}{\\sqrt{x_1^2 + x_2^2 + x_3^2 + x_4^2 + x_5^2 + x_6^2}} = \\int_0^\\infty e^{-t^2} \\, dt$$",
+	"",
+	`Inline code \`aVeryLongInlineIdentifierThatHasNoBreakOpportunitiesAtAllAndKeepsGoing\` and a bare URL ${LONG_URL} in prose.`,
+].join("\n");
+const SLOW_TEXT = "This answer streams very slowly so you can press Stop mid-turn, or type a message to queue it while the turn runs. "
+	.repeat(6).trim();
+const LONG_ERROR = JSON.stringify({ error: { type: "invalid_request_error", message: `model_not_found_${"a".repeat(120)}: the fake model reports a deliberately long error (LH_FAKE_MODEL /error).`, code: "model_not_found" } });
+const DEFAULT_REPLY = `This is the fake model (dev). Send one of these keywords to play a scenario: ${FAKE_KEYWORDS.join(", ")}.`;
+
+const toolUse = (name: keyof typeof FAKE_TOOL_ARGS, lead: string): AssistantMessage =>
+	fauxAssistantMessage([fauxThinking("Scripted step."), fauxText(lead), fauxToolCall(name, structuredClone(FAKE_TOOL_ARGS[name]) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" });
+
+/** One teacher reply for a keyword (null = not a keyword). */
+export function teacherScript(keyword: string): { message: AssistantMessage; tokensPerSecond: number } | null {
+	switch (keyword as FakeKeyword) {
+		case "/long": return { message: fauxAssistantMessage([fauxThinking("Scripted long answer."), fauxText(LONG_TEXT)]), tokensPerSecond: 60 };
+		case "/slow": return { message: fauxAssistantMessage([fauxText(SLOW_TEXT)]), tokensPerSecond: 3 };
+		case "/error": return { message: fauxAssistantMessage([], { stopReason: "error", errorMessage: LONG_ERROR }), tokensPerSecond: 30 };
+		case "/tools": return { message: toolUse("list_sessions", "Let me look something up first."), tokensPerSecond: 8 };
+		case "/question": return { message: toolUse("ask_user_question", "A quick question before we go on."), tokensPerSecond: 30 };
+		case "/quiz": return { message: toolUse("quiz", "Let's check one thing."), tokensPerSecond: 30 };
+		case "/problem": return { message: toolUse("problem", "Try this problem."), tokensPerSecond: 30 };
+		case "/plan": return { message: toolUse("plan_init", "Here is the plan for this session."), tokensPerSecond: 30 };
+		case "/research": return { message: toolUse("research", "I'll start a background research job."), tokensPerSecond: 30 };
+		default: return null;
+	}
+}
+
+// ─── Request classification ──────────────────────────────────────────────────
+
+const textOf = (content: unknown): string => {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	return content.map((part) => (part && typeof part === "object" && "text" in part && typeof part.text === "string" ? part.text : "")).join("\n");
+};
+
+function toolNames(messages: readonly Message[]): Set<string> {
+	const names = new Set<string>();
+	for (const message of messages) {
+		if (message.role !== "system") continue;
+		for (const tool of message.toolsAdded ?? []) names.add(tool.name);
+	}
+	return names;
+}
+
+function systemText(messages: readonly Message[]): string {
+	const first = messages.find((message) => message.role === "system");
+	return first ? textOf(first.content) : "";
+}
+
+/** The keyword at the start of the last learner message, if any. */
+export function keywordOf(text: string): string {
+	return text.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+}
+
+const mentionsWrong = (text: string) => /\bwrong\b/i.test(text);
+
+/** conclude's argument for a keyword-graded answer (validated in tests). */
+export function fakeConclude(wrong: boolean) {
+	return wrong
+		? { outcome: "movedOn", verdict: "Graded incorrect by the fake model: the answer contained \"wrong\".", rung: null, missClass: "execution", retest: false }
+		: { outcome: "solved", verdict: "Graded correct by the fake model.", rung: null, missClass: null, retest: false };
+}
+
+/** Whether a practice problem is posed and not yet concluded. */
+function problemOpen(conversation: readonly Message[]): boolean {
+	let open = false;
+	for (const message of conversation) {
+		if (message.role !== "assistant") continue;
+		for (const part of message.content) {
+			if (part.type !== "toolCall") continue;
+			if (part.name === "problem") open = true;
+			if (part.name === "conclude") open = false;
+		}
+	}
+	return open;
+}
+
+/** The scripted reply for one model request, and its streaming speed. */
+export function fakeReply(messages: readonly Message[]): { message: AssistantMessage; tokensPerSecond: number } {
+	const tools = toolNames(messages);
+	const conversation = messages.filter((message) => message.role !== "system");
+	const transcript = conversation.map((message) => textOf(message.content)).join("\n");
+	const quick = (message: AssistantMessage) => ({ message, tokensPerSecond: 200 });
+
+	// Background calls first: each forced submit tool, then the prompt-identified ones.
+	if (tools.has("submit_check")) {
+		return quick(fauxAssistantMessage([fauxToolCall("submit_check", { solution: "Fake worked solution.", correct: ["Mercury"] })], { stopReason: "toolUse" }));
+	}
+	if (tools.has("submit_placement_grade")) {
+		const right = !mentionsWrong(transcript);
+		return quick(fauxAssistantMessage([fauxToolCall("submit_placement_grade", { finalCorrect: right, allPartsAttempted: true, methodKnown: right, grade: right ? "good" : "again" })], { stopReason: "toolUse" }));
+	}
+	if (tools.has("submit_grades")) {
+		return quick(fauxAssistantMessage([fauxToolCall("submit_grades", { grades: [] })], { stopReason: "toolUse" }));
+	}
+	const system = systemText(messages);
+	if (system.startsWith("You are the session-compaction summarizer")) return quick(fauxAssistantMessage([fauxText("Fake compaction summary: the learner explored fake scenarios.")]));
+	if (system.startsWith("You are a research specialist")) {
+		return { message: fauxAssistantMessage([fauxText("Fake research brief: sigma.js 3 is the current major version (fake data, no network used).")]), tokensPerSecond: 20 };
+	}
+	if ([...tools].some((name) => name.startsWith("submit_"))) {
+		return quick(fauxAssistantMessage([fauxText("The fake model does not script this background task.")]));
+	}
+	if (tools.size === 0) return quick(fauxAssistantMessage([fauxText("Fake side answer (clarify thread).")]));
+
+	// The teacher turn.
+	const last = conversation[conversation.length - 1];
+	let lastUserIndex = conversation.findLastIndex((message) => message.role === "user");
+	// The probe handoff wake (the message right after a probe_done result) isn't the learner: replay the keyword
+	// the learner sent before the probe concluded.
+	const before = conversation[lastUserIndex - 1];
+	if (before?.role === "toolResult" && before.toolName === "probe_done") {
+		lastUserIndex = conversation.slice(0, lastUserIndex - 1).findLastIndex((message) => message.role === "user");
+	}
+	const keyword = keywordOf(textOf(conversation[lastUserIndex]?.content));
+	const hasPlan = conversation.some((message) => message.role === "toolResult" && message.toolName === "plan_init" && !message.isError);
+	// A clean prerequisite step (probe_done, or plan_init for a keyword other than /plan) continues with the keyword.
+	const prerequisite = last?.role === "toolResult" && !last.isError && (last.toolName === "probe_done" || (last.toolName === "plan_init" && keyword !== "/plan"));
+	if (last?.role === "toolResult" && !prerequisite) {
+		const result = textOf(last.content);
+		if (last.isError) return { message: fauxAssistantMessage([fauxText(`The ${last.toolName} tool returned an error: ${result}`)]), tokensPerSecond: 60 };
+		const reply = mentionsWrong(result) ? "Not quite: that answer is graded incorrect (fake grading: it contained \"wrong\")." : "Correct (fake grading). Send another keyword to continue.";
+		return { message: fauxAssistantMessage([fauxText(last.toolName === "list_sessions" || last.toolName === "plan_init" || last.toolName === "research" || last.toolName === "conclude" ? "Done. Send another keyword to continue." : reply)]), tokensPerSecond: 30 };
+	}
+	const scripted = teacherScript(keyword);
+	// An answer to an open practice problem (any non-keyword message): conclude it, keyword-graded.
+	if (!scripted && tools.has("conclude") && problemOpen(conversation)) {
+		const wrong = mentionsWrong(textOf(conversation[lastUserIndex]?.content));
+		return {
+			message: fauxAssistantMessage([fauxText(wrong ? "Not quite (fake grading: the answer contained \"wrong\")." : "Correct (fake grading)."), fauxToolCall("conclude", fakeConclude(wrong) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }),
+			tokensPerSecond: 60,
+		};
+	}
+	const wanted = scripted?.message.content.find((part) => part.type === "toolCall");
+	const call = (name: string, args: unknown, lead: string) =>
+		({ message: fauxAssistantMessage([fauxText(lead), fauxToolCall(name, structuredClone(args) as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }), tokensPerSecond: 60 });
+	// Still probing: conclude the probe first; probe_done's handoff wake starts a teacher turn that has the tool.
+	if (wanted?.type === "toolCall" && !tools.has(wanted.name) && tools.has("probe_done")) {
+		return call("probe_done", FAKE_PROBE_DONE, "Concluding the probe first, so this tool becomes available.");
+	}
+	// Teaching-phase quizzes and problems hang on a plan node: make the plan first, then use its first node.
+	if (wanted?.type === "toolCall" && (wanted.name === "quiz" || wanted.name === "problem") && tools.has(wanted.name)) {
+		if (!hasPlan && tools.has("plan_init")) return call("plan_init", FAKE_TOOL_ARGS.plan_init, "Making a plan first, so the card has a node to hang on.");
+		if (hasPlan) return call(wanted.name, { ...FAKE_TOOL_ARGS[wanted.name], nodeId: FAKE_PLAN_NODE }, wanted.name === "quiz" ? "Let's check one thing." : "Try this problem.");
+	}
+	// A tool the teacher doesn't have in this phase: say so instead of calling it (the app would answer "not found").
+	if (wanted?.type === "toolCall" && !tools.has(wanted.name)) {
+		return { message: fauxAssistantMessage([fauxText(`The ${wanted.name} tool isn't available in this phase. Tools now: ${[...tools].sort().join(", ")}.`)]), tokensPerSecond: 60 };
+	}
+	return scripted ?? { message: fauxAssistantMessage([fauxText(DEFAULT_REPLY)]), tokensPerSecond: 30 };
+}
+
+/** The engine every caller gets while the fake model is on: a fresh faux core per request, so parallel calls never
+ *  share a response queue. */
+export function fakeEngine(): { model: Model<Api>; streamFn: StreamFunction; level: "off" } {
+	const model = createFauxCore({}).getModel() as Model<Api>;
+	const streamFn: StreamFunction = (requestModel, context: TranscriptContext, options) => {
+		const { message, tokensPerSecond } = fakeReply(context.messages);
+		const core = createFauxCore({ tokensPerSecond, tokenSize: { min: 2, max: 5 } });
+		core.setResponses([message]);
+		return core.streamSimple(requestModel as Model<string>, context, options);
+	};
+	return { model, streamFn, level: "off" };
+}

@@ -119,6 +119,40 @@ Run the PC's code in the Android app, with a throwaway data root (see above), in
 
 The dev server and the installed app share the origin `http://127.0.0.1:3000`, so a device with real data keeps its settings and unsent ink in the same `localStorage`: never clear it there; remove only keys you created. `next dev` rewrites a heading in `AGENTS.md` when it starts: `git checkout AGENTS.md` before committing.
 
+## Inspecting the UI without a model
+
+`npm run dev:fake` runs the dev server with a scripted fake model ([`src/agent/fake-model/`](../src/agent/fake-model/index.ts)), so any session state can be reached with no provider key and no tokens. It is meant for people and for AI agents checking UI changes.
+
+- **What it does.** `scripts/dev-fake.mjs` wipes and re-seeds a scratch data root (`<os tmpdir>/learnharness-dev-fake`) on every launch: `settings.json` with all three model slots on "Fake (dev)" (`openrouter:fake-dev`), and two fixture sessions (wide content, a failed turn). It sets `LH_FAKE_MODEL=1`, a dummy `OPENROUTER_API_KEY` (only to pass the "configured" gate; nothing sends it) and `LH_SYNC=0`, then starts `next dev -H 127.0.0.1` on port 3000.
+- **The gate.** `LH_FAKE_MODEL=1` and `NODE_ENV !== "production"`. While on, every model call in the server (teacher, graders, researcher, compaction, side chats) is the fake model; nothing reaches a provider.
+- **Keywords.** A session's message picks the scenario by its first word:
+
+  | Keyword | Result |
+  |---|---|
+  | `/long` | Thinking, then a wide code block, wide table, display math, long inline code and a long URL |
+  | `/slow` | Text at ~3 tokens/s: press Stop (a "Stopped" line) or queue a message |
+  | `/error` | A failed turn with a long error message (banner + Retry) |
+  | `/tools` | A `list_sessions` call, then a reply |
+  | `/question` | `ask_user_question` (the question dock) |
+  | `/quiz` | A multiple-choice quiz card |
+  | `/problem` | A practice problem with the YOUR THINKING dock (Practice sessions only) |
+  | `/plan` | `plan_init` (the plan graph) |
+  | `/research` | A background research job and its brief |
+  | anything else | A short reply listing the keywords |
+
+- **Phases are handled for you.** New teaching sessions start in PROBING, where `quiz` and `plan_init` don't exist. A keyword whose tool is missing first calls `probe_done`; its handoff turn replays the keyword, makes a plan if the card needs a plan node, then shows the card. A tool the session never offers (`/problem` in a teaching session) is named in a reply together with the tools available.
+- **Grading.** An answer containing the word `wrong` is graded incorrect (quiz reactions, practice `conclude`, placement grades); anything else is correct. A tool that returns an error gets an error reaction, never a grade.
+
+Pitfalls when driving it from a script or an agent:
+
+- Open `http://127.0.0.1:<port>`, not `localhost`: `allowedDevOrigins` allows only `127.0.0.1` (see step 3 above).
+- Start the server from the repo's real path. A working directory whose case differs from the folder on disk (`documents` vs `Documents` on Windows) sends `next dev` into an endless full-reload loop; the launcher resolves the real path itself.
+- In Git Bash, `adb shell input text /quiz` arrives as a Windows path (`C:/Program Files/Git/quiz`). Set `MSYS_NO_PATHCONV=1`. Spaces go as `%s`.
+- In the composer, Enter adds a newline on a touch keyboard: tap the send button.
+- The fake model only sees the request, so a session doesn't remember scenarios: every keyword starts from what the session's record shows.
+
+On the phone, combine it with the dev-mode steps above: `npm run dev:fake`, force-stop the app, `adb reverse tcp:3000 tcp:3000`, start with `--ez lh.dev true`, and back with `--ez lh.dev false` when done. Tests: `tests/fake-model.test.ts` (keyword dispatch, the phase chain, grading, and every scripted tool argument against the live schema).
+
 ## Measuring the tutor
 
 `scripts/tutor-baseline.ts` plays a scripted learner (right, wrong, "don't know", right-but-confused, ...) through one real lesson and reports how often each gate refused, the tutor's reply length after a miss and after a confused answer, visible characters against thinking and output tokens, picture-before-first-question, duplicate picture jobs and seconds per turn. Run it before and after a prompt or gate change:

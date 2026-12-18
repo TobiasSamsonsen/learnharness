@@ -29,6 +29,7 @@ import { ANTIGRAVITY_PROVIDER } from "./antigravity/constants.ts";
 import { rejectAntigravityStream } from "./antigravity/provider.ts";
 import { nativeSubscriptionId, nativeSubscriptionModel } from "./subscription-bridge.ts";
 import { nativeSubscriptionStream } from "./subscription-stream.ts";
+import { FAKE_MODEL_PROVIDER, fakeCatalogModel, fakeEngine, fakeModelEnabled } from "./fake-model/index.ts";
 
 /** App identity is immutable and shared by Models and every native Agent.
  * Agent's default Pi attribution otherwise overrides the Models identity. */
@@ -74,12 +75,15 @@ function withCatalogOverlay(provider: Provider): Provider {
 		...provider,
 		getModels: () => {
 			const extra = catalogGlobal[CATALOG_KEY]?.get(provider.id);
-			return extra?.length ? [...provider.getModels(), ...extra] : provider.getModels();
+			const models = extra?.length ? [...provider.getModels(), ...extra] : provider.getModels();
+			// Fork, dev only: the fake model's picker entry (fake-model/index.ts).
+			return fakeModelEnabled() && provider.id === FAKE_MODEL_PROVIDER && models[0] ? [...models, fakeCatalogModel(models[0])] : models;
 		},
 		getAllModels: () => {
 			const base = provider.getAllModels?.() ?? provider.getModels();
 			const extra = catalogGlobal[CATALOG_KEY]?.get(provider.id);
-			return extra?.length ? [...base, ...extra] : base;
+			const models = extra?.length ? [...base, ...extra] : base;
+			return fakeModelEnabled() && provider.id === FAKE_MODEL_PROVIDER && models[0] ? [...models, fakeCatalogModel(models[0])] : models;
 		},
 	};
 }
@@ -244,6 +248,8 @@ export function omitThinkingText(api: string, inner?: OnPayload): { onPayload?: 
 }
 
 export function piEngineForSpec(spec: ResolvedModelSpec, background: boolean | (() => boolean) = true, lifecycle?: ChatGPTDispatchLifecycle, cacheRetention?: () => CacheRetention | undefined): PiEngine {
+	// Fork, dev only (fake-model/index.ts): every engine is the scripted fake model; nothing reaches a provider.
+	if (fakeModelEnabled()) return fakeEngine();
 	const models: Models = piModels();
 	const nativeId = nativeSubscriptionId(spec.provider);
 	const registeredModel = spec.provider === ANTIGRAVITY_PROVIDER ? antigravityModel(spec.id)
