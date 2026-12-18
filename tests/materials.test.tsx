@@ -427,13 +427,13 @@ describe("hard-limit classifier, profiler admission, queue, fail-fast, and retry
 		let inFlight = 0;
 		let maxInFlight = 0;
 		const seenMaxRetries: unknown[] = [];
-		let idx = 0;
-		const streamFn: typeof faux.streamSimple = (_model, _ctx, opts) => {
+		const streamFn: typeof faux.streamSimple = (_model, ctx, opts) => {
 			inFlight++;
 			maxInFlight = Math.max(maxInFlight, inFlight);
 			seenMaxRetries.push((opts as { maxRetries?: unknown } | undefined)?.maxRetries);
 			const stream = new AssistantMessageEventStream();
-			const n = ++idx;
+			// Admission order between the two materials is not deterministic; answer by content.
+			const n = /text (\d)/.exec(JSON.stringify(ctx.messages))?.[1];
 			setTimeout(() => {
 				inFlight--;
 				const msg = fauxAssistantMessage(`## Scope\n- ok${n}`);
