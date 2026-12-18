@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useReducer, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useState } from "react";
 import { XIcon } from "lucide-react";
 import { claimClipboardImages, ClipboardImageDraft, type ClipboardImage } from "./clipboard-images";
 import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
@@ -8,14 +8,27 @@ import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { useSessionMermaid } from "./session-overlay";
 
+/** Images picked with the paperclip under an answer dock (owner, 2026-12-18): a window event carrying `File[]`, taken
+ *  by the enabled draft of a dock that opts in (`takesPickedImages`), exactly like pasted images; the composer does not. */
+export const ATTACH_IMAGES_EVENT = "lh:attach-images";
+
 /** Native field owners choose the draft lifetime; the hook only binds the
  * eligible editor, rendering and acknowledgment to that draft. */
-export function useLearnerImageClipboard(enabled: boolean, owner?: ClipboardImageDraft, onRemove?: () => void) {
+export function useLearnerImageClipboard(enabled: boolean, owner?: ClipboardImageDraft, onRemove?: () => void, takesPickedImages = false) {
 	const controller = useOptionalInteractionLayers();
 	const [local] = useState(() => new ClipboardImageDraft());
 	const draft = owner ?? local;
 	const [, refresh] = useReducer(n => n + 1, 0);
 	const [hidden, setHidden] = useState<{ draft: ClipboardImageDraft; ids: ReadonlySet<number> }>();
+	useEffect(() => {
+		if (!enabled || !takesPickedImages) return;
+		const attach = (event: Event) => {
+			const files = (event as CustomEvent<File[]>).detail;
+			if (Array.isArray(files) && files.length) { draft.add(files); refresh(); }
+		};
+		window.addEventListener(ATTACH_IMAGES_EVENT, attach);
+		return () => window.removeEventListener(ATTACH_IMAGES_EVENT, attach);
+	}, [enabled, takesPickedImages, draft]);
 	const captureFrom = (source: ClipboardImageDraft): ReturnType<CaptureClipboardSubmission> => {
 		const captured = source.capture(refresh);
 		const preview = { draft: source, ids: captured.ids };

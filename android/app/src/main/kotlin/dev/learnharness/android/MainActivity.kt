@@ -160,7 +160,11 @@ class MainActivity : ComponentActivity() {
 	}
 	private val speech by lazy { SpeechBridge(this, ::askMicrophone) }
 	private val fileChooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-		fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+		// parseResult reads only getData(); a multi-select picker (the dock paperclip, 2026-12-18) returns its files in clipData.
+		val clip = result.data?.clipData
+		val picked = if (result.resultCode == RESULT_OK && clip != null && clip.itemCount > 0) Array(clip.itemCount) { clip.getItemAt(it).uri }
+			else WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+		fileCallback?.onReceiveValue(picked)
 		fileCallback = null
 	}
 	/** The photo the camera app is writing (M17): the page's file input asked for capture, the shell opens the camera itself. */

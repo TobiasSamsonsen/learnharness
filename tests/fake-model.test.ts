@@ -83,6 +83,12 @@ test("grading: tool results and practice answers containing \"wrong\" are incorr
 	assert.equal(right?.type === "toolCall" ? right.arguments.outcome : undefined, "solved");
 });
 
+test("attached images are acknowledged in the reaction", () => {
+	const answer = { role: "toolResult", toolCallId: "t", toolName: "ask_user_question", isError: false, timestamp: 1,
+		content: [{ type: "text", text: "Chemistry" }, { type: "image", data: "AAAA", mimeType: "image/png" }] } as unknown as Message;
+	assert.match(text(fakeReply([system(TEACHER), user("/question"), assistantCall("ask_user_question"), answer]).message), /1 image received/);
+});
+
 test("background calls: graders submit, compaction and research answer in text", () => {
 	assert.equal(toolCall(fakeReply([system(["submit_check"]), user("check")]).message)?.name, "submit_check");
 	assert.equal(toolCall(fakeReply([system(["submit_placement_grade"]), user("wrong")]).message)?.type === "toolCall", true);

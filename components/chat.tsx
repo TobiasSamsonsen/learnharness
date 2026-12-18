@@ -159,6 +159,7 @@ import { FinishLessonButton, LessonFinishedLine, courseOfView } from "@/componen
 import { LessonResultCard } from "@/components/lesson-result-card";
 import { RetryOnFallback, TurnErrorText } from "@/components/turn-error";
 import { ComposerEdge } from "@/components/composer-edge";
+import { AttachImagesButton } from "@/components/attach-files-button";
 import { toggleAllDisclosures } from "@/components/disclosure-store";
 
 /**
@@ -3720,7 +3721,7 @@ export function DockOverlay({
 						    never moves while an answer is dictated. */}
 						{(pending || practice) && (
 							<div className={wordingOnly ? "hidden" : "px-1.5 pb-1.5"}>
-								<ComposerEdge chatId={chatId} mic={dictationSlot} />
+								<ComposerEdge chatId={chatId} mic={dictationSlot} leading={<AttachImagesButton />} />
 							</div>
 						)}
 					</div>

@@ -153,6 +153,13 @@ export function keywordOf(text: string): string {
 
 const mentionsWrong = (text: string) => /\bwrong\b/i.test(text);
 
+/** " (N images received)" for a message that carries image parts, so attachments are visible in the reply. */
+export function imagesNote(message: Message | undefined): string {
+	const content = message && "content" in message ? message.content : undefined;
+	const count = Array.isArray(content) ? content.filter((part) => part && typeof part === "object" && part.type === "image").length : 0;
+	return count ? ` (${count} image${count === 1 ? "" : "s"} received)` : "";
+}
+
 /** conclude's argument for a keyword-graded answer (validated in tests). */
 export function fakeConclude(wrong: boolean) {
 	return wrong
@@ -218,7 +225,7 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	if (last?.role === "toolResult" && !prerequisite) {
 		const result = textOf(last.content);
 		if (last.isError) return { message: fauxAssistantMessage([fauxText(`The ${last.toolName} tool returned an error: ${result}`)]), tokensPerSecond: 60 };
-		const reply = mentionsWrong(result) ? "Not quite: that answer is graded incorrect (fake grading: it contained \"wrong\")." : "Correct (fake grading). Send another keyword to continue.";
+		const reply = (mentionsWrong(result) ? "Not quite: that answer is graded incorrect (fake grading: it contained \"wrong\")." : "Correct (fake grading). Send another keyword to continue.") + imagesNote(last);
 		return { message: fauxAssistantMessage([fauxText(last.toolName === "list_sessions" || last.toolName === "plan_init" || last.toolName === "research" || last.toolName === "conclude" ? "Done. Send another keyword to continue." : reply)]), tokensPerSecond: 30 };
 	}
 	const scripted = teacherScript(keyword);
@@ -226,7 +233,7 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	if (!scripted && tools.has("conclude") && problemOpen(conversation)) {
 		const wrong = mentionsWrong(textOf(conversation[lastUserIndex]?.content));
 		return {
-			message: fauxAssistantMessage([fauxText(wrong ? "Not quite (fake grading: the answer contained \"wrong\")." : "Correct (fake grading)."), fauxToolCall("conclude", fakeConclude(wrong) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }),
+			message: fauxAssistantMessage([fauxText((wrong ? "Not quite (fake grading: the answer contained \"wrong\")." : "Correct (fake grading).") + imagesNote(conversation[lastUserIndex])), fauxToolCall("conclude", fakeConclude(wrong) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }),
 			tokensPerSecond: 60,
 		};
 	}

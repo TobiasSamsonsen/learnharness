@@ -12,6 +12,7 @@ import { checkAttachedFileAccess, openFileAccessSettings } from "@/components/fi
 import { InteractionLayerOwner, useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "./interaction-layers";
 import { INTERACTION_LAYER_Z_BASE } from "./host-dialog";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { ATTACH_IMAGES_EVENT } from "./learner-image-clipboard";
 
 /** Picked files → the rooted paths an editor chips (issue #285), via the
  *  desktop bridge. Same validity rule as drops: a file without a usable
@@ -78,6 +79,42 @@ function AttachmentPopup({ anchorRef, rootRef, open, close, children }: {
 	return createPortal(<InteractionLayerOwner.Provider value={open ? layer.id : owner?.id ?? null}>
 		{cloneElement(children, { style: { ...children.props.style, zIndex: INTERACTION_LAYER_Z_BASE + (open ? layer.order : owner?.order ?? 0) } })}
 	</InteractionLayerOwner.Provider>, portal);
+}
+
+/**
+ * The paperclip under an answer dock (owner, 2026-12-18): picks images from the device (gallery or files; on Android the
+ * system picker) and hands them to the open dock's image strip, the same draft pasted images use. Every platform.
+ */
+export function AttachImagesButton() {
+	const pickerRef = useRef<HTMLInputElement>(null);
+	return (
+		<div className="relative shrink-0">
+			<input
+				ref={pickerRef}
+				type="file"
+				multiple
+				hidden
+				accept="image/png,image/jpeg,image/webp,image/gif"
+				data-testid="attach-images-input"
+				onChange={(e) => {
+					const files = Array.from(e.currentTarget.files ?? []);
+					if (files.length) window.dispatchEvent(new CustomEvent(ATTACH_IMAGES_EVENT, { detail: files }));
+					e.currentTarget.value = ""; // allow re-picking the same image
+				}}
+			/>
+			<Hint label="Attach images">
+				<button
+					type="button"
+					aria-label="Attach images"
+					data-testid="attach-images"
+					onClick={() => pickerRef.current?.click()}
+					className="lh-press m3-icon-button m3-target flex shrink-0 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
+				>
+					<PaperclipIcon className="size-4" />
+				</button>
+			</Hint>
+		</div>
+	);
 }
 
 /**

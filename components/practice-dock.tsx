@@ -119,7 +119,7 @@ export function PracticeDock({
 	sketchAvailable = false,
 }: PracticeDockProps) {
 	const controller = useOptionalInteractionLayers();
-	const clipboard = useLearnerImageClipboard(Boolean(expanded && onPrepareSubmission && !customInput));
+	const clipboard = useLearnerImageClipboard(Boolean(expanded && onPrepareSubmission && !customInput), undefined, undefined, true);
 	const rootRef = useRef<HTMLElement>(null);
 	const [nativeThinking, setNativeThinking] = useState("");
 	const custom = useRef(customInput); custom.current = customInput;

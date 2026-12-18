@@ -445,7 +445,7 @@ function QuestionDockForm({
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
 	const controller = useOptionalInteractionLayers();
-	const clipboard = useLearnerImageClipboard(Boolean(active && onPrepareSubmission), imageDraft);
+	const clipboard = useLearnerImageClipboard(Boolean(active && onPrepareSubmission), imageDraft, undefined, true);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const questionPartRef = useRef<HTMLDivElement>(null);
 	const optionsRef = useRef<HTMLDivElement>(null);
