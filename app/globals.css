@@ -263,6 +263,67 @@
 .lh-press:active:not(:disabled) {
 	transform: scale(0.94);
 }
+
+/* Material 3 controls for the chat box (owner, 2026-12-18): one size on every
+   screen. Buttons are 40dp full pills that square off a little while pressed
+   (M3 Expressive), chips 32dp with 8dp corners, labels in the M3 label-large
+   style (14px medium, sentence case). The visible size never changes on
+   touch; .m3-target pads the hit area to the 48dp minimum instead. */
+.m3-target {
+	position: relative;
+}
+.m3-target::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: max(100%, 48px);
+	height: max(100%, 48px);
+	transform: translate(-50%, -50%);
+}
+.m3-label {
+	font-family: var(--font-ui);
+	font-size: 0.875rem;
+	line-height: 1.25rem;
+	font-weight: 500;
+	letter-spacing: 0.00625rem;
+}
+.m3-button {
+	height: 2.5rem;
+	border-radius: 9999px;
+}
+.m3-button:active:not(:disabled) {
+	border-radius: 0.75rem;
+}
+.m3-icon-button {
+	width: 2.5rem;
+	height: 2.5rem;
+	border-radius: 9999px;
+}
+.m3-icon-button:active:not(:disabled) {
+	border-radius: 0.75rem;
+}
+.m3-chip {
+	height: 2rem;
+	border-radius: 0.5rem;
+}
+
+/* The learner's band: the user message and "YOUR THINKING" share one
+   geometry (3ch rail inset, 14px gap, square edges), and their text wraps
+   long URLs and paths instead of running past the band. */
+.lh-learner-band {
+	margin-block: calc(var(--spacing) * 2);
+	width: 100%;
+	min-width: 0;
+	border-left: calc(3ch - 14px) solid color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 4) calc(var(--spacing) * 1) 14px;
+	font-family: var(--font-ui);
+	font-size: var(--text-xs);
+}
+.lh-learner-band-text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
 @media (prefers-reduced-motion: reduce) {
 	.lh-press {
 		transition-duration: 0.01ms !important;
@@ -789,6 +850,17 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 	border: 0;
 	background: transparent;
 	padding: 0.75rem 1rem;
+}
+/* Chat box round (owner, 2026-12-18): wide content scrolls inside its own
+   block, never past the column and never clipped by it. */
+[data-streamdown="code-block"] {
+	max-width: 100%;
+	min-width: 0;
+}
+[data-streamdown="code-block-body"],
+[data-streamdown="code-block"] pre {
+	max-width: 100%;
+	overflow-x: auto;
 }
 
 /* Tables: hairline row rules + header underline, and a full outer border

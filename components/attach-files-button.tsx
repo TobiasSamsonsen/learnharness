@@ -6,7 +6,6 @@ import { PaperclipIcon } from "lucide-react";
 import { directoryReferencePath, quoteFilePath } from "@/src/core";
 import { cn } from "@/lib/utils";
 import { Hint } from "@/components/ui/hint";
-import { CONTROL_CLASS } from "@/components/control-variant";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
 import { BROWSER_NOTICE } from "@/components/file-path-drop-zone";
 import { checkAttachedFileAccess, openFileAccessSettings } from "@/components/file-access-check";
@@ -182,10 +181,8 @@ export function AttachFilesButton({ editorRef, edge = false }: { editorRef: Reac
 					data-testid="attach-files"
 					onClick={() => { if (desktop) { setNotice(""); setOpen(!open); } }}
 					className={cn(
-						// `edge`: the quiet tool button on the fork's composer-shell bottom edge (beside Sources and the language).
-						edge
-							? CONTROL_CLASS.edge
-							: "flex size-10 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+						// One M3 icon button in and out of the shell's edge (owner, 2026-12-18).
+						"lh-press m3-icon-button m3-target flex shrink-0 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground",
 						"aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground",
 					)}
 				>

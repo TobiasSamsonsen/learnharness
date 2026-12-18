@@ -51,10 +51,11 @@ describe("Composer", () => {
 		assert.ok(idleStop.includes('aria-label="Stop"'), "empty composer: stop replaces send while streaming");
 	});
 
-	it("send button radius is 10px = 25% of the 40px button (concentric with the shell)", () => {
+	it("send is one M3 40dp pill icon button with a 48dp hit area on every screen (owner, 2026-12-18)", () => {
 		const html = render();
-		assert.ok(html.includes("rounded-[10px]"), "send radius = shell radius − row padding");
-		assert.ok(html.includes("size-10"), "40px send button (10px = 25%)");
+		assert.ok(html.includes("m3-icon-button"), "40dp full-pill icon button");
+		assert.ok(html.includes("m3-target"), "48dp hit area");
+		assert.ok(!html.includes("touch:size-12"), "no touch-only size");
 	});
 
 	it("disabled when nothing to send", () => {

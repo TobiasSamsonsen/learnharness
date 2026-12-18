@@ -5,7 +5,7 @@ import { PACES, PACE_NOTE_MAX, paceInfo, resolvePace, type ChatSettings, type Pa
 import { MenuShell } from "@/components/menu-shell";
 import { usePopoverDismiss } from "./popover-dismiss.ts";
 import { Hint } from "@/components/ui/hint";
-import { CONTROL_CLASS, type ControlVariant } from "@/components/control-variant";
+import { CONTROL_CLASS, ROW_LABEL_CLASS, type ControlVariant } from "@/components/control-variant";
 import { notifySettingsSaved, useSettingsSaved } from "@/components/settings-signal";
 
 /**
@@ -95,6 +95,7 @@ export function PaceControl({ chatId, variant = "edge" }: { chatId: string; vari
 					}}
 					className={CONTROL_CLASS[variant]}
 				>
+					{variant === "row" && <span className={ROW_LABEL_CLASS}>Pace</span>}
 					<span className="text-card-foreground">{paceInfo(current).short}</span>
 					<span aria-hidden className="text-xs text-muted-foreground">▾</span>
 				</button>

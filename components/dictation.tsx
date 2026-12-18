@@ -1284,8 +1284,8 @@ export function DictationBar({ dictation, compact = false, disabled = false }: {
 					className={
 						compact
 							? error
-								? "flex min-h-7 min-w-0 max-w-96 items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-destructive transition-colors hover:bg-muted"
-								: "lh-touch flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+								? "m3-label m3-target flex min-h-10 min-w-0 max-w-96 items-center gap-2 rounded-xl px-3 py-1 text-left text-destructive transition-colors hover:bg-muted"
+								: "lh-press m3-icon-button m3-target flex shrink-0 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
 							: // Same blurring as the floating chrome (owner, fix wave round 3),
 								// but lower opacity — the mic stays quieter than the model pills.
 								"flex min-h-7 w-full items-center justify-center gap-1.5 rounded-md border border-border/50 bg-card/50 px-2 py-1 text-xs text-muted-foreground/70 shadow-lg backdrop-blur transition-colors hover:border-border hover:text-muted-foreground"
@@ -1305,7 +1305,7 @@ export function DictationBar({ dictation, compact = false, disabled = false }: {
 					type="button"
 					data-testid="dictation-retry"
 					onClick={retry}
-					className="flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs text-foreground transition-colors hover:bg-muted"
+					className="lh-press m3-button m3-label m3-target flex shrink-0 items-center border border-border px-4 text-foreground hover:bg-muted"
 				>
 					Retry
 				</button>
@@ -1349,7 +1349,7 @@ export function DictationBar({ dictation, compact = false, disabled = false }: {
 					disabled={phase === "stopping"}
 					aria-label="Stop dictation"
 				data-testid="dictation-toggle"
-				className="lh-touch flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-destructive/10 px-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
+				className="lh-press m3-button m3-label m3-target flex shrink-0 items-center gap-2 bg-destructive/10 px-4 text-destructive hover:bg-destructive/20"
 			>
 				{phase === "stopping" ? (
 					<Loader2Icon className="size-3.5 animate-spin" />

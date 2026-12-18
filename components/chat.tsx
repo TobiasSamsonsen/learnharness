@@ -576,6 +576,11 @@ export function Chat({
 		window.addEventListener("lh:kbd-abort-turn", onAbort);
 		return () => window.removeEventListener("lh:kbd-abort-turn", onAbort);
 	}, [controller]);
+	// The quiet "Stopped" line (owner, 2026-12-18): the learner's confirmed stop
+	// marks the transcript's end until their next message. View state only.
+	const [stoppedAtUserCount, setStoppedAtUserCount] = useState<number | null>(null);
+	const messagesRef = useRef(messages);
+	messagesRef.current = messages;
 	const confirmAbort = useCallback(
 		(mode: AbortMode) => {
 			const pluginQuestion = pluginAbortTarget.current;
@@ -586,6 +591,7 @@ export function Chat({
 			}
 			if (mode === "turn") {
 				abortInFlightTurn();
+				setStoppedAtUserCount(messagesRef.current.filter((m) => m.role === "user").length);
 				return;
 			}
 			// From a pending question the dismiss is silent (A2, 2026-10-03):
@@ -2437,13 +2443,13 @@ export function Chat({
 										    inset (the band is the authorship mark against the agent's
 										    transparent prose). The "You" label stays — one register
 										    with the thinking labels. */
-										className="my-2 w-full border-l-[calc(3ch-14px)] border-muted-foreground/30 bg-card py-1 pl-[14px] pr-4 font-ui text-xs"
+										className="lh-learner-band bg-card"
 									>
 												{/* The rail GROUPS (owner round 4, 2026-10-05): the YOU heading
 												    sits INSIDE the rail, same mono-xs register and same 1ch
 												    rail as the thinking rows — one quote geometry. */}
 												<div className="font-medium uppercase tracking-wide text-muted-foreground">You</div>
-												<div className="lh-prose whitespace-pre-wrap text-foreground">
+												<div className="lh-prose lh-learner-band-text text-foreground">
 													<PathText text={m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n")} />
 												</div>
 												<SubmittedImages images={m.parts.filter((part) => part.type === "image").map(part => ({ type: "image" as const, data: part.data as string, mimeType: part.mimeType as string }))} />
@@ -2589,6 +2595,9 @@ export function Chat({
 							{turnRunning && (
 								<PendingTurnIndicator evaluating={evaluating} label={liveLabel} quiet={liveLineQuiet} />
 							)}
+							{!turnRunning && stoppedAtUserCount !== null && stoppedAtUserCount === messages.filter((m) => m.role === "user").length && (
+								<SystemLine testId="turn-stopped">Stopped</SystemLine>
+							)}
 							{/* The margin bubbles of the learner's questions about the text (owner design, 2026-11-02). */}
 							<ClarifyLayer
 								threads={clarifyThreads.threads}
@@ -2600,13 +2609,13 @@ export function Chat({
 							/>
 							{openingError && <p role="alert" className="text-sm text-destructive">{openingError}</p>}
 							{error && (
-								<div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm">
-									<TurnErrorText message={error.message} />
+								<div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm">
+									<div className="min-w-0 flex-1 [overflow-wrap:anywhere]"><TurnErrorText message={error.message} /></div>
 									{retryable && (
-										<span className="flex shrink-0 items-center gap-2">
-											<Button variant="outline" size="xs" data-testid="retry-failed-turn" onClick={retryFailedTurn}>
+										<span className="flex shrink-0 flex-wrap items-center gap-2">
+											<button type="button" data-testid="retry-failed-turn" onClick={retryFailedTurn} className="lh-press m3-button m3-label m3-target border border-border bg-transparent px-4 text-foreground hover:bg-accent">
 												Retry
-											</Button>
+											</button>
 											{fallbackTarget && (
 												<RetryOnFallback
 													chatId={chatId}

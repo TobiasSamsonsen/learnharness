@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { CLAUDE_SIGNED_OUT_EVENT, NOT_SIGNED_IN } from "@/components/claude-signin-popup";
-import { Button } from "@/components/ui/button";
 import type { ChatSettings, FallbackTarget } from "@/src/core";
 import { turnErrorDisplay } from "@/src/core";
 
@@ -23,7 +22,7 @@ export function TurnErrorText({ message }: { message: string }) {
 			Something went wrong: the model provider reports {phrase}.
 			<details className="mt-1 text-xs text-muted-foreground">
 				<summary className="cursor-pointer">Details</summary>
-				<span className="break-words">{detail}</span>
+				<span className="[overflow-wrap:anywhere]">{detail}</span>
 			</details>
 		</span>
 	);
@@ -55,9 +54,9 @@ export function RetryOnFallback({ chatId, target, onSwitched }: { chatId: string
 	};
 	return (
 		<>
-			<Button variant="outline" size="xs" data-testid="retry-on-fallback" disabled={busy} onClick={() => void press()}>
+			<button type="button" data-testid="retry-on-fallback" disabled={busy} onClick={() => void press()} className="lh-press m3-button m3-label m3-target min-w-0 max-w-full truncate border border-border bg-transparent px-4 text-foreground hover:bg-accent disabled:opacity-40">
 				Retry on {target.id}
-			</Button>
+			</button>
 			{error && <span role="alert" className="text-xs text-destructive">{error}</span>}
 		</>
 	);

@@ -13,7 +13,7 @@ import {
 import { MenuShell } from "@/components/menu-shell";
 import { usePopoverDismiss } from "./popover-dismiss.ts";
 import { Hint } from "@/components/ui/hint";
-import { CONTROL_CLASS, type ControlVariant } from "@/components/control-variant";
+import { CONTROL_CLASS, ROW_LABEL_CLASS, type ControlVariant } from "@/components/control-variant";
 import { notifySettingsSaved, useSettingsSaved } from "@/components/settings-signal";
 
 /**
@@ -122,6 +122,7 @@ export function LanguageControl({ chatId, courseId, variant = "pill" }: { chatId
 					}}
 					className={CONTROL_CLASS[variant]}
 				>
+					{variant === "row" && <span className={ROW_LABEL_CLASS}>Language</span>}
 					<span className="text-card-foreground">{lessonLanguageInfo(current).short}</span>
 					<span aria-hidden className="text-xs text-muted-foreground">▾</span>
 				</button>

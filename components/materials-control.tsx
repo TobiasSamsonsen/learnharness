@@ -7,7 +7,7 @@ import { MATERIAL_ACCEPT, isMaterialUrl, type LessonMaterial } from "@/src/core"
 import { MenuShell } from "@/components/menu-shell";
 import { useCamera } from "@/components/use-camera";
 import { Hint } from "@/components/ui/hint";
-import { CONTROL_CLASS, type ControlVariant } from "@/components/control-variant";
+import { CONTROL_CLASS, ROW_LABEL_CLASS, type ControlVariant } from "@/components/control-variant";
 import {
 	addLink,
 	draftKey,
@@ -179,8 +179,9 @@ export function MaterialsControl({
 					}}
 					className={CONTROL_CLASS[variant]}
 				>
-					{reading > 0 ? <Loader2Icon className="size-3.5 animate-spin" /> : <PaperclipIcon className="size-3.5 text-muted-foreground" />}
-					<span className="text-card-foreground">{sourcesLabel(count, chatId ? reading : 0, failed)}</span>
+					{reading > 0 ? <Loader2Icon className="size-3.5 animate-spin" /> : variant !== "row" && <PaperclipIcon className="size-3.5 text-muted-foreground" />}
+					{variant === "row" && <span className={ROW_LABEL_CLASS}>Sources</span>}
+					<span className="text-card-foreground">{variant === "row" && count === 0 && reading === 0 && failed === 0 ? "None" : sourcesLabel(count, chatId ? reading : 0, failed)}</span>
 				</button>
 			</Hint>
 			{camera.node}

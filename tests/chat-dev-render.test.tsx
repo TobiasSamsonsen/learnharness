@@ -72,7 +72,7 @@ describe("chat server render (React development build)", () => {
 		const request: LhMessage = { id: "file-question", role: "user", timestamp: 1, content: "Can you read this file?" };
 		const failed = { ...assistant("tool-refusal", [], "error"), provider: "antigravity", errorMessage: ANTIGRAVITY_TOOL_REQUEST_UNANSWERED };
 		const html = renderChat([request, failed]);
-		assert.match(html, /border-destructive\/50 bg-destructive\/10[^>]*><span>Something went wrong: /);
+		assert.match(html, /border-destructive\/50 bg-destructive\/10[^>]*><div[^>]*><span>Something went wrong: /);
 		assert.ok(html.includes(ANTIGRAVITY_TOOL_REQUEST_UNANSWERED));
 		assert.match(html, /data-testid="retry-failed-turn"/);
 	});

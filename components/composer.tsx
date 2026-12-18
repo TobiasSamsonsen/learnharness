@@ -18,8 +18,8 @@ import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
  * the chat view's overlay, so the shell can later morph chat → question
  * without remounting).
  *
- * Corner-radius math (concentric with the shell): shell rounded-2xl (16px) −
- * row padding p-1.5 (6px) = button rounded-[10px] = 25% of the 40px button.
+ * Shapes follow Material 3 (owner, 2026-12-18): the shell is 16dp, buttons
+ * are 40dp full pills (.m3-button / .m3-icon-button in globals.css).
  */
 /** What one Enter press does, in precedence order: stop a busy stream,
  *  otherwise send the message, otherwise — practice sessions only — fire
@@ -217,7 +217,7 @@ export function Composer({
 				e.preventDefault();
 				onPlanContinue?.();
 			}}
-			className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-success px-4 font-ui text-xs font-medium uppercase tracking-wide text-background transition-colors hover:bg-success/85"
+			className="lh-press m3-button m3-label m3-target flex shrink-0 items-center justify-center gap-2 bg-success pl-4 pr-3 text-background hover:bg-success/85"
 		>
 			Continue
 			<ArrowRightIcon className="size-4" />
@@ -227,7 +227,7 @@ export function Composer({
 			type="submit"
 			data-testid="next-problem-button"
 			aria-label="Next problem"
-			className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-success px-4 font-ui text-xs font-medium uppercase tracking-wide text-background transition-colors hover:bg-success/85"
+			className="lh-press m3-button m3-label m3-target flex shrink-0 items-center justify-center gap-2 bg-success pl-4 pr-3 text-background hover:bg-success/85"
 		>
 			Next problem
 			<ArrowRightIcon className="size-4" />
@@ -238,11 +238,10 @@ export function Composer({
 			aria-label={busy && !canSend ? "Stop" : sendLabel}
 			disabled={starting || (!busy && !canSend)}
 			className={cn(
-				// Material 3 Expressive (owner, 2026-10-29): the main action is the biggest, brightest thing in the
-					// composer: 48 dp on touch screens (corners stay concentric with the shell: 25% of the side) that morphs
-					// squarer under the finger. With nothing to send it
-					// stays a visible quiet gold tone (gold glyph on 25% gold, about 5:1), not a faded copy of itself.
-					"lh-press flex size-10 touch:size-12 shrink-0 items-center justify-center rounded-[10px] touch:rounded-xl active:rounded-md",
+				// Material 3 (owner, 2026-12-18, superseding the 48 dp touch size of 2026-10-29): one 40 dp pill on
+				// every screen, a 48 dp hit area, squaring off under the finger. With nothing to send it
+				// stays a visible quiet gold tone (gold glyph on 25% gold, about 5:1), not a faded copy of itself.
+				"lh-press m3-icon-button m3-target flex shrink-0 items-center justify-center",
 				busy && !canSend
 					? "bg-secondary text-foreground hover:bg-accent"
 					: "bg-primary text-primary-foreground hover:opacity-90 disabled:bg-primary/25 disabled:text-primary",
@@ -297,7 +296,7 @@ export function Composer({
 				placeholder={placeholder}
 				autoFocus={autoFocus}
 				className={cn(
-					"field-sizing-content lh-input max-h-48 min-h-10 touch:min-h-12 resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground",
+					"field-sizing-content lh-input max-h-48 min-h-10 min-w-0 resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground",
 					edge ? "w-full" : "flex-1",
 				)}
 			/>
