@@ -32,13 +32,8 @@ export function PaceSection({
 					onChange={(v) => {
 						if (isPace(v)) onChange({ ...general, pace: v });
 					}}
-				>
-					{PACES.map((p) => (
-						<option key={p.id} value={p.id}>
-							{p.label}
-						</option>
-					))}
-				</ThinSelect>
+					options={PACES.map((p) => ({ value: p.id, label: p.label }))}
+				/>
 			</SettingsRow>
 		</SettingsGroup>
 	);

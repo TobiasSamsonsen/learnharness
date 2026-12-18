@@ -14,9 +14,9 @@ import { finishDictation, isDictationActive, joinDictation, useDictationTarget }
 import { enterSends, useEnterSubmits } from "@/components/enter-submits";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
-import { PathInput } from "@/components/path-input";
+import { afterPathInputComposition, isPathInputComposing, PathInput } from "@/components/path-input";
 import { CodeAnswerField, codeLanguageOf, fencedCodeAnswer } from "@/components/code-answer-field";
-import type { PrepareThinkingSubmission } from "./plugin-submission-adapters";
+import { restoreSubmittedText, type PrepareThinkingSubmission } from "./plugin-submission-adapters";
 import { pagePayload, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { useKeptPage } from "@/components/sketch/kept-page";
 import { hintLabel, useHints } from "@/components/use-hints";
@@ -171,6 +171,7 @@ export function PracticeDock({
 	// reads the learner's current ink. The same controller feeds the sketch view's button. A plugin problem's own editor has none.
 	const hintCtl = useHints({ callId: problemCallId, kind: "practice", offered: !customInput, thinking: () => thinkingRef.current, blocked: compactionRunning || preparing });
 	const editRevision = useRef(0);
+	const inputRef = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		if (!viewReader) return;
 		const read = () => thinkingRef.current;
@@ -197,7 +198,15 @@ export function PracticeDock({
 		let capturedRevision = editRevision.current;
 		const read = () => (customInput ? thinkingRef.current : thinkingRef.current.trim());
 		prepare(() => { capturedRevision = editRevision.current; return read(); }, captured => {
-			if (editRevision.current === capturedRevision && read() === captured) { thinkingRef.current = ""; setThinking(""); }
+			if (isPathInputComposing(inputRef.current) || editRevision.current !== capturedRevision || read() !== captured) return;
+			const previous = thinkingRef.current;
+			thinkingRef.current = "";
+			setThinking("");
+			return settled => afterPathInputComposition(inputRef.current, () => {
+				thinkingRef.current = restoreSubmittedText(previous, thinkingRef.current);
+				setThinking(thinkingRef.current);
+				settled();
+			});
 		}, customInput ? undefined : clipboard.capture, mark);
 	};
 
@@ -377,6 +386,7 @@ export function PracticeDock({
 					/>
 				) : (
 				<PathInput
+					ref={inputRef}
 					onPasteImages={clipboard.onPasteImages}
 					value={thinking}
 					onValueChange={(value) => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { DIFFICULTIES } from "../src/core/index.ts";
 import { PracticeSection } from "../components/settings/practice-section.tsx";
 
 describe("Settings → General → Practice: the default problem difficulty", () => {
@@ -10,8 +11,9 @@ describe("Settings → General → Practice: the default problem difficulty", ()
 		const out = html();
 		assert.match(out, /data-testid="group-practice"/);
 		assert.match(out, /data-testid="select-default-difficulty"/);
-		for (const label of ["Short", "Medium", "Long", "Exam"]) assert.match(out, new RegExp(`>${label}<`));
-		assert.ok(out.indexOf(">Short<") < out.indexOf(">Medium<") && out.indexOf(">Medium<") < out.indexOf(">Long<") && out.indexOf(">Long<") < out.indexOf(">Exam<"));
+		// The dropdown is an app menu (upstream #1408): closed, it shows only the current level.
+		assert.deepEqual(DIFFICULTIES.map((d) => d.label), ["Short", "Medium", "Long", "Exam"]);
+		assert.match(out, />Short</);
 		assert.match(out, /One skill, about 3 minutes/, "the hint names the current level");
 	});
 

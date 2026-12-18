@@ -529,10 +529,8 @@ export function AppearanceSection({
 					onChange={(v) => {
 						if (isConfidenceControl(v)) void onSectionChange({ ...appearance, confidenceControl: v });
 					}}
-				>
-					<option value="buttons">Buttons</option>
-					<option value="slider">Slider</option>
-				</ThinSelect>
+					options={[{ value: "buttons", label: "Buttons" }, { value: "slider", label: "Slider" }]}
+				/>
 			</SettingsRow>
 		</>
 	);

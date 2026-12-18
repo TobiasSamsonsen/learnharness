@@ -43,6 +43,8 @@ export function usePanZoomGestures({
 	const live = useRef({ view, surface, setView, onAdjusted, touchPanNeedsTwo });
 	live.current = { view, surface, setView, onAdjusted, touchPanNeedsTwo };
 	const [panning, setPanning] = useState(false);
+	/** The last gesture moved the view: a click that ends it is a drag, not a click (upstream #1436 plan node links). */
+	const draggedRef = useRef(false);
 
 	useEffect(() => {
 		const el = viewportRef.current;
@@ -63,6 +65,7 @@ export function usePanZoomGestures({
 		(e: ReactPointerEvent<HTMLElement>) => {
 			if (e.pointerType === "mouse" && e.button !== 0) return;
 			if ((e.target as HTMLElement).closest("button")) return;
+			draggedRef.current = false;
 			tracker.down(e.pointerId, local(e), live.current.view);
 			// At the floor a lone pointer has nothing to move: stay out of the
 			// way (no capture, no grabbing cursor) — a second finger can still join.
@@ -90,7 +93,10 @@ export function usePanZoomGestures({
 	const onPointerEnd = useCallback(
 		(e: ReactPointerEvent<HTMLElement>) => {
 			const moved = tracker.up(e.pointerId, live.current.view);
-			if (moved) live.current.onAdjusted();
+			if (moved) {
+				draggedRef.current = true;
+				live.current.onAdjusted();
+			}
 			if (tracker.count === 0) setPanning(false);
 		},
 		[tracker],
@@ -98,6 +104,7 @@ export function usePanZoomGestures({
 
 	return {
 		panning,
+		draggedRef,
 		handlers: { onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd },
 	};
 }

@@ -863,7 +863,7 @@ async function main() {
 		// STARTUP_MESSAGES to bring upstream's viewer back; the rest of its code stays in place.
 		if (STARTUP_MESSAGES && app.isPackaged && !devUrl) {
 			const { dismissalStore, startMessages } = require("./startup-messages.cjs");
-			messages = startMessages(firstWindow, dismissalStore(app.getPath("userData")));
+			messages = startMessages(firstWindow, dismissalStore(app.getPath("userData")), app.getVersion());
 		}
 		ipcMain.handle("lh:startup-message:take", event => messages && fromFirstWindow(event) ? messages.take() : null);
 		ipcMain.handle("lh:startup-message:dismiss", (event, id) => !!messages && fromFirstWindow(event) && messages.dismiss(id));

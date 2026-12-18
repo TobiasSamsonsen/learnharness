@@ -38,6 +38,7 @@ import { coreShortcutBindings, pluginShortcutScopeLabel, useKeymapRevision, useP
 
 const SCOPES: { scope: KeyScope; label: string }[] = [
 	{ scope: "global", label: "Global" },
+	{ scope: "right-panel", label: "Right panel" },
 	{ scope: "chat", label: "Chat" },
 	{ scope: "graph", label: "Graph" },
 ];

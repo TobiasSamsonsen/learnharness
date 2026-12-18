@@ -32,13 +32,8 @@ export function PracticeSection({
 					onChange={(v) => {
 						if (isDifficulty(v)) onChange({ ...general, difficulty: v });
 					}}
-				>
-					{DIFFICULTIES.map((d) => (
-						<option key={d.id} value={d.id}>
-							{d.label}
-						</option>
-					))}
-				</ThinSelect>
+					options={DIFFICULTIES.map((d) => ({ value: d.id, label: d.label }))}
+				/>
 			</SettingsRow>
 		</SettingsGroup>
 	);

@@ -44,7 +44,7 @@ describe("lesson language — render", () => {
 			</>,
 		);
 		assert.match(html, /data-testid="select-default-language"/);
-		assert.match(html, /<option value="nb" selected="">Norsk \(bokmål\)<\/option>/);
+		assert.match(html, /data-testid="select-default-language"[^>]*>(?:(?!<\/button>).)*Norsk \(bokmål\)/);
 		// the engine picker is upstream's (dictation-settings.tsx) since the 2026-12-13 merge
 	});
 
@@ -68,6 +68,6 @@ describe("lesson language — render", () => {
 			</>,
 		);
 		assert.doesNotMatch(html, /row-dictation-online/);
-		assert.match(html, /<option value="en" selected="">English<\/option>/, "absent language = English");
+		assert.match(html, /data-testid="select-default-language"[^>]*>(?:(?!<\/button>).)*English/, "absent language = English");
 	});
 });

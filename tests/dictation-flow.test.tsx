@@ -34,25 +34,36 @@ class Socket extends EventTarget {
 }
 
 class AudioGraph {
+	static sourceDisconnects = 0;
 	state = "running";
 	destination = {};
 	audioWorklet = { addModule: async () => {} };
-	createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+	createMediaStreamSource() {
+		return { connect() {}, disconnect() { AudioGraph.sourceDisconnects++; } };
+	}
 }
 class Worklet {
 	static current: Worklet;
+	autoFlush = true;
+	flushes = 0;
+	disconnects = 0;
 	constructor() { Worklet.current = this; }
 	port = {
 		onmessage: (_event: { data: unknown }) => {},
 		postMessage: (message: { type: string }) => {
 			if (message.type === "flush") {
-				this.audio(new Int16Array([9]));
-				this.port.onmessage({ data: { type: "flushed" } });
+				this.flushes++;
+				if (this.autoFlush) this.acknowledgeFlush();
 			}
 		},
 	};
+	acknowledgeFlush() {
+		this.audio(new Int16Array([9]));
+		this.port.onmessage({ data: { type: "flushed" } });
+	}
 	audio(buffer: Int16Array) { this.port.onmessage({ data: { type: "audio", buffer } }); }
-	connect() {} disconnect() {}
+	connect() {}
+	disconnect() { this.disconnects++; }
 }
 
 const globals = globalThis as Record<string, unknown>;
@@ -81,6 +92,7 @@ async function fixture(language: "pl" | "en" = "pl", delayedRead?: Promise<Respo
 	let initialRead = delayedRead;
 	if (initialRead) void initialRead.then(() => { initialRead = undefined; });
 	Socket.all = [];
+	AudioGraph.sourceDisconnects = 0;
 	const previous = new Map<string, PropertyDescriptor | undefined>();
 	for (const [key, value] of Object.entries({
 		React, window: dom.window, document: dom.document, CustomEvent: dom.window.CustomEvent,
@@ -187,6 +199,27 @@ for (const engine of ["parakeet", "custom", "openai", "groq"] as const) {
 		assert.equal(f.state.uploads.length, 1);
 	});
 }
+
+test("failed flush post transcribes already-buffered batch audio once and reports incomplete capture", async () => {
+	const f = await fixture(); f.state.record.dictation = { engine: "parakeet" }; await f.mount();
+	await act(async () => { f.dictation.toggle(); });
+	Worklet.current.audio(new Int16Array([4, -5, 6]));
+	Worklet.current.port.postMessage = () => { throw new Error("fixture port unavailable"); };
+	let finished!: Promise<void>;
+	await act(async () => { finished = assert.rejects(f.dictation.finish(), /Audio capture did not finish/); });
+	assert.equal(f.state.stops, 1);
+	assert.equal(AudioGraph.sourceDisconnects, 1);
+	assert.equal(Worklet.current.disconnects, 1);
+	assert.equal(f.state.uploads.length, 1);
+	assert.equal(f.state.uploads[0]!.url, "/api/stt/transcribe/parakeet");
+	assert.deepEqual([...new Int16Array((f.state.uploads[0]!.init.body as Uint8Array).buffer)], [4, -5, 6]);
+	await act(async () => { Worklet.current.acknowledgeFlush(); });
+	await act(async () => { f.state.batch.resolve(Response.json({ text: "salvaged speech" })); await finished; });
+	assert.equal(f.state.uploads.length, 1);
+	assert.deepEqual(f.state.appends, ["salvaged speech"]);
+	assert.match(f.dictation.error!, /Audio capture did not finish/);
+	assert.equal(f.dictation.phase, "idle");
+});
 
 test("cancel during batch transcription aborts the upload and ignores late text", async () => {
 	const f = await fixture(); f.state.record.dictation = { engine: "parakeet" }; await f.mount();

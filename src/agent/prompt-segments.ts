@@ -33,6 +33,8 @@ import { PATHS, PROMPTS_OVERRIDE_DIR } from "../../config.ts";
 import { FRAGMENT_RE, isValidSegmentPath, type PromptAgent, type PromptSegmentInfo } from "../core/prompt-segments.ts";
 
 const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");
+const SAVED_SESSION_EVIDENCE_FILE = "18-saved-session-evidence.md";
+export const SAVED_SESSION_EVIDENCE_SEGMENT = `shared/${SAVED_SESSION_EVIDENCE_FILE}`;
 
 /** Shared fragments the PRACTICE agent composes: the VOICE, ACCURACY,
  *  and MENTAL-MODEL chunks joined the formatting guide (owner rounds 13
@@ -40,7 +42,8 @@ const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");
  *  truth contract, and the thinking-fields doctrine are ONE law across
  *  every agent. The question/confidence/file mechanics stay out
  *  (practice has no such tools). */
-const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-model.md", "18-sketches.md", "35-side-conversations.md", "40-formatting.md", "45-figures.md"];
+const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-model.md", "17-learning-evidence.md",
+	SAVED_SESSION_EVIDENCE_FILE, "18-sketches.md", "35-side-conversations.md", "40-formatting.md", "45-figures.md"];
 
 /** Shared fragments the PLACEMENT tester composes (owner, 2026-10-25):
  *  voice, accuracy, the question craft and confidence doctrine (its one

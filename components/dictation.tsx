@@ -1005,33 +1005,48 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 
 		// Mic dies FIRST — no more audio enqueues (dictate pattern). The
 		// per-run nodes die with it; the AudioContext stays (mitigation C).
-		for (const track of streamRef.current?.getTracks() ?? []) track.stop();
-		streamRef.current = null;
-		sourceRef.current?.disconnect();
-		sourceRef.current = null;
+		// The batch engines are the exception (upstream #1497): the worklet's
+		// final frame is drained while the source is still live.
+		const stopMic = () => {
+			for (const track of streamRef.current?.getTracks() ?? []) track.stop();
+			streamRef.current = null;
+			sourceRef.current?.disconnect();
+			sourceRef.current = null;
+		};
 		const worklet = workletRef.current;
 		const session = batchRef.current;
+		if (!session) stopMic();
 		if (session) {
 			// upstream's batch engines: drain the worklet's last short frame first (the tail of the speech), then the whole
 			// recording is transcribed; its text joins the buffer cleanup flushes, and a failure rejects the waiting submit
 			setStopLabel("Transcribing");
-			const finishBatch = () => {
+			// If the flush acknowledgement never arrives (upstream #1497), finish with the audio already captured: the
+			// words still land, but the run ends as a failure, so a waiting submit is refused and the draft gets reviewed.
+			let finished = false;
+			const finishBatch = (incomplete = false) => {
+				if (finished) return;
+				finished = true;
 				flushRef.current = null;
 				if (gen !== genRef.current) return;
+				stopMic();
 				worklet?.disconnect();
 				if (workletRef.current === worklet) workletRef.current = null;
 				session.finish();
 				void session.result.then(
-					(text) => { if (gen !== genRef.current) return; if (text) bufferRef.current.push(text); cleanup(); },
+					(text) => {
+						if (gen !== genRef.current) return;
+						if (text) bufferRef.current.push(text);
+						if (incomplete) cleanup(true, { error: new Error("Audio capture did not finish. Review the draft before continuing.") });
+						else cleanup();
+					},
 					(e: unknown) => { if (gen === genRef.current) cleanup(true, { error: e instanceof Error ? e : new Error("Transcription failed") }); },
 				);
 			};
 			if (!worklet || typeof worklet.port.postMessage !== "function") { finishBatch(); return; }
-			const timer = setTimeout(() => {
-				if (gen === genRef.current && flushRef.current) cleanup(true, { error: new Error("Could not finish audio capture") });
-			}, 1000);
+			const timer = setTimeout(() => finishBatch(true), 1000);
 			flushRef.current = () => { clearTimeout(timer); finishBatch(); };
-			worklet.port.postMessage({ type: "flush" });
+			try { worklet.port.postMessage({ type: "flush" }); }
+			catch { clearTimeout(timer); finishBatch(true); }
 			return;
 		}
 		workletRef.current?.disconnect();

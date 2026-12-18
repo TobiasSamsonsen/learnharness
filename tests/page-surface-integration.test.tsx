@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 import { Home } from "../components/home.tsx";
+import { GraphCanvasRenderer } from "../components/graph-canvas.ts";
 import { DraftShell, NewSession } from "../components/new-session.tsx";
 import { PluginViewScreen } from "../components/plugin-view.tsx";
 import { PluginWidgets } from "../components/plugins.tsx";
@@ -12,9 +13,11 @@ import { SettingsDialogProvider } from "../components/settings/settings-dialog.t
 import { useInteractionLayers, type InteractionLayersController } from "../components/interaction-layers.tsx";
 import { findCurrentSurfaceBoundary, findSurfaceBoundary } from "../components/plugin-surface-targets.ts";
 import type { PluginUi, PluginWidgetHandle, PluginSurfaceProps } from "../src/core/plugin-ui.ts";
+import type { GraphSnapshot } from "../src/core/contracts.ts";
 import { mountPluginChrome } from "./helpers/plugin-chrome.tsx";
 import { renderWithInteractionLayers } from "./interaction-layer-render.tsx";
 import { parseHTML } from "linkedom";
+import { sessionFolders } from "../components/fork-switches.ts";
 
 const draft = <DraftShell busy={false} text="Preserved draft" onChange={() => {}} onSend={() => {}} />;
 type Page = { name: string; path: string; node: ReactNode; floating: boolean; content: string };
@@ -38,7 +41,7 @@ async function withPage(page: Page, run: (f: {
 	unregisterView(): Promise<void>;
 	render(path?: string, hidden?: boolean): Promise<void>;
 	open(): Promise<PluginWidgetHandle<PluginSurfaceProps>>;
-}) => Promise<void>) {
+}) => Promise<void>, options?: Parameters<typeof mountPluginChrome>[2]) {
 	let ui!: PluginUi;
 	let controller!: InteractionLayersController;
 	let activationSignal!: AbortSignal;
@@ -67,7 +70,7 @@ async function withPage(page: Page, run: (f: {
 			} });
 		};
 		registerView();
-	} }, wrap());
+	} }, wrap(), options);
 	try {
 		await run({ document: f.document as unknown as Document, get controller() { return controller; }, get ui() { return ui; },
 			get activationSignal() { return activationSignal; }, get viewCleanups() { return viewCleanups; },
@@ -170,6 +173,53 @@ for (const page of pages) it(`${page.name}: covers page content but not native c
 	assert.equal(content.closest("[inert]"), null);
 	assert.equal(header.style.zIndex || "", "");
 }));
+
+it("the graph folder filter and its open panel become ineligible under a page surface", async t => {
+	// Fork: session folders are switched off by default (fork-switches.ts); this upstream test exercises them.
+	sessionFolders.current = true;
+	t.after(() => { sessionFolders.current = false; });
+	const node = { id: "one", name: "Fixture node", statement: "A known proposition", aliases: [], createdAt: "2026-11-01T00:00:00Z", provenance: [] };
+	const snapshot: GraphSnapshot = {
+		nodes: [node], propositions: [node], edges: [], logicalEdges: [], impLinks: [], chains: [],
+		sessions: {}, fileSources: {}, nodeSessions: {}, clusters: [], positions: { one: { x: 0, y: 0 } },
+	};
+	await withPage(pages[0]!, async f => {
+		const trigger = f.document.querySelector<HTMLElement>('[data-testid="graph-folder-filter"]'); assert.ok(trigger);
+		assert.equal(f.controller.isElementEligible(trigger), true);
+		await act(async () => { trigger.dispatchEvent(new window.Event("click", { bubbles: true })); });
+		const panel = f.document.querySelector<HTMLElement>('[data-testid="graph-folder-filter-panel"]'); assert.ok(panel);
+		assert.equal(f.controller.isElementEligible(panel), true);
+		const handle = await f.open();
+		try {
+			assert.equal(f.controller.isElementEligible(trigger), false, "covered filter cannot claim input");
+			assert.ok(trigger.closest('[inert][aria-hidden="true"]'), "filter shares graph coverage");
+			assert.equal(f.controller.isElementEligible(panel), false, "an already-open panel cannot claim input either");
+			assert.ok(panel.closest("[inert]"));
+		} finally { await act(async () => { handle.dispose(); }); }
+		assert.ok(!trigger.closest("[inert]"));
+		assert.equal(f.controller.isElementEligible(panel), true, "retained panel resumes after uncovering");
+	}, {
+		prepareDom(dom) {
+			const globals = { Path2D: class {}, SVGElement: dom.window.SVGElement };
+			const saved = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+			Object.assign(globalThis, globals);
+			t.mock.method(dom.window.HTMLCanvasElement.prototype, "getContext", () => ({ setTransform() {} }));
+			t.mock.method(GraphCanvasRenderer.prototype as unknown as { draw(): void }, "draw", () => {});
+			return () => {
+				for (const [key, descriptor] of saved) {
+					if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key);
+				}
+			};
+		},
+		async fetch(input) {
+			switch (String(input)) {
+				case "/api/graph": return Response.json(snapshot);
+				case "/api/graph/sources": return Response.json({ sources: [], organization: { version: 1, folders: [], placements: {} } });
+				default: return new Response(null, { status: 503 });
+			}
+		},
+	});
+});
 
 it("standard TopBar bounds overlay padding and gives the visible reveal a non-scrolling sibling slot", () => {
 	const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");

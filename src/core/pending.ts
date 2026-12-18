@@ -86,12 +86,15 @@ export const JOB_TOOLS = ["research", "demo", "visual"] as const;
  *  2026-09). */
 export const TOGGLEABLE_TOOLS = ["research", "demo", "visual", "pdf"] as const;
 
+export const QUERY_SESSIONS_TOOL = "query_sessions";
+
 /** The keys the settings WRITE side accepts in agent.tools: the plain
  *  toggleables PLUS the quizzing-mechanics switch (`explain: true` arms
  *  free-recall quizzing and drops the MC quiz — see quizMechanics in
  *  agent/tools.ts; owner 2026-09-27). `quiz` itself stays unwritable:
- *  mechanics-managed, never individually toggleable. */
-export const WRITABLE_TOOL_KEYS = [...TOGGLEABLE_TOOLS, "explain", "quizMix"] as const;
+ *  mechanics-managed, never individually toggleable. Also the main-session
+ *  memory switch (`query_sessions`, upstream). */
+export const WRITABLE_TOOL_KEYS = [...TOGGLEABLE_TOOLS, "explain", "quizMix", QUERY_SESSIONS_TOOL] as const;
 
 /** The quizzing mechanic's three settings (owner, 2026-11-13): "mixed" = Tutor decides (the lesson teacher has both
  *  quiz and explain and picks per question; the default), "choice" = multiple choice only, "free" = free recall only.

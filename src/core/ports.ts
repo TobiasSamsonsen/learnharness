@@ -59,6 +59,11 @@ export interface PluginTaskRecordStore {
 
 // ─── ChatStore — the session record's home (data/chats) ─────────────────────
 
+export interface ChatWriteOptions {
+	/** Native ACP input and settlement must commit by rename, even without a resume reference. */
+	nativeSettlement?: boolean;
+}
+
 export interface ChatStore {
 	/** Create a session record (persisted immediately). */
 	/** Create a session record; kind "practice" marks a practice session
@@ -72,7 +77,7 @@ export interface ChatStore {
 	listChats(projectMessages?: (record: StoredChatRecord) => readonly LhMessage[]): ChatSummary[];
 	/** Persist the full native message list (the record IS the agent
 	 * state — Wave B, owner-approved 2026-09-26). */
-	saveMessages(id: string, messages: LhMessage[]): void;
+	saveMessages(id: string, messages: LhMessage[], options?: ChatWriteOptions): void;
 	/** Save a processed picture once, without changing conversation activity/order. */
 	saveImageSnapshot(id: string, snapshotId: string, image: ImageSnapshot): void;
 	/** Persist the session plan tree (plan tools call this in execute). */
@@ -81,7 +86,7 @@ export interface ChatStore {
 	 * 2026-09): idempotent per turn id — each request carries its own, so
 	 * a turn persisted twice appends once while continuation turns (which
 	 * share a response message id) each keep their usage. */
-	appendTurnUsage(id: string, entry: TurnUsage): void;
+	appendTurnUsage(id: string, entry: TurnUsage, options?: ChatWriteOptions): void;
 	/** Append one extraction-run usage entry — idempotent per startedAt. */
 	appendExtractionUsage(id: string, entry: ExtractionRunUsage): void;
 	/** Append one question/answer to a margin thread, creating the thread (anchor and quote) when it is new —
@@ -106,7 +111,7 @@ export interface ChatStore {
 	 *  the chat is unknown (deleted mid-answer is not an error). Silent: the
 	 *  side-chat service announces its own changes. Not conversation
 	 *  activity — updatedAt stays put. */
-	updateSideChats(id: string, update: (threads: SideChatThread[]) => SideChatThread[]): SideChatThread[] | null;
+	updateSideChats(id: string, update: (threads: SideChatThread[]) => SideChatThread[], options?: ChatWriteOptions): SideChatThread[] | null;
 	/** Internal cache access only: never included in a public thread. */
 	getSideAntigravityResume(id: string, threadId: string): AntigravityResumeReference | undefined;
 	/** Compare the canonical thread and current reference before atomic write. */

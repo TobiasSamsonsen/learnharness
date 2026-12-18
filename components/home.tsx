@@ -1,31 +1,32 @@
 "use client";
 
 import { uploadDraftMaterials } from "@/components/materials-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
 import { RightPanelRegion, RightPanelRevealButton } from "./right-panel";
-import { CornerDownLeftIcon, DumbbellIcon } from "lucide-react";
+import { DumbbellIcon } from "lucide-react";
 import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
 import { SetupDialog } from "@/components/setup-dialog";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
 import { DictationBar, joinDictation, useDictation } from "@/components/dictation";
-import { ComposerEdge } from "@/components/composer-edge";
 import { useFieldCycle } from "@/components/field-cycle";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
-import { SidebarToggle } from "@/components/sidebar";
+import { SidebarToggle, SidebarToggleSpacer } from "@/components/sidebar";
 import { sessionFolders } from "@/components/fork-switches";
 import { StatsBar } from "@/components/stats-bar";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
-import { PathInput } from "@/components/path-input";
-import { AttachFilesButton } from "@/components/attach-files-button";
+import { Composer } from "@/components/composer";
 import { SessionStarter } from "@/components/start-session";
+import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
 import type { TurnUsage } from "@/src/core";
-import { enterSends, isCoarsePointer } from "@/components/enter-submits";
+import { isCoarsePointer } from "@/components/enter-submits";
 import { useServerReachable } from "@/components/server-events";
+
+const TOP_ROW = "pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-3 pb-2 pt-[calc(0.5rem+var(--lh-safe-top))]";
 
 /**
  * Home — the knowledge graph is the main view, full-bleed edge to edge
@@ -77,7 +78,8 @@ export function Home({
 		},
 	});
 	const [busy, setBusy] = useState(false);
-	const startingRef = useRef(false);
+	const startingRef = useRef<AbortController | null>(null);
+	useLayoutEffect(() => () => startingRef.current?.abort(), []);
 	const starterRef = useRef(new SessionStarter());
 	const [startError, setStartError] = useState(false);
 	/* Run end focuses the topic input (owner, 2026-10-01): the hands are on
@@ -85,10 +87,7 @@ export function Home({
 	 * dictation target IS this textarea, so no case-split is needed. */
 	const topicInputRef = useRef<HTMLDivElement>(null);
 	// Tab navigates INTO the topic composer (owner, keyboard round
-	// 2026-10-06): the only text field on this surface — and home's
-	// composer is its OWN textarea, not the shared Composer component,
-	// so the chain is the ref itself (the smoke caught a selector that
-	// matched nothing here).
+	// 2026-10-06): the only text field on this surface.
 	const cycleTopicField = useCallback(
 		(): readonly HTMLElement[] => (topicInputRef.current ? [topicInputRef.current] : []),
 		[],
@@ -122,18 +121,20 @@ export function Home({
 	 * an intercepted draft is the complete one. */
 	// Starting a session waits while the server is not reachable (the Android app rested it and it is starting again); the topic can be typed meanwhile.
 	const reachable = useServerReachable();
-	const start = () => {
+	const start = (captureImages?: CaptureClipboardSubmission) => {
 		if (!reachable) return;
 		if (!dictation.active) {
-			void begin();
+			void begin(captureImages);
 			return;
 		}
 		// The recorder displays its error; do not start a session with a partial draft.
-		void dictation.finish().then(() => begin(), () => {});
+		void dictation.finish().then(() => begin(captureImages), () => {});
 	};
-	const begin = async () => {
+	const begin = async (captureImages?: CaptureClipboardSubmission) => {
+		if (startingRef.current) return;
 		const t = topicRef.current.trim();
-		if (!t || startingRef.current) return;
+		const files = captureImages?.().files ?? [];
+		if (!t && !files.length) return;
 		// Unconfigured: the send INTERCEPTS into the setup flow (the draft
 		// stays in the textarea; the learner sends it after Save).
 		if (!configured) {
@@ -156,7 +157,8 @@ export function Home({
 			openModelPicker();
 			return; // Preserve the draft and never create an orphan session.
 		}
-		startingRef.current = true;
+		const start = new AbortController();
+		startingRef.current = start;
 		setBusy(true);
 		setStartError(false);
 		try {
@@ -169,15 +171,17 @@ export function Home({
 				title: t,
 				...(mode === "practice" ? { kind: "practice" } : {}),
 				...(practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
-			}, fetch, JSON.stringify(catalog?.slots.strong));
+			}, fetch, JSON.stringify(catalog?.slots.strong), files, start.signal);
+			start.signal.throwIfAborted();
 			// The draft's source material rides in right after creation (fork
 			// addition); the chat page holds the first message until it is read.
 			await uploadDraftMaterials(target.slice("/chat/".length));
+			start.signal.throwIfAborted();
 			router.push(target);
 		} catch {
-			startingRef.current = false;
+			startingRef.current = null;
 			setBusy(false);
-			setStartError(true);
+			if (!start.signal.aborted) setStartError(true);
 		}
 	};
 
@@ -223,7 +227,6 @@ export function Home({
 				)}
 			</main>
 
-
 			{/* New session — same floating blob as the chat composer, docked
 			    OVER the graph (no gradient: the graph runs clean under it to the
 			    bottom edge). Matches chat.tsx's DOCK geometry (max-w-[46rem]
@@ -261,63 +264,28 @@ export function Home({
 						)}
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
-					<form
-						data-attachment-composer=""
-						className="flex flex-col gap-0.5 rounded-xxl border border-border/50 bg-card p-1.5 touch:p-2 shadow-lg"
-					onSubmit={(e) => {
-						e.preventDefault();
-						void start();
-					}}
-				>
-					<PathInput
-						ref={topicInputRef}
-						value={topic}
-						onValueChange={(value) => {
-							topicRef.current = value;
-							setTopic(value);
-						}}
-						defaultDropTarget
-						onKeyDown={(e) => {
-							if (!isInteractionScopeEligible(e.currentTarget, controller)) return;
-							// Esc ends dictation (the dictate decisions: click-again or
-							// Esc) — stopPropagation claims it (keyboard wave A) so
-							// the window chain doesn't also abort a turn.
-							if (e.key === "Escape" && dictation.active) {
-								controller?.claimEscape(e);
-								e.preventDefault();
-								e.stopPropagation();
-								dictation.cancel();
-								return;
-							}
-							if (enterSends(e)) {
-								e.preventDefault();
-								void start();
-							}
-						}}
-						placeholder={!reachable ? "Starting the server\u2026" : mode === "practice" ? "What do you want to practice?" : "What do you want to learn?"}
-						// not on a touch screen (owner, 2026-11-10): the keyboard would open by itself and cover half the tablet
-						autoFocus={!isCoarsePointer()}
-						className="field-sizing-content lh-input max-h-48 min-h-10 touch:min-h-12 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground"
-					/>
-					{/* The shell's bottom edge (owner, 2026-10-25 — composer-edge.tsx):
-					    sources, language, the mic, then the start square. No
-					    tooltip on the square — the ↵ glyph is the affordance
-					    (owner, subtlety round 2026-09-25). */}
-					<ComposerEdge
-						leading={<AttachFilesButton editorRef={topicInputRef} edge />}
-						mic={<DictationBar dictation={dictation} compact />}
-						trailing={
-							<button
-								type="submit"
-								aria-label="Start session"
-								disabled={(!topic.trim() && !dictation.active) || busy || !reachable}
-								className="lh-press flex size-10 touch:size-12 shrink-0 items-center justify-center rounded-lgi bg-primary text-primary-foreground hover:opacity-90 active:rounded-xl disabled:bg-primary/25 disabled:text-primary"
-							>
-								<CornerDownLeftIcon className="size-5" />
-							</button>
-						}
-					/>
-					</form>
+					<div data-attachment-composer="" className="rounded-xxl border border-border/50 bg-card shadow-lg">
+						<Composer
+							inputRef={topicInputRef}
+							value={topic}
+							onChange={(value) => {
+								topicRef.current = value;
+								setTopic(value);
+							}}
+							onSend={start}
+							onStop={() => {}}
+							busy={false}
+							sendAllowed={reachable}
+							starting={busy}
+							canSend={!!topic.trim() || dictation.active}
+							sendLabel="Start session"
+							onEscape={dictation.active ? dictation.cancel : undefined}
+							placeholder={!reachable ? "Starting the server\u2026" : mode === "practice" ? "What do you want to practice?" : "What do you want to learn?"}
+							// not on a touch screen (owner, 2026-11-10): the keyboard would open by itself and cover half the tablet
+							autoFocus={!isCoarsePointer()}
+							edge={{ mic: <DictationBar dictation={dictation} compact disabled={busy} /> }}
+						/>
+					</div>
 					{/* Same as the chat view's under-composer stats bar (owner) — no
 					    session yet, so the LEFT side renders nothing (wave 7 sweep)
 					    while the RIGHT keeps the strong-slot control (fix wave: the
@@ -351,22 +319,27 @@ export function Home({
 				</div>
 			</div>
 
+			{/* Match the header's geometry and paint order over the composer,
+			    without raising the trigger above native graph overlays. */}
+			{rendering && (
+				<div className={TOP_ROW}>
+					<SidebarToggleSpacer />
+					<div ref={setFolderFilterSlot} data-testid="graph-folder-filter-slot" className="pointer-events-auto empty:hidden" />
+				</div>
+			)}
 			</div>
 			<SurfaceRegion target={surfaceTarget} />
 			</div>
 			{/* Floating host chrome stays outside page-content coverage, after
 			    the region at the same owned-surface rank. The drag mask remains
 			    first so later controls retain their Electron no-drag carve-outs. */}
-			<header style={chromeStyle} className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-3 pb-2 pt-[calc(0.5rem+var(--lh-safe-top))]">
+			<header style={chromeStyle} className={TOP_ROW}>
 				{/* `contents`: the toggle's own collapse margin (w-0 -mr-3 while
 				    the sidebar is open) must act in THIS row, so the next control
 				    sits the header's top gap from the left edge. */}
 				<div className="pointer-events-auto contents">
 					<SidebarToggle />
 				</div>
-				{/* The graph's folder filter portals here (view only; graph
-				    rendering on). Empty when GraphView renders no control. */}
-				<div ref={setFolderFilterSlot} data-testid="graph-folder-filter-slot" className="pointer-events-auto empty:hidden" />
 				<RightPanelRevealButton target={surfaceTarget} floating />
 			</header>
 			</div>

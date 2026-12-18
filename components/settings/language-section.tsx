@@ -160,13 +160,8 @@ export function LanguageSection({
 					onChange={(v) => {
 						if (isLessonLanguage(v)) onChange({ ...general, language: v });
 					}}
-				>
-					{LESSON_LANGUAGES.map((l) => (
-						<option key={l.id} value={l.id}>
-							{l.label}
-						</option>
-					))}
-				</ThinSelect>
+					options={LESSON_LANGUAGES.map((l) => ({ value: l.id, label: l.label }))}
+				/>
 			</SettingsRow>
 		</SettingsGroup>
 	);

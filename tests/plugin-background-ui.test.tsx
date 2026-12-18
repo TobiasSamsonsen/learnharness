@@ -7,7 +7,7 @@ import { pluginBackgroundPart } from "../components/artifacts/plugin-worker-card
 import { SubagentSteerCard } from "../components/artifacts/steer-card.tsx";
 import { DispatchCard } from "../components/artifacts/dispatch-card.tsx";
 import { JobsContext } from "../components/jobs-context.ts";
-import { ToolPartRenderer } from "../components/plugin-renderers.tsx";
+import { ToolPartRenderer, transcriptToolDisplay } from "../components/plugin-renderers.tsx";
 import { PluginWorkerResultSurface } from "../components/plugin-worker-result.tsx";
 import { ActivitySection, toBlobs, type FeedJob } from "../components/activity-dock.tsx";
 import { buildAbortSteer, buildSubagentSteer, projectView, type LhMarkerMessage, type LhViewPart, type PluginBackgroundResult } from "../src/core/index.ts";
@@ -85,9 +85,9 @@ describe("default plugin worker transcript presentation", () => {
 		input: result.input, result: { content: [{ type: "text" as const, text: "Accepted; keep teaching" }], details: { jobId: job.id, dispatched: true }, isError: false },
 	};
 
-	it("uses native dispatch from ACK details before the job feed arrives", () => {
+	it("uses native dispatch from ACK details even without a job record", () => {
 		const html = renderToStaticMarkup(<ToolPartRenderer part={ack} />);
-		assert.match(html, /dispatch-card/); assert.match(html, /Plugin worker/); assert.match(html, /Dispatched/);
+		assert.match(html, /dispatch-unavailable/); assert.match(html, /Plugin worker/); assert.match(html, /Status unavailable/);
 		assert.doesNotMatch(html, /tool-call-card|Accepted; keep teaching|Task details/);
 	});
 
@@ -148,11 +148,12 @@ describe("plugin background job labels", () => {
 
 	it("extends the dispatch label map without assuming a built-in worker shape", () => {
 		const pending = renderToStaticMarkup(<DispatchCard kind="plugin" toolCallId="original-call" />);
-		assert.match(pending, /Plugin worker/); assert.match(pending, /Dispatched/);
+		assert.match(pending, /Plugin worker/); assert.match(pending, /Status unavailable/);
 		const active = renderToStaticMarkup(<JobsContext.Provider value={[job]}><DispatchCard kind="plugin" toolCallId="original-call" /></JobsContext.Provider>);
 		assert.match(active, /Source checker/);
 		for (const status of ["pending", "delivered"] as const) {
-			const done = renderToStaticMarkup(<JobsContext.Provider value={[{ ...job, status: "done", result, delivery: { kind: "result", status } }]}><DispatchCard kind="plugin" toolCallId="original-call" /></JobsContext.Provider>);
+			const completed: FeedJob = { ...job, status: "done", result, delivery: { kind: "result", status } };
+			const done = renderToStaticMarkup(<JobsContext.Provider value={[completed]}><DispatchCard kind="plugin" toolCallId="original-call" /></JobsContext.Provider>);
 			assert.match(done, /Source checker/); assert.match(done, /finished/);
 			assert.doesNotMatch(done, /delivered|dispatch-card/);
 		}

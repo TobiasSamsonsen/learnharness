@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { PACES } from "../src/core/index.ts";
 import { PaceSection } from "../components/settings/pace-section.tsx";
 
 describe("Settings → General → Pace: the default lesson pace", () => {
@@ -10,8 +11,9 @@ describe("Settings → General → Pace: the default lesson pace", () => {
 		const out = html();
 		assert.match(out, /data-testid="group-pace"/);
 		assert.match(out, /data-testid="select-default-pace"/);
-		for (const label of ["Thorough", "Efficient", "Crash course"]) assert.match(out, new RegExp(`>${label}<`));
-		assert.ok(out.indexOf(">Thorough<") < out.indexOf(">Efficient<") && out.indexOf(">Efficient<") < out.indexOf(">Crash course<"));
+		// The dropdown is an app menu (upstream #1408): closed, it shows only the current level.
+		assert.deepEqual(PACES.map((p) => p.label), ["Thorough", "Efficient", "Crash course"]);
+		assert.match(out, />Thorough</);
 		assert.match(out, /Mastery before moving on/, "the hint names the current level");
 	});
 
