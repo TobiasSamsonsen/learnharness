@@ -50,17 +50,14 @@ describe("startDraftSession — the create-on-send contract", () => {
 		assert.deepEqual(calls[0]!.body, { title: "teach me orbital mechanics" });
 	});
 
-	it("the setup panel's pace and time note ride the create request (fork addition, 2026-11-01)", async () => {
+	it("the setup panel's pace rides the create request (fork addition, 2026-11-01)", async () => {
 		const { f, calls } = fakeFetch("c_pace");
-		await startDraftSession("derivasjon", f, undefined, undefined, undefined, undefined, { pace: "crash", paceNote: "exam Thursday, 4 concepts" });
+		await startDraftSession("derivasjon", f, undefined, undefined, undefined, undefined, { pace: "crash" });
 		assert.equal(calls.length, 1);
-		assert.deepEqual(calls[0]!.body, { title: "derivasjon", pace: "crash", paceNote: "exam Thursday, 4 concepts" });
+		assert.deepEqual(calls[0]!.body, { title: "derivasjon", pace: "crash" });
 	});
 
-	it("a pace without a note sends no note, and no setup sends neither (the server then uses the default)", async () => {
-		const withPace = fakeFetch("c_p");
-		await startDraftSession("hello", withPace.f, undefined, undefined, undefined, undefined, { pace: "efficient" });
-		assert.deepEqual(withPace.calls[0]!.body, { title: "hello", pace: "efficient" });
+	it("no setup sends no pace (the server then uses the default)", async () => {
 		const none = fakeFetch("c_n");
 		await startDraftSession("hello", none.f);
 		assert.deepEqual(none.calls[0]!.body, { title: "hello" });

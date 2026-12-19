@@ -33,7 +33,7 @@ import { BACKGROUND_MODEL_ROLES, CACHE_RETENTIONS, COMPACTION_THRESHOLD_FLOOR, C
 import { WRITABLE_TOOL_KEYS } from "../core/pending.ts";
 import { parseRepo } from "./sync/service.ts";
 import { LESSON_LANGUAGES, isDictationEngine, isLessonLanguage } from "../core/language.ts";
-import { PACES, PACE_NOTE_MAX, isPace, normalizePaceNote, type Pace } from "../core/pace.ts";
+import { PACES, isPace, type Pace } from "../core/pace.ts";
 import { DIFFICULTIES, isDifficulty, type Difficulty } from "../core/difficulty.ts";
 import { isSearchEngineId, SEARCH_ENGINES } from "../core/search.ts";
 import { isDictationLanguage, isDictationEngineId, isGroqDictationModel } from "../core/dictation.ts";
@@ -54,8 +54,7 @@ export function parseSettingsBody(body: unknown): SettingsBodyResult<ChatSetting
 		model?: { provider?: unknown; id?: unknown };
 		thinkingLevel?: unknown;
 		language?: unknown;
-			pace?: unknown;
-			paceNote?: unknown;
+		pace?: unknown;
 		difficulty?: unknown;
 	};
 	const settings: ChatSettings = {};
@@ -87,11 +86,6 @@ export function parseSettingsBody(body: unknown): SettingsBodyResult<ChatSetting
 		if (!pace.ok) return { ok: false, error: pace.error };
 		settings.pace = pace.pace;
 	}
-	if (raw.paceNote !== undefined) {
-		const note = parsePaceNoteField(raw.paceNote);
-		if (!note.ok) return { ok: false, error: note.error };
-		if (note.note !== undefined) settings.paceNote = note.note;
-	}
 	if (raw.difficulty !== undefined) {
 		const difficulty = parseDifficultyField(raw.difficulty);
 		if (!difficulty.ok) return { ok: false, error: difficulty.error };
@@ -120,17 +114,6 @@ export function parsePaceField(value: unknown): { ok: true; pace: Pace } | { ok:
 export function parseDifficultyField(value: unknown): { ok: true; difficulty: Difficulty } | { ok: false; error: string } {
 	if (!isDifficulty(value)) return { ok: false, error: `difficulty must be one of: ${DIFFICULTIES.map((d) => d.id).join(", ")}` };
 	return { ok: true, difficulty: value };
-}
-
-/** A time note from a request body: a string up to PACE_NOTE_MAX characters; blank means no note
- *  (`note` comes back undefined). Strict on the type and the length: never a silent cut. */
-export function parsePaceNoteField(value: unknown): { ok: true; note: string | undefined } | { ok: false; error: string } {
-	if (typeof value !== "string") return { ok: false, error: "the time note must be a string" };
-	const note = normalizePaceNote(value);
-	if (note !== undefined && note.length > PACE_NOTE_MAX) {
-		return { ok: false, error: `the time note must be at most ${PACE_NOTE_MAX} characters` };
-	}
-	return { ok: true, note };
 }
 
 function asRecord(body: unknown): Record<string, unknown> | null {

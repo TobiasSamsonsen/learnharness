@@ -1,6 +1,6 @@
 import { chainsForSelection, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, isTurnRunning, listChats, parseDifficultyField, parsePaceField, parsePaceNoteField, stampNewSession, stores, titleFromPrompt } from "@/src/server";
+import { compactionInFlight, createChat, isTurnRunning, listChats, parseDifficultyField, parsePaceField, stampNewSession, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem, Difficulty, Pace } from "@/src/core";
 
 /** The session picker's list: record-derived summaries (phase, pending
@@ -20,20 +20,14 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown; pace?: unknown; paceNote?: unknown; difficulty?: unknown } | null;
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; graphContext?: unknown; pace?: unknown; difficulty?: unknown } | null;
 	if (body === null) return Response.json({ error: "Invalid JSON body" }, { status: 400 });
-	// The new-session setup panel's pace and time note (fork addition, 2026-11-01): strict, before anything is created.
+	// The new-session setup panel's pace (fork addition, 2026-11-01): strict, before anything is created.
 	let pace: Pace | undefined;
 	if (body.pace !== undefined) {
 		const parsed = parsePaceField(body.pace);
 		if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
 		pace = parsed.pace;
-	}
-	let paceNote: string | undefined;
-	if (body.paceNote !== undefined) {
-		const parsed = parsePaceNoteField(body.paceNote);
-		if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
-		paceNote = parsed.note;
 	}
 	// The new-session setup panel's problem difficulty (fork addition, 2026-11-07): strict, like the pace.
 	let difficulty: Difficulty | undefined;
@@ -49,7 +43,7 @@ export async function POST(req: Request) {
 	const chat = createChat(titleFromPrompt(title || "Untitled session"), kind);
 	// The birth stamp — the session's model, thinking level and language
 	// (server/chats.ts stampNewSession).
-	stampNewSession(chat.id, { ...(pace ? { pace } : {}), ...(paceNote ? { paceNote } : {}), ...(difficulty ? { difficulty } : {}) });
+	stampNewSession(chat.id, { ...(pace ? { pace } : {}), ...(difficulty ? { difficulty } : {}) });
 	// The session's map context (owner, 2026-10-04): the picked
 	// propositions ride the CREATION — message[0] is a graph-context
 	// marker (a separate custom message BEFORE the learner's first user

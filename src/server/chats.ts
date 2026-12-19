@@ -54,13 +54,13 @@ export type { ChatDeleteMode, ChatDeletionStats } from "../core/graph-deletion.t
  */
 export function stampNewSession(
 	chatId: string,
-	initial: { pace?: Pace; paceNote?: string; difficulty?: Difficulty; language?: LessonLanguage; learnerProfile?: boolean } = {},
+	initial: { pace?: Pace; difficulty?: Difficulty; language?: LessonLanguage; learnerProfile?: boolean } = {},
 ): void {
 	const record = stores.settingsStore.readSettings();
 	const strong = record?.models?.strong;
 	const language = initial.language ?? record?.general?.language ?? DEFAULT_LESSON_LANGUAGE;
 	// Pace (fork addition, 2026-11-01): the new-session setup panel's pick rides the creation request; else the default
-	// (general.pace, set by that panel), factory Thorough. The time note is per session and never a default.
+	// (general.pace, set by that panel), factory Thorough.
 	const pace = initial.pace ?? record?.general?.pace ?? DEFAULT_PACE;
 	// Difficulty (fork addition, 2026-11-07): the same rule as pace, from general.difficulty, factory Short.
 	const difficulty = initial.difficulty ?? record?.general?.difficulty ?? DEFAULT_DIFFICULTY;
@@ -74,7 +74,6 @@ export function stampNewSession(
 		language,
 		pace,
 		difficulty,
-		...(initial.paceNote ? { paceNote: initial.paceNote } : {}),
 		...(learnerProfile ? { learnerProfile } : {}),
 	});
 }

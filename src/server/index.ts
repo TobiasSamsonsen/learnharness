@@ -112,7 +112,6 @@ export {
 	scheduleAutoTermMap,
 	scheduleAutoWeigh,
 	setCourseLanguage,
-	setCourseNote,
 	setCourseOnboardingCompleted,
 	setCoursePace,
 	setCourseExamDate,

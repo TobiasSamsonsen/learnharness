@@ -12,7 +12,6 @@ import { useInteractionLayer } from "./interaction-layers";
  * buttons open it before the session exists. The pick is for THIS session only:
  * it never changes the course's default or the global one. It starts on the
  * course's pace, else the global default (general.pace), else Thorough.
- * No time note here: the note lives on the course page.
  */
 
 /** The dialog's pure body, exported for SSR pins. `pace` is null while the defaults load (Start waits). */

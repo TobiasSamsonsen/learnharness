@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PACES, PACE_NOTE_MAX, paceInfo, resolvePace, type ChatSettings, type Pace } from "@/src/core";
+import { PACES, paceInfo, resolvePace, type ChatSettings, type Pace } from "@/src/core";
 import { MenuShell } from "@/components/menu-shell";
 import { usePopoverDismiss } from "./popover-dismiss.ts";
 import { Hint } from "@/components/ui/hint";
@@ -16,25 +16,21 @@ import { notifySettingsSaved, useSettingsSaved } from "@/components/settings-sig
  *   a pick rewrites the session's record (replace-whole, so the model and
  *   language fields ride along) and takes effect from the next turn.
  *
- * The time note lives here for a plain session, and on the COURSE page for a
- * course session (a test usually covers several concepts), where this menu
- * only points at it. Practice sessions are not paced, so the pill hides.
+ * Practice sessions are not paced, so the pill hides.
  */
-type SessionView = { settings?: ChatSettings; kind?: string; course?: unknown };
+type SessionView = { settings?: ChatSettings; kind?: string };
 
 export function PaceControl({ chatId, variant = "edge" }: { chatId: string; variant?: ControlVariant }) {
 	const [view, setView] = useState<SessionView | undefined>(undefined);
 	const [open, setOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [note, setNote] = useState("");
 	const containerRef = useRef<HTMLDivElement>(null);
 
 	const read = useCallback(() => {
 		fetch(`/api/chats/${chatId}`)
 			.then((r) => r.json() as Promise<SessionView>)
 			.then((b) => {
-				setView({ settings: b.settings ?? {}, kind: b.kind, course: b.course });
-				setNote(b.settings?.paceNote ?? "");
+				setView({ settings: b.settings ?? {}, kind: b.kind });
 			})
 			.catch(() => {});
 	}, [chatId]);
@@ -48,7 +44,6 @@ export function PaceControl({ chatId, variant = "edge" }: { chatId: string; vari
 
 	if (view?.kind === "practice") return null;
 	const current = resolvePace(view?.settings);
-	const hasCourse = view?.course !== undefined && view?.course !== null;
 
 	const save = async (next: ChatSettings): Promise<boolean> => {
 		setError(null);
@@ -74,11 +69,6 @@ export function PaceControl({ chatId, variant = "edge" }: { chatId: string; vari
 
 	const pick = async (pace: Pace) => {
 		if (await save({ ...view?.settings, pace })) setOpen(false);
-	};
-	const saveNote = async () => {
-		const { paceNote: _old, ...rest } = view?.settings ?? {};
-		const trimmed = note.trim();
-		if (await save({ ...rest, ...(trimmed ? { paceNote: trimmed } : {}) })) setOpen(false);
 	};
 
 	return (
@@ -125,34 +115,6 @@ export function PaceControl({ chatId, variant = "edge" }: { chatId: string; vari
 							{p.id === current && <span aria-hidden>✓</span>}
 						</button>
 					))}
-					<div className="mt-1 border-t px-2 pt-1.5">
-						{hasCourse ? (
-							<p data-testid="pace-note-course" className="text-[11px] text-muted-foreground/70">
-								The time note for this lesson is set on the course page.
-							</p>
-						) : (
-							<label className="flex flex-col gap-1 text-[11px] text-muted-foreground/70">
-								Time note (optional)
-								<textarea
-									data-testid="pace-note"
-									value={note}
-									maxLength={PACE_NOTE_MAX}
-									rows={2}
-									placeholder="e.g. exam Thursday, 4 concepts"
-									onChange={(e) => setNote(e.target.value)}
-									className="resize-none rounded-md border bg-background px-2 py-1 text-xs text-foreground outline-none"
-								/>
-								<button
-									type="button"
-									data-testid="pace-note-save"
-									onClick={() => void saveNote()}
-									className="self-end rounded-md border px-2 py-1 text-xs text-foreground transition-colors hover:bg-muted"
-								>
-									Save note
-								</button>
-							</label>
-						)}
-					</div>
 					<div className="px-2 pt-1 text-[11px] text-muted-foreground/70">This lesson only — takes effect on the next turn</div>
 				</MenuShell>
 			)}

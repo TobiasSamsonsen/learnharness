@@ -78,7 +78,7 @@ export * from "./fuzzy.ts";
 export * from "./settings.ts";
 // Lesson languages + dictation engines (fork addition, 2026-10-24).
 export * from "./language.ts";
-// Lesson pace + time note (fork addition, 2026-11-01).
+// Lesson pace (fork addition, 2026-11-01).
 export * from "./pace.ts";
 // Problem difficulty (fork addition, 2026-11-07).
 export * from "./difficulty.ts";

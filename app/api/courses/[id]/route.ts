@@ -3,8 +3,7 @@
  *
  *   GET    → CourseView + { drafting } — the record, every skill's box and
  *            state, the route (review / next up / locked / known), sessions
- *   PATCH  { title? , note? , language? , pace? , examDate? , weights? , folder? } → rename, set the time note
- *            ("exam Thursday, 4 concepts"; blank clears it), set the course's
+ *   PATCH  { title? , language? , pace? , examDate? , weights? , folder? } → rename, set the course's
  *            language (what its next draft and its sessions are written in),
  *            its default pace (null clears it: the global default), its exam
  *            date ("2026-12-12"; null clears it), and/or skills' exam weights
@@ -21,14 +20,12 @@ import {
 	parseExamDateField,
 	parseFolderField,
 	parsePaceField,
-	parsePaceNoteField,
 	parseWeightsField,
 	renameCourse,
 	setCourseArchived,
 	setCourseExamDate,
 	setCourseFolder,
 	setCourseLanguage,
-	setCourseNote,
 	setCourseOnboardingCompleted,
 	setCoursePace,
 	setCourseSkillWeights,
@@ -47,7 +44,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 	const { id } = await params;
 	const body = (await req.json().catch(() => null)) as {
 		title?: unknown;
-		note?: unknown;
 		language?: unknown;
 		pace?: unknown;
 		examDate?: unknown;
@@ -56,7 +52,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 		onboardingCompleted?: unknown;
 		archived?: unknown;
 	} | null;
-	const hasNote = body?.note !== undefined;
 	const hasLanguage = body?.language !== undefined;
 	const hasPace = body?.pace !== undefined;
 	const hasExamDate = body?.examDate !== undefined;
@@ -65,7 +60,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 	const hasOnboarding = body?.onboardingCompleted !== undefined;
 	const hasArchived = body?.archived !== undefined;
 	// A body with none of the other fields keeps the original rejection (a rename needs a title).
-	if (body?.title !== undefined || (!hasNote && !hasLanguage && !hasPace && !hasExamDate && !hasWeights && !hasFolder && !hasOnboarding && !hasArchived)) {
+	if (body?.title !== undefined || (!hasLanguage && !hasPace && !hasExamDate && !hasWeights && !hasFolder && !hasOnboarding && !hasArchived)) {
 		if (typeof body?.title !== "string" || body.title.trim() === "") {
 			return Response.json({ error: "title must be a non-empty string" }, { status: 400 });
 		}
@@ -75,12 +70,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 	}
 	if (hasArchived && typeof body?.archived !== "boolean") {
 		return Response.json({ error: "archived must be a boolean" }, { status: 400 });
-	}
-	let note: string | undefined;
-	if (hasNote) {
-		const parsed = parsePaceNoteField(body?.note);
-		if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
-		note = parsed.note;
 	}
 	if (hasLanguage && !isLessonLanguage(body?.language)) {
 		return Response.json({ error: "Unsupported language" }, { status: 400 });
@@ -112,7 +101,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 	}
 	let course = null;
 	if (typeof body?.title === "string") course = renameCourse(id, body.title);
-	if (hasNote && (typeof body?.title !== "string" || course)) course = setCourseNote(id, note);
 	if (isLessonLanguage(body?.language) && (typeof body?.title !== "string" || course)) course = setCourseLanguage(id, body.language);
 	if (hasPace && (typeof body?.title !== "string" || course)) course = setCoursePace(id, pace);
 	if (hasExamDate && (typeof body?.title !== "string" || course)) course = setCourseExamDate(id, examDate);
@@ -127,7 +115,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 	return course
 		? Response.json({
 				title: course.title,
-				...(course.note ? { note: course.note } : {}),
 				...(course.language ? { language: course.language } : {}),
 				...(course.pace ? { pace: course.pace } : {}),
 				...(course.examDate ? { examDate: course.examDate } : {}),

@@ -77,7 +77,7 @@ import { DEFAULT_LESSON_LANGUAGE, type LessonLanguage } from "../core/language.t
 import { materialBlock } from "../core/materials.ts";
 import { concludedProblemsOf, missesForSession, openMisses, recentSolvedForSession, skippedLessonPartsOf, type ConcludedProblem, type MissedProblem } from "../core/missed-problems.ts";
 import type { PlacementSkillInfo } from "../core/placement-frontier.ts";
-import { normalizePaceNote, type Pace } from "../core/pace.ts";
+import { type Pace } from "../core/pace.ts";
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
 import { mergeSkillLines } from "../core/skills.ts";
 import { piEngineForSpec } from "../agent/models.ts";
@@ -871,11 +871,6 @@ export function setCourseSkillWeights(courseId: string, edits: Record<string, nu
 	}
 	const updated = stores.courseStore.updateCourse(courseId, { skillWeights: Object.keys(next).length > 0 ? next : undefined })!;
 	return { ok: true, value: updated };
-}
-
-/** Set or clear a course's time note (fork addition, 2026-11-01 — core/pace.ts). Blank clears it. */
-export function setCourseNote(courseId: string, note: string | undefined): CourseRecord | null {
-	return stores.courseStore.updateCourse(courseId, { note: normalizePaceNote(note) });
 }
 
 /** Delete a course: its record and its material. Its skills stay in the

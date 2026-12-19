@@ -58,7 +58,7 @@ export async function startDraftSession(
 	picks?: readonly DraftPick[],
 	starter = new SessionStarter(),
 	settingsIdentity?: string,
-	setup?: { pace: Pace; paceNote?: string },
+	setup?: { pace: Pace },
 	files: readonly File[] = [],
 	signal?: AbortSignal,
 ): Promise<string | null> {
@@ -71,7 +71,7 @@ export async function startDraftSession(
 	const target = await starter.start(
 		mode === "practice"
 			? { title: t, kind: "practice", ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
-			: { title: t, ...(setup ? { pace: setup.pace, ...(setup.paceNote ? { paceNote: setup.paceNote } : {}) } : {}) },
+			: { title: t, ...(setup ? { pace: setup.pace } : {}) },
 		fetchLike,
 		settingsIdentity,
 		files,
@@ -128,7 +128,7 @@ export function DraftShell({
 	 *  the graph view (the overlay fills its column, never the sidebar).
 	 *  Passed as a node so the pick state stays in NewSession. */
 	overlay?: ReactNode;
-	/** The centered setup panel (fork addition, 2026-11-01): pace + time note, under the empty-state title. */
+	/** The centered setup panel (fork addition, 2026-11-01): pace, under the empty-state title. */
 	setup?: ReactNode;
 }) {
 	const controller = useOptionalInteractionLayers();
@@ -298,12 +298,10 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 	const startingRef = useRef<AbortController | null>(null);
 	useLayoutEffect(() => () => startingRef.current?.abort(), []);
 	const starterRef = useRef(new SessionStarter());
-	// The setup panel (fork addition, 2026-11-01): pace + time note. The pace starts at the default (general.pace) and a pick
-	// here is saved as that default, like the draft's language pill; the note is this session's only. Both ride the creation.
+	// The setup panel (fork addition, 2026-11-01): pace. It starts at the default (general.pace) and a pick
+	// here is saved as that default, like the draft's language pill. It rides the creation.
 	const [pace, setPace] = useState<Pace>(DEFAULT_PACE);
-	const [paceNote, setPaceNote] = useState("");
 	const paceRef = useRef<Pace>(DEFAULT_PACE);
-	const paceNoteRef = useRef("");
 	const generalRef = useRef<Record<string, unknown>>({});
 	useEffect(() => {
 		fetch("/api/settings")
@@ -399,7 +397,7 @@ const [startError, setStartError] = useState(false);
 		setStartError(false);
 		void startDraftSession(draft, fetch, mode === "practice" ? "practice" : undefined, mode === "practice" ? picksRef.current : undefined,
 			starterRef.current, JSON.stringify(catalog?.slots.strong),
-							mode === "practice" ? undefined : { pace: paceRef.current, ...(paceNoteRef.current.trim() ? { paceNote: paceNoteRef.current.trim() } : {}) }, files, start.signal)
+							mode === "practice" ? undefined : { pace: paceRef.current }, files, start.signal)
 			.then((target) => {
 				start.signal.throwIfAborted();
 				if (target) router.push(target);
@@ -428,12 +426,7 @@ const [startError, setStartError] = useState(false);
 					mode === "practice" ? undefined : (
 						<SessionSetup
 							pace={pace}
-							note={paceNote}
 							onPace={pickPace}
-							onNote={(v) => {
-								paceNoteRef.current = v;
-								setPaceNote(v);
-							}}
 						/>
 					)
 				}
