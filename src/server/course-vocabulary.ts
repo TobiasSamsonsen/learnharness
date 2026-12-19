@@ -672,10 +672,22 @@ export function abortCourseTermMapping(courseId: string): void {
 	mapRuns().get(courseId)?.abort();
 }
 
+/** True when the active course has core glossary terms that are still undecided and have not already been suggested for exclusion. */
+export function hasUnassignedCoreTerms(raw: CourseRecord): boolean {
+	return guarded("checking unassigned terms", raw.id, false, () => {
+		const course = safeCourse(raw);
+		const glossary = coverageGlossary(course.id);
+		if (course.skills.length === 0 || !hasCoreEntries(glossary)) return false;
+		const resolved = resolveCoverage(course.coverage ?? { updatedAt: "", items: [], links: [] }, glossary, new Set(course.skills));
+		const suggestedExcluded = new Set((course.coverage?.suggested?.excluded ?? []).map((x) => x.key));
+		return resolved.unassigned.some((e) => !suggestedExcluded.has(e.id));
+	});
+}
+
 /** Start the mapping-only pass on the approved map ("approved") or the pending draft ("draft"). It changes no skill, and
  *  it may only ADD assignments for terms that have no decision now; the exclusions and links it proposes are stored as
  *  suggestions the student accepts one by one (core/vocabulary-items.ts mergeMappingPass). Returns at once. */
-export function startCourseTermMapping(courseId: string, language: LessonLanguage, target: "approved" | "draft" = "approved"): Result<CourseRecord> {
+export function startCourseTermMapping(courseId: string, language: LessonLanguage, target: "approved" | "draft" = "approved", opts?: { onFinish?: () => void }): Result<CourseRecord> {
 	const course = stores.courseStore.getCourse(courseId);
 	if (!course) return { ok: false, status: 404, error: "Unknown course" };
 	if (target === "approved" && course.skills.length === 0) return { ok: false, status: 409, error: "Approve the skill map first" };
@@ -685,7 +697,12 @@ export function startCourseTermMapping(courseId: string, language: LessonLanguag
 	const controller = new AbortController();
 	mapRuns().set(courseId, controller);
 	const updated = stores.courseStore.updateCourse(courseId, { coverageError: undefined })!;
-	void runMapping(courseId, language, target, controller).finally(() => mapRuns().delete(courseId));
+	void runMapping(courseId, language, target, controller).finally(() => {
+		mapRuns().delete(courseId);
+		try {
+			opts?.onFinish?.();
+		} catch {}
+	});
 	return { ok: true, value: updated };
 }
 

@@ -6,7 +6,7 @@
  * unassigned": core terms of the class glossary the draft maps to no skill
  * become excluded ("left out at approval") instead of refusing approval.
  */
-import { approveCourse } from "@/src/server";
+import { approveCourse, queueMissingCourseDigests, scheduleAutoTermMap, scheduleAutoWeigh } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -14,5 +14,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 	const { id } = await params;
 	const body = (await req.json().catch(() => null)) as { leaveUnassigned?: unknown } | null;
 	const result = approveCourse(id, { leaveUnassigned: body?.leaveUnassigned === true });
+	if (result.ok) {
+		scheduleAutoWeigh(id, { delayMs: 0 });
+		queueMissingCourseDigests(id);
+		scheduleAutoTermMap(id, { delayMs: 0 });
+	}
 	return result.ok ? Response.json({ course: result.value }) : Response.json({ error: result.error }, { status: result.status });
 }

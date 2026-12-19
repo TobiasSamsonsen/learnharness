@@ -1306,14 +1306,15 @@ describe("the course planner (scripted model)", () => {
 describe("the UI", () => {
 	const summary = { id: "course_a", title: "Calc", status: "active" as const, updatedAt: "t", total: 12, known: 7, progress: 58, needsReview: 2 };
 
-	it("the sidebar row reads percent, days to the exam and what is to review (owner, 2026-11-16: due + fading)", () => {
-		assert.equal(courseMeta(summary), "58% · 2 to review");
-		assert.equal(courseMeta({ ...summary, status: "drafting" }), "drafting…");
-		assert.equal(courseMeta({ ...summary, total: 0, known: 0, progress: 0, needsReview: 0, status: "draft" }), "Draft ready to review");
+	it("the sidebar row reads percent, days to the exam and what is due", () => {
+		assert.equal(courseMeta(summary), "58% · 2 due");
+		assert.equal(courseMeta({ ...summary, status: "drafting" }), "Drafting…");
+		assert.equal(courseMeta({ ...summary, total: 0, known: 0, progress: 0, needsReview: 0, status: "draft" }), "Review draft");
+		assert.equal(courseMeta({ ...summary, total: 0, known: 0, progress: 0, needsReview: 0, status: "new" }), "Finish setup");
 		const html = renderToStaticMarkup(<CourseRow course={summary} active={false} onOpen={() => {}} />);
 		assert.match(html, /Calc/);
 		assert.match(html, /<span>58%<\/span>/);
-		assert.match(html, /<span>2 to review<\/span>/);
+		assert.match(html, /2 due/);
 		assert.doesNotMatch(html, /known/);
 	});
 
@@ -1336,7 +1337,7 @@ describe("the UI", () => {
 		...over,
 	});
 	const payload = (over: Partial<CoursePayload> = {}): CoursePayload => ({
-		course: { id: "course_a", title: "Calc", createdAt: "t", updatedAt: "t", status: "active", skills: ["a", "b"] },
+		course: { id: "course_a", title: "Calc", createdAt: "t", updatedAt: "t", status: "active", skills: ["a", "b"], onboardingCompleted: true },
 		skills: [skillView("a", { understanding: 6, learned: true, known: true, needsReview: false, reviewAt: "2099-01-01T00:00:00Z" }), skillView("b", { requires: ["a"] })],
 		review: [],
 		reviewBatch: 0,
@@ -1352,7 +1353,7 @@ describe("the UI", () => {
 		drafting: false,
 		...over,
 	});
-	const body = (data: CoursePayload, placementSkipped = false) =>
+	const body = (data: CoursePayload, activeTab?: "overview" | "skills" | "materials" | "activity") =>
 		renderToStaticMarkup(
 			<CourseBody
 				data={data}
@@ -1360,38 +1361,40 @@ describe("the UI", () => {
 				error={null}
 				onDraft={() => {}}
 				onApprove={() => {}}
+				onCancelRedraft={() => {}}
 				onStart={() => {}}
 				materialCount={1}
-				placementSkipped={placementSkipped}
+				activeTab={activeTab}
 			/>,
 		);
 
-	it("an active course shows next up, known and sessions, with the map behind a Map button", () => {
+	it("an active course opens on the Overview tab with tabs for Skills, Materials & Notes, and Activity", () => {
 		const html = body(payload());
-		assert.match(html, /data-testid="map-toggle"[^>]*>Map</);
-		assert.doesNotMatch(html, /data-testid="course-map"/, "the map is not on the page until asked for");
-		assert.match(html, /data-testid="course-next"[\s\S]*data-testid="skill-b"/, "next up lists B as a quiet row");
-		assert.doesNotMatch(html, /data-testid="learn-b"/, "its Learn and Practice buttons are inside the opened row");
-		assert.match(html, /data-testid="course-known"/);
-		assert.match(html, /Learn: A/);
-		assert.doesNotMatch(html, /course-draft"/);
+		assert.match(html, /data-testid="course-tab-overview"/);
+		assert.match(html, /data-testid="course-tab-skills"/);
+		assert.match(html, /data-testid="course-tab-materials"/);
+		assert.match(html, /data-testid="course-tab-activity"/);
+		assert.match(html, /data-testid="course-next-up"/);
+		assert.match(html, /data-testid="course-overview"/);
+		assert.match(html, /data-testid="course-due"/);
+		assert.match(html, /data-testid="course-exam-column"/);
+		assert.match(html, /data-testid="overview-new-note"/);
 		assert.equal(courseProgress(payload()), "1/2 known");
-		assert.doesNotMatch(html, /placement-offer/, "a course with sessions offers no placement");
+		assert.match(html, /50% known/);
 	});
 
-	it("an open miss is listed with a button that practices its skills; a course without misses has no list (owner, 2026-11-16)", () => {
+	it("an open miss is listed on the Activity tab with a retry button; a course without misses shows the empty message", () => {
 		const missed = [{ id: "chat_1:1", at: "2026-11-12T10:00:00.000Z", statement: "Differentiate x^2 sin x", how: "gave up", skills: [{ id: "a", name: "Product rule" }] }];
-		const html = body(payload({ missed }));
+		const html = body(payload({ missed }), "activity");
 		assert.match(html, /data-testid="course-missed"[\s\S]*Missed problems<span[^>]*>1<[\s\S]*Differentiate x\^2 sin x[\s\S]*Product rule · gave up · 2026-11-12[\s\S]*aria-label="Retry as a new variant"[^>]*>Retry</);
-		assert.ok(html.indexOf("course-missed") > html.indexOf("course-known"), "below the skill groups (owner, 2026-11-16)");
 		assert.doesNotMatch(html, /course-missed-all/, "one miss: no Show all");
-		assert.doesNotMatch(body(payload()), /course-missed/);
-		assert.doesNotMatch(body(payload({ missed: [] })), /course-missed/);
+		const empty = body(payload(), "activity");
+		assert.match(empty, /No open missed problems/);
 	});
 
-	it("missed problems show the newest three, the rest behind Show all (owner, 2026-11-16)", () => {
+	it("missed problems show the newest three, the rest behind Show all", () => {
 		const missed = [1, 2, 3, 4, 5].map((n) => ({ id: `chat_1:${n}`, at: "2026-11-12T10:00:00.000Z", statement: `Problem ${n}`, how: "gave up", skills: [{ id: "a", name: "A" }] }));
-		const html = body(payload({ missed }));
+		const html = body(payload({ missed }), "activity");
 		assert.equal(html.match(/data-testid="course-missed-chat_1:\d"/g)?.length, MISSED_SHOWN);
 		assert.match(html, /Problem 1[\s\S]*Problem 3/);
 		assert.doesNotMatch(html, /Problem 4/);
@@ -1404,7 +1407,7 @@ describe("the UI", () => {
 		assert.equal(oneLineStatement("Plain text"), "Plain text");
 	});
 
-	it("each skill shows once: a skill to review is not repeated under Learning or Known, and the heading splits due and fading (owner, 2026-11-16)", () => {
+	it("the Skills tab shows each skill once with status badges, understanding bar, and direct actions", () => {
 		const data = payload({
 			skills: [
 				skillView("a", { understanding: 2, learned: true }),
@@ -1418,26 +1421,16 @@ describe("the UI", () => {
 			learning: ["a"],
 			known: ["b", "c"],
 		});
-		const html = body(data);
-		assert.match(html, /data-testid="course-review"[\s\S]*To review<span[^>]*>2<[\s\S]*data-testid="course-review-split"[^>]*>1 due now · 1 fading before the exam/);
+		const html = body(data, "skills");
 		assert.equal(html.match(/data-testid="skill-a"/g)?.length, 1, "A once");
 		assert.equal(html.match(/data-testid="skill-b"/g)?.length, 1, "B once");
-		assert.doesNotMatch(html, /data-testid="course-learning"/, "Learning is empty once A sits in To review");
-		assert.match(html, /data-testid="course-known"[\s\S]*Known<span[^>]*>1</);
+		assert.match(html, /role="meter"/);
+		assert.match(html, /data-testid="skill-bar"/);
+		assert.match(html, /data-testid="map-toggle"/);
+		assert.doesNotMatch(html, /data-testid="course-map"/, "map hidden until toggled");
 	});
 
-	it("while the starting-point card shows, the Next up box has no Retest row (owner, 2026-11-16)", () => {
-		const fresh = payload({ sessions: [], plan: { skillsLeft: 2, reviewDue: 0, reviewBatch: 0, lessons: [], retestCount: 2 } });
-		const render = (skipped: boolean) =>
-			renderToStaticMarkup(
-				<CourseBody data={fresh} busy={false} error={null} onDraft={() => {}} onApprove={() => {}} onStart={() => {}} onRetest={() => {}} materialCount={1} placementSkipped={skipped} />,
-			);
-		assert.match(render(false), /data-testid="placement-offer"/);
-		assert.doesNotMatch(render(false), /data-testid="course-next-retest"/);
-		assert.match(render(true), /data-testid="course-next-retest"/, "after Start from the beginning the row is back");
-	});
-
-	it("the review count: the To review group lists every skill to review; the header and Next up start it (the session cap)", () => {
+	it("the reviewLabel helper formats batch counts cleanly", () => {
 		const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
 		const many = payload({
 			skills: ids.map((id) => skillView(id, { understanding: 2, learned: true })),
@@ -1447,45 +1440,13 @@ describe("the UI", () => {
 			known: [],
 			learning: ids,
 		});
-		const html = body(many);
-		assert.match(html, /To review<span[^>]*>8</, "the section lists all eight");
-		assert.doesNotMatch(html, />Review · 6 of 8</, "no button above the group any more (owner, 2026-11-16)");
-		assert.doesNotMatch(html, /course-review-split/, "nothing fading: no split line");
 		const few = payload({ skills: ids.slice(0, 3).map((id) => skillView(id, { understanding: 2, learned: true })), review: ids.slice(0, 3), reviewBatch: 3, nextUp: [], known: [], learning: ids.slice(0, 3) });
-		assert.match(body(few), /To review<span[^>]*>3</);
-		// the header button's label is the same pure function
 		assert.equal(reviewLabel(many), "Review · 6 of 8");
 		assert.equal(reviewLabel(few), "Review · 3");
 		assert.equal(reviewLabel(payload()), "Review", "nothing to review: no count");
 	});
 
-	it("the visual layer: a learned skill's bar is a meter with its number and words beside it (color never alone)", () => {
-		const html = body(payload());
-		assert.match(html, /role="meter"/);
-		assert.match(html, /data-testid="skill-bar"/);
-		assert.match(html, /aria-valuenow="6"/);
-		assert.doesNotMatch(html, /Known · understanding 6\/10/, "the state line is in the opened row, not on the quiet one");
-		assert.doesNotMatch(html, /data-due="true"/, "a known skill not due has no due marker");
-	});
-
-	it("the visual layer: a due skill (flagged or past its reviewAt) carries the due word chip and its bar is marked", () => {
-		const data = payload({
-			skills: [
-				skillView("a", { understanding: 2, learned: true, needsReview: true, reviewAt: "2099-01-01T00:00:00Z" }),
-				skillView("b", { understanding: 3, learned: true, needsReview: false, reviewAt: "2001-01-01T00:00:00Z" }),
-				skillView("c", { understanding: 6, learned: true, known: true, needsReview: false, reviewAt: "2099-01-01T00:00:00Z" }),
-			],
-			learning: ["a", "b"],
-			known: ["c"],
-			nextUp: [],
-		});
-		const html = body(data);
-		assert.equal(html.match(/aria-label="due for review"[^>]*data-testid="skill-due-chip"/g)?.length, 2, "both due skills carry the due dot, named for screen readers");
-		assert.equal(html.match(/data-testid="skill-bar" data-due="true"/g)?.length, 2, "their bars are marked due");
-		assert.equal(html.match(/data-due="true"/g)?.length, 2, "the not-due known skill is not marked");
-	});
-
-	it("the visual layer: the header strip shows each band's label and count", () => {
+	it("the Overview strip shows each band's label and count", () => {
 		const data = payload({
 			skills: [
 				skillView("a", { understanding: 6, learned: true, known: true, needsReview: false, reviewAt: "2099-01-01T00:00:00Z" }),
@@ -1497,7 +1458,7 @@ describe("the UI", () => {
 			known: ["a"],
 			nextUp: [],
 		});
-		const html = body(data);
+		const html = body(data, "overview");
 		assert.match(html, /data-testid="skill-strip"/);
 		assert.match(html, />Not learned · 1</);
 		assert.match(html, />Under 3 · 1</);
@@ -1505,59 +1466,21 @@ describe("the UI", () => {
 		assert.match(html, />6 and up · 1</);
 	});
 
-	it("the visual layer: one grouped list, no view switch, and the narrowed list only after a band or bucket is tapped", () => {
-		// a tap is client state (tests/skill-view-ui.test.tsx); static markup shows the default
-		const html = body(payload());
-		assert.doesNotMatch(html, /data-testid="view-understanding"|data-testid="view-sections"|data-testid="sort-direction"|data-testid="chip-all"/);
-		assert.doesNotMatch(html, /data-testid="course-flat"/);
-		assert.match(html, /data-testid="course-overview"[\s\S]*Understanding<span[^>]*>50%</, "the overview heads with the course's percent");
-	});
-
-	it("learned skills sit in Learning with Practice and Learn again; a finished lesson is marked", () => {
+	it("the Activity tab lists open sessions and folds finished sessions away until toggled", () => {
 		const data = payload({
-			skills: [skillView("a", { understanding: 2, learned: true, needsReview: false, reviewAt: "2099-01-01T00:00:00Z" }), skillView("b", { requires: ["a"] }), skillView("c", { understanding: 4, learned: true })],
-			nextUp: ["b"],
-			learning: ["a", "c"],
-			known: [],
 			sessions: [
 				{ id: "chat_2", title: "Practice: A", mode: "practice", updatedAt: "t" },
 				{ id: "chat_1", title: "Learn: A", mode: "learn", updatedAt: "t", finished: true },
 			],
 		});
-		const html = body(data);
-		assert.match(html, /data-testid="course-learning"[\s\S]*Learning<span[^>]*>2<[\s\S]*data-testid="practice-all"/);
+		const html = body(data, "activity");
 		assert.match(html, /data-testid="course-sessions-open"[\s\S]*Practice: A[\s\S]*aria-expanded="false"[^>]*data-testid="course-sessions-finished-toggle"[^>]*>[\s\S]*Finished · 1/);
-		assert.doesNotMatch(html, /data-testid="course-sessions-finished"/, "finished sessions fold away until opened");
-		const allDone = body({ ...data, sessions: [data.sessions[1]!] });
+		assert.doesNotMatch(html, /data-testid="course-sessions-finished"/);
+		const allDone = body({ ...data, sessions: [data.sessions[1]!] }, "activity");
 		assert.match(allDone, /No session in progress/);
 	});
 
-	it("right after approval the placement test is offered first — until skipped or a session exists", () => {
-		const fresh = payload({ sessions: [], known: [], nextUp: ["a"], skills: [skillView("a"), skillView("b", { requires: ["a"], missing: ["a"] })], locked: ["b"] });
-		const html = body(fresh);
-		assert.match(html, /data-testid="placement-offer"[\s\S]*Find your starting point[\s\S]*about one short question for 2 skills/);
-		assert.ok(html.indexOf("placement-offer") < html.indexOf("course-overview"), "before the overview");
-		assert.match(html, /data-testid="placement-take"/);
-		assert.match(html, /data-testid="placement-skip"[^>]*>Start from the beginning/);
-		assert.doesNotMatch(body(fresh, true), /placement-offer/);
-	});
-
-	it("skills from another course get their own section with Quick check — shown once, never locked, and the placement offer counts without them", () => {
-		const data = payload({
-			skills: [skillView("a", { understanding: 6, learned: true, known: true, needsReview: false }), skillView("b", { requires: ["a"] })],
-			known: ["a"],
-			nextUp: ["b"],
-			contextCheck: ["a"],
-			sessions: [],
-		});
-		const html = body(data);
-		assert.match(html, /data-testid="course-context-check"[\s\S]*From another course<span[^>]*>1<[\s\S]*optional, nothing is locked[\s\S]*data-testid="skill-a"/);
-		assert.doesNotMatch(html, /data-testid="course-known"/, "A shows once — in its own section");
-		assert.match(html, /about one short question for 1 skill,/);
-		assert.doesNotMatch(body({ ...data, skills: [skillView("a", { understanding: 6, learned: true, known: true })], nextUp: [] }), /placement-offer/, "nothing left to place");
-	});
-
-	it("a draft shows its skills, reused marks, and the review controls", () => {
+	it("an active course re-drafting shows CourseDraftReview with Cancel & keep current map and no vocabulary UI", () => {
 		const html = body(
 			payload({
 				course: {
@@ -1565,8 +1488,8 @@ describe("the UI", () => {
 					title: "Calc",
 					createdAt: "t",
 					updatedAt: "t",
-					status: "draft",
-					skills: [],
+					status: "active",
+					skills: ["a", "b"],
 					draft: {
 						createdAt: "t",
 						summary: "Two skills.",
@@ -1576,27 +1499,22 @@ describe("the UI", () => {
 						],
 					},
 				},
-				skills: [],
-				nextUp: [],
-				known: [],
 				reused: { sk_old: { name: "Old skill", statement: "Do old" } },
 			}),
 		);
-		assert.match(html, /Draft skill map · 2 skills · 1 reused/);
-		// a reused skill shows the draft's wording — approval writes it over the stored one
+		assert.match(html, /data-testid="course-draft-review"/);
+		assert.match(html, /Review updated skill map/);
+		assert.match(html, /2 skills · 1 reused from your graph/);
 		assert.match(html, /Gammel ferdighet/);
-		assert.doesNotMatch(html, /Old skill/);
-		assert.match(html, /Requires Gammel ferdighet/);
-		assert.match(html, /rests on 1 proposition you have learned/);
+		assert.match(html, /data-testid="draft-cancel-redraft"/);
 		assert.match(html, /data-testid="draft-approve"/);
-		assert.doesNotMatch(html, /data-testid="course-map"/);
+		assert.doesNotMatch(html, /draft-coverage-|draft-terms-/);
 	});
 
-	it("drafting shows the planner's progress and disables re-drafting", () => {
+	it("drafting on an active course shows the live progress view", () => {
 		const html = body(payload({ drafting: true }));
 		assert.match(html, /data-testid="course-drafting"/);
-		const button = html.match(/<button[^>]*data-testid="course-draft-button"[^>]*>/)![0];
-		assert.match(button, /disabled=""/);
+		assert.match(html, /Building your skill map/);
 	});
 
 	it("skill state words", () => {

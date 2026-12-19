@@ -42,14 +42,14 @@ export function CoursePace({
 	};
 
 	return (
-		<label className="mb-3 flex flex-col gap-1 text-xs text-muted-foreground" data-testid="course-pace">
-			Pace — how fast this course's lessons go. A Learn start can still pick its own.
+		<label className="flex flex-col gap-1 text-xs text-muted-foreground" data-testid="course-pace">
+			Default lesson pace
 			<select
 				data-testid="course-pace-select"
 				aria-label="course default pace"
 				value={pace ?? ""}
 				onChange={(e) => void save(e.target.value)}
-				className="rounded-md border bg-background px-2 py-1.5 text-sm text-foreground outline-none"
+				className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
 			>
 				<option value="">{`Global default${globalPace ? ` (${paceInfo(globalPace).label})` : ""}`}</option>
 				{PACES.map((p) => (

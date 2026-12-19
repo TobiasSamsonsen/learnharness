@@ -2,10 +2,11 @@
 
 import { createContext, useContext, useState } from "react";
 import { CheckIcon, Loader2Icon } from "lucide-react";
-import { examDateLabel, forecastLine, readinessBasis, readinessStep, understandingColor, type Readiness, SKILL_WEIGHTS, WEIGHT_LABELS, type CoursePlan, type CourseMode, type CourseSkillView, type SkillWeightValue } from "@/src/core";
+import { examDateLabel, forecastLine, readinessBasis, readinessStep, understandingColor, type Readiness, SKILL_WEIGHTS, type CoursePlan, type CourseMode, type CourseSkillView, type SkillWeightValue } from "@/src/core";
 import { cn } from "@/lib/utils";
 import { PAGE_HEAD, SECTION_HEAD } from "@/components/section-heads";
 import { LectureNotesRow } from "@/components/lecture-notes-row";
+import { priorityHint, priorityLabel, priorityShort } from "@/components/course-labels";
 
 /**
  * The exam plan on the course page (owner, 2026-11-13 — core/exam-plan.ts): today's list and the exam card (the
@@ -15,9 +16,9 @@ import { LectureNotesRow } from "@/components/lecture-notes-row";
 
 const BTN = "rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
 
-/** A skill's weight chip text ("w3"), shown when someone set it or it is not the default. Pure. */
+/** A skill's plain-English exam priority chip, shown when someone set it or it is not the default (Low). Pure. */
 export function weightChip(skill: Pick<CourseSkillView, "weight" | "weightBy">): string | null {
-	return skill.weightBy !== undefined || skill.weight !== 1 ? `w${skill.weight}` : null;
+	return skill.weightBy !== undefined || skill.weight !== 1 ? priorityShort(skill.weight) : null;
 }
 
 // ─── the hand edit, reached by the skill rows through a context ─────────────
@@ -29,52 +30,90 @@ export function WeightChip({ skill }: { skill: Pick<CourseSkillView, "id" | "wei
 	const text = weightChip(skill);
 	if (!text) return null;
 	return (
-		<span data-testid={`weight-chip-${skill.id}`} title={`Exam weight ${skill.weight}: ${WEIGHT_LABELS[skill.weight as SkillWeightValue] ?? ""}`} className="rounded-full border border-border/70 px-1.5 text-[10px] font-medium tracking-wide text-muted-foreground">
-			{text}
+		<span
+			data-testid={`weight-chip-${skill.id}`}
+			title={`${priorityLabel(skill.weight)}: ${priorityHint(skill.weight)}`}
+			className={cn(
+				"rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none",
+				skill.weight === 3
+					? "border-primary/40 bg-primary/10 text-primary"
+					: skill.weight === 2
+						? "border-border/80 bg-muted/60 text-foreground/85"
+						: "border-border/60 text-muted-foreground",
+			)}
+		>
+			{text === "High" ? "High priority" : text}
 		</span>
 	);
 }
 
-/** In a skill's detail: "Exam weight", the 0-3 buttons to change it, and a few words on what the weight means (Reset
- *  returns a hand edit to the default). The evidence behind it is the WeightNote. */
+/** Plain-English exam priority selector: Not examined / Low / Medium / High + Reset for hand edits. */
 export function WeightEditor({ skill }: { skill: Pick<CourseSkillView, "id" | "weight" | "weightBy" | "priority"> }) {
 	const edit = useContext(WeightEditContext);
-	const meaning = WEIGHT_LABELS[skill.weight as SkillWeightValue] ?? "";
+	const meaning = priorityHint(skill.weight);
 	return (
-		<div className="flex flex-wrap items-center gap-x-2 gap-y-1.5" data-testid={`weight-editor-${skill.id}`}>
-			<span className="text-muted-foreground">Exam weight</span>
+		<div className="space-y-2" data-testid={`weight-editor-${skill.id}`}>
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<span className="text-xs font-medium text-muted-foreground">Exam priority</span>
+				{edit && skill.weightBy === "learner" && (
+					<button type="button" className={cn(BTN, "py-0.5 text-[11px]")} data-testid={`weight-${skill.id}-reset`} onClick={() => edit(skill.id, null)}>
+						Reset
+					</button>
+				)}
+			</div>
 			{edit ? (
-				<span className="flex items-center gap-1" role="group" aria-label="Exam weight">
+				<div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" role="group" aria-label="Exam priority">
 					{SKILL_WEIGHTS.map((w) => (
-						<button key={w} type="button" aria-pressed={skill.weight === w} className={cn(BTN, "min-w-7 px-2", skill.weight === w && "border-foreground bg-foreground text-background")} data-testid={`weight-${skill.id}-${w}`} onClick={() => edit(skill.id, w as SkillWeightValue)}>
-							{w}
+						<button
+							key={w}
+							type="button"
+							aria-pressed={skill.weight === w}
+							className={cn(
+								BTN,
+								"lh-touch inline-flex min-h-[38px] items-center justify-center px-2 py-1.5 text-center text-xs font-medium leading-tight",
+								skill.weight === w && "border-primary/60 bg-primary/15 text-foreground",
+							)}
+							data-testid={`weight-${skill.id}-${w}`}
+							onClick={() => edit(skill.id, w as SkillWeightValue)}
+						>
+							{priorityShort(w)}
 						</button>
 					))}
-				</span>
+				</div>
 			) : (
-				<span className="font-medium text-foreground">{skill.weight}</span>
+				<span className="text-sm font-medium text-foreground">{priorityLabel(skill.weight)}</span>
 			)}
-			<span className="text-muted-foreground">
+			<p className="text-xs text-muted-foreground">
 				{meaning}
-				{skill.priority > skill.weight ? ` · counts as ${skill.priority}` : ""}
-			</span>
-			{edit && skill.weightBy === "learner" && (
-				<button type="button" className={BTN} data-testid={`weight-${skill.id}-reset`} onClick={() => edit(skill.id, null)}>
-					Reset
-				</button>
-			)}
+				{skill.priority > skill.weight ? ` · treated as ${priorityLabel(skill.priority)} because later skills build on it` : ""}
+			</p>
 		</div>
 	);
 }
 
-/** The evidence behind a skill's weight in words (what set it, why it counts higher, the model's reason): the full
- *  sentence behind the compact control, shown under "More". */
-export function WeightNote({ skill }: { skill: Pick<CourseSkillView, "id" | "weight" | "weightBy" | "weightReason" | "priority"> }) {
+/** The evidence behind a skill's exam priority in plain English. */
+export function WeightNote({
+	skill,
+	compact = false,
+}: {
+	skill: Pick<CourseSkillView, "id" | "weight" | "weightBy" | "weightReason" | "priority">;
+	/** When rendered right below WeightEditor, omit the repeated priority label and propagation note. */
+	compact?: boolean;
+}) {
+	const source = skill.weightBy === "learner" ? "Set by you" : skill.weightBy === "model" ? "From course sources" : "Not weighed yet";
+	if (compact) {
+		return (
+			<p className="text-xs text-muted-foreground" data-testid={`weight-note-${skill.id}`}>
+				{source}
+				{skill.weightReason ? ` · ${skill.weightReason}` : ""}
+			</p>
+		);
+	}
 	return (
-		<p className="text-muted-foreground" data-testid={`weight-note-${skill.id}`}>
-			Exam weight {skill.weight} · {WEIGHT_LABELS[skill.weight as SkillWeightValue] ?? ""}
-			{skill.weightBy === "learner" ? " · set by you" : skill.weightBy === "model" ? " · from the sources" : " · not weighed"}
-			{skill.priority > skill.weight ? ` · counts as ${skill.priority} because later skills build on it` : ""}
+		<p className="text-xs text-muted-foreground" data-testid={`weight-note-${skill.id}`}>
+			{priorityLabel(skill.weight)}
+			{skill.weightBy === "learner" ? " · set by you" : skill.weightBy === "model" ? " · from course sources" : " · not weighed yet"}
+			{skill.priority > skill.weight ? ` · treated as ${priorityLabel(skill.priority)} because later skills build on it` : ""}
 			{skill.weightReason ? ` · ${skill.weightReason}` : ""}
 		</p>
 	);
@@ -103,7 +142,7 @@ export function skillsLeftLabel(skillsLeft: number): string {
  * The exam readiness score (owner, 2026-11-14, core/exam-plan.ts examReadiness): the percent, one bar with a tick where the
  * foundation and the most tested skills end, and what the score rests on.
  */
-function ReadinessStrip({ readiness }: { readiness: Readiness }) {
+export function ReadinessStrip({ readiness }: { readiness: Readiness }) {
 	const percent = Math.round(readiness.score * 100);
 	const key = Math.round(readiness.key * 100);
 	return (
@@ -125,7 +164,7 @@ function ReadinessStrip({ readiness }: { readiness: Readiness }) {
 }
 
 /** The exam date's PATCH and the Weigh by exams POST, shared by the card and the settings. */
-function useExamActions(courseId: string, onChanged: () => void) {
+export function useExamActions(courseId: string, onChanged: () => void) {
 	const [error, setError] = useState<string | null>(null);
 	const [starting, setStarting] = useState(false);
 

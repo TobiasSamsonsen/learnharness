@@ -595,26 +595,23 @@ describe("the exam plan on the page", () => {
 		assert.ok(!renderToStaticMarkup(<examUi.ExamPlanSection {...props({ plan: none })} />).includes("course-next-up"), "nothing to do: no box");
 	});
 
-	it("a skill row's weight chip appears when set or not the default; the editor says where the weight came from", () => {
+	it("a skill row's priority chip appears when set or not the default; the editor uses plain English labels", () => {
 		assert.equal(examUi.weightChip({ weight: 1 }), null);
-		assert.equal(examUi.weightChip({ weight: 3 }), "w3");
-		assert.equal(examUi.weightChip({ weight: 1, weightBy: "learner" }), "w1");
+		assert.equal(examUi.weightChip({ weight: 3 }), "High");
+		assert.equal(examUi.weightChip({ weight: 1, weightBy: "learner" }), "Low");
 		const note = renderToStaticMarkup(<examUi.WeightNote skill={{ id: "sk_a", weight: 0, weightBy: "model", weightReason: "Exam 2025 task 3", priority: 2 }} />);
-		assert.match(note, /Exam weight 0 · not examined · from the sources · counts as 2 because later skills build on it · Exam 2025 task 3/);
+		assert.match(note, /Not examined · from course sources · treated as Medium priority because later skills build on it · Exam 2025 task 3/);
 		assert.match(renderToStaticMarkup(<examUi.WeightNote skill={{ id: "sk_a", weight: 3, weightBy: "learner", priority: 3 }} />), /set by you/);
-		// the compact control: a label, the four buttons, a few words on what the weight means, Reset only after a hand edit
 		const plain = renderToStaticMarkup(<examUi.WeightEditor skill={{ id: "sk_a", weight: 0, weightBy: "model", priority: 2 }} />);
-		assert.match(plain, /Exam weight[\s\S]*not examined · counts as 2/);
-		assert.ok(!plain.includes("because later skills build on it"), "the long sentence is under More");
-		assert.ok(!plain.includes("Exam 2025"), "so is the evidence");
+		assert.match(plain, /Exam priority[\s\S]*Not examined/);
 		const edit = renderToStaticMarkup(
 			<examUi.WeightEditContext.Provider value={() => {}}>
 				<examUi.WeightEditor skill={{ id: "sk_a", weight: 3, weightBy: "learner", priority: 3 }} />
 			</examUi.WeightEditContext.Provider>,
 		);
-		assert.match(edit, /nearly every exam/);
+		assert.match(edit, /Heavily tested on past exams/);
 		for (const w of [0, 1, 2, 3]) assert.match(edit, new RegExp(`data-testid="weight-sk_a-${w}"`));
-		assert.match(edit, /aria-pressed="true"[^>]*data-testid="weight-sk_a-3"/, "the current weight is pressed");
+		assert.match(edit, /aria-pressed="true"[^>]*data-testid="weight-sk_a-3"/);
 		assert.match(edit, /data-testid="weight-sk_a-reset"/);
 		const byModel = renderToStaticMarkup(
 			<examUi.WeightEditContext.Provider value={() => {}}>
@@ -876,10 +873,10 @@ describe("completed today items stay struck through instead of being replaced", 
 				doneLessons: [{ skillId: "sk_1", name: "Product rule", weight: 1 }],
 			},
 		];
-		const html = renderToStaticMarkup(wrap(<todayPage.TodayPage initial={todayCourses} />));
+		const html = renderToStaticMarkup(wrap(<todayPage.TodayPage initial={{ courses: todayCourses, upcoming: [], totalActive: 1 }} />));
 		assert.match(html, /data-testid="today-learn"[\s\S]*Chain rule/);
 		assert.match(html, /data-testid="today-review-done"[\s\S]*line-through[^>]*>Review</);
-		assert.match(html, /data-testid="today-learn-done"[\s\S]*line-through[^>]*>Product rule</);
+		assert.match(html, /data-testid="today-learn-done"[\s\S]*line-through[\s\S]*?Product rule/);
 		assert.ok(html.indexOf('data-testid="today-learn"') < html.indexOf('data-testid="today-review-done"'), "unfinished items stay above completed ones");
 		assert.ok(html.indexOf('data-testid="today-review-done"') < html.indexOf('data-testid="today-learn-done"'));
 
@@ -897,7 +894,7 @@ describe("completed today items stay struck through instead of being replaced", 
 		];
 		assert.equal(todayUi.todayItemCount(allDoneCourses), 0);
 		assert.equal(todayUi.todayDoneCount(allDoneCourses), 2);
-		const allDoneHtml = renderToStaticMarkup(wrap(<todayPage.TodayPage initial={allDoneCourses} />));
+		const allDoneHtml = renderToStaticMarkup(wrap(<todayPage.TodayPage initial={{ courses: allDoneCourses, upcoming: [], totalActive: 1 }} />));
 		assert.ok(!allDoneHtml.includes('data-testid="today-empty"'), "does not show empty state when items were completed today");
 		assert.match(allDoneHtml, /data-testid="today-learn-done"/);
 

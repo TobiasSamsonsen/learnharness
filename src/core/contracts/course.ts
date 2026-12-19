@@ -227,6 +227,8 @@ export interface CourseRecord {
 	coverageError?: string;
 	/** Schema stamp — lazy v1, same rule as chat records. */
 	version?: number;
+	/** Whether the per-course onboarding wizard has finished (syncs across devices). */
+	onboardingCompleted?: boolean;
 }
 
 export const CURRENT_COURSE_VERSION = 1;
@@ -275,6 +277,8 @@ export interface CourseSummary {
 	examDate?: string;
 	/** The sidebar folder, when the course is in one. */
 	folder?: string;
+	/** Whether the per-course onboarding wizard is complete. */
+	onboardingCompleted?: boolean;
 }
 
 /** One line of the sidebar's Today list (GET /api/today): a course with something to do. */
@@ -292,6 +296,31 @@ export interface TodayCourse {
 	lessons: Array<{ skillId: string; name: string; weight: number }>;
 	/** Lessons newly learned via a finished Learn session today, in finish order. */
 	doneLessons?: Array<{ skillId: string; name: string; weight: number }>;
+	/** Reviews coming due in the next 7 days (after today's due reviews). */
+	dueThisWeek?: number;
+	known?: number;
+	total?: number;
+	progress?: number;
+}
+
+/** Summary of an active course for /today's "Coming up this week" & active courses view. */
+export interface TodayUpcomingCourse {
+	courseId: string;
+	title: string;
+	examDate?: string;
+	daysLeft?: number;
+	dueThisWeek: number;
+	known: number;
+	total: number;
+	progress: number;
+	nextSkill?: { skillId: string; name: string };
+}
+
+/** GET /api/today payload (backward compatible with `{ courses }`). */
+export interface TodayOverview {
+	courses: TodayCourse[];
+	upcoming: TodayUpcomingCourse[];
+	totalActive: number;
 }
 
 /** One skill's state in a course view. */

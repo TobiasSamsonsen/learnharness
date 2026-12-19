@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { CalendarCheckIcon, CheckIcon, ChevronRightIcon } from "lucide-react";
-import type { TodayCourse } from "@/src/core";
+import type { TodayCourse, TodayOverview } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 import { cn } from "@/lib/utils";
 
@@ -68,17 +68,22 @@ export function todayDoneCount(courses: readonly TodayCourse[]): number {
 	return courses.reduce((n, c) => n + (c.reviewDoneToday ? 1 : 0) + (c.doneLessons?.length ?? 0), 0);
 }
 
-/** The Today data, fresh on the same events as the course list (the sidebar row and the Today page). */
-export function useTodayCourses(initial: TodayCourse[] | null = null) {
+/** The full Today overview (courses due today + upcoming week + totalActive), fresh on server events. */
+export function useTodayOverview(initial: TodayOverview | null = null): TodayOverview | null {
 	const pathname = usePathname();
-	const [courses, setCourses] = useState<TodayCourse[] | null>(initial);
+	const [overview, setOverview] = useState<TodayOverview | null>(initial);
 	const refresh = useCallback(async () => {
 		try {
 			const res = await fetch("/api/today", { cache: "no-store" });
-			const d = (await res.json()) as { courses: TodayCourse[] };
-			setCourses(d.courses);
+			const d = (await res.json()) as Partial<TodayOverview>;
+			const courses = d.courses ?? [];
+			setOverview({
+				courses,
+				upcoming: d.upcoming ?? [],
+				totalActive: d.totalActive ?? courses.length,
+			});
 		} catch {
-			setCourses((prev) => prev ?? []);
+			setOverview((prev) => prev ?? { courses: [], upcoming: [], totalActive: 0 });
 		}
 	}, []);
 	useEffect(() => {
@@ -97,7 +102,13 @@ export function useTodayCourses(initial: TodayCourse[] | null = null) {
 	useServerEvent("chats-changed", schedule);
 	useServerResync(() => void refresh());
 	useEffect(() => () => debounceRef.current && clearTimeout(debounceRef.current), []);
-	return courses;
+	return overview;
+}
+
+/** The Today data, fresh on the same events as the course list (the sidebar row and the Today page). */
+export function useTodayCourses(initial: TodayCourse[] | null = null) {
+	const seed: TodayOverview | null = initial ? { courses: initial, upcoming: [], totalActive: initial.length } : null;
+	return useTodayOverview(seed)?.courses ?? null;
 }
 
 /** Start a course's review session and open it; on any failure, open the course page instead. */
@@ -124,16 +135,46 @@ export function useStartReview() {
 	return { busy, startReview };
 }
 
+/** Start a 1-click Learn session using the course's default pace; falls back to the course page on failure. */
+export function useStartLearn() {
+	const router = useRouter();
+	const [busy, setBusy] = useState(false);
+	const startLearn = async (courseId: string, skillId: string) => {
+		if (busy) return;
+		setBusy(true);
+		try {
+			const res = await fetch(`/api/courses/${encodeURIComponent(courseId)}/sessions`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ mode: "learn", skillId }),
+			});
+			if (!res.ok) {
+				router.push(`/course/${courseId}`);
+				return;
+			}
+			const { id, prompt } = (await res.json()) as { id: string; prompt: string };
+			router.push(`/chat/${id}?prompt=${encodeURIComponent(prompt)}`);
+		} catch {
+			router.push(`/course/${courseId}`);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return { busy, startLearn };
+}
+
 /**
- * The sidebar's Today row (owner, 2026-11-16): one line, "Today 5", that opens the Today page (/today). The list itself
- * moved to the page, so the sidebar never gives its height to it.
+ * The sidebar's Today row: visible whenever active courses exist so /today (and "Coming up this week")
+ * is always reachable.
  */
 export function TodaySection() {
 	const pathname = usePathname();
-	const courses = useTodayCourses();
+	const overview = useTodayOverview();
+	const courses = overview?.courses ?? null;
+	const totalActive = overview?.totalActive ?? 0;
 	const count = courses ? todayItemCount(courses) : 0;
 	const done = courses ? todayDoneCount(courses) : 0;
-	if (count === 0 && done === 0) return null;
+	if (count === 0 && done === 0 && totalActive === 0) return null;
 	const active = pathname === "/today";
 	return (
 		<div className="mx-3 mb-1" data-testid="today-section">
@@ -151,9 +192,9 @@ export function TodaySection() {
 				Today
 				{count > 0 ? (
 					<span className="font-normal tabular-nums text-muted-foreground/60">{count}</span>
-				) : (
-					<CheckIcon className="size-3.5 shrink-0 text-muted-foreground/60" aria-label="All done today" data-testid="today-done" />
-				)}
+				) : done > 0 ? (
+					<CheckIcon className="size-3.5 shrink-0 text-success" aria-label="All done today" data-testid="today-done" />
+				) : null}
 				<ChevronRightIcon className="ml-auto size-3.5" />
 			</Link>
 		</div>

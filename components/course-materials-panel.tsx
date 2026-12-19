@@ -1,0 +1,348 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CameraIcon, ChevronDownIcon, ChevronUpIcon, FileTextIcon, ImageIcon, LinkIcon, Loader2Icon, RotateCcwIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { MATERIAL_ACCEPT, isMaterialUrl, type LessonMaterial } from "@/src/core";
+import { useCamera } from "@/components/use-camera";
+import { addLink, fetchMaterials, materialsPath, retryMaterials, uploadFiles } from "@/components/materials-client";
+import { materialStatusLine } from "@/components/materials-control";
+import { cn } from "@/lib/utils";
+
+/**
+ * Inline curriculum sources manager reused by both Onboarding Step 2 and the
+ * active course's Materials & Notes tab. Supports drag-and-drop uploads, file
+ * picker, camera capture, web links, live reading status polling, retry, and delete.
+ */
+
+function KindIcon({ kind }: { kind: LessonMaterial["kind"] }) {
+	const cls = "size-4 shrink-0 text-muted-foreground";
+	if (kind === "web") return <LinkIcon className={cls} />;
+	if (kind === "image") return <ImageIcon className={cls} />;
+	return <FileTextIcon className={cls} />;
+}
+
+export function CourseMaterialsPanel({
+	courseId,
+	onMaterialsChange,
+	compact = false,
+	hint,
+	onMaterialAdded,
+	collapseAfter,
+}: {
+	courseId: string;
+	onMaterialsChange?: (materials: LessonMaterial[]) => void;
+	compact?: boolean;
+	hint?: string;
+	onMaterialAdded?: () => void;
+	/** When set and the course has more sources than this count, show only the first N with a toggle button. */
+	collapseAfter?: number;
+}) {
+	const [materials, setMaterials] = useState<LessonMaterial[]>([]);
+	const [loaded, setLoaded] = useState(false);
+	const [url, setUrl] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const [dragging, setDragging] = useState(false);
+	const [expanded, setExpanded] = useState(false);
+	const fileRef = useRef<HTMLInputElement>(null);
+
+	const onChangeRef = useRef(onMaterialsChange);
+	onChangeRef.current = onMaterialsChange;
+
+	const refresh = useCallback(async () => {
+		const list = await fetchMaterials(courseId);
+		setMaterials(list);
+		setLoaded(true);
+		onChangeRef.current?.(list);
+	}, [courseId]);
+
+	useEffect(() => {
+		void refresh();
+	}, [refresh]);
+
+	const readingCount = materials.filter((m) => m.status === "reading").length;
+	const failedCount = materials.filter((m) => m.status === "error").length;
+
+	useEffect(() => {
+		if (readingCount === 0) return;
+		const id = setInterval(() => {
+			void refresh();
+		}, 2000);
+		return () => clearInterval(id);
+	}, [readingCount, refresh]);
+
+	const handleFiles = async (files: readonly File[]) => {
+		if (files.length === 0) return;
+		setBusy(true);
+		setError(null);
+		const err = await uploadFiles(courseId, files);
+		await refresh();
+		if (err) setError(err);
+		else {
+			setExpanded(true);
+			onMaterialAdded?.();
+		}
+		setBusy(false);
+	};
+
+	const handleAddLink = async () => {
+		const trimmed = url.trim();
+		if (!trimmed) return;
+		if (!isMaterialUrl(trimmed)) {
+			setError("Enter a valid http:// or https:// URL.");
+			return;
+		}
+		setBusy(true);
+		setError(null);
+		const err = await addLink(courseId, trimmed);
+		if (err) {
+			setError(err);
+		} else {
+			setUrl("");
+			setExpanded(true);
+			await refresh();
+			onMaterialAdded?.();
+		}
+		setBusy(false);
+	};
+
+	const handleRetry = async (materialId?: string) => {
+		setBusy(true);
+		setError(null);
+		const result = await retryMaterials(courseId, materialId);
+		if (result.error) setError(result.error);
+		if (result.materials) {
+			setMaterials(result.materials);
+			onChangeRef.current?.(result.materials);
+		} else {
+			await refresh();
+		}
+		setBusy(false);
+	};
+
+	const handleRemove = async (materialId: string) => {
+		setBusy(true);
+		setError(null);
+		try {
+			const res = await fetch(`${materialsPath(courseId)}/${materialId}`, { method: "DELETE" });
+			if (!res.ok) setError(`Could not remove source (${res.status}).`);
+			await refresh();
+		} catch {
+			setError("Could not reach the server — try again.");
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const camera = useCamera((files) => {
+		void handleFiles(files);
+	});
+
+	const canCollapse = collapseAfter !== undefined && materials.length > collapseAfter;
+	const shownMaterials = canCollapse && !expanded ? materials.slice(0, collapseAfter) : materials;
+	const hiddenCount = canCollapse ? materials.length - collapseAfter : 0;
+
+	return (
+		<div className="space-y-4" data-testid="course-materials-panel">
+			<div
+				onDragOver={(e) => {
+					e.preventDefault();
+					setDragging(true);
+				}}
+				onDragLeave={() => setDragging(false)}
+				onDrop={(e) => {
+					e.preventDefault();
+					setDragging(false);
+					const files = Array.from(e.dataTransfer.files);
+					void handleFiles(files);
+				}}
+				className={cn(
+					"rounded-xl border border-dashed bg-card/40 transition-colors",
+					compact ? "p-4" : "p-6",
+					dragging ? "border-primary bg-primary/5" : "border-border/80",
+				)}
+			>
+				<div className="flex flex-col items-center gap-2 text-center">
+					<div className="flex size-10 items-center justify-center rounded-full border border-border/70 bg-background/80 text-muted-foreground">
+						<UploadIcon className="size-4" />
+					</div>
+					<div>
+						<p className="text-sm font-medium text-foreground">Drop syllabus, slides, notes, or past exams</p>
+						<p className="mt-0.5 text-xs text-muted-foreground">
+							{hint ?? "PDF, Markdown, text, or images (up to 100 MB each). Past exams help prioritize skills."}
+						</p>
+					</div>
+					<div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+						<button
+							type="button"
+							disabled={busy}
+							data-testid="course-materials-add-files"
+							onClick={() => fileRef.current?.click()}
+							className="lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-foreground/30 bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+						>
+							<UploadIcon className="size-3.5 shrink-0" />
+							Add files
+						</button>
+						{camera.available && (
+							<button
+								type="button"
+								disabled={busy}
+								data-testid="course-materials-camera"
+								onClick={() => camera.open()}
+								className="lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+							>
+								<CameraIcon className="size-3.5 shrink-0" />
+								Camera
+							</button>
+						)}
+					</div>
+				</div>
+
+				<input
+					ref={fileRef}
+					type="file"
+					multiple
+					accept={MATERIAL_ACCEPT}
+					className="hidden"
+					data-testid="course-materials-file-input"
+					onChange={(e) => {
+						const files = Array.from(e.target.files ?? []);
+						e.target.value = "";
+						void handleFiles(files);
+					}}
+				/>
+
+				<form
+					className="mt-4 flex flex-col gap-2 border-t border-border/50 pt-4 sm:flex-row"
+					onSubmit={(e) => {
+						e.preventDefault();
+						void handleAddLink();
+					}}
+				>
+					<input
+						type="url"
+						value={url}
+						onChange={(e) => setUrl(e.target.value)}
+						placeholder="https://… (add a course page or online PDF)"
+						aria-label="Web link URL"
+						data-testid="course-materials-url-input"
+						className="lh-input min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+					/>
+					<button
+						type="submit"
+						disabled={busy || url.trim() === ""}
+						data-testid="course-materials-add-link"
+						className="lh-touch lh-press inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
+					>
+						<LinkIcon className="size-3.5 shrink-0" />
+						Add link
+					</button>
+				</form>
+			</div>
+
+			{error && (
+				<p role="alert" data-testid="course-materials-error" className="rounded-lg border border-error/40 bg-error/10 px-3 py-2 text-xs text-error">
+					{error}
+				</p>
+			)}
+
+			{loaded && materials.length > 0 && (
+				<div className="space-y-2" data-testid="course-materials-list">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<span className="text-xs font-medium text-muted-foreground">
+							{materials.length === 1 ? "1 source" : `${materials.length} sources`}
+							{readingCount > 0 ? ` · ${readingCount} reading…` : ""}
+						</span>
+						{failedCount > 1 && (
+							<button
+								type="button"
+								disabled={busy}
+								onClick={() => void handleRetry()}
+								data-testid="course-materials-retry-all"
+								className="lh-touch inline-flex items-center justify-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+							>
+								<RotateCcwIcon className="size-3 shrink-0" />
+								Retry failed ({failedCount})
+							</button>
+						)}
+					</div>
+
+					<div className="overflow-hidden rounded-xl border border-border/60 bg-card/40">
+						<ul className="divide-y divide-border/50">
+							{shownMaterials.map((m) => (
+								<li key={m.id} data-testid={`course-material-${m.id}`} className="flex items-center gap-3 px-3.5 py-2.5">
+									<div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background/60">
+										{m.status === "reading" ? <Loader2Icon className="size-4 animate-spin text-primary" /> : <KindIcon kind={m.kind} />}
+									</div>
+									<div className="min-w-0 flex-1">
+										<div className="truncate text-sm font-medium text-foreground">{m.name}</div>
+										<div
+											className={cn(
+												"truncate text-xs",
+												m.status === "error" ? "text-error" : m.status === "reading" ? "text-primary" : "text-muted-foreground",
+											)}
+										>
+											{materialStatusLine(m)}
+										</div>
+									</div>
+									<div className="flex shrink-0 items-center gap-1">
+										{m.status === "error" && (
+											<button
+												type="button"
+												disabled={busy}
+												aria-label={`Retry reading ${m.name}`}
+												onClick={() => void handleRetry(m.id)}
+												className="lh-touch inline-flex items-center justify-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+											>
+												<RotateCcwIcon className="size-3 shrink-0" />
+												Retry
+											</button>
+										)}
+										<button
+											type="button"
+											disabled={busy}
+											aria-label={`Remove ${m.name}`}
+											onClick={() => void handleRemove(m.id)}
+											className="lh-touch inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+										>
+											<Trash2Icon className="size-3.5 shrink-0" />
+										</button>
+									</div>
+								</li>
+							))}
+						</ul>
+						{canCollapse && (
+							<button
+								type="button"
+								data-testid="course-materials-toggle"
+								aria-expanded={expanded}
+								onClick={() => setExpanded((v) => !v)}
+								className="lh-touch inline-flex w-full items-center justify-center gap-1.5 border-t border-border/50 px-3.5 py-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+							>
+								{expanded ? (
+									<>
+										<ChevronUpIcon className="size-3.5 shrink-0" />
+										Show fewer sources
+									</>
+								) : (
+									<>
+										<ChevronDownIcon className="size-3.5 shrink-0" />
+										Show all {materials.length} sources ({hiddenCount} more)
+									</>
+								)}
+							</button>
+						)}
+					</div>
+				</div>
+			)}
+
+			{loaded && materials.length === 0 && (
+				<p className="text-center text-xs text-muted-foreground" data-testid="course-materials-empty">
+					No sources added yet. Add at least one syllabus, note, or exam file to build your skill map.
+				</p>
+			)}
+
+			{camera.node}
+		</div>
+	);
+}

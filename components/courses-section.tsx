@@ -67,16 +67,21 @@ export type CourseMetaParts = { status: string | null; percent: string | null; d
 
 export function courseMetaParts(course: CourseSummary, now: number = Date.now()): CourseMetaParts {
 	const none = { percent: null, days: null, due: null };
-	if (course.status === "drafting") return { status: "drafting…", ...none };
+	if (course.status === "drafting") return { status: "Drafting…", ...none };
 	if (course.total === 0) {
-		return { status: course.status === "draft" ? "Draft ready to review" : course.status === "error" ? "Drafting failed" : null, ...none };
+		return {
+			status: course.status === "draft" ? "Review draft" : course.status === "error" ? "Draft failed" : "Finish setup",
+			...none,
+		};
+	}
+	if (course.onboardingCompleted === false) {
+		return { status: "Finish setup", ...none };
 	}
 	return {
 		status: null,
 		percent: `${course.progress}%`,
 		days: course.examDate ? examDaysLabel(course.examDate, now) : null,
-		// due now plus fading before the exam: "to review", as the course page says it (owner, 2026-11-16)
-		due: course.needsReview > 0 ? `${course.needsReview} to review` : null,
+		due: course.needsReview > 0 ? `${course.needsReview} due` : null,
 	};
 }
 
@@ -116,19 +121,35 @@ export function CourseRow({
 			data-testid="course-row"
 			data-course-id={course.id}
 			className={cn(
-				"relative mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left transition-colors hover:bg-accent",
+				"lh-touch relative mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left transition-colors hover:bg-accent",
 				active && "bg-accent",
 			)}
 		>
-			<span className="min-w-0 flex-1">
-				<span className="block truncate font-prose text-(length:--lh-prose-size)">{course.title}</span>
+			<span className="min-w-0 flex-1 space-y-1">
+				<span className="flex items-center justify-between gap-2">
+					<span className="truncate font-prose text-(length:--lh-prose-size)">{course.title}</span>
+					{meta.due && (
+						<span className="shrink-0 rounded-full border border-[var(--lh-due)]/40 bg-[var(--lh-due)]/10 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-[var(--lh-due)]">
+							{meta.due}
+						</span>
+					)}
+				</span>
 				{meta.status !== null ? (
-					<span className="block truncate text-xs text-muted-foreground">{meta.status}</span>
+					<span className={cn("block truncate text-[11px]", course.status === "error" ? "text-error" : "text-muted-foreground")}>
+						{meta.status}
+					</span>
 				) : meta.percent !== null ? (
-					<span className="grid grid-cols-[4.5ch_6.5ch_auto] gap-x-2 truncate text-xs text-muted-foreground" aria-label={courseMeta(course)}>
-						<span>{meta.percent}</span>
-						<span>{meta.days}</span>
-						<span>{meta.due}</span>
+					<span className="block space-y-1" aria-label={courseMeta(course)}>
+						<span className="block h-1 w-full overflow-hidden rounded-full bg-border/50" aria-hidden>
+							<span
+								className="block h-full rounded-full bg-primary/80 transition-all"
+								style={{ width: `${Math.min(100, Math.max(0, course.progress))}%` }}
+							/>
+						</span>
+						<span className="flex items-center gap-2 truncate text-[11px] tabular-nums text-muted-foreground">
+							<span>{meta.percent}</span>
+							{meta.days && <span>· {meta.days}</span>}
+						</span>
 					</span>
 				) : null}
 			</span>
@@ -261,18 +282,8 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 		if (to && to !== from) void changeFolders({ action: "rename", from, to });
 	};
 
-	const newCourse = async () => {
-		try {
-			const res = await fetch("/api/courses", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({}),
-			});
-			const { id } = (await res.json()) as { id: string };
-			router.push(`/course/${id}`);
-		} catch (err) {
-			console.error("could not create a course:", err);
-		}
+	const newCourse = () => {
+		router.push("/course/new");
 	};
 
 	const openMenu = (state: MenuState, anchor: Element | null) => {
@@ -397,14 +408,14 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 					onClick={toggleSection}
 					{...dropProps("section", null)}
 					className={cn(
-						"lh-touch flex items-center gap-2 rounded-lg px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground",
+						"lh-touch inline-flex min-h-8 items-center gap-2 rounded-lg px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground",
 						dropTarget === "section" && "bg-accent text-foreground ring-1 ring-border",
 					)}
 				>
-					<GraduationCapIcon className="size-3.5" />
+					<GraduationCapIcon className="size-3.5 shrink-0" />
 					Courses
 					{courses !== null && <span className="font-normal tabular-nums text-muted-foreground/60">{total}</span>}
-					{bodyOpen ? <ChevronDownIcon className="size-3" /> : <ChevronRightIcon className="size-3" />}
+					{bodyOpen ? <ChevronDownIcon className="size-3 shrink-0" /> : <ChevronRightIcon className="size-3 shrink-0" />}
 				</button>
 				{/* a quiet + (owner, 2026-11-16): the gold pill was the loudest thing in the sidebar */}
 				<button
@@ -412,9 +423,9 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 					data-testid="new-course"
 					title="New course"
 					onClick={() => void newCourse()}
-					className="lh-touch lh-press flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					className="lh-touch lh-press inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 				>
-					<PlusIcon className="size-4" />
+					<PlusIcon className="size-4 shrink-0" />
 					<span className="sr-only">New course</span>
 				</button>
 			</div>

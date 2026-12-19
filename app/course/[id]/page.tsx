@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { CoursePage } from "@/components/course-page";
-import { courseDrafting, courseView } from "@/src/server";
+import { courseDrafting, courseView, courseWeighing, listCourseSummaries, readSettingsRecord } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -10,5 +10,15 @@ export default async function CourseRoute({ params }: { params: Promise<{ id: st
 	const { id } = await params;
 	const view = courseView(id);
 	if (!view) notFound();
-	return <CoursePage key={id} courseId={id} initial={{ ...view, drafting: courseDrafting(id) }} />;
+	const folders = [...new Set(listCourseSummaries().flatMap((c) => (c.folder ? [c.folder] : [])))].sort((a, b) => b.localeCompare(a));
+	const globalPace = readSettingsRecord()?.general?.pace;
+	return (
+		<CoursePage
+			key={id}
+			courseId={id}
+			folders={folders}
+			globalPace={globalPace}
+			initial={{ ...view, drafting: courseDrafting(id), weighing: courseWeighing(id) }}
+		/>
+	);
 }

@@ -1,24 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { CheckIcon } from "lucide-react";
-import type { TodayCourse } from "@/src/core";
+import { CalendarIcon, CheckIcon, SparklesIcon } from "lucide-react";
+import type { TodayOverview } from "@/src/core";
 import { SidebarToggle } from "@/components/sidebar";
-import { HEAD_COUNT, PAGE_HEAD } from "@/components/section-heads";
-import { todayDoneCount, todayItemCount, useStartReview, useTodayCourses } from "@/components/today-section";
+import { todayDoneCount, todayItemCount, useStartLearn, useStartReview, useTodayOverview } from "@/components/today-section";
+import { priorityShort } from "@/components/course-labels";
+import { RichLine } from "@/components/rich-text";
 import { cn } from "@/lib/utils";
 
 /**
- * The Today page (owner, 2026-11-16): what to do today in every course, uncapped. One block per course with something to
- * do, soonest exam first (server order, core/exam-plan.ts): the course and its days to the exam, the review with Start,
- * and the lessons to take today with Learn (which opens the course on that lesson's pace dialog). The sidebar keeps one
- * row that opens this page. Same data as the sidebar row (GET /api/today), fresh on the same events.
+ * Upgraded /today daily study hub:
+ *   - Clean daily summary header (total reviews due, lessons today, completed today).
+ *   - Action cards matching the Course Overview Hero style, with 1-click Learn.
+ *   - "Coming up this week" & active courses strip when today's queue is light or done.
  */
 
-/** The course page's Next up button (exam-plan.tsx), so the same rows look the same on both pages. */
-const BTN = "rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
-const CARD = "min-w-0 rounded-xl border border-border/60 bg-card/50 p-4";
+const BTN =
+	"lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
+const BTN_PRIMARY =
+	"lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-primary/50 bg-primary/15 px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-primary/25 disabled:pointer-events-none disabled:opacity-50";
+const CARD = "min-w-0 rounded-2xl border border-border/60 bg-card/50 p-5";
 
 /** "15 days to the exam", "exam today", "exam passed", or nothing without a date. Pure. */
 export function examDaysLine(daysLeft: number | undefined): string | null {
@@ -28,56 +30,111 @@ export function examDaysLine(daysLeft: number | undefined): string | null {
 	return daysLeft === 1 ? "1 day to the exam" : `${daysLeft} days to the exam`;
 }
 
-export function TodayPage({ initial }: { initial: TodayCourse[] }) {
-	const router = useRouter();
-	const courses = useTodayCourses(initial) ?? initial;
-	const { busy, startReview } = useStartReview();
+export function TodayPage({ initial }: { initial: TodayOverview }) {
+	const overview = useTodayOverview(initial) ?? initial;
+	const { courses, upcoming } = overview;
+	const { busy: reviewBusy, startReview } = useStartReview();
+	const { busy: learnBusy, startLearn } = useStartLearn();
+	const busy = reviewBusy || learnBusy;
+
 	const count = todayItemCount(courses);
 	const done = todayDoneCount(courses);
+	const totalReviews = courses.reduce((sum, c) => sum + c.reviewDue, 0);
+	const totalLessons = courses.reduce((sum, c) => sum + c.lessons.length, 0);
+	const todayCourseIds = new Set(courses.map((c) => c.courseId));
+	const caughtUp = upcoming.filter((c) => !todayCourseIds.has(c.courseId));
+
 	return (
-		<div className="relative h-dvh overflow-y-auto">
-			<header className="lh-drag z-10 bg-background/85 pb-2 pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur sm:sticky sm:top-0">
-				<div className="mx-auto flex max-w-5xl items-center gap-3 px-4 sm:px-6">
+		<div className="relative h-dvh overflow-y-auto [scrollbar-gutter:stable] bg-background text-foreground">
+			<header className="lh-drag sticky top-0 z-10 border-b border-border/60 bg-background/90 pb-2 pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
+				<div className="mx-auto flex min-h-[56px] max-w-5xl items-center gap-3 px-4 sm:px-6">
 					<SidebarToggle />
-					<h1 className="min-w-0 flex-1 font-title text-[30px] leading-tight">Today</h1>
+					<h1 className="min-w-0 flex-1 font-title text-[26px] leading-tight sm:text-[30px]">Today</h1>
 				</div>
 			</header>
-			<div className="mx-auto max-w-5xl px-4 pb-16 pt-4 sm:px-6" data-testid="today-page">
+
+			<div className="mx-auto max-w-5xl space-y-5 px-4 pb-[calc(3rem+var(--lh-safe-bottom))] pt-5 sm:px-6" data-testid="today-page">
+				{/* Daily Summary Header */}
+				<section className="flex flex-wrap items-center gap-2 rounded-2xl border border-border/60 bg-card/40 px-4 py-3" data-testid="today-summary">
+					<span className="text-xs font-medium text-muted-foreground">Today&apos;s plan:</span>
+					<span className="rounded-full border border-border/70 bg-background/60 px-2.5 py-0.5 text-xs tabular-nums text-foreground">
+						{totalReviews === 0 ? "0 reviews due" : `${totalReviews} review${totalReviews === 1 ? "" : "s"} due`}
+					</span>
+					<span className="rounded-full border border-border/70 bg-background/60 px-2.5 py-0.5 text-xs tabular-nums text-foreground">
+						{totalLessons === 0 ? "0 lessons" : `${totalLessons} lesson${totalLessons === 1 ? "" : "s"}`}
+					</span>
+					{done > 0 && (
+						<span className="inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-xs tabular-nums text-success">
+							<CheckIcon className="size-3" />
+							{done} done today
+						</span>
+					)}
+				</section>
+
+				{/* Actionable Courses for Today */}
 				{count === 0 && done === 0 ? (
-					<p className="text-sm text-muted-foreground" data-testid="today-empty">
-						Nothing to review or learn today. Open a course to practice or learn ahead.
-					</p>
+					<div className="rounded-2xl border border-border/60 bg-card/40 p-6 text-center" data-testid="today-empty">
+						<p className="font-prose text-base font-medium text-foreground">Nothing due right now</p>
+						<p className="mt-1 text-sm text-muted-foreground">
+							{caughtUp.length > 0
+								? "You're caught up for today. Check what's coming up this week below or open a course to get ahead."
+								: "You're caught up for today. Open a course to practice or learn ahead."}
+						</p>
+					</div>
 				) : (
 					<div className="grid items-start gap-4 md:grid-cols-2">
 						{courses.map((c) => {
 							const days = examDaysLine(c.daysLeft);
 							return (
 								<section key={c.courseId} className={CARD} data-testid={`today-course-${c.courseId}`}>
-									<div className="flex items-baseline justify-between gap-3">
-										<Link href={`/course/${c.courseId}`} className={cn(PAGE_HEAD, "min-w-0 truncate hover:underline")}>
-											{c.title}
-										</Link>
-										{days && <span className="shrink-0 text-xs text-muted-foreground">{days}</span>}
+									<div className="mb-3 flex items-start justify-between gap-3">
+										<div className="min-w-0 flex-1 space-y-1">
+											<Link href={`/course/${c.courseId}`} className="block truncate font-prose text-base font-semibold text-foreground hover:underline">
+												{c.title}
+											</Link>
+											{c.progress !== undefined && (
+												<div className="flex items-center gap-2">
+													<span className="h-1 w-20 overflow-hidden rounded-full bg-border/50" aria-hidden>
+														<span className="block h-full rounded-full bg-primary/80" style={{ width: `${Math.min(100, Math.max(0, c.progress))}%` }} />
+													</span>
+													<span className="text-[11px] tabular-nums text-muted-foreground">{c.progress}%</span>
+												</div>
+											)}
+										</div>
+										{days && (
+											<span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-background/60 px-2 py-0.5 text-[11px] text-muted-foreground">
+												<CalendarIcon className="size-3" />
+												{days}
+											</span>
+										)}
 									</div>
+
 									<div className="divide-y divide-border/50">
 										{c.reviewDue > 0 && (
-											<div className="flex items-center justify-between gap-2 py-2 text-sm" data-testid="today-review">
+											<div className="flex items-center justify-between gap-2 py-2.5 text-sm" data-testid="today-review">
 												<span className="flex items-center gap-2">
 													<span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: "var(--lh-due)" }} />
-													{c.reviewBatch < c.reviewDue ? `Review · ${c.reviewBatch} of ${c.reviewDue}` : `Review · ${c.reviewDue}`}
+													<span>{c.reviewBatch < c.reviewDue ? `Review · ${c.reviewBatch} of ${c.reviewDue}` : `Review · ${c.reviewDue}`}</span>
 												</span>
-												<button type="button" className={cn(BTN, "border-foreground/40 text-foreground")} disabled={busy} onClick={() => void startReview(c.courseId)}>
+												<button type="button" className={BTN_PRIMARY} disabled={busy} onClick={() => void startReview(c.courseId)}>
 													Start
 												</button>
 											</div>
 										)}
 										{c.lessons.map((l) => (
-											<div key={l.skillId} className="flex items-center justify-between gap-2 py-2 text-sm" data-testid="today-learn">
-												<span className="min-w-0 truncate">
-													{l.name}
-													{l.weight !== 1 && <span className={HEAD_COUNT}>w{l.weight}</span>}
+											<div key={l.skillId} className="flex items-center justify-between gap-2 py-2.5 text-sm" data-testid="today-learn">
+												<span className="flex min-w-0 items-center gap-2 truncate">
+													<span className="truncate">
+														<RichLine>{l.name}</RichLine>
+													</span>
+													{l.weight !== 1 && (
+														<span className={cn("shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] leading-none", l.weight === 3 ? "border-primary/40 bg-primary/10 text-primary" : "border-border/70 text-muted-foreground")}>
+															{priorityShort(l.weight)}
+														</span>
+													)}
 												</span>
-												<button type="button" className={BTN} onClick={() => router.push(`/course/${c.courseId}?learn=${encodeURIComponent(l.skillId)}`)}>
+												<button type="button" className={BTN} disabled={busy} onClick={() => void startLearn(c.courseId, l.skillId)}>
+													<SparklesIcon className="size-3 shrink-0" />
 													Learn
 												</button>
 											</div>
@@ -85,16 +142,15 @@ export function TodayPage({ initial }: { initial: TodayCourse[] }) {
 										{c.reviewDue === 0 && c.reviewDoneToday && (
 											<div className="flex items-center justify-between gap-2 py-2 text-sm text-muted-foreground" data-testid="today-review-done">
 												<span className="line-through">Review</span>
-												<CheckIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Done" />
+												<CheckIcon className="size-3.5 shrink-0 text-success" aria-label="Done" />
 											</div>
 										)}
 										{(c.doneLessons ?? []).map((l) => (
 											<div key={l.skillId} className="flex items-center justify-between gap-2 py-2 text-sm text-muted-foreground" data-testid="today-learn-done">
 												<span className="min-w-0 truncate line-through">
-													{l.name}
-													{l.weight !== 1 && <span className={HEAD_COUNT}>w{l.weight}</span>}
+													<RichLine>{l.name}</RichLine>
 												</span>
-												<CheckIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Done" />
+												<CheckIcon className="size-3.5 shrink-0 text-success" aria-label="Done" />
 											</div>
 										))}
 									</div>
@@ -102,6 +158,65 @@ export function TodayPage({ initial }: { initial: TodayCourse[] }) {
 							);
 						})}
 					</div>
+				)}
+
+				{/* Coming up this week (caught-up active courses only — no duplicates of Today cards) */}
+				{caughtUp.length > 0 && (
+					<section className="space-y-3" data-testid="today-upcoming">
+						<h2 className="text-sm font-medium text-muted-foreground">
+							Coming up this week
+						</h2>
+						<div className="grid gap-3 md:grid-cols-2">
+							{caughtUp.map((c) => {
+								const days = examDaysLine(c.daysLeft);
+								return (
+									<div key={c.courseId} className="flex flex-col gap-3 rounded-xl border border-border/60 bg-card/40 p-4" data-testid={`today-upcoming-${c.courseId}`}>
+										<div className="flex items-start justify-between gap-2">
+											<div className="min-w-0 flex-1">
+												<Link href={`/course/${c.courseId}`} className="block truncate font-prose text-sm font-semibold text-foreground hover:underline">
+													{c.title}
+												</Link>
+												<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+													<span className="tabular-nums">{c.known}/{c.total} known</span>
+													{c.dueThisWeek > 0 && (
+														<span className="rounded-full border border-border/70 bg-background/60 px-2 py-0.5 text-[10px] leading-none text-foreground">
+															{c.dueThisWeek} due this week
+														</span>
+													)}
+													{days && <span>{days}</span>}
+												</div>
+											</div>
+											<span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{c.progress}%</span>
+										</div>
+
+										<span className="block h-1.5 w-full overflow-hidden rounded-full bg-border/50" aria-hidden>
+											<span className="block h-full rounded-full bg-primary/80" style={{ width: `${Math.min(100, Math.max(0, c.progress))}%` }} />
+										</span>
+
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<Link href={`/course/${c.courseId}`} className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+												Open course
+											</Link>
+											{c.nextSkill && (
+												<button
+													type="button"
+													disabled={busy}
+													data-testid={`today-ahead-${c.courseId}`}
+													onClick={() => void startLearn(c.courseId, c.nextSkill!.skillId)}
+													className={cn(BTN, "max-w-full")}
+												>
+													<span className="inline-flex min-w-0 max-w-full items-center gap-1">
+														<span className="shrink-0">Get ahead:</span>
+														<RichLine className="min-w-0 truncate">{c.nextSkill.name}</RichLine>
+													</span>
+												</button>
+											)}
+										</div>
+									</div>
+								);
+							})}
+						</div>
+					</section>
 				)}
 			</div>
 		</div>

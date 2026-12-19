@@ -53,10 +53,31 @@ const READ_DOT: Record<LectureNoteItem["read"], { label: string; dot: string } |
 	error: { label: "Could not be read to text", dot: "bg-error" },
 };
 
-export function LectureNotesRow({ courseId }: { courseId: string }) {
+export function LectureNotesRow({
+	courseId,
+	layout = "strip",
+	createSignal = 0,
+	headless = false,
+}: {
+	courseId: string;
+	/** "strip": horizontal scroll row; "grid": responsive multi-column grid (Materials & Notes tab). */
+	layout?: "strip" | "grid";
+	/** Increment to open the New lecture note dialog externally (e.g. Overview quick action). */
+	createSignal?: number;
+	/** Render only the dialogs & open canvas (for ?notes=<id> deep links / external + New note trigger). */
+	headless?: boolean;
+}) {
 	const [notes, setNotes] = useState<LectureNoteItem[] | null>(null);
 	const [openId, setOpenId] = useOpenNote();
 	const [dialog, setDialog] = useState<{ kind: "create" } | { kind: "edit"; note: LectureNoteItem } | null>(null);
+	const lastCreateSignal = useRef(createSignal);
+
+	useEffect(() => {
+		if (createSignal > lastCreateSignal.current) {
+			lastCreateSignal.current = createSignal;
+			setDialog({ kind: "create" });
+		}
+	}, [createSignal]);
 
 	const refresh = useCallback(() => {
 		void fetchLectureNotes(courseId).then(setNotes);
@@ -72,52 +93,64 @@ export function LectureNotesRow({ courseId }: { courseId: string }) {
 	}, [hub, refresh]);
 
 	const count = notes?.length ?? 0;
+	const cardClass = layout === "grid" ? "min-w-0" : CARD_W;
 	return (
-		<section data-testid="course-lecture-notes" className="min-w-0">
-			<h2 className={PAGE_HEAD}>
-				Lecture notes
-				{count > 0 && <span className={HEAD_COUNT}>{count}</span>}
-			</h2>
-			<div data-testid="lecture-notes-strip" className="lh-no-scrollbar -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-1">
-				<button
-					type="button"
-					data-testid="lecture-note-new"
-					aria-label="New lecture note"
-					onClick={() => setDialog({ kind: "create" })}
-					className={cn(CARD_W, "lh-touch flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground")}
-				>
-					<PlusIcon className="size-6" />
-					<span className="text-xs">New note</span>
-				</button>
-				{(notes ?? []).map((n) => (
-					<div key={n.id} data-testid="lecture-note-card" className={cn(CARD_W, "group relative")}>
-						<button type="button" onClick={() => setOpenId(n.id)} className="block w-full text-left">
-							<div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-border/60 bg-white">
-								{READ_DOT[n.read] && <span data-testid="lecture-note-read" data-read={n.read} title={READ_DOT[n.read]!.label} className={cn("absolute bottom-1.5 right-1.5 size-2.5 rounded-full ring-2 ring-white", READ_DOT[n.read]!.dot)} />}
-								{n.inkAt > 0 ? (
-									// eslint-disable-next-line @next/next/no-img-element
-									<img src={thumbnailUrl(courseId, n.id, n.inkAt)} alt="" loading="lazy" className="size-full object-cover" />
-								) : (
-									<div className="grid size-full place-items-center text-muted-foreground/50">
-										<PencilLineIcon className="size-6" />
-									</div>
-								)}
-							</div>
-							<div className="mt-1.5 line-clamp-2 text-sm font-medium leading-snug text-foreground">{n.title}</div>
-							{!titleShowsDate(n) && <div className="text-xs tabular-nums text-muted-foreground">{n.date}</div>}
-						</button>
+		<section data-testid="course-lecture-notes" className={headless ? "contents" : "min-w-0"}>
+			{!headless && (
+				<>
+					<h2 className={PAGE_HEAD}>
+						Lecture notes
+						{count > 0 && <span className={HEAD_COUNT}>{count}</span>}
+					</h2>
+					<div
+						data-testid={layout === "grid" ? "lecture-notes-grid" : "lecture-notes-strip"}
+						className={
+							layout === "grid"
+								? "grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4"
+								: "lh-no-scrollbar -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-1"
+						}
+					>
 						<button
 							type="button"
-							data-testid="lecture-note-edit"
-							aria-label={`Edit ${n.title}`}
-							onClick={() => setDialog({ kind: "edit", note: n })}
-							className="lh-touch absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-background/85 text-muted-foreground shadow-sm hover:text-foreground"
+							data-testid="lecture-note-new"
+							aria-label="New lecture note"
+							onClick={() => setDialog({ kind: "create" })}
+							className={cn(cardClass, "lh-touch flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground")}
 						>
-							<MoreHorizontalIcon className="size-4" />
+							<PlusIcon className="size-6" />
+							<span className="text-xs">New note</span>
 						</button>
+						{(notes ?? []).map((n) => (
+							<div key={n.id} data-testid="lecture-note-card" className={cn(cardClass, "group relative")}>
+								<button type="button" onClick={() => setOpenId(n.id)} className="block w-full text-left">
+									<div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border/60 bg-white">
+										{READ_DOT[n.read] && <span data-testid="lecture-note-read" data-read={n.read} title={READ_DOT[n.read]!.label} className={cn("absolute bottom-1.5 right-1.5 size-2.5 rounded-full ring-2 ring-white", READ_DOT[n.read]!.dot)} />}
+										{n.inkAt > 0 ? (
+											// eslint-disable-next-line @next/next/no-img-element
+											<img src={thumbnailUrl(courseId, n.id, n.inkAt)} alt="" loading="lazy" className="size-full object-cover" />
+										) : (
+											<div className="grid size-full place-items-center text-muted-foreground/50">
+												<PencilLineIcon className="size-6" />
+											</div>
+										)}
+									</div>
+									<div className="mt-1.5 line-clamp-2 text-sm font-medium leading-snug text-foreground">{n.title}</div>
+									{!titleShowsDate(n) && <div className="text-xs tabular-nums text-muted-foreground">{n.date}</div>}
+								</button>
+								<button
+									type="button"
+									data-testid="lecture-note-edit"
+									aria-label={`Edit ${n.title}`}
+									onClick={() => setDialog({ kind: "edit", note: n })}
+									className="lh-touch absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-background/85 text-muted-foreground shadow-sm hover:text-foreground"
+								>
+									<MoreHorizontalIcon className="size-4" />
+								</button>
+							</div>
+						))}
 					</div>
-				))}
-			</div>
+				</>
+			)}
 			{dialog && (
 				<NoteDialog
 					courseId={courseId}

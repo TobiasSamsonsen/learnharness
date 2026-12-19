@@ -1,13 +1,12 @@
 /**
- * The sidebar's Today list (src/server/courses.ts todayCourses, owner 2026-11-13).
+ * The sidebar's Today list and /today overview (src/server/courses.ts todayOverview).
  *
- *   GET → { courses: TodayCourse[] }: the active courses with something to do, soonest exam first, each with its due
- *         reviews and the lessons to take today.
+ *   GET → { courses: TodayCourse[], upcoming: TodayUpcomingCourse[], totalActive: number }
  */
-import { todayCourses } from "@/src/server";
+import { todayOverview } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-	return Response.json({ courses: todayCourses() });
+	return Response.json(todayOverview());
 }

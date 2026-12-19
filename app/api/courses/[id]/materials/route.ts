@@ -5,7 +5,7 @@
  *   GET  → { materials: LessonMaterial[] }
  *   POST multipart "file" fields, or JSON { url } → { materials: [...added] }
  */
-import { addLinkMaterial, addUploadedMaterial, listMaterials, stores } from "@/src/server";
+import { addLinkMaterial, addUploadedMaterial, listMaterials, scheduleAutoWeigh, stores } from "@/src/server";
 import { UNREADABLE_UPLOAD, type LessonMaterial } from "@/src/core";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 		const body = (await req.json().catch(() => null)) as { url?: unknown } | null;
 		if (typeof body?.url !== "string") return Response.json({ error: "Body must be {url: string}" }, { status: 400 });
 		const result = await addLinkMaterial(id, body.url);
+		if (result.ok) scheduleAutoWeigh(id);
 		return result.ok
 			? Response.json({ materials: [result.value] }, { status: 201 })
 			: Response.json({ error: result.error }, { status: result.status });
@@ -36,8 +37,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 	const added: LessonMaterial[] = [];
 	for (const file of files) {
 		const result = addUploadedMaterial(id, { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
-		if (!result.ok) return Response.json({ error: result.error, materials: added }, { status: result.status });
+		if (!result.ok) {
+			if (added.length > 0) scheduleAutoWeigh(id);
+			return Response.json({ error: result.error, materials: added }, { status: result.status });
+		}
 		added.push(result.value);
 	}
+	if (added.length > 0) scheduleAutoWeigh(id);
 	return Response.json({ materials: added }, { status: 201 });
 }

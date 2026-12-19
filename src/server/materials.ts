@@ -347,6 +347,13 @@ export function indexMaterialsNow(ownerId: string): Result<{ queued: number }> {
 	return { ok: true, value: { queued: queueDigestsNow(ownerId, listMaterials(ownerId), materialStore, () => digestModel(ownerId)) } };
 }
 
+/** Fail-soft catch-up: queue any ready local PDFs of a course that lack a digest yet. */
+export function queueMissingCourseDigests(courseId: string): boolean {
+	if (!ownerExists(courseId) || !digestModel(courseId)) return false;
+	queueMissingDigests(courseId, listMaterials(courseId), stores.materialStore, () => digestModel(courseId));
+	return true;
+}
+
 /** Retry reading one failed material whose original file is stored locally. */
 export function retryMaterial(chatId: string, id: string): Result<LessonMaterial> {
 	if (!ownerExists(chatId)) return { ok: false, status: 404, error: "Unknown chat or course" };

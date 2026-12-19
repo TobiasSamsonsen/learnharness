@@ -28,6 +28,7 @@ import {
 	setCourseFolder,
 	setCourseLanguage,
 	setCourseNote,
+	setCourseOnboardingCompleted,
 	setCoursePace,
 	setCourseSkillWeights,
 } from "@/src/server";
@@ -43,18 +44,31 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
 	const { id } = await params;
-	const body = (await req.json().catch(() => null)) as { title?: unknown; note?: unknown; language?: unknown; pace?: unknown; examDate?: unknown; weights?: unknown; folder?: unknown } | null;
+	const body = (await req.json().catch(() => null)) as {
+		title?: unknown;
+		note?: unknown;
+		language?: unknown;
+		pace?: unknown;
+		examDate?: unknown;
+		weights?: unknown;
+		folder?: unknown;
+		onboardingCompleted?: unknown;
+	} | null;
 	const hasNote = body?.note !== undefined;
 	const hasLanguage = body?.language !== undefined;
 	const hasPace = body?.pace !== undefined;
 	const hasExamDate = body?.examDate !== undefined;
 	const hasWeights = body?.weights !== undefined;
 	const hasFolder = body?.folder !== undefined;
+	const hasOnboarding = body?.onboardingCompleted !== undefined;
 	// A body with none of the other fields keeps the original rejection (a rename needs a title).
-	if (body?.title !== undefined || (!hasNote && !hasLanguage && !hasPace && !hasExamDate && !hasWeights && !hasFolder)) {
+	if (body?.title !== undefined || (!hasNote && !hasLanguage && !hasPace && !hasExamDate && !hasWeights && !hasFolder && !hasOnboarding)) {
 		if (typeof body?.title !== "string" || body.title.trim() === "") {
 			return Response.json({ error: "title must be a non-empty string" }, { status: 400 });
 		}
+	}
+	if (hasOnboarding && typeof body?.onboardingCompleted !== "boolean") {
+		return Response.json({ error: "onboardingCompleted must be a boolean" }, { status: 400 });
 	}
 	let note: string | undefined;
 	if (hasNote) {
@@ -97,6 +111,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 	if (hasPace && (typeof body?.title !== "string" || course)) course = setCoursePace(id, pace);
 	if (hasExamDate && (typeof body?.title !== "string" || course)) course = setCourseExamDate(id, examDate);
 	if (hasFolder && (typeof body?.title !== "string" || course)) course = setCourseFolder(id, folder);
+	if (hasOnboarding && (typeof body?.title !== "string" || course)) course = setCourseOnboardingCompleted(id, body.onboardingCompleted as boolean);
 	if (weights) {
 		const set = setCourseSkillWeights(id, weights);
 		if (!set.ok) return Response.json({ error: set.error }, { status: set.status });
@@ -110,6 +125,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 				...(course.pace ? { pace: course.pace } : {}),
 				...(course.examDate ? { examDate: course.examDate } : {}),
 				...(course.folder ? { folder: course.folder } : {}),
+				...(course.onboardingCompleted !== undefined ? { onboardingCompleted: course.onboardingCompleted } : {}),
 			})
 		: Response.json({ error: "Unknown course" }, { status: 404 });
 }

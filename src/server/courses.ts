@@ -20,6 +20,8 @@ import type {
 	MissedProblemView,
 	Skill,
 	TodayCourse,
+	TodayOverview,
+	TodayUpcomingCourse,
 } from "../core/contracts.ts";
 import { FOLDER_NAME_MAX, canonicalFolderName, normalizeFolderName, removeFolderChanges, renameFolderChanges } from "../core/course-folders.ts";
 import {
@@ -94,6 +96,7 @@ import {
 	coverageGlossary,
 	coverageView,
 	draftUnassigned,
+	hasUnassignedCoreTerms,
 	leftAtApprovalReason,
 	lessonCoverage,
 	listedVocabularyFor,
@@ -103,6 +106,7 @@ import {
 } from "./course-vocabulary.ts";
 import { stampNewSession } from "./chats.ts";
 import { removeCourseLectureNotes } from "./lecture-notes.ts";
+import { onDigestBatchComplete } from "./material-digest-run.ts";
 import { listMaterials, removeMaterial, waitForMaterials } from "./materials.ts";
 import { effectiveSettings, stores } from "./stores.ts";
 
@@ -427,6 +431,7 @@ export function listCourseSummaries(): CourseSummary[] {
 	const courses = stores.courseStore.listCourses().map(healOrphanDraft);
 	if (courses.length === 0) return [];
 	const ctx = readContext();
+	const coursesWithSessions = new Set(stores.chatStore.listChats().flatMap((c) => (c.course ? [c.course.courseId] : [])));
 	return courses.map((course) => {
 		const p = partitionOf(course, ctx);
 		return {
@@ -443,6 +448,7 @@ export function listCourseSummaries(): CourseSummary[] {
 			needsReview: p.review.length,
 			...(course.examDate ? { examDate: course.examDate } : {}),
 			...(course.folder ? { folder: course.folder } : {}),
+			onboardingCompleted: course.onboardingCompleted === true || (course.status === "active" && coursesWithSessions.has(course.id)),
 		};
 	});
 }
@@ -538,39 +544,102 @@ function examReviewScoreOf(course: CourseRecord, p: SkillPartition, ctx: ReadCon
 	};
 }
 
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function dueThisWeekCount(p: SkillPartition, now: number): number {
+	let count = 0;
+	for (const id of p.order) {
+		const s = p.states.get(id);
+		if (!s?.learned || !s.state) continue;
+		const ra = reviewAt(s.state);
+		if (s.needsReview || ra <= now) continue;
+		if (ra - now <= WEEK_MS) count++;
+	}
+	return count;
+}
+
+function progressOfPartition(p: SkillPartition): number {
+	return courseProgressPercent(p.order.map((id) => {
+		const state = p.states.get(id)?.state;
+		return state ? understandingOf(state) : 0;
+	}));
+}
+
+/** Daily study overview (GET /api/today): today's actionable courses plus active upcoming-week summaries. */
+export function todayOverview(): TodayOverview {
+	const courses = stores.courseStore.listCourses().filter((c) => c.status === "active" && c.skills.length > 0);
+	if (courses.length === 0) return { courses: [], upcoming: [], totalActive: 0 };
+	const ctx = readContext();
+	const todayOut: Array<TodayCourse & { updatedAt: string }> = [];
+	const upcomingOut: Array<TodayUpcomingCourse & { updatedAt: string }> = [];
+	for (const course of courses) {
+		const p = partitionOf(course, ctx);
+		const { plan, nextUp } = examPlanOf(course, p, ctx);
+		const doneLessons = plan.doneLessons ?? [];
+		const dueThisWeek = dueThisWeekCount(p, ctx.now);
+		const known = p.known.length;
+		const total = p.order.length;
+		const progress = progressOfPartition(p);
+		const hasToday = !(plan.reviewDue === 0 && plan.lessons.length === 0 && !plan.reviewDoneToday && doneLessons.length === 0);
+		if (hasToday) {
+			const weights = sanitizeWeights(course.skillWeights);
+			todayOut.push({
+				courseId: course.id,
+				title: course.title,
+				...(plan.examDate ? { examDate: plan.examDate } : {}),
+				...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
+				reviewDue: plan.reviewDue,
+				reviewBatch: plan.reviewBatch,
+				...(plan.reviewDoneToday ? { reviewDoneToday: true } : {}),
+				lessons: plan.lessons.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) })),
+				...(doneLessons.length > 0 ? { doneLessons: doneLessons.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) })) } : {}),
+				dueThisWeek,
+				known,
+				total,
+				progress,
+				updatedAt: course.updatedAt,
+			});
+		}
+		if (!hasToday) {
+			const firstNextId = nextUp[0];
+			const nextSkill = firstNextId ? { skillId: firstNextId, name: ctx.skills.get(firstNextId)?.name ?? firstNextId } : undefined;
+			upcomingOut.push({
+				courseId: course.id,
+				title: course.title,
+				...(plan.examDate ? { examDate: plan.examDate } : {}),
+				...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
+				dueThisWeek,
+				known,
+				total,
+				progress,
+				...(nextSkill ? { nextSkill } : {}),
+				updatedAt: course.updatedAt,
+			});
+		}
+	}
+	const isUpcomingExam = (c: { daysLeft?: number }): boolean => c.daysLeft !== undefined && c.daysLeft >= 0;
+	todayOut.sort((a, b) => {
+		if (isUpcomingExam(a) !== isUpcomingExam(b)) return isUpcomingExam(a) ? -1 : 1;
+		if (isUpcomingExam(a) && isUpcomingExam(b)) return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
+		return b.updatedAt.localeCompare(a.updatedAt);
+	});
+	upcomingOut.sort((a, b) => {
+		if (isUpcomingExam(a) !== isUpcomingExam(b)) return isUpcomingExam(a) ? -1 : 1;
+		if (isUpcomingExam(a) && isUpcomingExam(b)) return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
+		if (a.dueThisWeek !== b.dueThisWeek) return b.dueThisWeek - a.dueThisWeek;
+		return b.updatedAt.localeCompare(a.updatedAt);
+	});
+	return {
+		courses: todayOut.map(({ updatedAt: _updatedAt, ...rest }) => rest),
+		upcoming: upcomingOut.map(({ updatedAt: _updatedAt, ...rest }) => rest),
+		totalActive: courses.length,
+	};
+}
+
 /** The sidebar's Today list (GET /api/today, owner 2026-11-13): per active course with something to do, the reviews
  *  that are due and the lessons to take today. Courses with the soonest exam first, then the rest by recent use. */
 export function todayCourses(): TodayCourse[] {
-	const courses = stores.courseStore.listCourses().filter((c) => c.status === "active" && c.skills.length > 0);
-	if (courses.length === 0) return [];
-	const ctx = readContext();
-	const out: Array<TodayCourse & { updatedAt: string }> = [];
-	for (const course of courses) {
-		const p = partitionOf(course, ctx);
-		const { plan } = examPlanOf(course, p, ctx);
-		const doneLessons = plan.doneLessons ?? [];
-		if (plan.reviewDue === 0 && plan.lessons.length === 0 && !plan.reviewDoneToday && doneLessons.length === 0) continue;
-		const weights = sanitizeWeights(course.skillWeights);
-		out.push({
-			courseId: course.id,
-			title: course.title,
-			...(plan.examDate ? { examDate: plan.examDate } : {}),
-			...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
-			reviewDue: plan.reviewDue,
-			reviewBatch: plan.reviewBatch,
-			...(plan.reviewDoneToday ? { reviewDoneToday: true } : {}),
-			lessons: plan.lessons.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) })),
-			...(doneLessons.length > 0 ? { doneLessons: doneLessons.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) })) } : {}),
-			updatedAt: course.updatedAt,
-		});
-	}
-	const upcoming = (c: TodayCourse): boolean => c.daysLeft !== undefined && c.daysLeft >= 0;
-	out.sort((a, b) => {
-		if (upcoming(a) !== upcoming(b)) return upcoming(a) ? -1 : 1;
-		if (upcoming(a) && upcoming(b)) return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
-		return b.updatedAt.localeCompare(a.updatedAt);
-	});
-	return out.map(({ updatedAt: _updatedAt, ...rest }) => rest);
+	return todayOverview().courses;
 }
 
 export function courseView(courseId: string): CourseView | null {
@@ -659,10 +728,41 @@ function courseLanguage(course: CourseRecord): LessonLanguage {
 	return course.language ?? stores.settingsStore.readSettings()?.general?.language ?? DEFAULT_LESSON_LANGUAGE;
 }
 
-/** A new course, stamped with the default language (fork addition, 2026-11-02). */
-export function createCourse(title: string): CourseRecord {
+/** A new course, stamped with the chosen (or default) language and optional onboarding settings. */
+export function createCourse(
+	title: string,
+	opts?: { language?: LessonLanguage; folder?: string; examDate?: string; pace?: Pace },
+): CourseRecord {
 	const created = stores.courseStore.createCourse(title);
-	return stores.courseStore.updateCourse(created.id, { language: courseLanguage(created) }) ?? created;
+	const folder =
+		opts?.folder === undefined
+			? undefined
+			: canonicalFolderName(opts.folder, stores.courseStore.listCourses().flatMap((c) => (c.folder ? [c.folder] : [])));
+	const patch: Partial<Omit<CourseRecord, "id" | "createdAt">> = {
+		language: opts?.language ?? courseLanguage(created),
+		...(folder !== undefined ? { folder } : {}),
+		...(opts?.examDate !== undefined ? { examDate: opts.examDate } : {}),
+		...(opts?.pace !== undefined ? { pace: opts.pace } : {}),
+	};
+	return stores.courseStore.updateCourse(created.id, patch) ?? created;
+}
+
+/** Persist whether the course's onboarding wizard is complete (syncs across devices). */
+export function setCourseOnboardingCompleted(courseId: string, completed: boolean): CourseRecord | null {
+	return stores.courseStore.updateCourse(courseId, { onboardingCompleted: completed });
+}
+
+/** Discard a pending skill-map draft (e.g. when cancelling a re-draft on an active course). */
+export function discardCourseDraft(courseId: string): Result<CourseRecord> {
+	const course = stores.courseStore.getCourse(courseId);
+	if (!course) return { ok: false, status: 404, error: "Unknown course" };
+	if (draftRuns().has(courseId)) return { ok: false, status: 409, error: "The skill map is still being drafted" };
+	const updated = stores.courseStore.updateCourse(courseId, {
+		draft: undefined,
+		status: course.skills.length > 0 ? "active" : "new",
+		error: undefined,
+	})!;
+	return { ok: true, value: updated };
 }
 
 /** Set a course's language: read by its next draft and stamped on the sessions started from it. */
@@ -754,6 +854,14 @@ export function setCourseNote(courseId: string, note: string | undefined): Cours
  *  graph (shared, with their history); its sessions stay, unlabelled. */
 export function deleteCourse(courseId: string): boolean {
 	if (!stores.courseStore.getCourse(courseId)) return false;
+	const timer = autoWeighTimers().get(courseId);
+	if (timer) clearTimeout(timer);
+	autoWeighTimers().delete(courseId);
+	autoWeighPending().delete(courseId);
+	const termMapTimer = autoTermMapTimers().get(courseId);
+	if (termMapTimer) clearTimeout(termMapTimer);
+	autoTermMapTimers().delete(courseId);
+	autoTermMapPending().delete(courseId);
 	draftRuns().get(courseId)?.abort();
 	weighRuns().get(courseId)?.abort();
 	abortCourseTermMapping(courseId);
@@ -785,10 +893,39 @@ export function courseDrafting(courseId: string): boolean {
 // ─── weighing by exams (owner, 2026-11-13 — agent/subagents/exam-weigher.ts) ─
 
 const WEIGH_KEY = Symbol.for("lh.courseWeighRuns");
+const AUTO_WEIGH_TIMERS_KEY = Symbol.for("lh.courseAutoWeighTimers");
+const AUTO_WEIGH_PENDING_KEY = Symbol.for("lh.courseAutoWeighPending");
+const AUTO_TERM_MAP_TIMERS_KEY = Symbol.for("lh.courseAutoTermMapTimers");
+const AUTO_TERM_MAP_PENDING_KEY = Symbol.for("lh.courseAutoTermMapPending");
+
+function autoTermMapTimers(): Map<string, ReturnType<typeof setTimeout>> {
+	const g = globalThis as Record<symbol, Map<string, ReturnType<typeof setTimeout>> | undefined>;
+	g[AUTO_TERM_MAP_TIMERS_KEY] ??= new Map();
+	return g[AUTO_TERM_MAP_TIMERS_KEY];
+}
+
+function autoTermMapPending(): Set<string> {
+	const g = globalThis as Record<symbol, Set<string> | undefined>;
+	g[AUTO_TERM_MAP_PENDING_KEY] ??= new Set();
+	return g[AUTO_TERM_MAP_PENDING_KEY];
+}
+
 function weighRuns(): Map<string, AbortController> {
 	const g = globalThis as Record<symbol, Map<string, AbortController> | undefined>;
 	g[WEIGH_KEY] ??= new Map();
 	return g[WEIGH_KEY];
+}
+
+function autoWeighTimers(): Map<string, ReturnType<typeof setTimeout>> {
+	const g = globalThis as Record<symbol, Map<string, ReturnType<typeof setTimeout>> | undefined>;
+	g[AUTO_WEIGH_TIMERS_KEY] ??= new Map();
+	return g[AUTO_WEIGH_TIMERS_KEY];
+}
+
+function autoWeighPending(): Set<string> {
+	const g = globalThis as Record<symbol, Set<string> | undefined>;
+	g[AUTO_WEIGH_PENDING_KEY] ??= new Set();
+	return g[AUTO_WEIGH_PENDING_KEY];
 }
 
 /** How many weighing passes are running (the idle check reads this, so the Android shell does not rest the server mid-pass). */
@@ -801,6 +938,39 @@ export function courseWeighing(courseId: string): boolean {
 	return weighRuns().has(courseId);
 }
 
+/** Fail-soft automatic exam weighing: coalesces rapid uploads and skips silently when no planner model is configured. */
+export function scheduleAutoWeigh(courseId: string, opts?: { delayMs?: number }): boolean {
+	const course = stores.courseStore.getCourse(courseId);
+	if (!course || course.status !== "active" || course.skills.length === 0) return false;
+	if (listMaterials(courseId).length === 0) return false;
+	if (!resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings())) return false;
+	const timers = autoWeighTimers();
+	const prev = timers.get(courseId);
+	if (prev) clearTimeout(prev);
+	timers.delete(courseId);
+	const trigger = () => {
+		timers.delete(courseId);
+		const fresh = stores.courseStore.getCourse(courseId);
+		if (!fresh || fresh.status !== "active" || fresh.skills.length === 0) return;
+		if (listMaterials(courseId).length === 0) return;
+		if (!resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings())) return;
+		if (weighRuns().has(courseId)) {
+			autoWeighPending().add(courseId);
+			return;
+		}
+		startCourseWeighing(courseId);
+	};
+	const delay = opts?.delayMs ?? 350;
+	if (delay <= 0) {
+		trigger();
+		return true;
+	}
+	const timer = setTimeout(trigger, delay);
+	if (typeof timer.unref === "function") timer.unref();
+	timers.set(courseId, timer);
+	return true;
+}
+
 /** Start the "Weigh by exams" pass. Returns at once; the run writes the weights on the record and announces it. */
 export function startCourseWeighing(courseId: string): Result<CourseRecord> {
 	const course = stores.courseStore.getCourse(courseId);
@@ -811,7 +981,15 @@ export function startCourseWeighing(courseId: string): Result<CourseRecord> {
 	const controller = new AbortController();
 	weighRuns().set(courseId, controller);
 	const updated = stores.courseStore.updateCourse(courseId, { weightsError: undefined })!;
-	void runWeigh(courseId, controller).finally(() => weighRuns().delete(courseId));
+	void runWeigh(courseId, controller).finally(() => {
+		weighRuns().delete(courseId);
+		if (autoWeighPending().delete(courseId)) {
+			const fresh = stores.courseStore.getCourse(courseId);
+			if (fresh && fresh.status === "active" && fresh.skills.length > 0 && listMaterials(courseId).length > 0) {
+				startCourseWeighing(courseId);
+			}
+		}
+	});
 	return { ok: true, value: updated };
 }
 
@@ -1044,6 +1222,54 @@ export function approveCourse(courseId: string, opts: { leaveUnassigned?: boolea
 	stores.skillStore.appendSkillLines(lines);
 	const updated = stores.courseStore.updateCourse(courseId, { skills: skillIds, draft: undefined, status: "active", error: undefined, ...(coverage ? { coverage } : {}) })!;
 	return { ok: true, value: updated };
+}
+
+/** Fail-soft automatic term mapping: coalesces digest completions and skips silently when unconfigured or nothing is unassigned. */
+export function scheduleAutoTermMap(courseId: string, opts?: { delayMs?: number }): boolean {
+	const course = stores.courseStore.getCourse(courseId);
+	if (!course || course.status !== "active" || course.skills.length === 0) return false;
+	if (draftRuns().has(courseId)) return false;
+	if (!resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings())) return false;
+	if (!hasUnassignedCoreTerms(course)) return false;
+	const timers = autoTermMapTimers();
+	const prev = timers.get(courseId);
+	if (prev) clearTimeout(prev);
+	timers.delete(courseId);
+	const trigger = () => {
+		timers.delete(courseId);
+		const fresh = stores.courseStore.getCourse(courseId);
+		if (!fresh || fresh.status !== "active" || fresh.skills.length === 0) return;
+		if (draftRuns().has(courseId)) return;
+		if (!resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings())) return;
+		if (!hasUnassignedCoreTerms(fresh)) return;
+		if (courseTermMapping(courseId)) {
+			autoTermMapPending().add(courseId);
+			return;
+		}
+		startCourseTermMapping(courseId, courseLanguage(fresh), "approved", {
+			onFinish: () => {
+				if (autoTermMapPending().delete(courseId)) scheduleAutoTermMap(courseId, { delayMs: 0 });
+			},
+		});
+	};
+	const delay = opts?.delayMs ?? 350;
+	if (delay <= 0) {
+		trigger();
+		return true;
+	}
+	const timer = setTimeout(trigger, delay);
+	if (typeof timer.unref === "function") timer.unref();
+	timers.set(courseId, timer);
+	return true;
+}
+
+const DIGEST_HOOK_KEY = Symbol.for("lh.courseAutoTermMapDigestHook");
+const gHook = globalThis as Record<symbol, boolean | undefined>;
+if (!gHook[DIGEST_HOOK_KEY]) {
+	gHook[DIGEST_HOOK_KEY] = true;
+	onDigestBatchComplete((ownerId) => {
+		scheduleAutoTermMap(ownerId);
+	});
 }
 
 /** "Map the class's terms" (WP5): the planner's mapping-only pass on the approved map, or on the pending draft

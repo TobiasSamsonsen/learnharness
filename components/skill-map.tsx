@@ -75,6 +75,7 @@ export function SkillMap({
 	statusOf,
 	focusIds,
 	fitted = false,
+	onSelectSkill,
 }: {
 	nodes: readonly LayoutNode[];
 	edges: ReadonlyArray<{ from: string; to: string }>;
@@ -83,6 +84,8 @@ export function SkillMap({
 	focusIds: readonly string[];
 	/** Open showing the whole map (the course page's Map view, 2026-11-14) instead of centered on `focusIds`. */
 	fitted?: boolean;
+	/** Optional callback when a skill node is tapped/clicked (pan drags are ignored). */
+	onSelectSkill?: (skillId: string) => void;
 }) {
 	const markerId = useId().replace(/[^a-zA-Z0-9-]/g, "");
 	// The real-font layout (upstream v0.7.0, #671): the hook measures the labels in the reading font; PlanLayoutProbe is its hidden probe.
@@ -158,7 +161,7 @@ export function SkillMap({
 
 	// Mouse drags; touch pans and pinches. Inline, one finger is the page's
 	// scroll and two fingers are the map's (the Ctrl+wheel analogue).
-	const { panning, handlers } = usePanZoomGestures({
+	const { panning, draggedRef, handlers } = usePanZoomGestures({
 		viewportRef,
 		view,
 		setView,
@@ -168,6 +171,19 @@ export function SkillMap({
 		},
 		touchPanNeedsTwo: !expanded,
 	});
+	const handleNodeClick = onSelectSkill
+		? (href: string, e: React.MouseEvent<Element>) => {
+				if (e.detail !== 0 && draggedRef.current) {
+					draggedRef.current = false;
+					e.preventDefault();
+					return;
+				}
+				if (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+				e.preventDefault();
+				const skillId = href.startsWith("#skill-") ? href.slice(7) : href;
+				onSelectSkill(skillId);
+			}
+		: undefined;
 	const stepZoom = (factor: number) => {
 		userAdjustedRef.current = true;
 		setView((v) => zoomedGraphView(v, factor, floor, { x: size.w / 2, y: size.h / 2 }, box, size));
@@ -210,7 +226,17 @@ export function SkillMap({
 						transition: panning || !settled ? "none" : "transform 180ms ease-out, opacity 160ms ease-out",
 					}}
 				>
-					<PlanDiagram layout={layout} nodes={nodes} edges={edges} statusOf={statusOf} markerId={markerId} pad={PAD} naturalSize />
+					<PlanDiagram
+						layout={layout}
+						nodes={nodes}
+						edges={edges}
+						statusOf={statusOf}
+						markerId={markerId}
+						pad={PAD}
+						naturalSize
+						nodeLink={onSelectSkill ? (id) => ({ href: `#skill-${id}`, label: "View details" }) : undefined}
+						onNodeClick={handleNodeClick}
+					/>
 				</div>
 				{/* Outside the pan/zoom transform: the probe measures the labels at the real font size (plan-block.tsx PlanLayoutProbe). */}
 				<PlanLayoutProbe probe={probe} />

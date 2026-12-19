@@ -105,6 +105,21 @@ interface OwnerBatch {
 	startedAt: number;
 	total: number;
 	done: number;
+	/** At least one PDF in this batch produced a digest. */
+	produced?: boolean;
+}
+
+const BATCH_LISTENERS = Symbol.for("lh.materialDigestBatchListeners");
+function batchListeners(): Set<(ownerId: string) => void> {
+	const g = globalThis as { [BATCH_LISTENERS]?: Set<(ownerId: string) => void> };
+	return (g[BATCH_LISTENERS] ??= new Set());
+}
+
+/** Notify when an owner's digest batch finishes with at least one digest produced. Returns an unsubscribe function. */
+export function onDigestBatchComplete(cb: (ownerId: string) => void): () => void {
+	const set = batchListeners();
+	set.add(cb);
+	return () => set.delete(cb);
 }
 
 interface DigestQueueState {
@@ -178,27 +193,43 @@ function pump(): void {
 	}
 	s.running = entry;
 	changed();
-	void runEntry(entry).finally(() => {
+	void runEntry(entry).then((produced) => {
 		const b = state().batches.get(entry.ownerId);
-		if (b) b.done++;
+		if (b) {
+			b.done++;
+			if (produced) b.produced = true;
+		}
+		const batchFinished = !state().waiting.some((e) => e.ownerId === entry.ownerId);
+		const shouldNotify = batchFinished && b?.produced === true && !entry.controller.signal.aborted;
 		state().running = null;
 		pruneBatches(state());
 		changed();
 		pump();
+		if (shouldNotify) {
+			for (const cb of [...batchListeners()]) {
+				try {
+					cb(entry.ownerId);
+				} catch (err) {
+					console.warn(`[materials] digest batch listener failed for ${entry.ownerId}: ${err instanceof Error ? err.message : String(err)}`);
+				}
+			}
+		}
 	});
 }
 
-async function runEntry(entry: DigestEntry): Promise<void> {
+async function runEntry(entry: DigestEntry): Promise<boolean> {
 	const base = entry.model();
 	const signal = entry.controller.signal;
-	if (!base || signal.aborted) return;
+	if (!base || signal.aborted) return false;
 	try {
-		await digestPdfMaterial(entry.ownerId, entry.material, entry.store, { ...base, abortSignal: signal }, (part) => {
+		const digest = await digestPdfMaterial(entry.ownerId, entry.material, entry.store, { ...base, abortSignal: signal }, (part) => {
 			entry.part = part;
 			changed();
 		});
+		return digest !== null;
 	} catch (err) {
 		if (!signal.aborted) console.warn(`[materials] indexing ${entry.material.name} failed: ${err instanceof Error ? err.message : String(err)}`);
+		return false;
 	}
 }
 

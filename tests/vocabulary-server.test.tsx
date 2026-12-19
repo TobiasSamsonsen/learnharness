@@ -310,15 +310,9 @@ describe("approval with a vocabulary proposal", () => {
 		assert.deepEqual(left.map((i) => [i.entryId, i.excluded]).sort(), [["t_Field", "left out at approval"], ["t_ideal", "left out at approval"], ["t_unit", "left out at approval"]]);
 	});
 
-	it("a draft without a proposal, when the live glossary has core terms, is an empty mapping (review 1, finding 4)", () => {
+	it("a draft without a proposal, when the live glossary has core terms, starts an empty mapping on edit and leaves unassigned at approval", () => {
 		const c = drafted(undefined);
-		// the draft review shows those entries with the same actions, and offers the mapping pass
-		const html = renderToStaticMarkup(<CourseBody data={{ ...courses.courseView(c.id)!, drafting: false }} busy={false} error={null} onDraft={() => {}} onApprove={() => {}} onStart={() => {}} materialCount={1} onCoverage={{ edit: () => {}, map: () => {}, approveLeaving: () => {} }} />);
-		assert.match(html, /data-testid="draft-coverage-empty"/);
-		assert.match(html, /data-testid="draft-coverage-map"[^>]*>Map the class&#x27;s terms</);
-		assert.match(html, /5 new terms are not assigned to a skill/);
-		assert.match(html, /data-testid="assign-t_ring"/);
-		// an edit on it starts the proposal; "leave unassigned" approves
+		// vocabulary UI is intentionally hidden from the course page; server/edit behavior remains intact
 		assert.ok(cov.editCourseCoverage(c.id, "draft", { action: "assign", key: "t_ring", skill: "s1" }).ok);
 		assert.equal(courseStore.getCourse(c.id)!.draft!.coverage!.items.length, 1);
 		const left = courses.approveCourse(c.id, { leaveUnassigned: true });
@@ -370,9 +364,6 @@ describe("approval with a vocabulary proposal", () => {
 		const live = new Set(record.skills);
 		assert.ok(record.coverage!.items.every((i) => (i.skills ?? []).every((s) => live.has(s))), "no stale skill id");
 		assert.deepEqual(record.coverage!.displaced!.map((d) => d.key).sort(), ["t_Field", "t_field"]);
-		const html = renderToStaticMarkup(<CourseBody data={{ ...courses.courseView(c.id)!, drafting: false }} busy={false} error={null} onDraft={() => {}} onApprove={() => {}} onStart={() => {}} materialCount={1} onCoverage={{ edit: () => {}, map: () => {}, approveLeaving: () => {} }} />);
-		assert.match(html, /data-testid="coverage-displaced"/);
-		assert.match(html, /data-testid="displaced-t_field"[^>]*><span[^>]*>field<\/span> — its skill is not in the new class map; assign it again/);
 	});
 });
 
@@ -418,11 +409,6 @@ describe("the course page's coverage view", () => {
 	it("a mapping pass's suggestions are shown one by one with Accept and Dismiss; accepting is the student's edit", () => {
 		const c = mappedCourse();
 		courseStore.updateCourse(c.id, { coverage: { ...courseStore.getCourse(c.id)!.coverage!, suggested: { excluded: [{ key: "t_ideal", reason: "not in the exam" }], links: [["t_Field", "t_field"]] } } });
-		const html = renderToStaticMarkup(<CourseBody data={{ ...courses.courseView(c.id)!, drafting: false }} busy={false} error={null} onDraft={() => {}} onApprove={() => {}} onStart={() => {}} materialCount={1} onCoverage={{ edit: () => {}, map: () => {}, approveLeaving: () => {} }} />);
-		assert.match(html, /data-testid="suggested-exclude-t_ideal"/);
-		assert.match(html, /— Leave out: not in the exam/);
-		assert.match(html, /data-testid="suggested-exclude-accept-t_ideal"[^>]*>Accept</);
-		assert.match(html, /data-testid="suggested-link-accept-t_Field~t_field"[^>]*>Same thing</);
 		assert.equal(courseStore.getCourse(c.id)!.coverage!.items.find((i) => i.entryId === "t_ideal")!.excluded, undefined, "nothing applied by itself");
 		assert.ok(cov.editCourseCoverage(c.id, "approved", { action: "exclude", key: "t_ideal", reason: "not in the exam" }).ok);
 		const after = courseStore.getCourse(c.id)!.coverage!;
@@ -430,7 +416,7 @@ describe("the course page's coverage view", () => {
 		assert.deepEqual(after.suggested, { excluded: [], links: [["t_Field", "t_field"]] });
 	});
 
-	it("an approved class with indexed terms and no mapping offers the mapping pass; a class with neither has no coverage at all", () => {
+	it("an approved class with indexed terms and no mapping reports unmapped coverage; a class with neither has no coverage at all", () => {
 		const c = courses.createCourse("Old class");
 		skillStore.appendSkillLines([skillLine("sk_old", "Old")]);
 		courseStore.updateCourse(c.id, { status: "active", skills: ["sk_old"] });
@@ -439,11 +425,9 @@ describe("the course page's coverage view", () => {
 		const v = courses.courseView(c.id)!.coverage!;
 		assert.equal(v.status, "unmapped");
 		assert.equal(v.unassigned.length, 5);
-		const html = renderToStaticMarkup(<CourseBody data={{ ...courses.courseView(c.id)!, drafting: false }} busy={false} error={null} onDraft={() => {}} onApprove={() => {}} onStart={() => {}} materialCount={1} onCoverage={{ edit: () => {}, map: () => {}, approveLeaving: () => {} }} />);
-		assert.match(html, /data-testid="coverage-map"[^>]*>Map the class&#x27;s terms</);
 	});
 
-	it("the draft review shows each skill's terms, the unassigned ones, the pairs side by side and the leave button", () => {
+	it("the course view exposes draft coverage data while CourseBody hides vocabulary UI", () => {
 		const c = courses.createCourse("Draft view");
 		glossaries.set(c.id, GLOSSARY);
 		courseStore.updateCourse(c.id, {
@@ -456,14 +440,11 @@ describe("the course page's coverage view", () => {
 				coverage: { items: [{ entryId: "t_ring", name: "ring", skills: ["s1"] }], links: [], dropped: ["t_ghost"], incomplete: [], shown: { full: 5, names: 0, omitted: 0 } },
 			},
 		});
-		const html = renderToStaticMarkup(<CourseBody data={{ ...courses.courseView(c.id)!, drafting: false }} busy={false} error={null} onDraft={() => {}} onApprove={() => {}} onStart={() => {}} materialCount={1} onCoverage={{ edit: () => {}, map: () => {}, approveLeaving: () => {} }} />);
-		assert.match(html, /data-testid="draft-terms-s1"[^>]*>Terms: ring</);
-		assert.match(html, /4 new terms are not assigned to a skill/);
-		assert.match(html, /data-testid="draft-leave-unassigned"[^>]*>Leave 4 terms unassigned</);
-		assert.match(html, /data-testid="duplicate-t_Field~t_field"/);
-		assert.match(html, /data-testid="same-t_Field~t_field"[^>]*>Same thing</);
-		assert.match(html, /a set with two operations|subring closed under multiplication/);
-		assert.match(html, /data-testid="draft-dropped"[^>]*>The planner named 1 term id that is not in the glossary; dropped: t_ghost/);
+		const draft = courses.courseView(c.id)!.coverage!.draft!;
+		assert.equal(draft.unassigned.length, 4);
+		assert.deepEqual(draft.dropped, ["t_ghost"]);
+		const html = renderToStaticMarkup(<CourseBody data={{ ...courses.courseView(c.id)!, drafting: false }} busy={false} error={null} onDraft={() => {}} onApprove={() => {}} onStart={() => {}} materialCount={1} />);
+		assert.doesNotMatch(html, /draft-coverage-|draft-terms-|coverage-map/);
 	});
 });
 
@@ -722,9 +703,7 @@ describe("the lesson result", () => {
 		const r = courses.lessonResult(learn)!;
 		assert.deepEqual(r.coverage, { total: 3, covered: 1, left: ["ideal", "unit"], language: "en" });
 		const html = renderToStaticMarkup(<LessonResultView result={r} now={Date.now()} onPractice={() => {}} onNext={() => {}} onCourse={() => {}} />);
-		assert.match(html, /Covered 1 of 3 terms; 2 left for next time: ideal, unit/);
-		const nb = renderToStaticMarkup(<LessonResultView result={{ ...r, coverage: { ...r.coverage!, language: "nb" } }} now={Date.now()} onPractice={() => {}} onNext={() => {}} onCourse={() => {}} />);
-		assert.match(nb, /Gikk gjennom 1 av 3 begreper; 2 til neste gang: ideal, unit/);
+		assert.doesNotMatch(html, /lesson-result-terms|Covered 1 of 3 terms/, "vocabulary UI is intentionally hidden on LessonResultView");
 	});
 	it("a class without coverage shows no line (old data unchanged)", () => {
 		const c = courses.createCourse("Plain 2");
