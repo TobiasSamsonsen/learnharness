@@ -314,7 +314,7 @@ export function PracticeDock({
 
 	/* ── the expanded form ── */
 	return (
-		<div ref={element => { rootRef.current = element; }} data-testid="practice-dock" data-problem={problemCallId}>
+		<div ref={element => { rootRef.current = element; }} data-testid="practice-dock" data-problem={problemCallId} className="@container/dock">
 			{!expanded && bar}
 			<div hidden={!expanded}>
 			{/* The agent's half: the 'Problem' eyebrow (mirroring the quiz
@@ -491,17 +491,18 @@ export function PracticeDock({
 						/>
 					</div>
 				) : (
-					<div className="flex items-center gap-2 p-1">
+					<div className="flex min-w-0 items-center gap-2 p-1">
 						{!customInput && sketchAvailable && camera.available && (
 							<Button
 								type="button"
 								variant="secondary"
 								data-testid="practice-add-photo"
+								aria-label="Camera"
 								onClick={camera.open}
-								className="lh-press h-9 gap-1.5 rounded-pill px-4 text-sm active:rounded-lg"
+								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
 							>
 								<CameraIcon className="size-4" />
-								Camera
+								<span className="hidden @xl/dock:inline">Camera</span>
 							</Button>
 						)}
 						{!customInput && sketchAvailable && (
@@ -509,14 +510,15 @@ export function PracticeDock({
 								type="button"
 								variant="secondary"
 								data-testid="practice-open-sketch"
+								aria-label="Open in sketch"
 								onClick={() => {
 									setDetached(false);
 									setSketching(true);
 								}}
-								className="lh-press h-9 gap-1.5 rounded-pill px-4 text-sm active:rounded-lg"
+								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
 							>
 								<PenLineIcon className="size-4" />
-								Open in sketch
+								<span className="hidden @xl/dock:inline">Open in sketch</span>
 							</Button>
 						)}
 						{hintCtl.offered && (
@@ -524,24 +526,25 @@ export function PracticeDock({
 								type="button"
 								variant="secondary"
 								data-testid="practice-hint"
+								aria-label={hintLabel(hintCtl)}
 								data-nudge={hintCtl.nudge && hintCtl.lines.length === 0 ? "true" : undefined}
 								disabled={hintCtl.disabled}
 								onClick={hintCtl.ask}
-								className={cn("lh-press h-9 gap-1.5 rounded-pill px-4 text-sm active:rounded-lg", hintCtl.nudge && hintCtl.lines.length === 0 && "ring-2 ring-primary/50")}
+								className={cn("lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4", hintCtl.nudge && hintCtl.lines.length === 0 && "ring-2 ring-primary/50")}
 							>
 								<LightbulbIcon className="size-4" />
-								{hintLabel(hintCtl)}
+								<span className="hidden @xl/dock:inline">{hintLabel(hintCtl)}</span>
 							</Button>
 						)}
-						<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
-							{compactionRunning ? "compacting session…" : (sketchError ?? <span className="lh-enter-hint [@media(pointer:coarse)]:hidden">{codeMode ? "Ctrl+↵ submits · ↵ newline" : "↵ submits · ⇧↵ newline"}</span>)}
+						<span aria-hidden className="min-w-0 truncate pl-1.5 text-xs text-muted-foreground">
+							{compactionRunning ? "compacting session…" : (sketchError ?? <span className="lh-enter-hint hidden @xl/dock:inline [@media(pointer:coarse)]:hidden">{codeMode ? "Ctrl+↵ submits · ↵ newline" : "↵ submits · ⇧↵ newline"}</span>)}
 						</span>
 						<Button
 							type="button"
 							data-testid="practice-send"
 							disabled={(customInput ? !customInput.ready : (!thinking.trim() && !photo && !hasPendingInput && !clipboard.images.length)) || compactionRunning || preparing}
 							onClick={() => submit()}
-							className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
+							className="ml-auto h-9 shrink-0 rounded-[6px] px-3.5 text-sm font-medium"
 						>
 							{customInput ? "Submit" : "Submit thinking"}
 						</Button>

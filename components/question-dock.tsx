@@ -1482,17 +1482,18 @@ function QuestionDockForm({
 							</div>
 						</div>
 					)}
-					<div className="flex items-center gap-2 p-1">
+					<div className="flex min-w-0 items-center gap-2 p-1">
 						{sketchAvailable && camera.available && (
 							<Button
 								type="button"
 								variant="secondary"
 								data-testid="question-add-photo"
+								aria-label="Camera"
 								onClick={camera.open}
-								className="lh-press h-9 gap-1.5 rounded-pill px-4 text-sm active:rounded-lg"
+								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
 							>
 								<CameraIcon className="size-4" />
-								Camera
+								<span className="hidden @xl/dock:inline">Camera</span>
 							</Button>
 						)}
 						{sketchAvailable && (
@@ -1500,11 +1501,12 @@ function QuestionDockForm({
 								type="button"
 								variant="secondary"
 								data-testid="question-open-sketch"
+								aria-label="Open in sketch"
 								onClick={() => setSketching(true)}
-								className="lh-press h-9 gap-1.5 rounded-pill px-4 text-sm active:rounded-lg"
+								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
 							>
 								<PenLineIcon className="size-4" />
-								Open in sketch
+								<span className="hidden @xl/dock:inline">Open in sketch</span>
 							</Button>
 						)}
 						{hintsOffered && (
@@ -1512,16 +1514,17 @@ function QuestionDockForm({
 								type="button"
 								variant="secondary"
 								data-testid="question-hint"
+								aria-label={hintLabel(hintCtl)}
 								data-nudge={hintCtl.nudge && hints.length === 0 ? "true" : undefined}
 								disabled={hintCtl.disabled}
 								onClick={hintCtl.ask}
 								className={cn(
-									"lh-press h-9 gap-1.5 rounded-pill px-4 text-sm active:rounded-lg",
+									"lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4",
 									hintCtl.nudge && hints.length === 0 && "ring-2 ring-primary/50",
 								)}
 							>
 								<LightbulbIcon className="size-4" />
-								{hintLabel(hintCtl)}
+								<span className="hidden @xl/dock:inline">{hintLabel(hintCtl)}</span>
 							</Button>
 						)}
 						{steerOffered && (
@@ -1533,22 +1536,24 @@ function QuestionDockForm({
 								aria-expanded={steerOpen}
 								title="Set this question aside and write to the tutor instead"
 								onClick={() => setSteerOpen((open) => !open)}
-								className="lh-press h-9 gap-1.5 rounded-pill px-4 text-sm active:rounded-lg"
+								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
 							>
 								<MessageSquareIcon className="size-4" />
 								<span className="hidden @xl/dock:inline">Tell the tutor</span>
 							</Button>
 						)}
-						<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
+						<span aria-hidden className={cn("min-w-0 truncate pl-1.5 text-xs text-muted-foreground", !compactionRunning && "hidden @xl/dock:inline")}>
 							{compactionRunning ? "compacting session…" : <span className="lh-enter-hint [@media(pointer:coarse)]:hidden">↵ submits · ⇧↵ newline</span>}
 						</span>
 						{!showConfidence && (
 							<Button
 								type="submit"
+								aria-label="Submit answer"
 								disabled={!canSubmit || compactionRunning || preparing}
-								className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
+								className="ml-auto h-9 shrink-0 rounded-[6px] px-3.5 text-sm font-medium"
 							>
-								Submit answer
+								<span className="@xl/dock:hidden">Submit</span>
+								<span className="hidden @xl/dock:inline">Submit answer</span>
 							</Button>
 						)}
 					</div>

@@ -135,7 +135,7 @@ The dev server and the installed app share the origin `http://127.0.0.1:3000`, s
   | `/tools` | A `list_sessions` call, then a reply |
   | `/question` | `ask_user_question` (the question dock) |
   | `/quiz` | A multiple-choice quiz card |
-  | `/problem` | A practice problem with the YOUR THINKING dock (Practice sessions only) |
+  | `/problem` | A practice problem with the YOUR THINKING dock (Practice sessions only: start one at `/chat/new?mode=practice`) |
   | `/plan` | `plan_init` (the plan graph) |
   | `/research` | A background research job and its brief |
   | anything else | A short reply listing the keywords |
