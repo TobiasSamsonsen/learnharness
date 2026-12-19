@@ -509,19 +509,18 @@ function ActivityBlobRow({
 				{/* The explicit END always on the blob's face (SCOPE) — the popover
 				    is for DETAIL, not the control. A failed abort locks the button and
 				    says why; a succeeded one just makes the blob vanish on refresh. */}
-				<span className="absolute right-1 top-1/2 -translate-y-1/2">
-					<button
-						type="button"
-						data-testid="activity-abort"
-						onClick={onAbort}
-						disabled={abortState !== undefined}
-						title={abortState === "failed" ? "Abort failed — try again" : "End this background process"}
-						aria-label={`End ${label} in ${blob.title}`}
-						className="m3-target rounded-md p-1 text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-					>
-						<SquareIcon className="size-3" />
-					</button>
-				</span>
+				<button
+					type="button"
+					data-testid="activity-abort"
+					onClick={onAbort}
+					disabled={abortState !== undefined}
+					title={abortState === "failed" ? "Abort failed — try again" : "End this background process"}
+					aria-label={`End ${label} in ${blob.title}`}
+					style={{ position: "absolute" }}
+					className="m3-target right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+				>
+					<SquareIcon className="size-3" />
+				</button>
 			</div>
 
 			{detailOpen && (
