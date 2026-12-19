@@ -344,7 +344,6 @@ export interface ChatSettings {
     thinkingLevel?: ThinkingLevel;
     language?: LessonLanguage;
     pace?: Pace;
-    paceNote?: string;
     difficulty?: Difficulty;
     learnerProfile?: string;
 }
@@ -360,7 +359,6 @@ export interface ChatSettings {
 - [thinkingLevel](#chatsettings-thinkinglevel)
 - [language](#chatsettings-language)
 - [pace](#chatsettings-pace)
-- [paceNote](#chatsettings-pacenote)
 - [difficulty](#chatsettings-difficulty)
 - [learnerProfile](#chatsettings-learnerprofile)
 
@@ -413,16 +411,6 @@ from the default (GeneralSettings.pace); absent = Thorough.
 
 ```ts
 pace?: Pace;
-```
-
-### ChatSettings paceNote
-
-The learner's time note for a session with no course ("exam Thursday, 4
-concepts"); a course session is told its exam, from the course's exam
-date, instead.
-
-```ts
-paceNote?: string;
 ```
 
 ### ChatSettings difficulty

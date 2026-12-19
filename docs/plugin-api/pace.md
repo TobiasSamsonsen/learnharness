@@ -20,9 +20,7 @@ behaviour and adds NOTHING to the prompt, so existing sessions and their
 prompt caches are untouched. Efficient and Crash course append a section
 that overrides the method's "thorough, not coverage" for that session.
 
-A time note ("exam Thursday, 4 concepts") rides along as data about the
-learner: it lives on the session itself. A COURSE session is not told a
-note the learner wrote: it is told its exam, stated plainly from the
+A COURSE session is told its exam, stated plainly from the
 course's exam date ("The learner's exam: 14 Dec 2026, 30 days left").
 
 ```ts
