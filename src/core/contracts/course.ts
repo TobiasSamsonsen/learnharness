@@ -229,6 +229,10 @@ export interface CourseRecord {
 	version?: number;
 	/** Whether the per-course onboarding wizard has finished (syncs across devices). */
 	onboardingCompleted?: boolean;
+	/** Whether the course is archived (hidden from active lists, Today, and graph hulls; learned skills stay saved). */
+	archived?: boolean;
+	/** ISO timestamp when the course was archived. */
+	archivedAt?: string;
 }
 
 export const CURRENT_COURSE_VERSION = 1;
@@ -279,6 +283,10 @@ export interface CourseSummary {
 	folder?: string;
 	/** Whether the per-course onboarding wizard is complete. */
 	onboardingCompleted?: boolean;
+	/** Whether the course is archived. */
+	archived?: boolean;
+	/** ISO timestamp when the course was archived. */
+	archivedAt?: string;
 }
 
 /** One line of the sidebar's Today list (GET /api/today): a course with something to do. */

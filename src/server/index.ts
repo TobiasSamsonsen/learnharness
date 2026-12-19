@@ -117,6 +117,7 @@ export {
 	setCoursePace,
 	setCourseExamDate,
 	setCourseFolder,
+	setCourseArchived,
 	changeCourseFolders,
 	parseFolderField,
 	setCourseSkillWeights,

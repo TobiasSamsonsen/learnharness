@@ -44,6 +44,7 @@ export interface FolderedCourse {
 	id: string;
 	title: string;
 	folder?: string | undefined;
+	archived?: boolean | undefined;
 }
 
 export interface CourseFolderGroup<T> {
@@ -108,6 +109,34 @@ export function renameFolderChanges(courses: readonly FolderedCourse[], from: st
 export function removeFolderChanges(courses: readonly FolderedCourse[], name: string): FolderChange[] {
 	const key = folderKey(name);
 	return courses.filter((c) => normalizeFolderName(c.folder) !== null && folderKey(normalizeFolderName(c.folder)!) === key).map((c) => ({ id: c.id, folder: undefined }));
+}
+
+/** Partition courses into active and archived, preserving input order. */
+export function splitArchivedCourses<T extends FolderedCourse>(courses: readonly T[]): { active: T[]; archived: T[] } {
+	const active: T[] = [];
+	const archived: T[] = [];
+	for (const course of courses) {
+		if (course.archived) archived.push(course);
+		else active.push(course);
+	}
+	return { active, archived };
+}
+
+/** A course's change of archive state. */
+export interface ArchiveChange {
+	id: string;
+	archived: boolean;
+}
+
+/** Archive or unarchive every course in a folder whose state differs from `archived`. */
+export function archiveFolderChanges(courses: readonly FolderedCourse[], name: string, archived: boolean): ArchiveChange[] {
+	const key = folderKey(name);
+	return courses
+		.filter((c) => {
+			const normalized = normalizeFolderName(c.folder);
+			return normalized !== null && folderKey(normalized) === key && Boolean(c.archived) !== archived;
+		})
+		.map((c) => ({ id: c.id, archived }));
 }
 
 /** Does a course match what was typed in the sidebar's search (its title or its folder's name)? An empty query matches all. */

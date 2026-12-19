@@ -25,6 +25,7 @@ export function CourseMaterialsPanel({
 	courseId,
 	onMaterialsChange,
 	compact = false,
+	compactWhenPopulated = false,
 	hint,
 	onMaterialAdded,
 	collapseAfter,
@@ -32,6 +33,8 @@ export function CourseMaterialsPanel({
 	courseId: string;
 	onMaterialsChange?: (materials: LessonMaterial[]) => void;
 	compact?: boolean;
+	/** When true and at least one source exists, render a compact inline add bar instead of the full dropzone. */
+	compactWhenPopulated?: boolean;
 	hint?: string;
 	onMaterialAdded?: () => void;
 	/** When set and the course has more sources than this count, show only the first N with a toggle button. */
@@ -141,6 +144,7 @@ export function CourseMaterialsPanel({
 	const canCollapse = collapseAfter !== undefined && materials.length > collapseAfter;
 	const shownMaterials = canCollapse && !expanded ? materials.slice(0, collapseAfter) : materials;
 	const hiddenCount = canCollapse ? materials.length - collapseAfter : 0;
+	const useCompactBar = compactWhenPopulated && loaded && materials.length > 0;
 
 	return (
 		<div className="space-y-4" data-testid="course-materials-panel">
@@ -157,46 +161,131 @@ export function CourseMaterialsPanel({
 					void handleFiles(files);
 				}}
 				className={cn(
-					"rounded-xl border border-dashed bg-card/40 transition-colors",
-					compact ? "p-4" : "p-6",
-					dragging ? "border-primary bg-primary/5" : "border-border/80",
+					"rounded-xl border border-dashed transition-colors",
+					useCompactBar ? "bg-card/70 p-3.5" : compact ? "bg-card/60 p-4" : "bg-card/60 p-6",
+					dragging ? "border-primary bg-primary/5" : "border-border/60",
 				)}
 			>
-				<div className="flex flex-col items-center gap-2 text-center">
-					<div className="flex size-10 items-center justify-center rounded-full border border-border/70 bg-background/80 text-muted-foreground">
-						<UploadIcon className="size-4" />
-					</div>
-					<div>
-						<p className="text-sm font-medium text-foreground">Drop syllabus, slides, notes, or past exams</p>
-						<p className="mt-0.5 text-xs text-muted-foreground">
-							{hint ?? "PDF, Markdown, text, or images (up to 100 MB each). Past exams help prioritize skills."}
-						</p>
-					</div>
-					<div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-						<button
-							type="button"
-							disabled={busy}
-							data-testid="course-materials-add-files"
-							onClick={() => fileRef.current?.click()}
-							className="lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-foreground/30 bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-						>
-							<UploadIcon className="size-3.5 shrink-0" />
-							Add files
-						</button>
-						{camera.available && (
+				{useCompactBar ? (
+					<div className="space-y-2">
+						<div className="flex flex-wrap items-center gap-2">
 							<button
 								type="button"
 								disabled={busy}
-								data-testid="course-materials-camera"
-								onClick={() => camera.open()}
-								className="lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+								data-testid="course-materials-add-files"
+								onClick={() => fileRef.current?.click()}
+								className="m3-button lh-press m3-target inline-flex h-9 shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
 							>
-								<CameraIcon className="size-3.5 shrink-0" />
-								Camera
+								<UploadIcon className="size-3.5 shrink-0" />
+								Add files
 							</button>
-						)}
+							{camera.available && (
+								<button
+									type="button"
+									disabled={busy}
+									data-testid="course-materials-camera"
+									onClick={() => camera.open()}
+									className="m3-button lh-press m3-target inline-flex h-9 shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+								>
+									<CameraIcon className="size-3.5 shrink-0" />
+									Camera
+								</button>
+							)}
+							<form
+								className="flex min-w-[200px] flex-1 items-center gap-2"
+								onSubmit={(e) => {
+									e.preventDefault();
+									void handleAddLink();
+								}}
+							>
+								<input
+									type="url"
+									value={url}
+									onChange={(e) => setUrl(e.target.value)}
+									placeholder="https://… (add a course page or online PDF)"
+									aria-label="Web link URL"
+									data-testid="course-materials-url-input"
+									className="lh-input h-9 min-w-0 flex-1 rounded-full border border-border/60 bg-background/70 px-3.5 font-prose text-xs text-foreground outline-none focus:border-primary"
+								/>
+								<button
+									type="submit"
+									disabled={busy || url.trim() === ""}
+									data-testid="course-materials-add-link"
+									className="m3-button lh-press m3-target inline-flex h-9 shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-xs font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+								>
+									<LinkIcon className="size-3.5 shrink-0" />
+									Add link
+								</button>
+							</form>
+						</div>
+						{hint && <p className="font-prose text-xs text-muted-foreground/85">{hint}</p>}
 					</div>
-				</div>
+				) : (
+					<>
+						<div className="flex flex-col items-center gap-2 text-center">
+							<div className="flex size-10 items-center justify-center rounded-full border border-border/50 bg-background/80 text-muted-foreground">
+								<UploadIcon className="size-4" />
+							</div>
+							<div>
+								<p className="font-prose text-sm font-medium text-foreground">Drop syllabus, slides, notes, or past exams</p>
+								<p className="mt-0.5 font-prose text-xs text-muted-foreground">
+									{hint ?? "PDF, Markdown, text, or images (up to 100 MB each). Past exams help prioritize skills."}
+								</p>
+							</div>
+							<div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+								<button
+									type="button"
+									disabled={busy}
+									data-testid="course-materials-add-files"
+									onClick={() => fileRef.current?.click()}
+									className="m3-button lh-press m3-target inline-flex h-9 items-center justify-center gap-1.5 border border-border/70 bg-background/80 px-4 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+								>
+									<UploadIcon className="size-3.5 shrink-0" />
+									Add files
+								</button>
+								{camera.available && (
+									<button
+										type="button"
+										disabled={busy}
+										data-testid="course-materials-camera"
+										onClick={() => camera.open()}
+										className="m3-button lh-press m3-target inline-flex h-9 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+									>
+										<CameraIcon className="size-3.5 shrink-0" />
+										Camera
+									</button>
+								)}
+							</div>
+						</div>
+
+						<form
+							className="mt-4 flex flex-col gap-2 border-t border-border/40 pt-4 sm:flex-row"
+							onSubmit={(e) => {
+								e.preventDefault();
+								void handleAddLink();
+							}}
+						>
+							<input
+								type="url"
+								value={url}
+								onChange={(e) => setUrl(e.target.value)}
+								placeholder="https://… (add a course page or online PDF)"
+								aria-label="Web link URL"
+								data-testid="course-materials-url-input"
+								className="lh-input min-w-0 flex-1 rounded-xl border border-border/60 bg-background/70 px-3 py-2 font-prose text-sm text-foreground outline-none focus:border-primary"
+							/>
+							<button
+								type="submit"
+								disabled={busy || url.trim() === ""}
+								data-testid="course-materials-add-link"
+								className="m3-button lh-press m3-target inline-flex h-9 shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-xs font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+							>
+								<LinkIcon className="size-3.5 shrink-0" />
+								Add link
+							</button>
+						</form>
+					</>
+				)}
 
 				<input
 					ref={fileRef}
@@ -211,33 +300,6 @@ export function CourseMaterialsPanel({
 						void handleFiles(files);
 					}}
 				/>
-
-				<form
-					className="mt-4 flex flex-col gap-2 border-t border-border/50 pt-4 sm:flex-row"
-					onSubmit={(e) => {
-						e.preventDefault();
-						void handleAddLink();
-					}}
-				>
-					<input
-						type="url"
-						value={url}
-						onChange={(e) => setUrl(e.target.value)}
-						placeholder="https://… (add a course page or online PDF)"
-						aria-label="Web link URL"
-						data-testid="course-materials-url-input"
-						className="lh-input min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-					/>
-					<button
-						type="submit"
-						disabled={busy || url.trim() === ""}
-						data-testid="course-materials-add-link"
-						className="lh-touch lh-press inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
-					>
-						<LinkIcon className="size-3.5 shrink-0" />
-						Add link
-					</button>
-				</form>
 			</div>
 
 			{error && (
@@ -267,8 +329,8 @@ export function CourseMaterialsPanel({
 						)}
 					</div>
 
-					<div className="overflow-hidden rounded-xl border border-border/60 bg-card/40">
-						<ul className="divide-y divide-border/50">
+					<div className="overflow-hidden rounded-xl border border-border/45 bg-card/85">
+						<ul className="divide-y divide-border/35">
 							{shownMaterials.map((m) => (
 								<li key={m.id} data-testid={`course-material-${m.id}`} className="flex items-center gap-3 px-3.5 py-2.5">
 									<div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background/60">

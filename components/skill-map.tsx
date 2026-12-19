@@ -75,6 +75,8 @@ export function SkillMap({
 	statusOf,
 	focusIds,
 	fitted = false,
+	tall = false,
+	highlightedIds,
 	onSelectSkill,
 }: {
 	nodes: readonly LayoutNode[];
@@ -84,6 +86,10 @@ export function SkillMap({
 	focusIds: readonly string[];
 	/** Open showing the whole map (the course page's Map view, 2026-11-14) instead of centered on `focusIds`. */
 	fitted?: boolean;
+	/** Use a taller inline viewport (clamp 400px–660px at ~64dvh) for full-tab map exploration. */
+	tall?: boolean;
+	/** Optional subset of skill IDs to highlight in brass while dimming non-matches. */
+	highlightedIds?: ReadonlySet<string>;
 	/** Optional callback when a skill node is tapped/clicked (pan drags are ignored). */
 	onSelectSkill?: (skillId: string) => void;
 }) {
@@ -195,7 +201,7 @@ export function SkillMap({
 
 	const inlineHeight = mapViewportHeight(box, size.w, fitted);
 	const control =
-		"pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border/70 bg-card/80 text-muted-foreground backdrop-blur transition-colors hover:bg-accent hover:text-foreground";
+		"m3-target lh-press pointer-events-auto flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
 
 	return (
 		<div
@@ -210,12 +216,12 @@ export function SkillMap({
 				ref={viewportRef}
 				data-testid="skill-map-viewport"
 				className={cn(
-					"relative overflow-hidden rounded-xl border border-border/60 select-none",
+					"relative overflow-hidden rounded-2xl border border-border/50 bg-card/60 select-none",
 					// Inline, one finger scrolls the page (pan-y); expanded, the map owns every touch.
 					expanded ? "min-h-0 flex-1 touch-none" : "touch-pan-y",
 					atFloor ? "cursor-default" : panning ? "cursor-grabbing" : "cursor-grab",
 				)}
-				style={expanded ? undefined : { height: inlineHeight }}
+				style={expanded ? undefined : { height: tall ? "clamp(400px, 64dvh, 660px)" : inlineHeight }}
 				{...handlers}
 			>
 				<div
@@ -234,14 +240,15 @@ export function SkillMap({
 						markerId={markerId}
 						pad={PAD}
 						naturalSize
+						highlightedIds={highlightedIds}
 						nodeLink={onSelectSkill ? (id) => ({ href: `#skill-${id}`, label: "View details" }) : undefined}
 						onNodeClick={handleNodeClick}
 					/>
 				</div>
 				{/* Outside the pan/zoom transform: the probe measures the labels at the real font size (plan-block.tsx PlanLayoutProbe). */}
 				<PlanLayoutProbe probe={probe} />
-				<div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2">
-					<span className="truncate text-[11px] text-muted-foreground/60">
+				<div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+					<span className="truncate font-prose text-xs text-muted-foreground/75">
 						<span className="[@media(hover:none)]:hidden">
 							{atFloor ? "Zoom in to pan" : expanded ? "Drag to pan · scroll to zoom" : "Drag to pan · Ctrl+scroll to zoom"}
 						</span>
@@ -249,15 +256,15 @@ export function SkillMap({
 							{expanded ? "Drag to pan · pinch to zoom" : "Two fingers to pan and pinch"}
 						</span>
 					</span>
-					<div className="flex shrink-0 gap-1">
+					<div className="pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-full border border-border/50 bg-card/90 p-1 shadow-md backdrop-blur">
 						<button type="button" aria-label="Zoom out" className={control} onClick={() => stepZoom(1 / 1.25)}>
-							<MinusIcon className="size-3.5" />
+							<MinusIcon className="size-4" />
 						</button>
 						<button type="button" aria-label="Fit the whole map" data-testid="skill-map-fit" className={control} onClick={fit}>
-							<MaximizeIcon className="size-3.5" />
+							<MaximizeIcon className="size-4" />
 						</button>
 						<button type="button" aria-label="Zoom in" className={control} onClick={() => stepZoom(1.25)}>
-							<PlusIcon className="size-3.5" />
+							<PlusIcon className="size-4" />
 						</button>
 						<button
 							type="button"
@@ -266,7 +273,7 @@ export function SkillMap({
 							className={control}
 							onClick={() => setExpanded((x) => !x)}
 						>
-							{expanded ? <ShrinkIcon className="size-3.5" /> : <ExpandIcon className="size-3.5" />}
+							{expanded ? <ShrinkIcon className="size-4" /> : <ExpandIcon className="size-4" />}
 						</button>
 					</div>
 				</div>

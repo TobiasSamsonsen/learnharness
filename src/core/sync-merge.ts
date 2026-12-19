@@ -303,6 +303,8 @@ const COURSE_VERSION = 1;
 const COURSE_UNIT = ["status", "skills", "draft", "error", "coverage", "coverageError"] as const;
 /** The weighing pass's fields move together too (fork addition, 2026-11-13): weights, its summary, when and why it failed. */
 const COURSE_WEIGHTS_UNIT = ["skillWeights", "weightsSummary", "weightsAt", "pastExams", "weightsError"] as const;
+/** Archive state moves as one unit so `archived` and `archivedAt` stay paired across devices. */
+const COURSE_ARCHIVE_UNIT = ["archived", "archivedAt"] as const;
 
 function mergeCourse(i: MergeInput & { local: string; remote: string }): MergeResult {
 	const l = parseObj(i.local);
@@ -360,6 +362,12 @@ function mergeCourse(i: MergeInput & { local: string; remote: string }): MergeRe
 	for (const k of COURSE_WEIGHTS_UNIT) delete out[k];
 	Object.assign(out, weights.value as Obj);
 	if (weights.conflict) overridden("exam weights");
+
+	const apick = (side: Obj) => Object.fromEntries(COURSE_ARCHIVE_UNIT.filter((k) => k in side).map((k) => [k, side[k]]));
+	const archive = threeWay(b ? apick(b) : null, apick(l), apick(r), newer, b !== null);
+	for (const k of COURSE_ARCHIVE_UNIT) delete out[k];
+	Object.assign(out, archive.value as Obj);
+	if (archive.conflict) overridden("archive state");
 
 	out.drafts = unionBy(arr(l.drafts), arr(r.drafts), (d) => (isObj(d) ? str(d.startedAt) : null), (d) => (isObj(d) ? (str(d.startedAt) ?? "") : ""));
 	if (arr(out.drafts).length === 0) delete out.drafts;

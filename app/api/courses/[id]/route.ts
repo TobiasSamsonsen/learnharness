@@ -24,6 +24,7 @@ import {
 	parsePaceNoteField,
 	parseWeightsField,
 	renameCourse,
+	setCourseArchived,
 	setCourseExamDate,
 	setCourseFolder,
 	setCourseLanguage,
@@ -53,6 +54,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 		weights?: unknown;
 		folder?: unknown;
 		onboardingCompleted?: unknown;
+		archived?: unknown;
 	} | null;
 	const hasNote = body?.note !== undefined;
 	const hasLanguage = body?.language !== undefined;
@@ -61,14 +63,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 	const hasWeights = body?.weights !== undefined;
 	const hasFolder = body?.folder !== undefined;
 	const hasOnboarding = body?.onboardingCompleted !== undefined;
+	const hasArchived = body?.archived !== undefined;
 	// A body with none of the other fields keeps the original rejection (a rename needs a title).
-	if (body?.title !== undefined || (!hasNote && !hasLanguage && !hasPace && !hasExamDate && !hasWeights && !hasFolder && !hasOnboarding)) {
+	if (body?.title !== undefined || (!hasNote && !hasLanguage && !hasPace && !hasExamDate && !hasWeights && !hasFolder && !hasOnboarding && !hasArchived)) {
 		if (typeof body?.title !== "string" || body.title.trim() === "") {
 			return Response.json({ error: "title must be a non-empty string" }, { status: 400 });
 		}
 	}
 	if (hasOnboarding && typeof body?.onboardingCompleted !== "boolean") {
 		return Response.json({ error: "onboardingCompleted must be a boolean" }, { status: 400 });
+	}
+	if (hasArchived && typeof body?.archived !== "boolean") {
+		return Response.json({ error: "archived must be a boolean" }, { status: 400 });
 	}
 	let note: string | undefined;
 	if (hasNote) {
@@ -112,6 +118,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 	if (hasExamDate && (typeof body?.title !== "string" || course)) course = setCourseExamDate(id, examDate);
 	if (hasFolder && (typeof body?.title !== "string" || course)) course = setCourseFolder(id, folder);
 	if (hasOnboarding && (typeof body?.title !== "string" || course)) course = setCourseOnboardingCompleted(id, body.onboardingCompleted as boolean);
+	if (hasArchived && (typeof body?.title !== "string" || course)) course = setCourseArchived(id, body.archived as boolean);
 	if (weights) {
 		const set = setCourseSkillWeights(id, weights);
 		if (!set.ok) return Response.json({ error: set.error }, { status: set.status });
@@ -126,6 +133,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 				...(course.examDate ? { examDate: course.examDate } : {}),
 				...(course.folder ? { folder: course.folder } : {}),
 				...(course.onboardingCompleted !== undefined ? { onboardingCompleted: course.onboardingCompleted } : {}),
+				...(course.archived ? { archived: true } : hasArchived ? { archived: false } : {}),
+				...(course.archivedAt ? { archivedAt: course.archivedAt } : {}),
 			})
 		: Response.json({ error: "Unknown course" }, { status: 404 });
 }

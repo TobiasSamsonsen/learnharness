@@ -177,25 +177,29 @@ export function TodaySection() {
 	if (count === 0 && done === 0 && totalActive === 0) return null;
 	const active = pathname === "/today";
 	return (
-		<div className="mx-3 mb-1" data-testid="today-section">
+		<div className="mx-3 mb-2 shrink-0" data-testid="today-section">
 			<Link
 				href="/today"
 				data-drawer-close
 				data-testid="today-link"
 				aria-current={active ? "page" : undefined}
 				className={cn(
-					"lh-touch flex w-full items-center gap-2 rounded-lg px-2 py-1 text-[13px] font-medium transition-colors hover:bg-accent",
-					active ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+					"lh-touch flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-[13px] font-medium transition-colors hover:bg-accent",
+					active
+						? "border-primary/40 bg-accent text-foreground"
+						: "border-border/40 bg-card/60 text-muted-foreground hover:text-foreground",
 				)}
 			>
-				<CalendarCheckIcon className="size-3.5" />
+				<CalendarCheckIcon className={cn("size-3.5 shrink-0", active || count > 0 ? "text-primary" : "")} />
 				Today
 				{count > 0 ? (
-					<span className="font-normal tabular-nums text-muted-foreground/60">{count}</span>
+					<span className="ml-auto rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium leading-none tabular-nums text-primary">
+						{count}
+					</span>
 				) : done > 0 ? (
-					<CheckIcon className="size-3.5 shrink-0 text-success" aria-label="All done today" data-testid="today-done" />
+					<CheckIcon className="ml-auto size-3.5 shrink-0 text-success" aria-label="All done today" data-testid="today-done" />
 				) : null}
-				<ChevronRightIcon className="ml-auto size-3.5" />
+				<ChevronRightIcon className={cn("size-3.5 shrink-0 text-muted-foreground/70", count === 0 && done === 0 && "ml-auto")} />
 			</Link>
 		</div>
 	);

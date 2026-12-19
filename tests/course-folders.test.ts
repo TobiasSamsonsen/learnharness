@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 
 import {
 	FOLDER_NAME_MAX,
+	archiveFolderChanges,
 	canonicalFolderName,
 	courseMatches,
 	filterGroups,
@@ -17,6 +18,7 @@ import {
 	normalizeFolderName,
 	removeFolderChanges,
 	renameFolderChanges,
+	splitArchivedCourses,
 } from "../src/core/course-folders.ts";
 
 const c = (id: string, title: string, folder?: string) => ({ id, title, ...(folder !== undefined ? { folder } : {}) });
@@ -130,5 +132,31 @@ describe("searching courses", () => {
 		assert.deepEqual(narrowed.folders.map((f) => [f.name, f.courses.map((x) => x.title)]), [["2026-1 Vår", ["Kyb Intro"]]]);
 		assert.deepEqual(filterGroups(groups, "zzz"), { unfiled: [], folders: [] });
 		assert.equal(filterGroups(groups, "2026").folders.length, 2, "searching a folder's name shows its courses");
+	});
+});
+
+describe("archiving courses and folders", () => {
+	it("splits active and archived courses while preserving input order", () => {
+		const list = [
+			{ id: "1", title: "A", folder: "2026-2 Høst" },
+			{ id: "2", title: "B", folder: "2025-2 Høst", archived: true },
+			{ id: "3", title: "C" },
+			{ id: "4", title: "D", archived: true },
+		];
+		const split = splitArchivedCourses(list);
+		assert.deepEqual(split.active.map((x) => x.id), ["1", "3"]);
+		assert.deepEqual(split.archived.map((x) => x.id), ["2", "4"]);
+	});
+
+	it("returns only courses whose archive state actually changes in the matching folder", () => {
+		const list = [
+			{ id: "1", title: "A", folder: "2025-2 Høst" },
+			{ id: "2", title: "B", folder: "2025-2 høst", archived: true },
+			{ id: "3", title: "C", folder: "2026-2 Høst" },
+			{ id: "4", title: "D" },
+		];
+		assert.deepEqual(archiveFolderChanges(list, "2025-2 HØST", true), [{ id: "1", archived: true }]);
+		assert.deepEqual(archiveFolderChanges(list, "2025-2 HØST", false), [{ id: "2", archived: false }]);
+		assert.deepEqual(archiveFolderChanges(list, "No such folder", true), []);
 	});
 });

@@ -406,7 +406,7 @@ export function ActivitySection({ feed: feedProp, trailing }: { feed?: ActivityF
 	// rows match the session rows' hover. Empty means empty: the header sits
 	// alone (the cost span is population, not decoration).
 	return (
-		<section data-testid="activity-section" className="border-t border-border px-3 pb-2 pt-1">
+		<section data-testid="activity-section" className="shrink-0 border-t border-border/40 px-3 pb-2 pt-1.5">
 			<div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
 				<ActivityIcon className="size-3" />
 				Background agents
@@ -424,7 +424,7 @@ export function ActivitySection({ feed: feedProp, trailing }: { feed?: ActivityF
 				</div>
 			)}
 			{blobs.length > 0 && (
-				<div className="mt-1 flex max-h-[40dvh] flex-col gap-1 overflow-y-auto">
+				<div className="mt-1 flex max-h-[28dvh] flex-col gap-1 overflow-y-auto">
 					{blobs.map((blob) => (
 						<ActivityBlobRow
 							key={blob.id}
@@ -509,17 +509,19 @@ function ActivityBlobRow({
 				{/* The explicit END always on the blob's face (SCOPE) — the popover
 				    is for DETAIL, not the control. A failed abort locks the button and
 				    says why; a succeeded one just makes the blob vanish on refresh. */}
-				<button
-					type="button"
-					data-testid="activity-abort"
-					onClick={onAbort}
-					disabled={abortState !== undefined}
-					title={abortState === "failed" ? "Abort failed — try again" : "End this background process"}
-					aria-label={`End ${label} in ${blob.title}`}
-					className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-				>
-					<SquareIcon className="size-3" />
-				</button>
+				<span className="absolute right-1 top-1/2 -translate-y-1/2">
+					<button
+						type="button"
+						data-testid="activity-abort"
+						onClick={onAbort}
+						disabled={abortState !== undefined}
+						title={abortState === "failed" ? "Abort failed — try again" : "End this background process"}
+						aria-label={`End ${label} in ${blob.title}`}
+						className="m3-target rounded-md p-1 text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+					>
+						<SquareIcon className="size-3" />
+					</button>
+				</span>
 			</div>
 
 			{detailOpen && (

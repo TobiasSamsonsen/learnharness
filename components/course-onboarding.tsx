@@ -16,6 +16,7 @@ import {
 import { SidebarToggle } from "@/components/sidebar";
 import { CourseMaterialsPanel } from "@/components/course-materials-panel";
 import { RichLine, RichText } from "@/components/rich-text";
+import { isCoarsePointer } from "@/components/enter-submits";
 import { cn } from "@/lib/utils";
 
 /**
@@ -145,9 +146,9 @@ export function NewCourseOnboarding({
 			<div className="mx-auto max-w-2xl px-4 pb-[calc(3rem+var(--lh-safe-bottom))] pt-5 sm:px-6">
 				<OnboardingSteps active={1} />
 
-				<div className="rounded-2xl border border-border/60 bg-card/50 p-5 sm:p-6">
+				<div className="rounded-2xl border border-border/45 bg-card p-5 sm:p-6">
 						<h2 className="font-prose text-xl font-semibold text-foreground">Tell us about your course</h2>
-						<p className="mt-1 text-sm text-muted-foreground">
+						<p className="mt-1 font-prose text-sm text-muted-foreground">
 							We&apos;ll use this to build your skill map and schedule reviews. You can change everything later.
 						</p>
 
@@ -161,10 +162,10 @@ export function NewCourseOnboarding({
 										if (error) setError(null);
 									}}
 									placeholder="e.g. Calculus II, Linear Algebra, Macroeconomics"
-									autoFocus
+									autoFocus={!isCoarsePointer()}
 									required
 									data-testid="onboarding-title-input"
-									className="lh-input w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
+									className="lh-input w-full rounded-xl border border-border/60 bg-background/70 px-3 py-2.5 font-prose text-sm text-foreground outline-none focus:border-primary"
 								/>
 							</label>
 
@@ -292,7 +293,7 @@ export function NewCourseOnboarding({
 									type="submit"
 									disabled={busy}
 									data-testid="onboarding-step1-next"
-									className="lh-touch lh-press inline-flex items-center justify-center gap-2 rounded-lg border border-primary/50 bg-primary/15 px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-primary/25 disabled:opacity-50"
+									className="m3-button lh-press m3-target inline-flex items-center justify-center gap-2 bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
 								>
 									{busy ? <Loader2Icon className="size-4 shrink-0 animate-spin" /> : null}
 									Next: Add sources
@@ -406,7 +407,7 @@ export function CourseDraftReview({
 						disabled={busy}
 						data-testid="course-draft-retry"
 						onClick={() => onDraft()}
-						className="lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-primary/50 bg-primary/15 px-4 py-2 text-sm font-medium text-foreground hover:bg-primary/25 disabled:opacity-50"
+						className="m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
 					>
 						Try again
 					</button>
@@ -544,7 +545,7 @@ export function CourseDraftReview({
 						disabled={busy}
 						data-testid="draft-approve"
 						onClick={onApprove}
-						className="lh-touch lh-press inline-flex items-center justify-center gap-2 rounded-lg border border-primary/50 bg-primary/15 px-5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-primary/25 disabled:opacity-50"
+						className="m3-button lh-press m3-target inline-flex items-center justify-center gap-2 bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
 					>
 						{busy ? <Loader2Icon className="size-4 shrink-0 animate-spin" /> : <CheckIcon className="size-4 shrink-0" />}
 						Approve skill map
@@ -647,7 +648,7 @@ export function CourseOnboarding({
 								setEditingSources(false);
 								onDraft();
 							}}
-							className="lh-touch lh-press inline-flex items-center justify-center gap-2 rounded-lg border border-primary/50 bg-primary/15 px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-primary/25 disabled:pointer-events-none disabled:opacity-50"
+							className="m3-button lh-press m3-target inline-flex items-center justify-center gap-2 bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50"
 						>
 							<SparklesIcon className="size-4 shrink-0" />
 							Build skill map

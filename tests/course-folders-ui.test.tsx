@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { CourseSummary } from "../src/core/contracts.ts";
 import { examDaysLabel } from "../src/core/exam-plan.ts";
 import { FolderRenameRow } from "../components/course-folder-menus.tsx";
-import { courseMeta, courseMetaParts } from "../components/courses-section.tsx";
+import { CourseRow, courseMeta, courseMetaParts } from "../components/courses-section.tsx";
 
 const NOON = new Date(2026, 10, 14, 12, 0, 0).getTime();
 const summary: CourseSummary = { id: "c1", title: "Matte", status: "active", total: 12, known: 7, progress: 58, needsReview: 2, updatedAt: "2026-11-14T00:00:00Z" } as CourseSummary;
@@ -50,5 +50,24 @@ describe("the folder rename row", () => {
 		const html = renderToStaticMarkup(<FolderRenameRow name="2026-2 Høst" onCommit={() => {}} onCancel={() => {}} />);
 		assert.match(html, /data-testid="folder-rename-input"/);
 		assert.match(html, /value="2026-2 Høst"/);
+	});
+});
+
+describe("the compact course row", () => {
+	it("renders title, inline percent, due badge, and sibling menu trigger without nested buttons", () => {
+		const html = renderToStaticMarkup(
+			<CourseRow course={summary} active onOpen={() => {}} onMenuClick={() => {}} />,
+		);
+		assert.match(html, /Matte/);
+		assert.match(html, /<span>58%<\/span>/);
+		assert.match(html, /2 due/);
+		assert.match(html, /data-testid="course-menu-trigger"/);
+		assert.equal((html.match(/<button\b/g) ?? []).length, 2);
+		assert.match(html, /<\/button><button\b/, "menu trigger is a sibling button, not nested");
+	});
+
+	it("hides the due pill on muted archived rows", () => {
+		const html = renderToStaticMarkup(<CourseRow course={summary} active={false} muted onOpen={() => {}} />);
+		assert.doesNotMatch(html, />2 due<\/span>/);
 	});
 });

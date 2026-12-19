@@ -2,50 +2,60 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDownIcon, ChevronRightIcon, GraduationCapIcon, PlusIcon } from "lucide-react";
+import {
+	ArchiveIcon,
+	ChevronDownIcon,
+	ChevronRightIcon,
+	FolderIcon,
+	FolderOpenIcon,
+	MoreHorizontalIcon,
+	PlusIcon,
+} from "lucide-react";
 import type { CourseSummary } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 import { cn } from "@/lib/utils";
 import { CourseRenameRow, DeleteCourseDialog } from "@/components/course-row-actions";
 import { CourseMenu, FolderMenu, FolderRenameRow, type CourseMenuView } from "@/components/course-folder-menus";
 import { SwipeRow } from "@/components/swipe-row";
-import { examDaysLabel, filterGroups, folderKey, folderNames, groupCourses } from "@/src/core";
+import { examDaysLabel, filterGroups, folderKey, folderNames, groupCourses, splitArchivedCourses } from "@/src/core";
 
 /**
- * The sidebar's Courses section (fork addition, 2026-10-24 — docs/courses.md
- * §6): one row per course with how much of its curriculum is known, and
- * "+ New course" (creates "Untitled course" and opens its page). Freshness
- * rides the events channel like the session list: courses-changed, and
- * every turn settle (a concluded practice problem moves understanding).
+ * The sidebar's Courses tab (fork addition, 2026-10-24 — docs/courses.md §6):
+ * compact 2-line course rows grouped by optional semester folders, with tree
+ * guide rails, subtle ⋯ action menus, and a collapsed "Archived · N" section
+ * for past semesters. Freshness rides the events channel (courses-changed,
+ * turn-settled, chats-changed).
  *
- * FOLDERS (owner, 2026-11-14): courses with no folder first, then the folders (highest name first), each a collapsible
- * header "name · 3". The whole section collapses too; both are remembered on this device (not synced). A course moves
- * through its Folder action (swipe, or the right-click / long-press menu) or, with a mouse, by dragging it onto a folder
- * header (onto the Courses header to take it out). While the sidebar's search has text, the section filters with it and
- * every folder with a match is open.
+ * When `visible` is false (the Sessions tab is active), the component stays
+ * mounted and subscribed so `onCourses` keeps session row course titles and
+ * inactive-tab search match badges up to date, rendering nothing.
  */
 
-const SECTION_KEY = "lh:courses-open";
 const CLOSED_FOLDERS_KEY = "lh:courses-closed-folders";
+const ARCHIVED_OPEN_KEY = "lh:courses-archived-open";
 const DRAG_TYPE = "application/x-lh-course";
-/** A touch long-press fires contextmenu and may then deliver the release as a click on the row (the session rows' guard). */
+/** A touch long-press fires contextmenu and may then deliver the release as a click on the row. */
 const RELEASE_GUARD_MS = 600;
 
-function readSectionOpen(): boolean {
+function readClosedFoldersState(): { saved: boolean; set: Set<string> } {
 	try {
-		return globalThis.localStorage?.getItem(SECTION_KEY) !== "0";
+		const raw = globalThis.localStorage?.getItem(CLOSED_FOLDERS_KEY);
+		if (raw === null) return { saved: false, set: new Set() };
+		const list = JSON.parse(raw) as unknown;
+		return {
+			saved: true,
+			set: new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : []),
+		};
 	} catch {
-		return true;
+		return { saved: false, set: new Set() };
 	}
 }
 
-function readClosedFolders(): Set<string> {
+function readArchivedOpen(): boolean {
 	try {
-		const raw = globalThis.localStorage?.getItem(CLOSED_FOLDERS_KEY);
-		const list = raw ? (JSON.parse(raw) as unknown) : [];
-		return new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : []);
+		return globalThis.localStorage?.getItem(ARCHIVED_OPEN_KEY) === "1";
 	} catch {
-		return new Set();
+		return false;
 	}
 }
 
@@ -58,10 +68,9 @@ function remember(key: string, value: string) {
 }
 
 /**
- * The row's meta line in three columns (owner, 2026-11-14): percent, days to the exam, due count. The percent and the
- * days sit in fixed columns so they line up from row to row; the due count comes last and is absent at 0. A course with
- * no exam date leaves the days column empty. While the skill map is drafting, failed or waiting for review the row
- * shows that status instead. Pure — exported for render tests.
+ * The row's meta line in three columns: percent, days to the exam, due count.
+ * While the skill map is drafting, failed, waiting for review, or onboarding is
+ * unfinished, the row shows that status instead. Pure — exported for render tests.
  */
 export type CourseMetaParts = { status: string | null; percent: string | null; days: string | null; due: string | null };
 
@@ -94,79 +103,118 @@ export function courseMeta(course: CourseSummary, now: number = Date.now()): str
 export function CourseRow({
 	course,
 	active,
+	muted = false,
 	onOpen,
 	onContextMenu,
+	onMenuClick,
 	draggable,
 	onDragStart,
 	onDragEnd,
 }: {
 	course: CourseSummary;
 	active: boolean;
+	muted?: boolean;
 	onOpen: () => void;
 	onContextMenu?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+	onMenuClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
 	draggable?: boolean;
 	onDragStart?: (e: React.DragEvent<HTMLButtonElement>) => void;
 	onDragEnd?: () => void;
 }) {
 	const meta = courseMetaParts(course);
 	return (
-		<button
-			type="button"
-			onClick={onOpen}
-			onContextMenu={onContextMenu}
-			draggable={draggable}
-			onDragStart={onDragStart}
-			onDragEnd={onDragEnd}
-			data-drawer-close
-			data-testid="course-row"
+		<div
 			data-course-id={course.id}
 			className={cn(
-				"lh-touch relative mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left transition-colors hover:bg-accent",
+				"group relative mb-0.5 flex w-full items-center rounded-xl transition-colors hover:bg-accent/70",
 				active && "bg-accent",
+				muted && "opacity-75 hover:opacity-100",
 			)}
 		>
-			<span className="min-w-0 flex-1 space-y-1">
+			{active && <span aria-hidden className="absolute inset-y-2 left-0.5 w-[2.5px] rounded-full bg-primary" />}
+			<button
+				type="button"
+				onClick={onOpen}
+				onContextMenu={onContextMenu}
+				draggable={draggable}
+				onDragStart={onDragStart}
+				onDragEnd={onDragEnd}
+				data-drawer-close
+				data-testid="course-row"
+				data-course-id={course.id}
+				className="lh-touch min-w-0 flex-1 px-2.5 py-2 text-left"
+			>
 				<span className="flex items-center justify-between gap-2">
-					<span className="truncate font-prose text-(length:--lh-prose-size)">{course.title}</span>
-					{meta.due && (
-						<span className="shrink-0 rounded-full border border-[var(--lh-due)]/40 bg-[var(--lh-due)]/10 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-[var(--lh-due)]">
+					<span className="truncate font-prose text-[15px] font-medium leading-snug text-foreground">{course.title}</span>
+					{meta.due && !muted && (
+						<span className="shrink-0 rounded-full bg-[var(--lh-due)]/15 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-[var(--lh-due)]">
 							{meta.due}
 						</span>
 					)}
 				</span>
 				{meta.status !== null ? (
-					<span className={cn("block truncate text-[11px]", course.status === "error" ? "text-error" : "text-muted-foreground")}>
+					<span className={cn("mt-0.5 block truncate text-[11px]", course.status === "error" ? "text-error" : "text-muted-foreground")}>
 						{meta.status}
 					</span>
 				) : meta.percent !== null ? (
-					<span className="block space-y-1" aria-label={courseMeta(course)}>
-						<span className="block h-1 w-full overflow-hidden rounded-full bg-border/50" aria-hidden>
+					<span className="mt-1 flex items-center gap-2 text-[11px] tabular-nums text-muted-foreground" aria-label={courseMeta(course)}>
+						<span className="inline-block h-1 w-14 shrink-0 overflow-hidden rounded-full bg-border/50" aria-hidden>
 							<span
-								className="block h-full rounded-full bg-primary/80 transition-all"
+								className={cn("block h-full rounded-full transition-all", muted ? "bg-muted-foreground/50" : "bg-primary/85")}
 								style={{ width: `${Math.min(100, Math.max(0, course.progress))}%` }}
 							/>
 						</span>
-						<span className="flex items-center gap-2 truncate text-[11px] tabular-nums text-muted-foreground">
-							<span>{meta.percent}</span>
-							{meta.days && <span>· {meta.days}</span>}
-						</span>
+						<span>{meta.percent}</span>
+						{meta.days && (
+							<span
+								className={cn(
+									"truncate",
+									meta.days === "passed" ? "text-muted-foreground/55" : meta.days === "today" ? "font-medium text-primary" : "",
+								)}
+							>
+								· {meta.days}
+							</span>
+						)}
 					</span>
 				) : null}
-			</span>
-		</button>
+			</button>
+			{onMenuClick && (
+				<button
+					type="button"
+					aria-label={`Course options for ${course.title}`}
+					data-testid="course-menu-trigger"
+					onClick={(e) => {
+						e.stopPropagation();
+						onMenuClick(e);
+					}}
+					className="m3-target mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground/60 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 [@media(pointer:coarse)]:opacity-70"
+				>
+					<MoreHorizontalIcon className="size-3.5" />
+				</button>
+			)}
+		</div>
 	);
 }
 
-/** What the open menu is about: a course (its folder list or its three actions) or a folder header. */
-type MenuState = { kind: "course"; id: string; view: CourseMenuView } | { kind: "folder"; name: string };
+/** What the open menu is about: a course (its folder list or its actions) or a folder header. */
+type MenuState =
+	| { kind: "course"; id: string; view: CourseMenuView }
+	| { kind: "folder"; name: string; archived: boolean };
 
-export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses: CourseSummary[]) => void; query?: string }) {
+export function CoursesSection({
+	onCourses,
+	query = "",
+	visible = true,
+}: {
+	onCourses?: (courses: CourseSummary[]) => void;
+	query?: string;
+	visible?: boolean;
+}) {
 	const router = useRouter();
 	const pathname = usePathname();
 	const [courses, setCourses] = useState<CourseSummary[] | null>(null);
 	const onCoursesRef = useRef(onCourses);
 	onCoursesRef.current = onCourses;
-	/** Swipe actions (owner 2026-10-28): the row whose actions are open, the row being renamed, the course up for deletion. */
 	const [swipedId, setSwipedId] = useState<string | null>(null);
 	const [renamingId, setRenamingId] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState<CourseSummary | null>(null);
@@ -175,27 +223,30 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 	const menuAnchorRef = useRef<HTMLElement | null>(null);
 	const menuOpenedAtRef = useRef(0);
 
-	// collapse state: per device, read after mount so the server render and the first client render agree
-	const [sectionOpen, setSectionOpen] = useState(true);
+	// Collapse state: per device, read after mount so server render and first client render agree.
+	const [hasSavedClosedPref, setHasSavedClosedPref] = useState(true);
 	const [closedFolders, setClosedFolders] = useState<Set<string>>(() => new Set());
+	const [archivedOpen, setArchivedOpen] = useState(false);
 	useEffect(() => {
-		setSectionOpen(readSectionOpen());
-		setClosedFolders(readClosedFolders());
+		const state = readClosedFoldersState();
+		setHasSavedClosedPref(state.saved);
+		setClosedFolders(state.set);
+		setArchivedOpen(readArchivedOpen());
 	}, []);
-	const toggleSection = () => {
-		const next = !sectionOpen;
-		setSectionOpen(next);
-		remember(SECTION_KEY, next ? "1" : "0");
-	};
-	const toggleFolder = (name: string) => {
-		const key = folderKey(name);
-		const next = new Set(closedFolders);
-		if (!next.delete(key)) next.add(key);
+
+	const persistClosedFolders = (next: Set<string>) => {
+		setHasSavedClosedPref(true);
 		setClosedFolders(next);
 		remember(CLOSED_FOLDERS_KEY, JSON.stringify([...next]));
 	};
 
-	// drag and drop: mouse and stylus only, so it never meets the touch swipe or the long-press menu
+	const toggleArchivedOpen = () => {
+		const next = !archivedOpen;
+		setArchivedOpen(next);
+		remember(ARCHIVED_OPEN_KEY, next ? "1" : "0");
+	};
+
+	// Drag and drop: mouse and stylus only, so it never collides with touch swipe or long-press menu.
 	const [canDrag, setCanDrag] = useState(false);
 	const [dropTarget, setDropTarget] = useState<string | null>(null);
 	useEffect(() => setCanDrag(!globalThis.matchMedia?.("(pointer: coarse)").matches), []);
@@ -262,7 +313,28 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 		void refresh();
 	};
 
-	const changeFolders = async (body: { action: "rename"; from: string; to: string } | { action: "remove"; name: string }) => {
+	const toggleArchiveCourse = async (id: string, archived: boolean) => {
+		setMenu(null);
+		try {
+			const res = await fetch(`/api/courses/${encodeURIComponent(id)}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ archived }),
+			});
+			if (!res.ok) console.error("could not update course archive state:", res.status);
+		} catch (err) {
+			console.error("could not update course archive state:", err);
+		}
+		void refresh();
+	};
+
+	const changeFolders = async (
+		body:
+			| { action: "rename"; from: string; to: string }
+			| { action: "remove"; name: string }
+			| { action: "archive"; name: string }
+			| { action: "unarchive"; name: string },
+	) => {
 		try {
 			const res = await fetch("/api/courses/folders", {
 				method: "POST",
@@ -294,10 +366,42 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 	};
 	const courseAnchor = (id: string) => document.querySelector(`[data-course-id="${CSS.escape(id)}"]`);
 
+	if (!visible) return null;
+
 	const searching = query.trim() !== "";
-	const groups = courses ? filterGroups(groupCourses(courses), query) : null;
-	const allFolders = courses ? folderNames(courses) : [];
+	const { active: activeCourses, archived: archivedCourses } = splitArchivedCourses(courses ?? []);
+	const activeGroupsAll = groupCourses(activeCourses);
+	const activeGroups = filterGroups(activeGroupsAll, query);
+	const archivedGroups = filterGroups(groupCourses(archivedCourses), query);
+	const allFolders = folderNames(activeCourses);
 	const menuCourse = menu?.kind === "course" ? courses?.find((c) => c.id === menu.id) : undefined;
+
+	// First-load smart expansion: when no preference is saved yet and there are 2+ active folders,
+	// keep only the newest folder (index 0, highest name) expanded.
+	const effectiveClosed =
+		hasSavedClosedPref || activeGroupsAll.folders.length < 2
+			? closedFolders
+			: new Set(activeGroupsAll.folders.slice(1).map((f) => folderKey(f.name)));
+
+	const toggleFolder = (name: string) => {
+		const key = folderKey(name);
+		const next = new Set(effectiveClosed);
+		if (!next.delete(key)) next.add(key);
+		persistClosedFolders(next);
+	};
+
+	const anyActiveFolderOpen = activeGroupsAll.folders.some((f) => !effectiveClosed.has(folderKey(f.name)));
+	const toggleAllFolders = () => {
+		if (anyActiveFolderOpen) {
+			const next = new Set(effectiveClosed);
+			for (const f of activeGroupsAll.folders) next.add(folderKey(f.name));
+			persistClosedFolders(next);
+		} else {
+			const next = new Set(effectiveClosed);
+			for (const f of activeGroupsAll.folders) next.delete(folderKey(f.name));
+			persistClosedFolders(next);
+		}
+	};
 
 	const dropOn = (e: React.DragEvent, folder: string | null) => {
 		setDropTarget(null);
@@ -309,22 +413,29 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 		if (folder === null ? course.folder === undefined : course.folder !== undefined && folderKey(course.folder) === folderKey(folder)) return;
 		void moveCourse(id, folder);
 	};
-	/** The props that make an element a drop target for a dragged course. */
+
 	const dropProps = (target: string, folder: string | null) =>
 		canDrag
 			? {
 					onDragOver: (e: React.DragEvent) => {
 						if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
 						e.preventDefault();
+						e.stopPropagation();
 						e.dataTransfer.dropEffect = "move";
 						if (dropTarget !== target) setDropTarget(target);
 					},
-					onDragLeave: () => setDropTarget((t) => (t === target ? null : t)),
-					onDrop: (e: React.DragEvent) => dropOn(e, folder),
+					onDragLeave: (e: React.DragEvent) => {
+						if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+						setDropTarget((t) => (t === target ? null : t));
+					},
+					onDrop: (e: React.DragEvent) => {
+						e.stopPropagation();
+						dropOn(e, folder);
+					},
 				}
 			: {};
 
-	const renderCourse = (c: CourseSummary) =>
+	const renderCourse = (c: CourseSummary, isArchived = false) =>
 		renamingId === c.id ? (
 			<CourseRenameRow key={c.id} course={c} onCommit={(next) => void commitRename(c.id, next)} onCancel={() => setRenamingId(null)} />
 		) : (
@@ -333,24 +444,33 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 				id={c.id}
 				openId={swipedId}
 				onOpenChange={setSwipedId}
-				actions={[
-					{ key: "rename", label: "Rename", onPress: () => setRenamingId(c.id) },
-					{ key: "folder", label: "Folder", onPress: () => openMenu({ kind: "course", id: c.id, view: "folders" }, courseAnchor(c.id)) },
-					{ key: "delete", label: "Delete", tone: "danger", onPress: () => setDeleting(c) },
-				]}
+				actions={
+					isArchived
+						? [
+								{ key: "unarchive", label: "Unarchive", onPress: () => void toggleArchiveCourse(c.id, false) },
+								{ key: "delete", label: "Delete", tone: "danger", onPress: () => setDeleting(c) },
+							]
+						: [
+								{ key: "folder", label: "Folder", onPress: () => openMenu({ kind: "course", id: c.id, view: "folders" }, courseAnchor(c.id)) },
+								{ key: "archive", label: "Archive", onPress: () => void toggleArchiveCourse(c.id, true) },
+								{ key: "delete", label: "Delete", tone: "danger", onPress: () => setDeleting(c) },
+							]
+				}
 			>
 				<CourseRow
 					course={c}
+					muted={isArchived}
 					active={pathname === `/course/${c.id}`}
 					onOpen={() => {
 						if (performance.now() - menuOpenedAtRef.current < RELEASE_GUARD_MS) return;
 						router.push(`/course/${c.id}`);
 					}}
 					onContextMenu={(e) => {
-						e.preventDefault(); // not the browser's menu
+						e.preventDefault();
 						openMenu({ kind: "course", id: c.id, view: "main" }, e.currentTarget);
 					}}
-					draggable={canDrag}
+					onMenuClick={(e) => openMenu({ kind: "course", id: c.id, view: "main" }, e.currentTarget)}
+					draggable={canDrag && !isArchived}
 					onDragStart={(e) => {
 						e.dataTransfer.setData(DRAG_TYPE, c.id);
 						e.dataTransfer.effectAllowed = "move";
@@ -360,83 +480,170 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 			</SwipeRow>
 		);
 
-	const renderFolder = (f: { name: string; courses: CourseSummary[] }) => {
-		const open = searching || !closedFolders.has(folderKey(f.name));
+	const renderFolder = (f: { name: string; courses: CourseSummary[] }, isArchived = false) => {
+		const key = folderKey(f.name);
+		const targetKey = isArchived ? `archived-folder:${key}` : `folder:${key}`;
+		const open = searching || !effectiveClosed.has(key);
+		const folderDue = !isArchived ? f.courses.reduce((sum, c) => sum + c.needsReview, 0) : 0;
 		return (
-			<div key={folderKey(f.name)} data-testid="course-folder" data-folder={f.name}>
-				{renamingFolder !== null && folderKey(renamingFolder) === folderKey(f.name) ? (
+			<div
+				key={`${isArchived ? "arch:" : ""}${key}`}
+				data-testid="course-folder"
+				data-folder={f.name}
+				{...(!isArchived ? dropProps(targetKey, f.name) : {})}
+				className={cn(
+					"mb-1 rounded-xl transition-colors",
+					dropTarget === targetKey && "bg-accent/35 ring-1 ring-primary/50",
+				)}
+			>
+				{renamingFolder !== null && folderKey(renamingFolder) === key ? (
 					<FolderRenameRow name={f.name} onCommit={(next) => commitFolderRename(f.name, next)} onCancel={() => setRenamingFolder(null)} />
 				) : (
-					<button
-						type="button"
-						data-testid="course-folder-header"
-						aria-expanded={open}
-						onClick={() => {
-							if (performance.now() - menuOpenedAtRef.current < RELEASE_GUARD_MS) return;
-							if (!searching) toggleFolder(f.name);
-						}}
-						onContextMenu={(e) => {
-							e.preventDefault();
-							openMenu({ kind: "folder", name: f.name }, e.currentTarget);
-						}}
-						{...dropProps(`folder:${folderKey(f.name)}`, f.name)}
-						className={cn(
-							"lh-touch mb-0.5 flex w-full items-center gap-1.5 rounded-lg px-1 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
-							dropTarget === `folder:${folderKey(f.name)}` && "bg-accent text-foreground ring-1 ring-border",
-						)}
-					>
-						{open ? <ChevronDownIcon className="size-3 shrink-0" /> : <ChevronRightIcon className="size-3 shrink-0" />}
-						<span className="min-w-0 truncate">{f.name}</span>
-						<span className="shrink-0 font-normal tabular-nums text-muted-foreground/60">{f.courses.length}</span>
-					</button>
+					<div className="group flex items-center gap-0.5 rounded-lg pr-1">
+						<button
+							type="button"
+							data-testid="course-folder-header"
+							aria-expanded={open}
+							onClick={() => {
+								if (performance.now() - menuOpenedAtRef.current < RELEASE_GUARD_MS) return;
+								if (!searching) toggleFolder(f.name);
+							}}
+							onContextMenu={(e) => {
+								e.preventDefault();
+								openMenu({ kind: "folder", name: f.name, archived: isArchived }, e.currentTarget);
+							}}
+							className={cn(
+								"lh-touch flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-xs font-medium transition-colors hover:bg-accent/60 hover:text-foreground",
+								isArchived ? "text-muted-foreground" : "text-foreground/85",
+							)}
+						>
+							{open ? (
+								<ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground/70" />
+							) : (
+								<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/70" />
+							)}
+							{open ? (
+								<FolderOpenIcon className="size-3.5 shrink-0 text-muted-foreground/75" />
+							) : (
+								<FolderIcon className="size-3.5 shrink-0 text-muted-foreground/75" />
+							)}
+							<span className="min-w-0 flex-1 truncate">{f.name}</span>
+							{!open && folderDue > 0 && (
+								<span className="shrink-0 rounded-full bg-[var(--lh-due)]/15 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-[var(--lh-due)]">
+									{folderDue} due
+								</span>
+							)}
+							<span className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/60">{f.courses.length}</span>
+						</button>
+						<button
+							type="button"
+							aria-label={`Folder options for ${f.name}`}
+							data-testid="folder-menu-trigger"
+							onClick={(e) => {
+								e.stopPropagation();
+								openMenu({ kind: "folder", name: f.name, archived: isArchived }, e.currentTarget);
+							}}
+							className="m3-target inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground/60 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 [@media(pointer:coarse)]:opacity-70"
+						>
+							<MoreHorizontalIcon className="size-3.5" />
+						</button>
+					</div>
 				)}
-				{open && <div className="pl-2">{f.courses.map(renderCourse)}</div>}
+				{open && <div className="ml-3 border-l border-border/40 pl-2 pt-0.5">{f.courses.map((c) => renderCourse(c, isArchived))}</div>}
 			</div>
 		);
 	};
 
-	const total = courses?.length ?? 0;
-	const bodyOpen = sectionOpen || searching;
+	const activeMatchCount = activeGroups.unfiled.length + activeGroups.folders.reduce((n, f) => n + f.courses.length, 0);
+	const archivedMatchCount = archivedGroups.unfiled.length + archivedGroups.folders.reduce((n, f) => n + f.courses.length, 0);
+	const showArchivedSection = archivedCourses.length > 0 && (!searching || archivedMatchCount > 0);
+	const archivedExpanded = archivedOpen || searching;
 
 	return (
-		<div className="mx-3 mb-2" data-testid="courses-section">
-			<div className="mb-1 flex items-center justify-between">
-				<button
-					type="button"
-					data-testid="courses-toggle"
-					aria-expanded={bodyOpen}
-					onClick={toggleSection}
-					{...dropProps("section", null)}
-					className={cn(
-						"lh-touch inline-flex min-h-8 items-center gap-2 rounded-lg px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground",
-						dropTarget === "section" && "bg-accent text-foreground ring-1 ring-border",
-					)}
-				>
-					<GraduationCapIcon className="size-3.5 shrink-0" />
-					Courses
-					{courses !== null && <span className="font-normal tabular-nums text-muted-foreground/60">{total}</span>}
-					{bodyOpen ? <ChevronDownIcon className="size-3 shrink-0" /> : <ChevronRightIcon className="size-3 shrink-0" />}
-				</button>
-				{/* a quiet + (owner, 2026-11-16): the gold pill was the loudest thing in the sidebar */}
+		<div className="flex min-h-0 flex-1 flex-col" data-testid="courses-section">
+			<div className="mx-3 mb-1.5 flex shrink-0 items-center justify-between gap-2">
+				{!searching && activeGroupsAll.folders.length >= 2 ? (
+					<button
+						type="button"
+						data-testid="courses-toggle-all"
+						onClick={toggleAllFolders}
+						{...dropProps("section", null)}
+						className={cn(
+							"m3-target rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground",
+							dropTarget === "section" && "bg-accent text-foreground ring-1 ring-primary/50",
+						)}
+					>
+						{anyActiveFolderOpen ? "Collapse all" : "Expand all"}
+					</button>
+				) : (
+					<span
+						data-testid="courses-toggle"
+						{...dropProps("section", null)}
+						className={cn(
+							"rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground/75 transition-colors",
+							dropTarget === "section" && "bg-accent text-foreground ring-1 ring-primary/50",
+						)}
+					>
+						{searching ? `${activeMatchCount + archivedMatchCount} matching` : activeCourses.length > 0 ? "Active" : "Courses"}
+					</span>
+				)}
 				<button
 					type="button"
 					data-testid="new-course"
 					title="New course"
 					onClick={() => void newCourse()}
-					className="lh-touch lh-press inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					className="m3-target lh-press inline-flex items-center gap-1 rounded-full border border-border/50 bg-card/70 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 				>
-					<PlusIcon className="size-4 shrink-0" />
-					<span className="sr-only">New course</span>
+					<PlusIcon className="size-3.5 shrink-0" />
+					New
 				</button>
 			</div>
-			{bodyOpen && (
-				// capped so the sessions below always keep their room; the list scrolls inside
-				<div className="max-h-[35dvh] overflow-y-auto" data-testid="courses-list">
-					{courses !== null && courses.length === 0 && <div className="px-1 py-1 text-xs text-muted-foreground">No courses yet.</div>}
-					{groups?.unfiled.map(renderCourse)}
-					{groups?.folders.map(renderFolder)}
-				</div>
-			)}
+
+			<div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="courses-list">
+				{courses !== null && courses.length === 0 && (
+					<div className="px-2 py-4 text-xs text-muted-foreground">No courses yet.</div>
+				)}
+				{courses !== null && courses.length > 0 && searching && activeMatchCount === 0 && archivedMatchCount === 0 && (
+					<div className="px-2 py-4 text-xs text-muted-foreground">No courses match.</div>
+				)}
+				{courses !== null && activeCourses.length === 0 && archivedCourses.length > 0 && !searching && (
+					<div className="px-2 py-3 text-xs text-muted-foreground">All courses are archived.</div>
+				)}
+				{activeGroups.unfiled.map((c) => renderCourse(c, false))}
+				{activeGroups.folders.map((f) => renderFolder(f, false))}
+
+				{showArchivedSection && (
+					<div className="mt-3 border-t border-border/35 pt-2" data-testid="courses-archived-section">
+						<button
+							type="button"
+							data-testid="courses-archived-toggle"
+							aria-expanded={archivedExpanded}
+							onClick={() => {
+								if (!searching) toggleArchivedOpen();
+							}}
+							className="lh-touch mb-1 flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+						>
+							<ArchiveIcon className="size-3.5 shrink-0" />
+							Archived
+							<span className="text-[11px] font-normal tabular-nums text-muted-foreground/60">
+								{searching ? archivedMatchCount : archivedCourses.length}
+							</span>
+							{archivedExpanded ? (
+								<ChevronDownIcon className="ml-auto size-3.5 shrink-0" />
+							) : (
+								<ChevronRightIcon className="ml-auto size-3.5 shrink-0" />
+							)}
+						</button>
+						{archivedExpanded && (
+							<div className="pt-0.5">
+								{archivedGroups.unfiled.map((c) => renderCourse(c, true))}
+								{archivedGroups.folders.map((f) => renderFolder(f, true))}
+							</div>
+						)}
+					</div>
+				)}
+			</div>
+
 			{menu?.kind === "course" && menuCourse && (
 				<CourseMenu
 					key={`${menu.id}:${menu.view}`}
@@ -444,10 +651,12 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 					initialView={menu.view}
 					folders={allFolders}
 					current={menuCourse.folder}
+					archived={Boolean(menuCourse.archived)}
 					onRename={() => {
 						setMenu(null);
 						setRenamingId(menu.id);
 					}}
+					onToggleArchive={() => void toggleArchiveCourse(menu.id, !menuCourse.archived)}
 					onDelete={() => {
 						setMenu(null);
 						setDeleting(menuCourse);
@@ -459,13 +668,21 @@ export function CoursesSection({ onCourses, query = "" }: { onCourses?: (courses
 			{menu?.kind === "folder" && (
 				<FolderMenu
 					anchorRef={menuAnchorRef}
+					archived={menu.archived}
 					onRename={() => {
 						setRenamingFolder(menu.name);
 						setMenu(null);
 					}}
-					onRemove={() => {
+					onToggleArchive={() => {
+						const name = menu.name;
+						const nextArchived = !menu.archived;
 						setMenu(null);
-						void changeFolders({ action: "remove", name: menu.name });
+						void changeFolders({ action: nextArchived ? "archive" : "unarchive", name });
+					}}
+					onRemove={() => {
+						const name = menu.name;
+						setMenu(null);
+						void changeFolders({ action: "remove", name });
 					}}
 					onClose={() => setMenu(null)}
 				/>

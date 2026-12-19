@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /** Step 1 of creating a new course — creates the record only when Step 1 is submitted. */
 export default function NewCourseRoute() {
-	const summaries = listCourseSummaries();
+	const summaries = listCourseSummaries().filter((c) => !c.archived);
 	const folders = [...new Set(summaries.flatMap((c) => (c.folder ? [c.folder] : [])))].sort((a, b) => b.localeCompare(a));
 	const settings = readSettingsRecord();
 	const defaultLanguage = settings?.general?.language ?? DEFAULT_LESSON_LANGUAGE;

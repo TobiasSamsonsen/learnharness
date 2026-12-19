@@ -26,7 +26,8 @@ export function weightChip(skill: Pick<CourseSkillView, "weight" | "weightBy">):
 /** Set (0-3) or clear (null) one skill's exam weight; absent outside a course page. */
 export const WeightEditContext = createContext<((skillId: string, weight: SkillWeightValue | null) => void) | null>(null);
 
-export function WeightChip({ skill }: { skill: Pick<CourseSkillView, "id" | "weight" | "weightBy"> }) {
+export function WeightChip({ skill, hideModelLow = false }: { skill: Pick<CourseSkillView, "id" | "weight" | "weightBy">; hideModelLow?: boolean }) {
+	if (hideModelLow && skill.weight === 1 && skill.weightBy !== "learner") return null;
 	const text = weightChip(skill);
 	if (!text) return null;
 	return (
@@ -38,8 +39,8 @@ export function WeightChip({ skill }: { skill: Pick<CourseSkillView, "id" | "wei
 				skill.weight === 3
 					? "border-primary/40 bg-primary/10 text-primary"
 					: skill.weight === 2
-						? "border-border/80 bg-muted/60 text-foreground/85"
-						: "border-border/60 text-muted-foreground",
+						? "border-border/70 bg-background/60 text-foreground/85"
+						: "border-border/50 text-muted-foreground",
 			)}
 		>
 			{text === "High" ? "High priority" : text}
@@ -70,8 +71,8 @@ export function WeightEditor({ skill }: { skill: Pick<CourseSkillView, "id" | "w
 							aria-pressed={skill.weight === w}
 							className={cn(
 								BTN,
-								"lh-touch inline-flex min-h-[38px] items-center justify-center px-2 py-1.5 text-center text-xs font-medium leading-tight",
-								skill.weight === w && "border-primary/60 bg-primary/15 text-foreground",
+								"m3-target inline-flex min-h-9 items-center justify-center rounded-lg border-border/60 px-2 py-1.5 text-center text-xs font-medium leading-tight",
+								skill.weight === w ? "border-primary/60 bg-primary/15 text-foreground" : "bg-background/50 text-muted-foreground hover:text-foreground",
 							)}
 							data-testid={`weight-${skill.id}-${w}`}
 							onClick={() => edit(skill.id, w as SkillWeightValue)}
@@ -83,7 +84,7 @@ export function WeightEditor({ skill }: { skill: Pick<CourseSkillView, "id" | "w
 			) : (
 				<span className="text-sm font-medium text-foreground">{priorityLabel(skill.weight)}</span>
 			)}
-			<p className="text-xs text-muted-foreground">
+			<p className="font-prose text-xs text-muted-foreground">
 				{meaning}
 				{skill.priority > skill.weight ? ` · treated as ${priorityLabel(skill.priority)} because later skills build on it` : ""}
 			</p>
@@ -103,14 +104,14 @@ export function WeightNote({
 	const source = skill.weightBy === "learner" ? "Set by you" : skill.weightBy === "model" ? "From course sources" : "Not weighed yet";
 	if (compact) {
 		return (
-			<p className="text-xs text-muted-foreground" data-testid={`weight-note-${skill.id}`}>
+			<p className="font-prose text-xs text-muted-foreground" data-testid={`weight-note-${skill.id}`}>
 				{source}
 				{skill.weightReason ? ` · ${skill.weightReason}` : ""}
 			</p>
 		);
 	}
 	return (
-		<p className="text-xs text-muted-foreground" data-testid={`weight-note-${skill.id}`}>
+		<p className="font-prose text-xs text-muted-foreground" data-testid={`weight-note-${skill.id}`}>
 			{priorityLabel(skill.weight)}
 			{skill.weightBy === "learner" ? " · set by you" : skill.weightBy === "model" ? " · from course sources" : " · not weighed yet"}
 			{skill.priority > skill.weight ? ` · treated as ${priorityLabel(skill.priority)} because later skills build on it` : ""}
@@ -142,22 +143,29 @@ export function skillsLeftLabel(skillsLeft: number): string {
  * The exam readiness score (owner, 2026-11-14, core/exam-plan.ts examReadiness): the percent, one bar with a tick where the
  * foundation and the most tested skills end, and what the score rests on.
  */
-export function ReadinessStrip({ readiness }: { readiness: Readiness }) {
+export function ReadinessStrip({ readiness, prominent = false }: { readiness: Readiness; prominent?: boolean }) {
 	const percent = Math.round(readiness.score * 100);
 	const key = Math.round(readiness.key * 100);
 	return (
-		<div className="space-y-1.5" data-testid="course-exam-readiness">
+		<div className={prominent ? "space-y-2.5" : "space-y-1.5"} data-testid="course-exam-readiness">
 			<div className="flex items-baseline justify-between gap-2">
-				<span className="text-sm text-muted-foreground">Readiness</span>
-				<span className="font-mono text-xl leading-none">{percent}%</span>
+				<span className={cn("font-prose text-muted-foreground", prominent ? "text-sm font-medium" : "text-sm")}>Readiness</span>
+				<span className={cn("font-mono leading-none tabular-nums text-foreground", prominent ? "text-3xl font-semibold" : "text-xl")}>{percent}%</span>
 			</div>
-			<span role="meter" aria-label="Exam readiness" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="relative block h-2 w-full rounded-full bg-border/50">
+			<span
+				role="meter"
+				aria-label="Exam readiness"
+				aria-valuemin={0}
+				aria-valuemax={100}
+				aria-valuenow={percent}
+				className={cn("relative block w-full rounded-full bg-border/50", prominent ? "h-2.5" : "h-2")}
+			>
 				<span className="block h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: understandingColor(readinessStep(readiness.score, readiness.key)) ?? "var(--lh-understanding-1)" }} />
-				<span aria-hidden className="absolute -top-1 block h-4 w-px bg-foreground/70" style={{ left: `${key}%` }} data-testid="course-exam-readiness-key" />
+				<span aria-hidden className={cn("absolute -top-1 block w-px bg-foreground/70", prominent ? "h-[18px]" : "h-4")} style={{ left: `${key}%` }} data-testid="course-exam-readiness-key" />
 			</span>
-			<div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+			<div className="flex items-baseline justify-between gap-2 font-prose text-xs text-muted-foreground">
 				<span>{readinessBasis(readiness)}</span>
-				<span>key skills {key}%</span>
+				<span className="tabular-nums">key skills {key}%</span>
 			</div>
 		</div>
 	);

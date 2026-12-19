@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2Icon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, Loader2Icon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { LESSON_LANGUAGES, type CourseRecord, type LessonLanguage, type Pace } from "@/src/core";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { useInteractionLayer } from "@/components/interaction-layers";
@@ -152,14 +152,14 @@ export function CourseSettingsSheet({
 				>
 					<div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border sm:hidden" aria-hidden />
 
-					<div className="flex items-center justify-between border-b border-border/60 px-5 py-4">
+					<div className="flex items-center justify-between border-b border-border/45 px-5 py-4">
 						<h2 className="text-base font-semibold text-foreground">Course settings</h2>
 						<button
 							type="button"
 							aria-label="Close course settings"
 							data-testid="course-settings-close"
 							onClick={onClose}
-							className="lh-touch -mr-1 inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+							className="m3-icon-button m3-target lh-press -mr-1 inline-flex items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 						>
 							<XIcon className="size-4" />
 						</button>
@@ -278,26 +278,30 @@ export function CourseSettingsSheet({
 								)}
 							</div>
 
-							<div className="space-y-2 rounded-xl border border-border/60 bg-background/40 p-3">
-								<div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-									<div className="min-w-0 text-xs text-muted-foreground">
+							<div className="space-y-2.5 rounded-xl border border-border/45 bg-background/50 p-3.5">
+								<div className="flex items-center justify-between gap-3">
+									<div className="min-w-0 font-prose text-xs text-muted-foreground">
 										{weighing || weighingStarting ? (
 											<span className="inline-flex items-center gap-1.5 text-foreground">
 												<Loader2Icon className="size-3.5 shrink-0 animate-spin" />
 												Weighing skills from your materials…
 											</span>
 										) : hasWeights ? (
-											<span>
-												Last weighed {course.weightsAt?.slice(0, 10) ?? ""}
-												{course.pastExams !== undefined ? ` · ${course.pastExams} past exam${course.pastExams === 1 ? "" : "s"}` : ""}
-											</span>
+											<div className="space-y-0.5">
+												<div>Last weighed {course.weightsAt?.slice(0, 10) ?? ""}</div>
+												{course.pastExams !== undefined && (
+													<div className="text-muted-foreground/80">
+														{course.pastExams} past exam{course.pastExams === 1 ? "" : "s"}
+													</div>
+												)}
+											</div>
 										) : (
 											<span>Skills weigh automatically after approval and when new materials are added.</span>
 										)}
 									</div>
 									<button
 										type="button"
-										className={cn(BTN, "shrink-0 self-start sm:self-auto")}
+										className={cn(BTN, "m3-target shrink-0 rounded-full border-border/60 bg-background/70 px-3.5 py-1.5 hover:bg-accent")}
 										disabled={!canWeigh || weighing || weighingStarting || busy}
 										data-testid="course-weigh-button"
 										onClick={() => void weigh()}
@@ -306,12 +310,12 @@ export function CourseSettingsSheet({
 									</button>
 								</div>
 								{hasWeights && course.weightsSummary && (
-									<p className="text-xs leading-relaxed text-muted-foreground" data-testid="course-weights-found">
+									<p className="font-prose text-xs leading-relaxed text-muted-foreground" data-testid="course-weights-found">
 										{course.weightsSummary}
 									</p>
 								)}
 								{(course.weightsError || examError) && (
-									<p className="text-xs text-error" role="alert">
+									<p className="font-prose text-xs text-error" role="alert">
 										{examError ?? `Weighing failed: ${course.weightsError}`}
 									</p>
 								)}
@@ -368,6 +372,35 @@ export function CourseSettingsSheet({
 								{saveError}
 							</p>
 						)}
+
+						{/* Archive */}
+						<section className="space-y-2.5 border-t border-border/60 pt-5">
+							<h3 className="text-sm font-medium text-muted-foreground">Archive</h3>
+							<p className="font-prose text-xs text-muted-foreground">
+								{course.archived
+									? "Archived courses stay accessible here and in your sidebar's Archived section, with all learned skills preserved."
+									: "Move this course out of Today, the Knowledge Graph, and your active sidebar list. You can unarchive it any time."}
+							</p>
+							<button
+								type="button"
+								disabled={saving}
+								data-testid="course-archive-toggle"
+								onClick={() => void patchCourse({ archived: !course.archived })}
+								className={BTN}
+							>
+								{course.archived ? (
+									<>
+										<ArchiveRestoreIcon className="size-3.5 shrink-0" />
+										Unarchive course
+									</>
+								) : (
+									<>
+										<ArchiveIcon className="size-3.5 shrink-0" />
+										Archive course
+									</>
+								)}
+							</button>
+						</section>
 
 						{/* Danger zone */}
 						<section className="space-y-2.5 border-t border-border/60 pt-5">

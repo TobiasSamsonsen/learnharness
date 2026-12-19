@@ -30,7 +30,7 @@ export function graphView(): GraphSnapshot {
 	const skills = graphSkillLayer();
 	// One hull + label per course (owner, 2026-11-14); the layout pull keeps
 	// the per-session clusters.
-	const titles = new Map(stores.courseStore.listCourses().map((c) => [c.id, c.title]));
+	const titles = new Map(stores.courseStore.listCourses().filter((c) => !c.archived).map((c) => [c.id, c.title]));
 	const courseClusters = courseRegions(
 		getGraph(stores.graphStore),
 		snapshot.clusters,

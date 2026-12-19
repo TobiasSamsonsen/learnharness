@@ -10,7 +10,11 @@ export default async function CourseRoute({ params }: { params: Promise<{ id: st
 	const { id } = await params;
 	const view = courseView(id);
 	if (!view) notFound();
-	const folders = [...new Set(listCourseSummaries().flatMap((c) => (c.folder ? [c.folder] : [])))].sort((a, b) => b.localeCompare(a));
+	const activeFolders = listCourseSummaries()
+		.filter((c) => !c.archived)
+		.flatMap((c) => (c.folder ? [c.folder] : []));
+	if (view.course.folder) activeFolders.push(view.course.folder);
+	const folders = [...new Set(activeFolders)].sort((a, b) => b.localeCompare(a));
 	const globalPace = readSettingsRecord()?.general?.pace;
 	return (
 		<CoursePage

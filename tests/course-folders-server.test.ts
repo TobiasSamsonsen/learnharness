@@ -115,4 +115,72 @@ describe("sync: the folder is a per-field value", () => {
 		const cleared = course({ updatedAt: "2026-01-02T00:00:00Z" });
 		assert.equal("folder" in merged(cleared, had, had), false);
 	});
+
+	it("an archive change on one device and a rename on the other both survive", () => {
+		const archived = course({ archived: true, archivedAt: "2026-01-02T00:00:00Z", updatedAt: "2026-01-02T00:00:00Z" });
+		const renamed = course({ title: "Renamed", updatedAt: "2026-01-03T00:00:00Z" });
+		for (const [l, r] of [[archived, renamed], [renamed, archived]]) {
+			const out = merged(l, r, base);
+			assert.equal(out.archived, true);
+			assert.equal(out.archivedAt, "2026-01-02T00:00:00Z");
+			assert.equal(out.title, "Renamed");
+		}
+	});
+});
+
+describe("archiving courses and folders on the server", () => {
+	it("archives and unarchives a single course via PATCH and exposes state on GET /api/courses", async () => {
+		const c = make("Archive Single");
+		const bad = await patch(c.id, { archived: "yes" });
+		assert.equal(bad.status, 400);
+
+		const res = await patch(c.id, { archived: true });
+		assert.equal(res.status, 200);
+		const body = (await res.json()) as { archived?: boolean; archivedAt?: string };
+		assert.equal(body.archived, true);
+		assert.equal(typeof body.archivedAt, "string");
+
+		const listed = (await (await listGET()).json()) as { courses: Array<{ id: string; archived?: boolean; archivedAt?: string }> };
+		const found = listed.courses.find((x) => x.id === c.id);
+		assert.equal(found?.archived, true);
+		assert.equal(typeof found?.archivedAt, "string");
+
+		const un = await patch(c.id, { archived: false });
+		assert.equal(un.status, 200);
+		assert.equal(courseStore.getCourse(c.id)?.archived, undefined);
+		assert.equal(courseStore.getCourse(c.id)?.archivedAt, undefined);
+	});
+
+	it("archives and unarchives a whole folder and excludes archived courses from Today and Graph", async () => {
+		const a = make("Old 1");
+		const b = make("Old 2");
+		await patch(a.id, { folder: "2024-2 Høst" });
+		await patch(b.id, { folder: "2024-2 høst" });
+		courseStore.updateCourse(a.id, { status: "active", skills: ["skill_arch_test"] });
+		courseStore.updateCourse(b.id, { status: "active", skills: ["skill_arch_test_2"] });
+
+		const activeToday = courses.todayOverview();
+		assert.ok(activeToday.courses.some((x) => x.courseId === a.id) || activeToday.upcoming.some((x) => x.courseId === a.id));
+
+		const archived = await folders({ action: "archive", name: "2024-2 HØST" });
+		assert.equal(archived.status, 200);
+		assert.deepEqual(await archived.json(), { changed: 2 });
+		assert.equal(courseStore.getCourse(a.id)?.archived, true);
+		assert.equal(courseStore.getCourse(b.id)?.archived, true);
+
+		const afterToday = courses.todayOverview();
+		assert.equal(afterToday.courses.some((x) => x.courseId === a.id || x.courseId === b.id), false);
+		assert.equal(afterToday.upcoming.some((x) => x.courseId === a.id || x.courseId === b.id), false);
+
+		const layer = courses.graphSkillLayer();
+		if (layer) {
+			assert.equal(layer.regions.some((r) => r.id === a.id || r.id === b.id), false);
+		}
+
+		const restored = await folders({ action: "unarchive", name: "2024-2 Høst" });
+		assert.equal(restored.status, 200);
+		assert.deepEqual(await restored.json(), { changed: 2 });
+		assert.equal(courseStore.getCourse(a.id)?.archived, undefined);
+		assert.equal(courseStore.getCourse(b.id)?.archived, undefined);
+	});
 });

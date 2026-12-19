@@ -321,6 +321,7 @@ export function PlanDiagram({
 	fill,
 	nodeLink,
 	onNodeClick,
+	highlightedIds,
 }: {
 	/** usePlanLayout's result for these same nodes + edges. */
 	layout: PlanLayout;
@@ -353,6 +354,8 @@ export function PlanDiagram({
 	/** Only the live popup provides navigation; frozen plan blocks stay diagrams. */
 	nodeLink?: (id: string) => { href: string; label: string } | undefined;
 	onNodeClick?: (href: string, event: React.MouseEvent<Element>) => void;
+	/** Optional subset of node IDs to emphasize in brass while dimming non-matches. */
+	highlightedIds?: ReadonlySet<string>;
 }) {
 	// Pad only the full-extent render — the plan window's override viewBox is
 	// a deliberate viewport crop, and the popup keeps its own fit margins.
@@ -441,11 +444,18 @@ export function PlanDiagram({
 				const dim =
 					!monochrome &&
 					(statusOf(e.from) === "upcoming" || statusOf(e.to) === "upcoming");
+				const fromHit = highlightedIds ? highlightedIds.has(e.from) : true;
+				const toHit = highlightedIds ? highlightedIds.has(e.to) : true;
+				const edgeOpacity = highlightedIds ? (fromHit && toHit ? undefined : fromHit || toHit ? 0.55 : 0.15) : undefined;
 				return (
 					<path
 						key={`${e.from}->${e.to}`}
 						d={edgePathD(pts, target)}
-						className={dim ? "fill-none stroke-border" : "fill-none stroke-line-strong"}
+						className={cn(
+							dim ? "fill-none stroke-border" : "fill-none stroke-line-strong",
+							highlightedIds && "transition-opacity duration-150",
+						)}
+						style={edgeOpacity !== undefined ? { opacity: edgeOpacity } : undefined}
 						strokeWidth={STROKE_W}
 						markerEnd={`url(#${markerId}${dim ? "-dim" : ""})`}
 					/>
@@ -463,19 +473,27 @@ export function PlanDiagram({
 				const w = layout.nodeW.get(n.id) ?? NODE_W_MIN;
 				const y0 = (h - lines.length * layout.lineH) / 2 + layout.lineH / 2;
 				const link = nodeLink?.(n.id);
+				const isHighlighted = highlightedIds ? highlightedIds.has(n.id) : false;
+				const isDimmed = highlightedIds ? !isHighlighted : false;
 				const node = (
 					<g
 						key={n.id}
 						transform={`translate(${layout.x.get(n.id) ?? 0}, ${layout.y.get(n.id) ?? 0})`}
 						data-testid={`plan-node-${n.id}`}
 						data-status={status}
+						className={highlightedIds ? "transition-opacity duration-150" : undefined}
+						style={isDimmed ? { opacity: 0.2 } : undefined}
 					>
 						{/* Rectangular — no corner rounding (owner). */}
 						<rect
 							width={w}
 							height={h}
-							className={cn(monochrome ? MONO_BOX : BOX[status], link && "transition-colors group-hover/plan-node:fill-accent group-focus-visible/plan-node:stroke-ring group-focus-visible/plan-node:stroke-2")}
-							strokeWidth={STROKE_W}
+							className={cn(
+								monochrome ? MONO_BOX : BOX[status],
+								isHighlighted && "stroke-primary",
+								link && "transition-colors group-hover/plan-node:fill-accent group-focus-visible/plan-node:stroke-ring group-focus-visible/plan-node:stroke-2",
+							)}
+							strokeWidth={isHighlighted ? 2.2 : STROKE_W}
 						/>
 						{glow && (
 							// The current node's highlight: faint yellow, blurred so it

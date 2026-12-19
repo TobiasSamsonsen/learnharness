@@ -63,7 +63,7 @@ export function UnderstandingBar({
 			data-due={due ? "true" : undefined}
 			className={cn("relative mt-1.5 block h-1.5 w-full rounded-full bg-border/50", className)}
 			style={{
-				...(due ? { outline: `1px dashed ${DUE_COLOR}`, outlineOffset: 2 } : {}),
+				...(due ? { backgroundColor: `color-mix(in oklab, ${DUE_COLOR} 20%, var(--border))` } : {}),
 				...(locked
 					? { backgroundImage: "repeating-linear-gradient(135deg, var(--border) 0 2px, transparent 2px 5px)", backgroundColor: "transparent" }
 					: {}),
@@ -72,7 +72,7 @@ export function UnderstandingBar({
 			{color && (
 				<span
 					className="absolute inset-y-0 left-0 block rounded-full"
-					style={{ width: `${(skill.understanding / MAX_UNDERSTANDING) * 100}%`, backgroundColor: color, opacity: due ? 0.55 : 1 }}
+					style={{ width: `${(skill.understanding / MAX_UNDERSTANDING) * 100}%`, backgroundColor: color, opacity: due ? 0.72 : 1 }}
 				/>
 			)}
 			<span aria-hidden className="absolute -top-0.5 block h-2.5 w-px bg-foreground/60" style={{ left: `${(KNOWN_UNDERSTANDING / MAX_UNDERSTANDING) * 100}%` }} />
@@ -120,21 +120,21 @@ export function DistributionStrip({
 	const total = skills.length;
 	return (
 		<div data-testid="skill-strip">
-			<div className="flex h-6 gap-0.5 overflow-hidden rounded-md" aria-hidden>
+			<div className="flex h-7 gap-0.5 overflow-hidden rounded-lg" aria-hidden>
 				{SKILL_BANDS.filter((b) => counts[b] > 0).map((b) => (
 					<button
 						key={b}
 						type="button"
 						tabIndex={-1}
 						onClick={() => onPick(active === b ? null : b)}
-						className={cn("flex h-full min-w-0 items-center px-2 text-xs font-medium transition-opacity", active && active !== b && "opacity-40")}
+						className={cn("flex h-full min-w-0 items-center px-2.5 text-xs font-medium tabular-nums transition-opacity", active && active !== b && "opacity-40")}
 						style={{ flexGrow: counts[b], flexBasis: 0, backgroundColor: BAND_COLOR[b], color: b === "new" ? "var(--muted-foreground)" : "var(--background)" }}
 					>
 						{counts[b]}
 					</button>
 				))}
 			</div>
-			<div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1">
+			<div className="mt-2.5 flex flex-wrap items-center gap-x-1 gap-y-1">
 				{SKILL_BANDS.map((b) => (
 					<button
 						key={b}
@@ -144,8 +144,8 @@ export function DistributionStrip({
 						disabled={counts[b] === 0}
 						onClick={() => onPick(active === b ? null : b)}
 						className={cn(
-							"lh-touch flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40",
-							active === b ? "border-foreground/50 text-foreground" : "border-transparent text-muted-foreground",
+							"m3-chip m3-target flex items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors hover:bg-accent/70 disabled:pointer-events-none disabled:opacity-40",
+							active === b ? "border-foreground/40 bg-card text-foreground" : "border-transparent text-muted-foreground",
 						)}
 					>
 						<span aria-hidden className="size-2 rounded-sm" style={{ backgroundColor: BAND_COLOR[b] }} />
@@ -153,8 +153,8 @@ export function DistributionStrip({
 					</button>
 				))}
 				{due > 0 && (
-					<span className="ml-auto flex items-center gap-1.5 px-2 text-xs" style={{ color: DUE_COLOR }} data-testid="strip-due">
-						<span aria-hidden className="size-2 rounded-full border border-dashed" style={{ borderColor: DUE_COLOR }} />
+					<span className="ml-auto flex items-center gap-1.5 px-2 text-xs font-medium" style={{ color: DUE_COLOR }} data-testid="strip-due">
+						<span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: DUE_COLOR }} />
 						{due} due of {total}
 					</span>
 				)}
@@ -179,31 +179,38 @@ export function DueTimeline({
 	const max = Math.max(1, ...DUE_BUCKETS.map((b) => counts[b]));
 	return (
 		<div className="grid grid-cols-4 gap-2" data-testid="due-timeline">
-			{DUE_BUCKETS.map((b) => (
-				<button
-					key={b}
-					type="button"
-					aria-pressed={active === b}
-					data-testid={`timeline-${b}`}
-					disabled={counts[b] === 0}
-					onClick={() => onPick(active === b ? null : b)}
-					className={cn(
-						"lh-touch min-w-0 rounded-lg border px-3 py-2 text-left transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40",
-						active === b ? "border-foreground/50" : "border-border/60",
-					)}
-				>
-					<span className="block text-xs text-muted-foreground">{DUE_BUCKET_LABEL[b]}</span>
-					<span className="block font-mono text-2xl leading-tight" style={b === "now" && counts.now > 0 ? { color: DUE_COLOR } : undefined}>
-						{counts[b]}
-					</span>
-					<span aria-hidden className="mt-1.5 block h-1 rounded-full bg-border/40">
-						<span
-							className="block h-full rounded-full"
-							style={{ width: `${(counts[b] / max) * 100}%`, backgroundColor: b === "now" ? DUE_COLOR : "var(--muted-foreground)" }}
-						/>
-					</span>
-				</button>
-			))}
+			{DUE_BUCKETS.map((b) => {
+				const highlightNow = b === "now" && counts.now > 0;
+				return (
+					<button
+						key={b}
+						type="button"
+						aria-pressed={active === b}
+						data-testid={`timeline-${b}`}
+						disabled={counts[b] === 0}
+						onClick={() => onPick(active === b ? null : b)}
+						className={cn(
+							"m3-target min-w-0 rounded-xl border px-3.5 py-2.5 text-left transition-colors hover:bg-accent/70 disabled:pointer-events-none disabled:opacity-40",
+							active === b
+								? "border-foreground/50 bg-accent/60"
+								: highlightNow
+									? "border-[var(--lh-due)]/40 bg-[var(--lh-due)]/[0.07]"
+									: "border-border/45 bg-background/55",
+						)}
+					>
+						<span className="block text-xs text-muted-foreground">{DUE_BUCKET_LABEL[b]}</span>
+						<span className="block font-mono text-2xl leading-tight tabular-nums" style={highlightNow ? { color: DUE_COLOR } : undefined}>
+							{counts[b]}
+						</span>
+						<span aria-hidden className="mt-1.5 block h-1 rounded-full bg-border/40">
+							<span
+								className="block h-full rounded-full"
+								style={{ width: `${(counts[b] / max) * 100}%`, backgroundColor: b === "now" ? DUE_COLOR : "var(--muted-foreground)" }}
+							/>
+						</span>
+					</button>
+				);
+			})}
 		</div>
 	);
 }

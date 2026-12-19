@@ -125,7 +125,7 @@ export function CourseSkillSheet({
 						aria-label="Close skill details"
 						data-testid="skill-sheet-close"
 						onClick={onClose}
-						className="lh-touch -mr-1 -mt-1 inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+						className="m3-icon-button m3-target lh-press -mr-1 -mt-1 inline-flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 					>
 						<XIcon className="size-4" />
 					</button>
@@ -135,7 +135,7 @@ export function CourseSkillSheet({
 				<div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
 					{/* Actions + optional pace override */}
 					{!locked && (
-						<div className="space-y-2.5">
+						<div className="space-y-3">
 							<div className="flex flex-wrap gap-2">
 								{isContextCheck ? (
 									<>
@@ -144,7 +144,7 @@ export function CourseSkillSheet({
 											disabled={busy}
 											data-testid={`sheet-check-${skill.id}`}
 											onClick={() => onStart("check", skill.id)}
-											className="lh-touch lh-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-primary/50 bg-primary/15 px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-primary/25 disabled:opacity-50"
+											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
 										>
 											Quick check
 										</button>
@@ -153,7 +153,7 @@ export function CourseSkillSheet({
 											disabled={busy}
 											data-testid={`sheet-practice-${skill.id}`}
 											onClick={() => onStart("practice", skill.id)}
-											className="lh-touch lh-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
 										>
 											Practice
 										</button>
@@ -164,7 +164,7 @@ export function CourseSkillSheet({
 										disabled={busy}
 										data-testid={`sheet-practice-${skill.id}`}
 										onClick={() => onStart("practice", skill.id)}
-										className="lh-touch lh-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-primary/50 bg-primary/15 px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-primary/25 disabled:opacity-50"
+										className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
 									>
 										Practice
 									</button>
@@ -175,7 +175,7 @@ export function CourseSkillSheet({
 											disabled={busy}
 											data-testid={`sheet-practice-${skill.id}`}
 											onClick={() => onStart("practice", skill.id)}
-											className="lh-touch lh-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-primary/50 bg-primary/15 px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-primary/25 disabled:opacity-50"
+											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
 										>
 											Practice
 										</button>
@@ -184,7 +184,7 @@ export function CourseSkillSheet({
 											disabled={busy}
 											data-testid={`sheet-learn-${skill.id}`}
 											onClick={() => onStart("learn", skill.id, chosenPace)}
-											className="lh-touch lh-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
 										>
 											Learn again
 										</button>
@@ -196,7 +196,7 @@ export function CourseSkillSheet({
 											disabled={busy}
 											data-testid={`sheet-learn-${skill.id}`}
 											onClick={() => onStart("learn", skill.id, chosenPace)}
-											className="lh-touch lh-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-primary/50 bg-primary/15 px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-primary/25 disabled:opacity-50"
+											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
 										>
 											Learn
 										</button>
@@ -205,7 +205,7 @@ export function CourseSkillSheet({
 											disabled={busy}
 											data-testid={`sheet-practice-${skill.id}`}
 											onClick={() => onStart("practice", skill.id)}
-											className="lh-touch lh-press inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
 										>
 											Practice
 										</button>
@@ -214,13 +214,13 @@ export function CourseSkillSheet({
 							</div>
 
 							{!skill.known && !isContextCheck && (
-								<label className="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-background/40 px-3 py-2 text-xs text-muted-foreground">
-									<span>Pace for this lesson</span>
+								<label className="flex items-center justify-between gap-3 rounded-xl border border-border/40 bg-background/50 px-3 py-2 font-prose text-xs text-muted-foreground">
+									<span className="shrink-0 whitespace-nowrap">Pace for this lesson</span>
 									<select
 										value={paceOverride}
 										onChange={(e) => setPaceOverride(e.target.value as Pace | "")}
 										data-testid={`sheet-pace-${skill.id}`}
-										className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground outline-none"
+										className="min-w-0 truncate rounded-lg border border-border/60 bg-background px-2.5 py-1 text-xs text-foreground outline-none"
 									>
 										<option value="">{defaultPace ? `Course default (${PACES.find((p) => p.id === defaultPace)?.label ?? defaultPace})` : "Course default"}</option>
 										{PACES.map((p) => (
@@ -236,35 +236,47 @@ export function CourseSkillSheet({
 
 					{/* Metrics */}
 					{skill.learned && (
-						<div className="rounded-xl border border-border/60 bg-background/50 p-3.5" data-testid={`skill-figures-${skill.id}`}>
+						<div className="rounded-xl border border-border/45 bg-background/50 p-4" data-testid={`skill-figures-${skill.id}`}>
 							<div className="grid grid-cols-3 gap-3">
 								<div>
-									<div className="font-mono text-lg leading-none text-foreground">
+									<div className="font-mono text-lg leading-none tabular-nums text-foreground">
 										{skill.understanding}/{MAX_UNDERSTANDING}
 									</div>
 									<div className="mt-1 text-[11px] text-muted-foreground">understanding</div>
 								</div>
 								<div>
-									<div className="font-mono text-lg leading-none" style={recall !== null && recall < 90 ? { color: "var(--lh-due)" } : undefined}>
+									<div className="font-mono text-lg leading-none tabular-nums" style={recall !== null && recall < 90 ? { color: "var(--lh-due)" } : undefined}>
 										{recall !== null ? `${recall}%` : "—"}
 									</div>
 									<div className="mt-1 text-[11px] text-muted-foreground">recall</div>
 								</div>
 								<div>
-									<div className="font-mono text-lg leading-none" style={dueValue === "now" ? { color: "var(--lh-due)" } : undefined}>
+									<div className="font-mono text-lg leading-none tabular-nums" style={dueValue === "now" ? { color: "var(--lh-due)" } : undefined}>
 										{dueValue}
 									</div>
 									<div className="mt-1 text-[11px] text-muted-foreground">next review</div>
 								</div>
 							</div>
-							<UnderstandingBar skill={skill} now={now} className="mt-3" />
-							{recall !== null && (
-								<span role="meter" aria-label="Recall" aria-valuemin={0} aria-valuemax={100} aria-valuenow={recall} className="relative mt-2 block h-1 rounded-full bg-border/50">
-									<span className="block h-full rounded-full" style={{ width: `${recall}%`, backgroundColor: recall < 90 ? "var(--lh-due)" : "var(--lh-understanding-8)" }} />
-									<span aria-hidden className="absolute -top-0.5 block h-2 w-px bg-foreground/60" style={{ left: "90%" }} />
-								</span>
-							)}
-							<p className="mt-2.5 text-[11px] text-muted-foreground">
+							<div className="mt-4 space-y-3">
+								<div>
+									<div className="mb-1 flex items-center justify-between font-prose text-[11px] text-muted-foreground">
+										<span>Understanding · known at 6/{MAX_UNDERSTANDING}</span>
+									</div>
+									<UnderstandingBar skill={skill} now={now} className="mt-0" />
+								</div>
+								{recall !== null && (
+									<div>
+										<div className="mb-1 flex items-center justify-between font-prose text-[11px] text-muted-foreground">
+											<span>Recall · review below 90%</span>
+										</div>
+										<span role="meter" aria-label="Recall" aria-valuemin={0} aria-valuemax={100} aria-valuenow={recall} className="relative block h-1.5 rounded-full bg-border/50">
+											<span className="block h-full rounded-full" style={{ width: `${recall}%`, backgroundColor: recall < 90 ? "var(--lh-due)" : "var(--lh-understanding-8)" }} />
+											<span aria-hidden className="absolute -top-0.5 block h-2.5 w-px bg-foreground/60" style={{ left: "90%" }} />
+										</span>
+									</div>
+								)}
+							</div>
+							<p className="mt-3 font-prose text-xs text-muted-foreground">
 								{skill.understanding > 0 ? `Lasts ${lastsLabel(skill.understanding)}. ` : ""}
 								Skills reach <strong>Known</strong> at 6/{MAX_UNDERSTANDING} understanding.
 							</p>
@@ -295,8 +307,8 @@ export function CourseSkillSheet({
 											data-testid="prereq-chip"
 											data-learned={isMet ? "true" : "false"}
 											className={cn(
-												"lh-touch inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors hover:bg-muted",
-												isMet ? "border-border/70 text-foreground" : "border-warning/40 bg-warning/5 text-muted-foreground",
+												"m3-chip m3-target inline-flex items-center gap-1.5 rounded-full border px-2.5 font-prose text-xs transition-colors hover:bg-accent",
+												isMet ? "border-border/50 bg-background/50 text-foreground" : "border-warning/40 bg-warning/5 text-muted-foreground",
 											)}
 										>
 											{isMet ? <CheckIcon className="size-3 shrink-0 text-success" /> : <LockIcon className="size-3 shrink-0 text-muted-foreground" />}
@@ -309,14 +321,14 @@ export function CourseSkillSheet({
 					)}
 
 					{/* Exam priority */}
-					<div className="space-y-2 rounded-xl border border-border/60 bg-background/40 p-3.5">
+					<div className="space-y-2 rounded-xl border border-border/45 bg-background/50 p-4">
 						<WeightEditor skill={skill} />
 						<WeightNote skill={skill} compact />
 					</div>
 
 					{/* Last lesson */}
 					{skill.lessonNote && (
-						<div className="space-y-1.5 rounded-xl border border-border/60 bg-background/40 p-3.5">
+						<div className="space-y-1.5 rounded-xl border border-border/45 bg-background/50 p-4">
 							<div className="flex items-center justify-between gap-2">
 								<h3 className="text-xs font-medium text-muted-foreground">Last lesson</h3>
 								<Link
@@ -327,7 +339,7 @@ export function CourseSkillSheet({
 									<ExternalLinkIcon className="size-3 shrink-0" />
 								</Link>
 							</div>
-							<div className="text-xs leading-relaxed text-foreground/90">
+							<div className="font-prose text-xs leading-relaxed text-foreground/90">
 								<RichText>{skill.lessonNote.summary}</RichText>
 							</div>
 						</div>
@@ -341,11 +353,11 @@ export function CourseSkillSheet({
 							</h3>
 							<ul className="space-y-2">
 								{skill.propositions.map((prop) => (
-									<li key={prop.id} className="rounded-lg border border-border/50 bg-background/30 px-3 py-2 text-xs">
-										<div className="font-medium text-foreground">
+									<li key={prop.id} className="rounded-xl border border-border/40 bg-background/40 px-3.5 py-2.5 text-xs">
+										<div className="font-prose font-medium text-foreground">
 											<RichLine>{prop.name}</RichLine>
 										</div>
-										<div className="mt-0.5 text-muted-foreground">
+										<div className="mt-0.5 font-prose text-muted-foreground">
 											<RichText>{prop.statement}</RichText>
 										</div>
 										{prop.sessions.length > 0 && (

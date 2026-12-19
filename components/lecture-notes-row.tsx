@@ -115,16 +115,16 @@ export function LectureNotesRow({
 							data-testid="lecture-note-new"
 							aria-label="New lecture note"
 							onClick={() => setDialog({ kind: "create" })}
-							className={cn(cardClass, "lh-touch flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground")}
+							className={cn(cardClass, "lh-touch flex aspect-[4/3] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/55 bg-card/60 text-muted-foreground transition-colors hover:border-foreground/40 hover:bg-card hover:text-foreground")}
 						>
 							<PlusIcon className="size-6" />
-							<span className="text-xs">New note</span>
+							<span className="font-prose text-xs font-medium">New note</span>
 						</button>
 						{(notes ?? []).map((n) => (
 							<div key={n.id} data-testid="lecture-note-card" className={cn(cardClass, "group relative")}>
 								<button type="button" onClick={() => setOpenId(n.id)} className="block w-full text-left">
-									<div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border/60 bg-white">
-										{READ_DOT[n.read] && <span data-testid="lecture-note-read" data-read={n.read} title={READ_DOT[n.read]!.label} className={cn("absolute bottom-1.5 right-1.5 size-2.5 rounded-full ring-2 ring-white", READ_DOT[n.read]!.dot)} />}
+									<div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border/50 bg-[#f6f3ee]">
+										{READ_DOT[n.read] && <span data-testid="lecture-note-read" data-read={n.read} title={READ_DOT[n.read]!.label} className={cn("absolute bottom-1.5 right-1.5 size-2.5 rounded-full ring-2 ring-[#f6f3ee]", READ_DOT[n.read]!.dot)} />}
 										{n.inkAt > 0 ? (
 											// eslint-disable-next-line @next/next/no-img-element
 											<img src={thumbnailUrl(courseId, n.id, n.inkAt)} alt="" loading="lazy" className="size-full object-cover" />
@@ -134,15 +134,15 @@ export function LectureNotesRow({
 											</div>
 										)}
 									</div>
-									<div className="mt-1.5 line-clamp-2 text-sm font-medium leading-snug text-foreground">{n.title}</div>
-									{!titleShowsDate(n) && <div className="text-xs tabular-nums text-muted-foreground">{n.date}</div>}
+									<div className="mt-1.5 line-clamp-2 font-prose text-sm font-medium leading-snug text-foreground">{n.title}</div>
+									{!titleShowsDate(n) && <div className="font-mono text-xs tabular-nums text-muted-foreground">{n.date}</div>}
 								</button>
 								<button
 									type="button"
 									data-testid="lecture-note-edit"
 									aria-label={`Edit ${n.title}`}
 									onClick={() => setDialog({ kind: "edit", note: n })}
-									className="lh-touch absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-background/85 text-muted-foreground shadow-sm hover:text-foreground"
+									className="m3-target absolute right-2 top-2 grid size-8 place-items-center rounded-full border border-border/50 bg-card/90 text-foreground shadow-md backdrop-blur transition-colors hover:bg-accent"
 								>
 									<MoreHorizontalIcon className="size-4" />
 								</button>

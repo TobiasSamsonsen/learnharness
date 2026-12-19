@@ -1378,7 +1378,7 @@ describe("the UI", () => {
 		assert.match(html, /data-testid="course-overview"/);
 		assert.match(html, /data-testid="course-due"/);
 		assert.match(html, /data-testid="course-exam-column"/);
-		assert.match(html, /data-testid="overview-new-note"/);
+		assert.doesNotMatch(html, /data-testid="overview-new-note"/);
 		assert.equal(courseProgress(payload()), "1/2 known");
 		assert.match(html, /50% known/);
 	});

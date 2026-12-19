@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { CheckIcon, ChevronRightIcon } from "lucide-react";
+import {
+	ArchiveIcon,
+	ArchiveRestoreIcon,
+	CheckIcon,
+	ChevronRightIcon,
+	FolderIcon,
+	FolderMinusIcon,
+	PencilIcon,
+	Trash2Icon,
+} from "lucide-react";
 import { FOLDER_NAME_MAX, folderKey } from "@/src/core";
 import { MenuShell } from "./menu-shell.tsx";
 
@@ -41,7 +50,9 @@ export function CourseMenu({
 	initialView,
 	folders,
 	current,
+	archived = false,
 	onRename,
+	onToggleArchive,
 	onDelete,
 	onMove,
 	onClose,
@@ -50,7 +61,9 @@ export function CourseMenu({
 	initialView: CourseMenuView;
 	folders: readonly string[];
 	current: string | undefined;
+	archived?: boolean;
 	onRename: () => void;
+	onToggleArchive?: () => void;
 	onDelete: () => void;
 	onMove: (folder: string | null) => void;
 	onClose: () => void;
@@ -70,19 +83,33 @@ export function CourseMenu({
 		>
 			{view === "main" && (
 				<>
-					<button type="button" data-testid="ctx-course-rename" onClick={onRename} className={ITEM}>
+					<button type="button" data-testid="ctx-course-rename" onClick={onRename} className={`${ITEM} gap-2`}>
+						<PencilIcon className="size-3.5 shrink-0 text-muted-foreground" />
 						Rename
 					</button>
-					<button type="button" data-testid="ctx-course-folder" onClick={() => setView("folders")} className={`${ITEM} justify-between`}>
-						Folder
-						<ChevronRightIcon className="size-3 text-muted-foreground" />
+					<button type="button" data-testid="ctx-course-folder" onClick={() => setView("folders")} className={`${ITEM} gap-2`}>
+						<FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
+						<span className="flex-1">Folder</span>
+						<ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" />
 					</button>
+					{onToggleArchive && (
+						<button type="button" data-testid="ctx-course-archive" onClick={onToggleArchive} className={`${ITEM} gap-2`}>
+							{archived ? (
+								<ArchiveRestoreIcon className="size-3.5 shrink-0 text-muted-foreground" />
+							) : (
+								<ArchiveIcon className="size-3.5 shrink-0 text-muted-foreground" />
+							)}
+							{archived ? "Unarchive" : "Archive"}
+						</button>
+					)}
+					<div className="my-0.5 border-t border-border/50" aria-hidden="true" />
 					<button
 						type="button"
 						data-testid="ctx-course-delete"
 						onClick={onDelete}
-						className={`${ITEM} text-muted-foreground/80 hover:text-foreground`}
+						className={`${ITEM} gap-2 text-destructive/80 hover:bg-destructive/10 hover:text-destructive`}
 					>
+						<Trash2Icon className="size-3.5 shrink-0" />
 						Delete…
 					</button>
 				</>
@@ -158,16 +185,20 @@ function NewFolderField({ onCommit }: { onCommit: (name: string) => void }) {
 	);
 }
 
-/** The menu of a folder header: rename it (merges into a folder of the same name) or remove it (its courses move out of
- *  any folder; none is deleted). */
+/** The menu of a folder header: rename it (merges into a folder of the same name), archive/unarchive it, or remove it
+ *  (its courses move out of any folder; none is deleted). */
 export function FolderMenu({
 	anchorRef,
+	archived = false,
 	onRename,
+	onToggleArchive,
 	onRemove,
 	onClose,
 }: {
 	anchorRef: RefObject<HTMLElement | null>;
+	archived?: boolean;
 	onRename: () => void;
+	onToggleArchive?: () => void;
 	onRemove: () => void;
 	onClose: () => void;
 }) {
@@ -183,13 +214,39 @@ export function FolderMenu({
 			preferredSide="down"
 			menuClass={MENU}
 		>
-			<button type="button" data-testid="ctx-folder-rename" onClick={onRename} className={ITEM}>
-				Rename folder
-			</button>
-			<button type="button" data-testid="ctx-folder-remove" onClick={onRemove} className={ITEM}>
-				Remove folder
-			</button>
-			<span className="px-2.5 pb-1 text-muted-foreground">Removing a folder deletes no course.</span>
+			{archived ? (
+				<>
+					{onToggleArchive && (
+						<button type="button" data-testid="ctx-folder-unarchive" onClick={onToggleArchive} className={`${ITEM} gap-2`}>
+							<ArchiveRestoreIcon className="size-3.5 shrink-0 text-muted-foreground" />
+							Unarchive folder
+						</button>
+					)}
+					<button type="button" data-testid="ctx-folder-rename" onClick={onRename} className={`${ITEM} gap-2`}>
+						<PencilIcon className="size-3.5 shrink-0 text-muted-foreground" />
+						Rename folder
+					</button>
+					<span className="px-2.5 pb-1 pt-0.5 text-muted-foreground">Unarchiving restores every course in this folder.</span>
+				</>
+			) : (
+				<>
+					<button type="button" data-testid="ctx-folder-rename" onClick={onRename} className={`${ITEM} gap-2`}>
+						<PencilIcon className="size-3.5 shrink-0 text-muted-foreground" />
+						Rename folder
+					</button>
+					{onToggleArchive && (
+						<button type="button" data-testid="ctx-folder-archive" onClick={onToggleArchive} className={`${ITEM} gap-2`}>
+							<ArchiveIcon className="size-3.5 shrink-0 text-muted-foreground" />
+							Archive folder
+						</button>
+					)}
+					<button type="button" data-testid="ctx-folder-remove" onClick={onRemove} className={`${ITEM} gap-2`}>
+						<FolderMinusIcon className="size-3.5 shrink-0 text-muted-foreground" />
+						Remove folder
+					</button>
+					<span className="px-2.5 pb-1 pt-0.5 text-muted-foreground">Removing a folder deletes no course.</span>
+				</>
+			)}
 		</MenuShell>
 	);
 }

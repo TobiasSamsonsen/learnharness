@@ -7,7 +7,7 @@ import { MenuShell } from "@/components/menu-shell";
 import { DeleteSessionDialog } from "@/components/delete-session-dialog";
 import { clearOpeningPrompt } from "@/components/opening-prompt";
 import type { ChatDeleteMode, ThemeMode } from "@/src/core";
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, DumbbellIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, DumbbellIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon, XIcon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoursesSection } from "@/components/courses-section";
 import { TodaySection } from "@/components/today-section";
@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { useAppearance } from "@/components/settings/appearance";
 import type { StartupMessageOffer } from "@/components/startup-message";
 import { sidebarNameFont } from "@/components/sidebar-folders";
-import { fuzzyScore } from "@/src/core";
+import { courseMatches, fuzzyScore } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 import type { ChatListItem, CourseSummary } from "@/src/core";
 import { kbdEventForAction } from "@/src/core";
@@ -409,7 +409,7 @@ export function SessionRow({
 			data-drawer-close
 			data-testid={kbdSelected ? "session-row-kbd" : "session-row"}
 			className={cn(
-				"relative mb-0.5 flex w-full items-center gap-2 rounded-xl px-3 text-left hover:bg-accent",
+				"relative mb-0.5 flex w-full items-center gap-2 rounded-xl px-3 text-left hover:bg-accent [@media(pointer:coarse)]:min-h-11",
 				// Compact rows change on hover at once (upstream, "remove the hover fade"); the others keep the fade.
 				compact ? "h-8 touch:h-auto touch:py-2.5" : "py-2 touch:py-2.5 transition-colors",
 				active && "bg-accent",
@@ -521,6 +521,17 @@ function SessionsSidebar() {
 	const router = useRouter();
 	const { open: openSettings } = useSettingsDialog();
 
+	/* Segmented sidebar tab (Courses | Sessions): defaults to Courses (or Sessions when starting on /chat/*).
+	   Auto-switches ONLY when pathname changes into a course or chat route; manual tab clicks win otherwise. */
+	const [sidebarTab, setSidebarTab] = useState<"courses" | "sessions">(() => (pathname?.startsWith("/chat/") ? "sessions" : "courses"));
+	const prevPathnameRef = useRef(pathname);
+	useEffect(() => {
+		if (pathname === prevPathnameRef.current) return;
+		prevPathnameRef.current = pathname;
+		if (pathname?.startsWith("/course/")) setSidebarTab("courses");
+		else if (pathname?.startsWith("/chat/")) setSidebarTab("sessions");
+	}, [pathname]);
+
 	/* New session (owner, 2026-09-13): NO POST — the button opens the
 	   sessionless draft view; the session is created only when the first
 	   message is sent (and that message becomes its title). Search: a
@@ -589,7 +600,7 @@ function SessionsSidebar() {
 					toggleFinished();
 				}
 			}}
-			className="lh-touch mb-0.5 mt-1 flex w-full cursor-pointer items-center gap-1.5 rounded-lg px-1 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+			className="lh-touch mt-2 mb-0.5 flex w-full cursor-pointer items-center gap-1.5 rounded-lg border-t border-border/35 px-1.5 pb-1 pt-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
 		>
 			<CheckIcon className="size-3" />
 			Finished
@@ -882,7 +893,7 @@ function SessionsSidebar() {
 				    Merged chrome (2026-09-17): in Electron this band is the
 				    window's drag surface and starts after the traffic lights
 				    (.lh-lights-gutter); in the browser those classes are inert. */}
-				<div className="lh-drag lh-lights-gutter flex items-center justify-between px-4 py-3">
+				<div className="lh-drag lh-lights-gutter flex shrink-0 items-center justify-between px-4 py-3">
 					{/* The owner's mark (2026-09-17) replaces the "LH" text — still the
 					    home link, still vertically centered by the band's items-center.
 					    The 92px .lh-lights-gutter keeps it clear of the traffic lights
@@ -948,153 +959,227 @@ function SessionsSidebar() {
 				{/* Today (fork addition, 2026-11-13): the next step, above the courses it comes from. */}
 				<TodaySection />
 
-				{/* Courses (fork addition — docs/courses.md §6): above the
-				    sessions, which they are made of. */}
-				<CoursesSection onCourses={setCourses} query={query} />
-
-				<div className="mx-3 mb-1 flex items-center gap-1.5">
-					<Hint label="Search sessions" action="sessions-search" side="bottom">
-					<span className="relative min-w-0 flex-1">
-						<Input
-							ref={searchRef}
-							data-testid="session-search"
-							value={query}
-							onChange={(e) => {
-								setQuery(e.target.value);
-								// The list reorders under the query every keystroke —
-								// a stale walk index would point at the wrong row.
-								setKbdIndex(null);
-							}}
-							// THE SEARCH OWNS THE WALK (owner, 2026-10-10 — the
-							// retired Alt+↑/↓/↵ cycle's successor): ↑/↓ cycle the
-							// filtered rows (wrap), Enter opens the walked row —
-							// or the FIRST match when nothing is walked (the
-							// quick-open pattern) — then blurs (focus returns to
-							// the app per the Enter law; the query stays for
-							// re-searching). Esc leaves the search (owner,
-							// keyboard wave): blur back to normal, and claim the
-							// key so the window Esc chain (dictation / abort)
-							// doesn't also fire.
-							onKeyDown={(e) => {
-								if (e.key === "Escape") {
-									if (!interactions.isElementEligible(e.currentTarget)) return;
-									interactions.claimEscape(e);
-									e.stopPropagation();
-									e.currentTarget.blur();
-									return;
-								}
-								// Modified keys belong to the surface (⇧↵ etc.).
-								if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-								const n = shown?.length ?? 0;
-								if (n === 0) return;
-								if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-									// The rows move, not the caret.
-									e.preventDefault();
-									const dir = e.key === "ArrowDown" ? 1 : -1;
-									setKbdIndex((i) =>
-										i === null || i >= n ? (dir === 1 ? 0 : n - 1) : (i + dir + n) % n,
-										);
-									return;
-								}
-								if (e.key === "Enter") {
-									const target = shown![kbdIndex !== null && kbdIndex < n ? kbdIndex : 0];
-									if (!target) return;
-									e.preventDefault();
-									router.push(`/chat/${target.id}`);
+				{/* Global search across courses and sessions, pinned above the segmented tab switcher. */}
+				<div className="mx-3 mb-2 shrink-0">
+					<Hint label="Search courses & sessions" action="sessions-search" side="bottom">
+						<span className="relative block">
+							<Input
+								ref={searchRef}
+								data-testid="session-search"
+								value={query}
+								onChange={(e) => {
+									setQuery(e.target.value);
 									setKbdIndex(null);
-									e.currentTarget.blur();
-								}
-							}}
-							placeholder="Search…"
-							aria-label="Search sessions"
-							className="lh-touch h-6 touch:h-8 rounded-full border-transparent bg-accent/60 pl-6 touch:pl-8 text-xs placeholder:text-muted-foreground"
-						/>
-						<SearchIcon className="pointer-events-none absolute left-1.5 touch:left-3 top-1/2 size-3 touch:size-3.5 -translate-y-1/2 text-muted-foreground" />
-					</span>
-					</Hint>
-
-				{/* The three-way filter, HEADING THE LIST (owner round 8b,
-				    2026-10-05): it scopes what the list shows. Order: Teaching /
-				    Practice / All — the real modes first, "All" as the escape
-				    hatch on the right, mirroring the create-buttons above.
-				    Persisted client-side. Since 2026-11-16 (owner, tablet pass) a
-				    small segmented control on the search's row, the selected
-				    segment a quiet tone instead of the gold pill. */}
-				<div className="flex shrink-0 items-center rounded-lg bg-accent/40 p-0.5" role="group" aria-label="Show sessions" data-testid="session-kind-filter">
-					{(["teach", "practice", "all"] as const).map((f) => (
-						<button
-							key={f}
-							type="button"
-							data-testid={`kind-filter-${f}`}
-							aria-pressed={kindFilter === f}
-							aria-label={f === "teach" ? "Teaching" : f === "all" ? "All" : "Practice"}
-							onClick={() => setFilter(f)}
-							className={cn(
-								"lh-touch lh-press rounded-md px-1.5 py-1 text-xs transition-colors",
-								kindFilter === f ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-							)}
-						>
-							{f === "teach" ? "Teach" : f === "all" ? "All" : "Practice"}
-						</button>
-					))}
-				</div>
-				</div>
-
-				<div ref={listRef} className="flex-1 overflow-y-auto p-2">
-					{shown === null ? (
-						<div className="px-2 py-4 text-xs text-muted-foreground">Loading…</div>
-					) : (
-						<>
-						{matched!.length === 0 && (
-							<div className="px-2 py-4 text-xs text-muted-foreground">
-								{query.trim() ? "No sessions match." : "No sessions yet."}
-							</div>
-						)}
-						{shown.map((c, i) => {
-							const row = renamingId === c.id ? (
-								<RenameRow
-									key={c.id}
-									chat={c}
-									compact={compactSessionList}
-									onCommit={(next) => void commitRename(c.id, next)}
-									onCancel={() => setRenamingId(null)}
-								/>
-							) : (
-								<SwipeRow
-									key={c.id}
-									id={c.id}
-									openId={swipedId}
-									onOpenChange={setSwipedId}
-									actions={[
-										{ key: "rename", label: "Rename", onPress: () => setRenamingId(c.id) },
-										{ key: "delete", label: "Delete", tone: "danger", onPress: () => setDeleting(c) },
-									]}
-								>
-									<SessionRow
-										compact={compactSessionList}
-										chat={c}
-										active={pathname === `/chat/${c.id}`}
-										kbdSelected={i === kbdIndex}
-										onOpen={() => {
-											if (performance.now() - ctxOpenedAtRef.current < CTX_RELEASE_GUARD_MS) return;
+								}}
+								onKeyDown={(e) => {
+									if (e.key === "Escape") {
+										if (!interactions.isElementEligible(e.currentTarget)) return;
+										interactions.claimEscape(e);
+										e.stopPropagation();
+										e.currentTarget.blur();
+										return;
+									}
+									if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+									if (sidebarTab === "courses") {
+										if (e.key === "Enter" && query.trim() !== "") {
+											const first = courses.find((c) => !c.archived && courseMatches(c, query)) ?? courses.find((c) => courseMatches(c, query));
+											if (first) {
+												e.preventDefault();
+												router.push(`/course/${first.id}`);
+												e.currentTarget.blur();
+											}
+										}
+										return;
+									}
+									const n = shown?.length ?? 0;
+									if (n === 0) return;
+									if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+										e.preventDefault();
+										const dir = e.key === "ArrowDown" ? 1 : -1;
+										setKbdIndex((i) =>
+											i === null || i >= n ? (dir === 1 ? 0 : n - 1) : (i + dir + n) % n,
+										);
+										return;
+									}
+									if (e.key === "Enter") {
+										const target = shown![kbdIndex !== null && kbdIndex < n ? kbdIndex : 0];
+										if (!target) return;
+										e.preventDefault();
+										router.push(`/chat/${target.id}`);
+										setKbdIndex(null);
+										e.currentTarget.blur();
+									}
+								}}
+								placeholder="Search courses & sessions…"
+								aria-label="Search courses and sessions"
+								className="h-9 rounded-full border border-border/40 bg-card/70 pl-8 pr-8 text-xs placeholder:text-muted-foreground focus-visible:border-primary/50"
+							/>
+							<SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+							{query.length > 0 && (
+								<span className="absolute right-2 top-1/2 -translate-y-1/2">
+									<button
+										type="button"
+										aria-label="Clear search"
+										data-testid="search-clear"
+										onClick={() => {
+											setQuery("");
 											setKbdIndex(null);
-											router.push(`/chat/${c.id}`);
+											searchRef.current?.focus();
 										}}
-										onContextMenu={(e) => openContext(e, c)}
-										courseTitle={c.course ? courses.find((k) => k.id === c.course!.courseId)?.title : undefined}
-									/>
-								</SwipeRow>
-							);
-							return c.finished && i === shown.findIndex((x) => x.finished) ? (
-								<Fragment key={c.id}>
-									{finishedHeader}
-									{row}
-								</Fragment>
-							) : (
-								row
-							);
-						})}
-						{finishedCount > 0 && !shown.some((c) => c.finished) && finishedHeader}
+										className="m3-target flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+									>
+										<XIcon className="size-3" />
+									</button>
+								</span>
+							)}
+						</span>
+					</Hint>
+				</div>
+
+				{/* Segmented Courses | Sessions switcher: gives the active tab 100% of the middle height. */}
+				{(() => {
+					const hasQuery = query.trim() !== "";
+					const activeCourseCount = courses.filter((c) => !c.archived).length;
+					const courseMatchCount = hasQuery ? courses.filter((c) => courseMatches(c, query)).length : 0;
+					const sessionMatchCount = hasQuery ? (matched?.length ?? 0) : 0;
+					return (
+						<div
+							role="tablist"
+							aria-label="Sidebar sections"
+							className="mx-3 mb-2 grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-border/35 bg-card/70 p-1"
+						>
+							<button
+								type="button"
+								role="tab"
+								aria-selected={sidebarTab === "courses"}
+								data-testid="sidebar-tab-courses"
+								onClick={() => setSidebarTab("courses")}
+								className={cn(
+									"lh-press flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition-colors [@media(pointer:coarse)]:min-h-9",
+									sidebarTab === "courses" ? "bg-accent text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+								)}
+							>
+								Courses
+								{hasQuery && sidebarTab !== "courses" && courseMatchCount > 0 ? (
+									<span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-primary">
+										{courseMatchCount}
+									</span>
+								) : !hasQuery && activeCourseCount > 0 ? (
+									<span className="text-[11px] font-normal tabular-nums text-muted-foreground/65">{activeCourseCount}</span>
+								) : null}
+							</button>
+							<button
+								type="button"
+								role="tab"
+								aria-selected={sidebarTab === "sessions"}
+								data-testid="sidebar-tab-sessions"
+								onClick={() => setSidebarTab("sessions")}
+								className={cn(
+									"lh-press flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition-colors [@media(pointer:coarse)]:min-h-9",
+									sidebarTab === "sessions" ? "bg-accent text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+								)}
+							>
+								Sessions
+								{hasQuery && sidebarTab !== "sessions" && sessionMatchCount > 0 ? (
+									<span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-primary">
+										{sessionMatchCount}
+									</span>
+								) : null}
+							</button>
+						</div>
+					);
+				})()}
+
+				{/* Full-height middle area owned by the active tab. CoursesSection stays mounted so course titles and search badges stay live. */}
+				<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+					<CoursesSection onCourses={setCourses} query={query} visible={sidebarTab === "courses"} />
+
+					{sidebarTab === "sessions" && (
+						<>
+							<div className="mx-3 mb-1.5 flex shrink-0 items-center justify-between gap-2">
+								<div className="flex shrink-0 items-center rounded-lg border border-border/35 bg-card/70 p-0.5" role="group" aria-label="Show sessions" data-testid="session-kind-filter">
+									{(["teach", "practice", "all"] as const).map((f) => (
+										<button
+											key={f}
+											type="button"
+											data-testid={`kind-filter-${f}`}
+											aria-pressed={kindFilter === f}
+											aria-label={f === "teach" ? "Teaching" : f === "all" ? "All" : "Practice"}
+											onClick={() => setFilter(f)}
+											className={cn(
+												"m3-target lh-press rounded-md px-2 py-1 text-xs transition-colors",
+												kindFilter === f ? "bg-accent text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+											)}
+										>
+											{f === "teach" ? "Teach" : f === "all" ? "All" : "Practice"}
+										</button>
+									))}
+								</div>
+								{matched !== null && (
+									<span className="truncate text-[11px] tabular-nums text-muted-foreground/65">
+										{matched.length}
+									</span>
+								)}
+							</div>
+
+							<div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+								{shown === null ? (
+									<div className="px-2 py-4 text-xs text-muted-foreground">Loading…</div>
+								) : (
+									<>
+										{matched!.length === 0 && (
+											<div className="px-2 py-4 text-xs text-muted-foreground">
+												{query.trim() ? "No sessions match." : "No sessions yet."}
+											</div>
+										)}
+										{shown.map((c, i) => {
+											const row = renamingId === c.id ? (
+												<RenameRow
+													key={c.id}
+													chat={c}
+													compact={compactSessionList}
+													onCommit={(next) => void commitRename(c.id, next)}
+													onCancel={() => setRenamingId(null)}
+												/>
+											) : (
+												<SwipeRow
+													key={c.id}
+													id={c.id}
+													openId={swipedId}
+													onOpenChange={setSwipedId}
+													actions={[
+														{ key: "rename", label: "Rename", onPress: () => setRenamingId(c.id) },
+														{ key: "delete", label: "Delete", tone: "danger", onPress: () => setDeleting(c) },
+													]}
+												>
+													<SessionRow
+														compact={compactSessionList}
+														chat={c}
+														active={pathname === `/chat/${c.id}`}
+														kbdSelected={i === kbdIndex}
+														onOpen={() => {
+															if (performance.now() - ctxOpenedAtRef.current < CTX_RELEASE_GUARD_MS) return;
+															setKbdIndex(null);
+															router.push(`/chat/${c.id}`);
+														}}
+														onContextMenu={(e) => openContext(e, c)}
+														courseTitle={c.course ? courses.find((k) => k.id === c.course!.courseId)?.title : undefined}
+													/>
+												</SwipeRow>
+											);
+											return c.finished && i === shown.findIndex((x) => x.finished) ? (
+												<Fragment key={c.id}>
+													{finishedHeader}
+													{row}
+												</Fragment>
+											) : (
+												row
+											);
+										})}
+										{finishedCount > 0 && !shown.some((c) => c.finished) && finishedHeader}
+									</>
+								)}
+							</div>
 						</>
 					)}
 				</div>

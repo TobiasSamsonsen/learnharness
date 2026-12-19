@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+	ArchiveIcon,
 	CalendarIcon,
 	CheckIcon,
 	ChevronDownIcon,
@@ -76,11 +77,11 @@ export type CourseTab = "overview" | "skills" | "materials" | "activity";
 type SkillFilter = "all" | "due" | "ready" | "learning" | "known" | "locked" | "not-examined" | "check";
 
 const BTN =
-	"lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
+	"lh-press m3-target inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-3 text-xs font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50";
 const BTN_MD =
-	"lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
+	"m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50";
 const BTN_PRIMARY =
-	"lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-primary/50 bg-primary/15 px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-primary/25 disabled:pointer-events-none disabled:opacity-50";
+	"m3-button lh-press m3-target inline-flex items-center justify-center gap-2 bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50";
 
 /** Missed problems shown before "Show all". */
 export const MISSED_SHOWN = 3;
@@ -185,80 +186,92 @@ function ExamCard({
 	);
 	const weighing = Boolean(data.weighing || starting);
 	const f = plan.forecast;
+	const examPassed = Boolean(course.examDate && (plan.daysLeft ?? 0) < 0);
 
 	return (
-		<div className="space-y-3 rounded-2xl border border-border/60 bg-card/50 p-5" data-testid="course-exam-column">
-			<div className="flex items-center justify-between gap-2">
-				<h2 className="text-sm font-medium text-muted-foreground">Exam</h2>
-				{course.examDate && (
-					<span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-						<CalendarIcon className="size-3 shrink-0" />
-						{examDateLabel(course.examDate)}
-					</span>
-				)}
-			</div>
-
-			{course.examDate ? (
-				<div className="flex items-baseline gap-2" data-testid="course-exam-countdown">
-					<span className="font-mono text-3xl font-semibold leading-none text-foreground">
-						{examCountdown(plan.daysLeft ?? 0)}
-					</span>
-					{(plan.daysLeft ?? 0) >= 0 && (
-						<span className="text-xs text-muted-foreground">
-							{(plan.daysLeft ?? 0) > 0 ? "until exam" : "exam day"}
+		<div className="flex flex-col justify-between gap-4 rounded-2xl border border-border/45 bg-card p-5 sm:p-6" data-testid="course-exam-column">
+			<div className="space-y-4">
+				<div className="flex items-center justify-between gap-2">
+					<h2 className="text-sm font-medium text-muted-foreground">Exam</h2>
+					{course.examDate && examPassed && (
+						<span
+							data-testid="course-exam-countdown"
+							className="inline-flex items-center gap-1.5 rounded-full border border-border/50 bg-background/60 px-2.5 py-0.5 text-xs text-muted-foreground"
+						>
+							<CalendarIcon className="size-3 shrink-0" />
+							Exam passed · {examDateLabel(course.examDate)}
+						</span>
+					)}
+					{course.examDate && !examPassed && (
+						<span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+							<CalendarIcon className="size-3 shrink-0" />
+							{examDateLabel(course.examDate)}
 						</span>
 					)}
 				</div>
-			) : (
-				<div className="space-y-2">
-					<p className="text-sm text-muted-foreground">No exam date set</p>
-					<input
-						type="date"
-						aria-label="Add exam date"
-						data-testid="course-exam-date"
-						value=""
-						onChange={(e) => void patch({ examDate: e.target.value === "" ? null : e.target.value })}
-						className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground outline-none focus:border-primary"
-					/>
-				</div>
-			)}
 
-			{readiness && <ReadinessStrip readiness={readiness} />}
+				{course.examDate && !examPassed ? (
+					<div className="flex items-baseline gap-2" data-testid="course-exam-countdown">
+						<span className="font-mono text-3xl font-semibold leading-none text-foreground">
+							{examCountdown(plan.daysLeft ?? 0)}
+						</span>
+						<span className="font-prose text-xs text-muted-foreground">
+							{(plan.daysLeft ?? 0) > 0 ? "until exam" : "exam day"}
+						</span>
+					</div>
+				) : !course.examDate ? (
+					<div className="space-y-2">
+						<p className="font-prose text-sm text-muted-foreground">No exam date set</p>
+						<input
+							type="date"
+							aria-label="Add exam date"
+							data-testid="course-exam-date"
+							value=""
+							onChange={(e) => void patch({ examDate: e.target.value === "" ? null : e.target.value })}
+							className="w-full rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+						/>
+					</div>
+				) : null}
 
-			<div className="space-y-1 text-xs text-muted-foreground">
-				{(course.examDate || plan.skillsLeft > 0) && (
-					<p data-testid="course-plan-headline">{skillsLeftLabel(plan.skillsLeft)}</p>
-				)}
-				{f && (
-					<p className={cn(f.status === "behind" ? "text-warning" : "text-muted-foreground")} data-testid="course-plan-forecast">
-						{forecastLine(f)}
-					</p>
-				)}
+				{readiness && <ReadinessStrip readiness={readiness} prominent={examPassed} />}
 			</div>
 
-			{weighing && (
-				<p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="course-weighing">
-					<Loader2Icon className="size-3.5 shrink-0 animate-spin text-primary" />
-					Weighing skills from your materials…
-				</p>
-			)}
-
-			{!weighing && hasWeights && !readiness && (
-				<p className="text-xs text-muted-foreground" data-testid="course-weights-summary">
-					{course.pastExams && course.pastExams > 0
-						? `Prioritized from ${course.pastExams} past exam${course.pastExams === 1 ? "" : "s"}`
-						: "All skills weighted equally (no past exams found)"}
-				</p>
-			)}
-
-			{(course.weightsError || error) && !weighing && (
-				<div className="flex flex-wrap items-center gap-2 text-xs text-error" data-testid="course-weights-error">
-					<span>{error ?? `Weighing failed: ${course.weightsError}`}</span>
-					<button type="button" className={cn(BTN, "py-1 text-[11px]")} onClick={() => void weigh()}>
-						Retry
-					</button>
+			<div className="space-y-2">
+				<div className="space-y-1 font-prose text-xs text-muted-foreground">
+					{(course.examDate || plan.skillsLeft > 0) && (
+						<p data-testid="course-plan-headline">{skillsLeftLabel(plan.skillsLeft)}</p>
+					)}
+					{f && !(examPassed && f.status === "past") && (
+						<p className={cn(f.status === "behind" ? "text-warning" : "text-muted-foreground")} data-testid="course-plan-forecast">
+							{forecastLine(f)}
+						</p>
+					)}
 				</div>
-			)}
+
+				{weighing && (
+					<p className="flex items-center gap-1.5 font-prose text-xs text-muted-foreground" data-testid="course-weighing">
+						<Loader2Icon className="size-3.5 shrink-0 animate-spin text-primary" />
+						Weighing skills from your materials…
+					</p>
+				)}
+
+				{!weighing && hasWeights && !readiness && (
+					<p className="font-prose text-xs text-muted-foreground" data-testid="course-weights-summary">
+						{course.pastExams && course.pastExams > 0
+							? `Prioritized from ${course.pastExams} past exam${course.pastExams === 1 ? "" : "s"}`
+							: "All skills weighted equally (no past exams found)"}
+					</p>
+				)}
+
+				{(course.weightsError || error) && !weighing && (
+					<div className="flex flex-wrap items-center gap-2 font-prose text-xs text-error" data-testid="course-weights-error">
+						<span>{error ?? `Weighing failed: ${course.weightsError}`}</span>
+						<button type="button" className={BTN} onClick={() => void weigh()}>
+							Retry
+						</button>
+					</div>
+				)}
+			</div>
 		</div>
 	);
 }
@@ -269,7 +282,6 @@ function OverviewTab({
 	busy,
 	onStart,
 	onRetest,
-	onNewNote,
 	onJumpToSkills,
 	onChanged,
 }: {
@@ -278,7 +290,6 @@ function OverviewTab({
 	busy: boolean;
 	onStart: (mode: CourseMode, skillId?: string) => void;
 	onRetest: () => void;
-	onNewNote: () => void;
 	onJumpToSkills: (opts: { filter?: SkillFilter; band?: SkillBand | null; bucket?: DueBucket | null }) => void;
 	onChanged: () => void;
 }) {
@@ -321,11 +332,11 @@ function OverviewTab({
 	return (
 		<div className="space-y-5" data-testid="course-overview-tab">
 			{/* Zone 1: Hero "Up next" card */}
-			<section className="rounded-2xl border border-border/60 bg-card/50 p-5" data-testid="course-next-up">
+			<section className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.06] via-card to-card p-5 sm:p-6" data-testid="course-next-up">
 				<div className="flex flex-wrap items-start justify-between gap-4">
 					<div className="min-w-0 flex-1 space-y-1.5">
 						<div className="flex flex-wrap items-center gap-2">
-							<span className="text-sm font-medium text-muted-foreground">Up next</span>
+							<span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Up next</span>
 							{primaryKind === "review" && (plan.reviewFading ?? 0) > 0 && (
 								<span className="rounded-full border border-[var(--lh-due)]/40 bg-[var(--lh-due)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--lh-due)]" data-testid="course-review-fading">
 									{plan.reviewFading} fading before exam
@@ -338,7 +349,7 @@ function OverviewTab({
 								<h2 className="font-prose text-xl font-semibold text-foreground sm:text-2xl">
 									{reviewBatch < review.length ? `Review ${reviewBatch} of ${review.length} due skills` : `${review.length} skill${review.length === 1 ? "" : "s"} due for review`}
 								</h2>
-								<p className="text-sm text-muted-foreground">
+								<p className="font-prose text-sm text-muted-foreground">
 									A quick review session keeps your recall above 90% before it fades.
 								</p>
 							</>
@@ -349,7 +360,7 @@ function OverviewTab({
 								<h2 className="font-prose text-xl font-semibold text-foreground sm:text-2xl">
 									<RichLine>{topLesson.name}</RichLine>
 								</h2>
-								<p className="text-sm text-muted-foreground">
+								<p className="font-prose text-sm text-muted-foreground">
 									{plan.lessons.length > 0 ? "Recommended next lesson for today's pace." : "Ready to learn next."}
 								</p>
 							</>
@@ -360,7 +371,7 @@ function OverviewTab({
 								<h2 className="font-prose text-xl font-semibold text-foreground sm:text-2xl">
 									Practice {learning.length} learning {learning.length === 1 ? "skill" : "skills"}
 								</h2>
-								<p className="text-sm text-muted-foreground">
+								<p className="font-prose text-sm text-muted-foreground">
 									Solve targeted problems to move these skills up to Known.
 								</p>
 							</>
@@ -369,7 +380,7 @@ function OverviewTab({
 						{primaryKind === "caught-up" && (
 							<>
 								<h2 className="font-prose text-xl font-semibold text-foreground sm:text-2xl">You&apos;re all caught up</h2>
-								<p className="text-sm text-muted-foreground">
+								<p className="font-prose text-sm text-muted-foreground">
 									No reviews due right now. Practice any skill or check what&apos;s coming up this week.
 								</p>
 							</>
@@ -398,48 +409,55 @@ function OverviewTab({
 								Browse skills
 							</button>
 						)}
-						<button type="button" onClick={onNewNote} data-testid="overview-new-note" className={BTN_MD}>
-							<NotebookPenIcon className="size-4 shrink-0" />
-							New note
-						</button>
 					</div>
 				</div>
 
 				{/* Compact secondary queue */}
 				{(remainingToday.length > 0 || (primaryKind !== "practice" && learning.length > 1) || (plan.retestCount ?? 0) > 0 || reviewDone || doneLessons.length > 0) && (
-					<div className="mt-4 space-y-2 border-t border-border/50 pt-4">
-						{remainingToday.map((id) => {
-							const s = byId.get(id);
-							if (!s) return null;
-							return (
-								<div key={id} className="flex items-center justify-between gap-2 text-sm" data-testid={`course-today-lesson-${id}`}>
-									<span className="flex min-w-0 items-center gap-2 truncate text-foreground">
-										<RichLine>{s.name}</RichLine>
-										<WeightChip skill={s} />
-									</span>
-									<button type="button" className={BTN} disabled={busy} onClick={() => onStart("learn", id)}>
-										Learn
-									</button>
+					<div className="mt-4 space-y-3 border-t border-border/35 pt-4">
+						{remainingToday.length > 0 && (
+							<div className="space-y-1.5">
+								<div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+									{remainingToday.length === 1 ? "Today's lesson" : "More lessons today"}
 								</div>
-							);
-						})}
+								<div className="divide-y divide-border/30">
+									{remainingToday.map((id) => {
+										const s = byId.get(id);
+										if (!s) return null;
+										return (
+											<div key={id} className="flex items-center justify-between gap-3 py-1.5 text-sm" data-testid={`course-today-lesson-${id}`}>
+												<span className="flex min-w-0 items-center gap-2 truncate font-prose text-[15px] font-medium text-foreground">
+													<RichLine>{s.name}</RichLine>
+													<WeightChip skill={s} hideModelLow />
+												</span>
+												<button type="button" className={BTN} disabled={busy} onClick={() => onStart("learn", id)}>
+													Learn
+												</button>
+											</div>
+										);
+									})}
+								</div>
+							</div>
+						)}
 
-						<div className="flex flex-wrap items-center gap-2 pt-1">
-							{primaryKind !== "practice" && learning.length > 1 && (
-								<button type="button" className={BTN} disabled={busy} data-testid="course-next-practice" onClick={() => onStart("practice")}>
-									Practice · {learning.length} learning
-								</button>
-							)}
-							{(plan.retestCount ?? 0) > 0 && (
-								<button type="button" className={BTN} disabled={busy} data-testid="course-next-retest" onClick={onRetest}>
-									<RefreshCwIcon className="size-3.5" />
-									Retest what I know ({plan.retestCount})
-								</button>
-							)}
-						</div>
+						{(primaryKind !== "practice" && learning.length > 1) || (plan.retestCount ?? 0) > 0 ? (
+							<div className="flex flex-wrap items-center gap-2 pt-0.5">
+								{primaryKind !== "practice" && learning.length > 1 && (
+									<button type="button" className={BTN} disabled={busy} data-testid="course-next-practice" onClick={() => onStart("practice")}>
+										Practice · {learning.length} learning
+									</button>
+								)}
+								{(plan.retestCount ?? 0) > 0 && (
+									<button type="button" className={BTN} disabled={busy} data-testid="course-next-retest" onClick={onRetest}>
+										<RefreshCwIcon className="size-3.5" />
+										Retest what I know ({plan.retestCount})
+									</button>
+								)}
+							</div>
+						) : null}
 
 						{(reviewDone || doneLessons.length > 0) && (
-							<div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-muted-foreground">
+							<div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5 font-prose text-xs text-muted-foreground">
 								{reviewDone && (
 									<span className="inline-flex items-center gap-1 line-through" data-testid="course-today-review-done">
 										<CheckIcon className="size-3.5 shrink-0 text-success" />
@@ -463,26 +481,26 @@ function OverviewTab({
 
 			{/* Optional "Coming up this week" when today's queue is light or done */}
 			{showComingUpThisWeek && (dueThisWeekSkills.length > 0 || aheadSkills.length > 0) && (
-				<section className="rounded-2xl border border-border/60 bg-card/50 p-5" data-testid="course-coming-up-week">
+				<section className="rounded-2xl border border-border/45 bg-card p-5 sm:p-6" data-testid="course-coming-up-week">
 					<div className="mb-3 flex items-center justify-between gap-2">
 						<h2 className="text-sm font-medium text-muted-foreground">Coming up this week</h2>
 						{dueThisWeekSkills.length > 0 && (
 							<button
 								type="button"
 								onClick={() => onJumpToSkills({ filter: "all", bucket: dueThisWeekSkills.some((s) => dueBucket(s, now) === "week") ? "week" : "today" })}
-								className="lh-touch inline-flex items-center justify-center text-xs text-primary underline-offset-2 hover:underline"
+								className="m3-target inline-flex items-center justify-center text-xs text-primary underline-offset-2 hover:underline"
 							>
 								View {dueThisWeekSkills.length} due
 							</button>
 						)}
 					</div>
-					<div className="grid gap-4 md:grid-cols-2">
+					<div className={cn("grid gap-4", dueThisWeekSkills.length > 0 && aheadSkills.length > 0 && "md:grid-cols-2")}>
 						{dueThisWeekSkills.length > 0 && (
 							<div className="space-y-1.5">
 								<div className="text-xs font-medium text-muted-foreground">Upcoming reviews</div>
-								<ul className="divide-y divide-border/40">
+								<ul className="divide-y divide-border/35">
 									{dueThisWeekSkills.slice(0, 4).map((s) => (
-										<li key={s.id} className="flex items-center justify-between gap-2 py-1.5 text-sm">
+										<li key={s.id} className="flex items-center justify-between gap-2 py-1.5 font-prose text-sm">
 											<span className="truncate text-foreground">
 												<RichLine>{s.name}</RichLine>
 											</span>
@@ -495,16 +513,16 @@ function OverviewTab({
 						{aheadSkills.length > 0 && (
 							<div className="space-y-1.5">
 								<div className="text-xs font-medium text-muted-foreground">Get ahead</div>
-								<ul className="divide-y divide-border/40">
+								<ul className="divide-y divide-border/35">
 									{aheadSkills.map((id) => {
 										const s = byId.get(id);
 										if (!s) return null;
 										return (
-											<li key={id} className="flex items-center justify-between gap-2 py-1.5 text-sm" data-testid={`course-next-more-${id}`}>
+											<li key={id} className="flex items-center justify-between gap-2 py-1.5 font-prose text-sm" data-testid={`course-next-more-${id}`}>
 												<span className="truncate text-foreground">
 													<RichLine>{s.name}</RichLine>
 												</span>
-												<button type="button" className={cn(BTN, "py-1")} disabled={busy} onClick={() => onStart("learn", id)}>
+												<button type="button" className={BTN} disabled={busy} onClick={() => onStart("learn", id)}>
 													Learn
 												</button>
 											</li>
@@ -518,13 +536,18 @@ function OverviewTab({
 			)}
 
 			{/* Zone 2: Progress & Exam summary strip */}
-			<div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-				<section className="space-y-4 rounded-2xl border border-border/60 bg-card/50 p-5" data-testid="course-overview">
+			<div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
+				<section className="space-y-4 rounded-2xl border border-border/45 bg-card p-5 sm:p-6" data-testid="course-overview">
 					<div className="flex items-baseline justify-between gap-2">
 						<h2 className="text-sm font-medium text-muted-foreground">Progress</h2>
-						<span className="font-mono text-sm font-medium text-foreground">
-							{Math.round(share * 100)}% known
-						</span>
+						<div className="flex items-baseline gap-2">
+							<span className="font-mono text-sm font-medium tabular-nums text-foreground">
+								{Math.round(share * 100)}% known
+							</span>
+							<span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+								{data.known.length}/{skills.length} at 6+
+							</span>
+						</div>
 					</div>
 					<DistributionStrip
 						skills={skills}
@@ -532,8 +555,11 @@ function OverviewTab({
 						active={null}
 						onPick={(band) => onJumpToSkills({ filter: "all", band })}
 					/>
-					<div className="border-t border-border/50 pt-3" data-testid="course-due">
-						<div className={SECTION_HEAD}>Reviews due</div>
+					<div className="border-t border-border/35 pt-4" data-testid="course-due">
+						<div className="mb-2 flex items-baseline justify-between gap-2">
+							<div className={cn(SECTION_HEAD, "mb-0")}>Reviews due</div>
+							<span className="font-prose text-[11px] text-muted-foreground/75">Tap to filter</span>
+						</div>
 						<DueTimeline
 							skills={skills}
 							now={now}
@@ -669,44 +695,51 @@ function SkillsTab({
 	};
 
 	const selectedSkill = selectedSkillId ? (skillsById.get(selectedSkillId) ?? null) : null;
+	const hasActiveFilter = query.trim() !== "" || filter !== "all" || selection.band !== null || selection.bucket !== null;
+	const highlightedIds = useMemo(
+		() => (hasActiveFilter ? new Set(filtered.map((s) => s.id)) : undefined),
+		[hasActiveFilter, filtered],
+	);
 
 	return (
 		<div className="space-y-4" data-testid="course-skills-tab">
 			{/* Toolbar */}
 			<div className="space-y-3">
-				<div className="flex flex-wrap items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2.5">
 					<label className="relative min-w-[180px] flex-1">
-						<SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+						<SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 						<input
 							value={query}
 							onChange={(e) => setQuery(e.target.value)}
 							placeholder="Search skills…"
 							aria-label="Search skills"
 							data-testid="skills-search"
-							className="lh-input w-full rounded-lg border border-border bg-card/60 py-2 pl-8 pr-3 text-sm text-foreground outline-none focus:border-primary"
+							className="lh-input w-full rounded-xl border border-border/50 bg-card/80 py-2 pl-10 pr-3 font-prose text-sm text-foreground outline-none focus:border-primary"
 						/>
 					</label>
 
-					<button
-						type="button"
-						aria-pressed={choosing}
-						data-testid="choose-toggle"
-						onClick={() => {
-							setChoosing((v) => !v);
-							setChosen(new Set());
-						}}
-						className={cn(BTN, choosing && "border-primary/50 bg-primary/15")}
-					>
-						{choosing ? "Cancel selection" : "Select to practice"}
-					</button>
+					{viewMode === "list" && (
+						<button
+							type="button"
+							aria-pressed={choosing}
+							data-testid="choose-toggle"
+							onClick={() => {
+								setChoosing((v) => !v);
+								setChosen(new Set());
+							}}
+							className={cn(BTN, "h-10 px-3.5", choosing && "border-primary/50 bg-primary/15")}
+						>
+							{choosing ? "Cancel selection" : "Select to practice"}
+						</button>
+					)}
 
-					<div className="inline-flex rounded-lg border border-border bg-card/50 p-0.5" role="group" aria-label="View mode">
+					<div className="inline-flex rounded-xl border border-border/50 bg-card/80 p-1" role="group" aria-label="View mode">
 						<button
 							type="button"
 							aria-pressed={viewMode === "list"}
 							data-testid="skills-view-list"
 							onClick={() => setViewMode("list")}
-							className={cn("lh-touch inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium", viewMode === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+							className={cn("m3-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors", viewMode === "list" ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
 						>
 							<ListIcon className="size-3.5 shrink-0" />
 							List
@@ -716,7 +749,7 @@ function SkillsTab({
 							aria-pressed={viewMode === "map"}
 							data-testid="map-toggle"
 							onClick={() => setViewMode((v) => (v === "map" ? "list" : "map"))}
-							className={cn("lh-touch inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium", viewMode === "map" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+							className={cn("m3-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors", viewMode === "map" ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
 						>
 							<MapIcon className="size-3.5 shrink-0" />
 							Map
@@ -734,10 +767,10 @@ function SkillsTab({
 							data-testid={`skill-filter-${p.id}`}
 							onClick={() => setFilter(p.id)}
 							className={cn(
-								"lh-touch inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+								"m3-chip m3-target inline-flex items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
 								filter === p.id
 									? "border-primary/50 bg-primary/15 text-foreground"
-									: "border-border/60 bg-card/40 text-muted-foreground hover:bg-muted hover:text-foreground",
+									: "border-border/40 bg-card/70 text-muted-foreground hover:bg-accent hover:text-foreground",
 							)}
 						>
 							<span>{p.label}</span>
@@ -750,7 +783,7 @@ function SkillsTab({
 							type="button"
 							data-testid="clear-band"
 							onClick={() => onSelectionChange({ ...selection, band: null })}
-							className="lh-touch inline-flex items-center justify-center gap-1 rounded-full border border-foreground/40 bg-muted px-2.5 py-1 text-xs text-foreground"
+							className="m3-chip m3-target inline-flex items-center justify-center gap-1 rounded-full border border-foreground/40 bg-accent px-2.5 text-xs text-foreground"
 						>
 							{SKILL_BAND_LABEL[selection.band]}
 							<XIcon className="size-3 shrink-0" />
@@ -761,7 +794,7 @@ function SkillsTab({
 							type="button"
 							data-testid="clear-bucket"
 							onClick={() => onSelectionChange({ ...selection, bucket: null })}
-							className="lh-touch inline-flex items-center justify-center gap-1 rounded-full border border-foreground/40 bg-muted px-2.5 py-1 text-xs text-foreground"
+							className="m3-chip m3-target inline-flex items-center justify-center gap-1 rounded-full border border-foreground/40 bg-accent px-2.5 text-xs text-foreground"
 						>
 							Due: {DUE_BUCKET_LABEL[selection.bucket]}
 							<XIcon className="size-3 shrink-0" />
@@ -772,8 +805,28 @@ function SkillsTab({
 
 			{/* Map View */}
 			{viewMode === "map" && (
-				<div data-testid="course-map" className="space-y-2">
-					<p className="text-xs text-muted-foreground">Tap any skill node to view details, prerequisites, and start learning.</p>
+				<div data-testid="course-map" className="space-y-2.5">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<p className="font-prose text-xs text-muted-foreground">
+							{hasActiveFilter
+								? `Highlighting ${filtered.length} of ${data.skills.length} skills`
+								: "Tap any skill node to view details, prerequisites, and start learning."}
+						</p>
+						{hasActiveFilter && (
+							<button
+								type="button"
+								onClick={() => {
+									setQuery("");
+									setFilter("all");
+									onSelectionChange(NO_SELECTION);
+								}}
+								className="m3-chip m3-target inline-flex items-center gap-1 rounded-full border border-border/50 bg-card/70 px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+							>
+								<XIcon className="size-3" />
+								Clear
+							</button>
+						)}
+					</div>
 					<SkillMap
 						nodes={mapNodes}
 						edges={mapEdges}
@@ -783,6 +836,8 @@ function SkillsTab({
 						}}
 						focusIds={[...data.review, ...data.nextUp]}
 						fitted
+						tall
+						highlightedIds={highlightedIds}
 						onSelectSkill={(id) => setSelectedSkillId(id)}
 					/>
 				</div>
@@ -792,17 +847,27 @@ function SkillsTab({
 			{viewMode === "list" && (
 				<>
 					{filtered.length === 0 ? (
-						<div className="rounded-xl border border-border/60 bg-card/40 p-6 text-center text-sm text-muted-foreground">
+						<div className="rounded-2xl border border-border/45 bg-card/70 p-6 text-center font-prose text-sm text-muted-foreground">
 							No skills match your current filter.
 						</div>
 					) : (
-						<div className="grid grid-cols-1 gap-2.5 md:grid-cols-2" data-testid="course-skills-list">
+						<div className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="course-skills-list">
 							{filtered.map((s) => {
 								const isCtx = contextCheckSet.has(s.id);
 								const isDueNow = isDue(s, now) || reviewSet.has(s.id);
 								const statusKey = skillStatusKey(s, { isContextCheck: isCtx, isDue: isDueNow });
 								const locked = !s.learned && s.missing.length > 0;
 								const isChosen = chosen.has(s.id);
+								const accentBorder =
+									statusKey === "due"
+										? "border-l-[var(--lh-due)]/80"
+										: statusKey === "known"
+											? "border-l-success/70"
+											: statusKey === "learning"
+												? "border-l-primary/70"
+												: statusKey === "locked"
+													? "border-l-border/40"
+													: "border-l-border/70";
 
 								return (
 									<div
@@ -829,12 +894,12 @@ function SkillsTab({
 											}
 										}}
 										className={cn(
-											"group flex cursor-pointer flex-col gap-2.5 rounded-xl border bg-card/50 p-3.5 transition-colors hover:bg-card/90",
-											isChosen ? "border-primary/60 bg-primary/10" : "border-border/60",
+											"group flex cursor-pointer flex-col gap-3 rounded-xl border border-l-[3px] bg-card/90 p-4 transition-colors hover:bg-card",
+											isChosen ? "border-primary/60 border-l-primary bg-primary/10" : cn("border-border/45", accentBorder),
 											choosing && locked && "cursor-not-allowed opacity-50",
 										)}
 									>
-										<div className="flex items-start justify-between gap-2">
+										<div className="flex items-start justify-between gap-3">
 											<div className="flex min-w-0 flex-1 items-start gap-2.5">
 												{choosing && (
 													<span
@@ -847,9 +912,9 @@ function SkillsTab({
 														{isChosen && <CheckIcon className="size-3" />}
 													</span>
 												)}
-												<div className="min-w-0 flex-1 space-y-1">
+												<div className="min-w-0 flex-1 space-y-1.5">
 													<div className="flex flex-wrap items-center gap-1.5">
-														<span className="font-prose text-sm font-semibold leading-snug text-foreground">
+														<span className="font-prose text-[15px] font-semibold leading-snug text-foreground">
 															<RichLine>{s.name}</RichLine>
 														</span>
 													</div>
@@ -864,12 +929,12 @@ function SkillsTab({
 																		? "border-success/40 bg-success/10 text-success"
 																		: statusKey === "learning"
 																			? "border-primary/40 bg-primary/10 text-primary"
-																			: "border-border/70 text-muted-foreground",
+																			: "border-border/60 text-muted-foreground",
 															)}
 														>
 															{SKILL_STATUS_TEXT[statusKey]}
 														</span>
-														{statusKey !== "not-examined" && <WeightChip skill={s} />}
+														{statusKey !== "not-examined" && <WeightChip skill={s} hideModelLow />}
 													</div>
 												</div>
 											</div>
@@ -885,7 +950,12 @@ function SkillsTab({
 														else if (s.learned) onStart("practice", s.id);
 														else onStart("learn", s.id);
 													}}
-													className={cn(BTN, "shrink-0 px-2.5 py-1 text-[11px]")}
+													className={cn(
+														"lh-press m3-target inline-flex h-8 shrink-0 items-center justify-center rounded-full border px-3 text-xs font-medium disabled:pointer-events-none disabled:opacity-50",
+														!s.learned && !isCtx
+															? "border-primary/45 bg-primary/15 text-foreground hover:bg-primary/25"
+															: "border-border/45 bg-background/60 text-foreground hover:bg-accent",
+													)}
 												>
 													{isCtx ? "Quick check" : s.learned ? "Practice" : "Learn"}
 												</button>
@@ -997,22 +1067,22 @@ function ActivityTab({
 					{missed.length > 0 && <span className={HEAD_COUNT}>{missed.length}</span>}
 				</h2>
 				{missed.length === 0 ? (
-					<div className="rounded-xl border border-border/60 bg-card/40 p-5 text-sm text-muted-foreground">
+					<p className="font-prose text-sm text-muted-foreground">
 						No open missed problems — nice work!
-					</div>
+					</p>
 				) : (
 					<div className="space-y-2.5">
 						{shownMissed.map((m) => (
 							<div
 								key={m.id}
 								data-testid={`course-missed-${m.id}`}
-								className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border/60 bg-card/50 p-3.5"
+								className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border/45 bg-card/90 p-4"
 							>
 								<div className="min-w-0 flex-1 space-y-1">
-									<div className="line-clamp-2 text-sm text-foreground">
+									<div className="line-clamp-2 font-prose text-[15px] leading-snug text-foreground">
 										<RichLine>{oneLineStatement(m.statement)}</RichLine>
 									</div>
-									<RichLine className="text-xs text-muted-foreground">
+									<RichLine className="font-prose text-xs text-muted-foreground">
 										{`${m.skills.map((s) => s.name).join(", ")} · ${m.how} · ${m.at.slice(0, 10)}`}
 									</RichLine>
 								</div>
@@ -1044,7 +1114,7 @@ function ActivityTab({
 				</h2>
 				<div data-testid="course-sessions-open" className="space-y-2">
 					{openSessions.length === 0 ? (
-						<p className="rounded-xl border border-border/60 bg-card/40 p-4 text-sm text-muted-foreground">
+						<p className="font-prose text-sm text-muted-foreground">
 							No session in progress.
 						</p>
 					) : (
@@ -1052,15 +1122,15 @@ function ActivityTab({
 							<Link
 								key={s.id}
 								href={`/chat/${s.id}`}
-								className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card/50 px-3.5 py-2.5 transition-colors hover:bg-card/90"
+								className="flex items-center justify-between gap-3 rounded-xl border border-border/45 bg-card/90 px-4 py-3 transition-colors hover:bg-card"
 							>
 								<div className="flex min-w-0 items-center gap-2.5">
 									<span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium", MODE_BADGE_STYLE[s.mode])}>
 										{COURSE_MODE_LABEL[s.mode]}
 									</span>
-									<span className="truncate text-sm font-medium text-foreground">{s.title}</span>
+									<span className="truncate font-prose text-sm font-medium text-foreground">{s.title}</span>
 								</div>
-								<span className="shrink-0 text-xs text-muted-foreground">{relativeTimeLabel(s.updatedAt, now)}</span>
+								<span className="shrink-0 font-mono text-xs text-muted-foreground">{relativeTimeLabel(s.updatedAt, now)}</span>
 							</Link>
 						))
 					)}
@@ -1073,10 +1143,10 @@ function ActivityTab({
 							aria-expanded={finishedOpen}
 							data-testid="course-sessions-finished-toggle"
 							onClick={() => setFinishedOpen((v) => !v)}
-							className="lh-touch inline-flex items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+							className="m3-target inline-flex w-full items-center gap-2 rounded-xl border border-border/40 bg-card/70 px-3.5 py-2.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
 						>
 							{finishedOpen ? <ChevronDownIcon className="size-3.5 shrink-0" /> : <ChevronRightIcon className="size-3.5 shrink-0" />}
-							Finished · {finishedSessions.length}
+							<span>Finished · {finishedSessions.length}</span>
 						</button>
 						{finishedOpen && (
 							<div data-testid="course-sessions-finished" className="mt-2 space-y-1.5">
@@ -1084,15 +1154,15 @@ function ActivityTab({
 									<Link
 										key={s.id}
 										href={`/chat/${s.id}`}
-										className="flex items-center justify-between gap-3 rounded-xl border border-border/40 bg-card/30 px-3.5 py-2 text-muted-foreground transition-colors hover:bg-card/70 hover:text-foreground"
+										className="flex items-center justify-between gap-3 rounded-xl border border-border/35 bg-card/40 px-4 py-2.5 text-muted-foreground transition-colors hover:bg-card/80 hover:text-foreground"
 									>
 										<div className="flex min-w-0 items-center gap-2.5">
-											<span className="shrink-0 rounded-full border border-border/60 px-2 py-0.5 text-[10px]">
+											<span className="shrink-0 rounded-full border border-border/50 px-2 py-0.5 text-[10px]">
 												{COURSE_MODE_LABEL[s.mode]}
 											</span>
-											<span className="truncate text-sm">{s.title}</span>
+											<span className="truncate font-prose text-sm">{s.title}</span>
 										</div>
-										<span className="shrink-0 text-xs">{relativeTimeLabel(s.updatedAt, now)}</span>
+										<span className="shrink-0 font-mono text-xs">{relativeTimeLabel(s.updatedAt, now)}</span>
 									</Link>
 								))}
 							</div>
@@ -1121,7 +1191,7 @@ export function CourseBody({
 	onChanged,
 	activeTab: controlledTab,
 	onTabChange,
-	onNewNote,
+	createNoteSignal = 0,
 }: {
 	data: CoursePayload;
 	busy: boolean;
@@ -1137,7 +1207,7 @@ export function CourseBody({
 	onChanged?: () => void;
 	activeTab?: CourseTab;
 	onTabChange?: (tab: CourseTab) => void;
-	onNewNote?: () => void;
+	createNoteSignal?: number;
 }) {
 	const now = useNow();
 	const [ownTab, setOwnTab] = useState<CourseTab>("overview");
@@ -1195,7 +1265,7 @@ export function CourseBody({
 			)}
 
 			{/* Tab bar */}
-			<nav aria-label="Course sections" className="lh-no-scrollbar -mx-4 overflow-x-auto border-b border-border/60 px-4 sm:mx-0 sm:px-0">
+			<nav aria-label="Course sections" className="lh-no-scrollbar -mx-4 overflow-x-auto border-b border-border/45 px-4 sm:mx-0 sm:px-0">
 				<div role="tablist" className="flex min-w-max items-center gap-1">
 					{tabs.map((t) => {
 						const active = tab === t.id;
@@ -1208,13 +1278,13 @@ export function CourseBody({
 								data-testid={`course-tab-${t.id}`}
 								onClick={() => setTab(t.id)}
 								className={cn(
-									"lh-touch relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3.5 py-2.5 text-sm font-medium transition-colors",
+									"m3-target relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3.5 py-2.5 text-sm font-medium transition-colors",
 									active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
 								)}
 							>
 								<span>{t.label}</span>
 								{t.badge !== undefined && (
-									<span className={cn("rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums", active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
+									<span className={cn("rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums", active ? "bg-primary/15 text-primary" : "bg-card text-muted-foreground")}>
 										{t.badge}
 									</span>
 								)}
@@ -1232,7 +1302,6 @@ export function CourseBody({
 					busy={busy}
 					onStart={(mode, skillId) => onStart(mode, skillId)}
 					onRetest={() => onRetest?.()}
-					onNewNote={() => onNewNote?.()}
 					onJumpToSkills={jumpToSkills}
 					onChanged={() => onChanged?.()}
 				/>
@@ -1252,9 +1321,9 @@ export function CourseBody({
 
 			{tab === "materials" && (
 				<div className="space-y-6" data-testid="course-materials-tab">
-					<LectureNotesRow courseId={data.course.id} layout="grid" />
+					<LectureNotesRow courseId={data.course.id} layout="grid" createSignal={createNoteSignal} />
 
-					<section className="space-y-3 border-t border-border/60 pt-5">
+					<section className="space-y-3 border-t border-border/45 pt-5">
 						<div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
 							<h2 className="text-base font-semibold text-foreground">Curriculum sources</h2>
 							{materialCount > 0 && (
@@ -1266,6 +1335,7 @@ export function CourseBody({
 						<CourseMaterialsPanel
 							courseId={data.course.id}
 							collapseAfter={5}
+							compactWhenPopulated
 							onMaterialsChange={onMaterials}
 							hint="Exam priorities update automatically when you add new sources. You can re-draft the skill map anytime."
 						/>
@@ -1502,15 +1572,29 @@ export function CoursePage({
 					/>
 					{progress && !showOnboarding && (
 						<span
-							className="shrink-0 rounded-full border border-border/70 bg-card/60 px-2.5 py-1 text-[11px] font-medium tabular-nums text-muted-foreground"
+							className="hidden shrink-0 rounded-full border border-border/40 bg-card/80 px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums text-muted-foreground sm:inline-flex"
+							title="Skills at 6/10 understanding or higher"
 							data-testid="course-progress"
 						>
 							{progress}
 						</span>
 					)}
+					{!showOnboarding && (
+						<button
+							type="button"
+							data-testid="course-new-note"
+							title="New lecture note"
+							aria-label="New note"
+							onClick={() => setCreateNoteSignal((n) => n + 1)}
+							className="m3-button lh-press m3-target lh-no-drag inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-card/80 px-3 text-xs font-medium text-foreground hover:bg-accent sm:px-3.5"
+						>
+							<NotebookPenIcon className="size-4 shrink-0" aria-hidden />
+							<span className="hidden sm:inline">New note</span>
+						</button>
+					)}
 					<button
 						type="button"
-						className={cn(BTN, "lh-no-drag size-9 shrink-0 p-0")}
+						className="m3-icon-button m3-target lh-press lh-no-drag inline-flex shrink-0 items-center justify-center border border-border/50 bg-card/80 text-foreground hover:bg-accent"
 						aria-label="Course settings"
 						title="Course settings"
 						data-testid="course-settings-toggle"
@@ -1541,6 +1625,39 @@ export function CoursePage({
 					/>
 				) : (
 					<div className="mx-auto max-w-5xl px-4 pb-[calc(3rem+var(--lh-safe-bottom))] pt-5 sm:px-6">
+						{data.course.archived && (
+							<div
+								data-testid="course-archived-banner"
+								className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/50 bg-card/80 px-4 py-3"
+							>
+								<div className="flex min-w-0 items-center gap-2.5 text-muted-foreground">
+									<ArchiveIcon className="size-4 shrink-0" aria-hidden />
+									<p className="font-prose text-sm">
+										This course is archived. It&apos;s hidden from Today and the Knowledge Graph, while your learned skills stay saved.
+									</p>
+								</div>
+								<button
+									type="button"
+									data-testid="course-unarchive-button"
+									disabled={busy}
+									onClick={async () => {
+										try {
+											const res = await fetch(`/api/courses/${courseId}`, {
+												method: "PATCH",
+												headers: { "Content-Type": "application/json" },
+												body: JSON.stringify({ archived: false }),
+											});
+											if (res.ok) void refresh();
+										} catch (err) {
+											console.error("could not unarchive course:", err);
+										}
+									}}
+									className={BTN_MD}
+								>
+									Unarchive
+								</button>
+							</div>
+						)}
 						<CourseBody
 							data={data}
 							busy={busy}
@@ -1556,7 +1673,7 @@ export function CoursePage({
 							onChanged={() => void refresh()}
 							activeTab={activeTab}
 							onTabChange={setActiveTab}
-							onNewNote={() => setCreateNoteSignal((n) => n + 1)}
+							createNoteSignal={createNoteSignal}
 						/>
 					</div>
 				)}

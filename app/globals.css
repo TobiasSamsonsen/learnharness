@@ -224,8 +224,10 @@
 	--color-warning: var(--lh-warning);
 }
 
-* {
-	border-color: var(--color-border);
+@layer base {
+	* {
+		border-color: var(--color-border);
+	}
 }
 
 /* Motion (Material 3 Expressive, 2026-10-29): the expressive scheme's six springs (androidx ExpressiveMotionTokens:

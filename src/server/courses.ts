@@ -23,7 +23,7 @@ import type {
 	TodayOverview,
 	TodayUpcomingCourse,
 } from "../core/contracts.ts";
-import { FOLDER_NAME_MAX, canonicalFolderName, normalizeFolderName, removeFolderChanges, renameFolderChanges } from "../core/course-folders.ts";
+import { FOLDER_NAME_MAX, archiveFolderChanges, canonicalFolderName, normalizeFolderName, removeFolderChanges, renameFolderChanges } from "../core/course-folders.ts";
 import {
 	daysUntil,
 	examInstant,
@@ -449,6 +449,8 @@ export function listCourseSummaries(): CourseSummary[] {
 			...(course.examDate ? { examDate: course.examDate } : {}),
 			...(course.folder ? { folder: course.folder } : {}),
 			onboardingCompleted: course.onboardingCompleted === true || (course.status === "active" && coursesWithSessions.has(course.id)),
+			...(course.archived ? { archived: true } : {}),
+			...(course.archivedAt ? { archivedAt: course.archivedAt } : {}),
 		};
 	});
 }
@@ -460,7 +462,7 @@ export function listCourseSummaries(): CourseSummary[] {
  *  is held. */
 export function graphSkillLayer(): GraphSkillLayer | undefined {
 	const ctx = readContext();
-	const courses = stores.courseStore.listCourses();
+	const courses = stores.courseStore.listCourses().filter((c) => !c.archived);
 	const coursesOf = new Map<string, Array<{ id: string; title: string }>>();
 	for (const course of courses) {
 		for (const id of course.skills) coursesOf.set(id, [...(coursesOf.get(id) ?? []), { id: course.id, title: course.title }]);
@@ -567,7 +569,7 @@ function progressOfPartition(p: SkillPartition): number {
 
 /** Daily study overview (GET /api/today): today's actionable courses plus active upcoming-week summaries. */
 export function todayOverview(): TodayOverview {
-	const courses = stores.courseStore.listCourses().filter((c) => c.status === "active" && c.skills.length > 0);
+	const courses = stores.courseStore.listCourses().filter((c) => !c.archived && c.status === "active" && c.skills.length > 0);
 	if (courses.length === 0) return { courses: [], upcoming: [], totalActive: 0 };
 	const ctx = readContext();
 	const todayOut: Array<TodayCourse & { updatedAt: string }> = [];
@@ -795,10 +797,36 @@ export function setCourseFolder(courseId: string, folder: string | undefined): C
 	return stores.courseStore.updateCourse(courseId, { folder: named });
 }
 
-/** Rename a folder (every course in it moves, merging into a folder of the new name) or remove it (its courses leave it;
- *  none is deleted). Returns how many courses changed. */
-export function changeCourseFolders(action: { action: "rename"; from: string; to: string } | { action: "remove"; name: string }): Result<{ changed: number }> {
+/** Archive or unarchive a course. Unarchiving clears both fields so active JSON records stay clean. */
+export function setCourseArchived(courseId: string, archived: boolean): CourseRecord | null {
+	return stores.courseStore.updateCourse(
+		courseId,
+		archived ? { archived: true, archivedAt: new Date().toISOString() } : { archived: undefined, archivedAt: undefined },
+	);
+}
+
+/** Rename a folder (every course in it moves, merging into a folder of the new name), remove it (its courses leave it;
+ *  none is deleted), or archive/unarchive every course in it. Returns how many courses changed. */
+export function changeCourseFolders(
+	action:
+		| { action: "rename"; from: string; to: string }
+		| { action: "remove"; name: string }
+		| { action: "archive"; name: string }
+		| { action: "unarchive"; name: string },
+): Result<{ changed: number }> {
 	const courses = stores.courseStore.listCourses();
+	if (action.action === "archive" || action.action === "unarchive") {
+		const archived = action.action === "archive";
+		const changes = archiveFolderChanges(courses, action.name, archived);
+		const now = new Date().toISOString();
+		for (const change of changes) {
+			stores.courseStore.updateCourse(
+				change.id,
+				change.archived ? { archived: true, archivedAt: now } : { archived: undefined, archivedAt: undefined },
+			);
+		}
+		return { ok: true, value: { changed: changes.length } };
+	}
 	const changes = action.action === "rename" ? renameFolderChanges(courses, action.from, action.to) : removeFolderChanges(courses, action.name);
 	if (changes === null) return { ok: false, status: 400, error: `a folder name is 1 to ${FOLDER_NAME_MAX} characters` };
 	for (const change of changes) stores.courseStore.updateCourse(change.id, { folder: change.folder });
@@ -941,7 +969,7 @@ export function courseWeighing(courseId: string): boolean {
 /** Fail-soft automatic exam weighing: coalesces rapid uploads and skips silently when no planner model is configured. */
 export function scheduleAutoWeigh(courseId: string, opts?: { delayMs?: number }): boolean {
 	const course = stores.courseStore.getCourse(courseId);
-	if (!course || course.status !== "active" || course.skills.length === 0) return false;
+	if (!course || course.archived || course.status !== "active" || course.skills.length === 0) return false;
 	if (listMaterials(courseId).length === 0) return false;
 	if (!resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings())) return false;
 	const timers = autoWeighTimers();
@@ -951,7 +979,7 @@ export function scheduleAutoWeigh(courseId: string, opts?: { delayMs?: number })
 	const trigger = () => {
 		timers.delete(courseId);
 		const fresh = stores.courseStore.getCourse(courseId);
-		if (!fresh || fresh.status !== "active" || fresh.skills.length === 0) return;
+		if (!fresh || fresh.archived || fresh.status !== "active" || fresh.skills.length === 0) return;
 		if (listMaterials(courseId).length === 0) return;
 		if (!resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings())) return;
 		if (weighRuns().has(courseId)) {
@@ -1227,7 +1255,7 @@ export function approveCourse(courseId: string, opts: { leaveUnassigned?: boolea
 /** Fail-soft automatic term mapping: coalesces digest completions and skips silently when unconfigured or nothing is unassigned. */
 export function scheduleAutoTermMap(courseId: string, opts?: { delayMs?: number }): boolean {
 	const course = stores.courseStore.getCourse(courseId);
-	if (!course || course.status !== "active" || course.skills.length === 0) return false;
+	if (!course || course.archived || course.status !== "active" || course.skills.length === 0) return false;
 	if (draftRuns().has(courseId)) return false;
 	if (!resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings())) return false;
 	if (!hasUnassignedCoreTerms(course)) return false;
@@ -1238,7 +1266,7 @@ export function scheduleAutoTermMap(courseId: string, opts?: { delayMs?: number 
 	const trigger = () => {
 		timers.delete(courseId);
 		const fresh = stores.courseStore.getCourse(courseId);
-		if (!fresh || fresh.status !== "active" || fresh.skills.length === 0) return;
+		if (!fresh || fresh.archived || fresh.status !== "active" || fresh.skills.length === 0) return;
 		if (draftRuns().has(courseId)) return;
 		if (!resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings())) return;
 		if (!hasUnassignedCoreTerms(fresh)) return;
