@@ -162,7 +162,7 @@ export function CourseMaterialsPanel({
 				}}
 				className={cn(
 					"rounded-xl border border-dashed transition-colors",
-					useCompactBar ? "bg-card/70 p-3.5" : compact ? "bg-card/60 p-4" : "bg-card/60 p-6",
+					useCompactBar ? "bg-card/70 p-3.5" : compact ? "bg-card/60 p-3.5" : "bg-card/60 p-4 sm:p-5",
 					dragging ? "border-primary bg-primary/5" : "border-border/60",
 				)}
 			>
@@ -192,7 +192,7 @@ export function CourseMaterialsPanel({
 								</button>
 							)}
 							<form
-								className="flex min-w-[200px] flex-1 items-center gap-2"
+								className="flex min-w-[150px] flex-1 items-center gap-2"
 								onSubmit={(e) => {
 									e.preventDefault();
 									void handleAddLink();

@@ -152,7 +152,7 @@ export function CourseSettingsSheet({
 				>
 					<div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border sm:hidden" aria-hidden />
 
-					<div className="flex items-center justify-between border-b border-border/45 px-5 py-4">
+					<div className="flex items-center justify-between border-b border-border/45 px-4 py-3.5">
 						<h2 className="text-base font-semibold text-foreground">Course settings</h2>
 						<button
 							type="button"
@@ -301,7 +301,7 @@ export function CourseSettingsSheet({
 									</div>
 									<button
 										type="button"
-										className={cn(BTN, "m3-target shrink-0 rounded-full border-border/60 bg-background/70 px-3.5 py-1.5 hover:bg-accent")}
+										className="lh-press m3-target inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-background/70 px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
 										disabled={!canWeigh || weighing || weighingStarting || busy}
 										data-testid="course-weigh-button"
 										onClick={() => void weigh()}

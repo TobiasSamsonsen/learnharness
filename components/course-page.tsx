@@ -189,8 +189,8 @@ function ExamCard({
 	const examPassed = Boolean(course.examDate && (plan.daysLeft ?? 0) < 0);
 
 	return (
-		<div className="flex flex-col justify-between gap-4 rounded-2xl border border-border/45 bg-card p-5 sm:p-6" data-testid="course-exam-column">
-			<div className="space-y-4">
+		<div className="flex flex-col justify-between gap-3 rounded-2xl border border-border/45 bg-card p-4 sm:p-5" data-testid="course-exam-column">
+			<div className="space-y-3">
 				<div className="flex items-center justify-between gap-2">
 					<h2 className="text-sm font-medium text-muted-foreground">Exam</h2>
 					{course.examDate && examPassed && (
@@ -212,7 +212,7 @@ function ExamCard({
 
 				{course.examDate && !examPassed ? (
 					<div className="flex items-baseline gap-2" data-testid="course-exam-countdown">
-						<span className="font-mono text-3xl font-semibold leading-none text-foreground">
+						<span className="font-mono text-2xl font-semibold leading-none text-foreground">
 							{examCountdown(plan.daysLeft ?? 0)}
 						</span>
 						<span className="font-prose text-xs text-muted-foreground">
@@ -330,9 +330,9 @@ function OverviewTab({
 	);
 
 	return (
-		<div className="space-y-5" data-testid="course-overview-tab">
+		<div className="space-y-4" data-testid="course-overview-tab">
 			{/* Zone 1: Hero "Up next" card */}
-			<section className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.06] via-card to-card p-5 sm:p-6" data-testid="course-next-up">
+			<section className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.06] via-card to-card p-4 sm:p-5" data-testid="course-next-up">
 				<div className="flex flex-wrap items-start justify-between gap-4">
 					<div className="min-w-0 flex-1 space-y-1.5">
 						<div className="flex flex-wrap items-center gap-2">
@@ -346,7 +346,7 @@ function OverviewTab({
 
 						{primaryKind === "review" && (
 							<>
-								<h2 className="font-prose text-xl font-semibold text-foreground sm:text-2xl">
+								<h2 className="line-clamp-2 font-prose text-lg font-semibold text-foreground sm:text-xl">
 									{reviewBatch < review.length ? `Review ${reviewBatch} of ${review.length} due skills` : `${review.length} skill${review.length === 1 ? "" : "s"} due for review`}
 								</h2>
 								<p className="font-prose text-sm text-muted-foreground">
@@ -357,7 +357,7 @@ function OverviewTab({
 
 						{primaryKind === "learn" && topLesson && (
 							<>
-								<h2 className="font-prose text-xl font-semibold text-foreground sm:text-2xl">
+								<h2 className="line-clamp-2 font-prose text-lg font-semibold text-foreground sm:text-xl">
 									<RichLine>{topLesson.name}</RichLine>
 								</h2>
 								<p className="font-prose text-sm text-muted-foreground">
@@ -368,7 +368,7 @@ function OverviewTab({
 
 						{primaryKind === "practice" && (
 							<>
-								<h2 className="font-prose text-xl font-semibold text-foreground sm:text-2xl">
+								<h2 className="line-clamp-2 font-prose text-lg font-semibold text-foreground sm:text-xl">
 									Practice {learning.length} learning {learning.length === 1 ? "skill" : "skills"}
 								</h2>
 								<p className="font-prose text-sm text-muted-foreground">
@@ -379,7 +379,7 @@ function OverviewTab({
 
 						{primaryKind === "caught-up" && (
 							<>
-								<h2 className="font-prose text-xl font-semibold text-foreground sm:text-2xl">You&apos;re all caught up</h2>
+								<h2 className="line-clamp-2 font-prose text-lg font-semibold text-foreground sm:text-xl">You&apos;re all caught up</h2>
 								<p className="font-prose text-sm text-muted-foreground">
 									No reviews due right now. Practice any skill or check what&apos;s coming up this week.
 								</p>
@@ -426,8 +426,10 @@ function OverviewTab({
 										if (!s) return null;
 										return (
 											<div key={id} className="flex items-center justify-between gap-3 py-1.5 text-sm" data-testid={`course-today-lesson-${id}`}>
-												<span className="flex min-w-0 items-center gap-2 truncate font-prose text-[15px] font-medium text-foreground">
-													<RichLine>{s.name}</RichLine>
+												<span className="flex min-w-0 items-center gap-2 font-prose text-sm font-medium text-foreground">
+													<span className="min-w-0 truncate">
+														<RichLine>{s.name}</RichLine>
+													</span>
 													<WeightChip skill={s} hideModelLow />
 												</span>
 												<button type="button" className={BTN} disabled={busy} onClick={() => onStart("learn", id)}>
@@ -481,7 +483,7 @@ function OverviewTab({
 
 			{/* Optional "Coming up this week" when today's queue is light or done */}
 			{showComingUpThisWeek && (dueThisWeekSkills.length > 0 || aheadSkills.length > 0) && (
-				<section className="rounded-2xl border border-border/45 bg-card p-5 sm:p-6" data-testid="course-coming-up-week">
+				<section className="rounded-2xl border border-border/45 bg-card p-4 sm:p-5" data-testid="course-coming-up-week">
 					<div className="mb-3 flex items-center justify-between gap-2">
 						<h2 className="text-sm font-medium text-muted-foreground">Coming up this week</h2>
 						{dueThisWeekSkills.length > 0 && (
@@ -536,8 +538,8 @@ function OverviewTab({
 			)}
 
 			{/* Zone 2: Progress & Exam summary strip */}
-			<div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
-				<section className="space-y-4 rounded-2xl border border-border/45 bg-card p-5 sm:p-6" data-testid="course-overview">
+			<div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+				<section className="space-y-3 rounded-2xl border border-border/45 bg-card p-4 sm:p-5" data-testid="course-overview">
 					<div className="flex items-baseline justify-between gap-2">
 						<h2 className="text-sm font-medium text-muted-foreground">Progress</h2>
 						<div className="flex items-baseline gap-2">
@@ -706,7 +708,7 @@ function SkillsTab({
 			{/* Toolbar */}
 			<div className="space-y-3">
 				<div className="flex flex-wrap items-center gap-2.5">
-					<label className="relative min-w-[180px] flex-1">
+					<label className="relative min-w-[140px] flex-1">
 						<SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 						<input
 							value={query}
@@ -727,7 +729,7 @@ function SkillsTab({
 								setChoosing((v) => !v);
 								setChosen(new Set());
 							}}
-							className={cn(BTN, "h-10 px-3.5", choosing && "border-primary/50 bg-primary/15")}
+							className={cn(BTN, choosing && "border-primary/50 bg-primary/15")}
 						>
 							{choosing ? "Cancel selection" : "Select to practice"}
 						</button>
@@ -767,7 +769,7 @@ function SkillsTab({
 							data-testid={`skill-filter-${p.id}`}
 							onClick={() => setFilter(p.id)}
 							className={cn(
-								"m3-chip m3-target inline-flex items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
+								"m3-target inline-flex h-8 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
 								filter === p.id
 									? "border-primary/50 bg-primary/15 text-foreground"
 									: "border-border/40 bg-card/70 text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -894,12 +896,12 @@ function SkillsTab({
 											}
 										}}
 										className={cn(
-											"group flex cursor-pointer flex-col gap-3 rounded-xl border border-l-[3px] bg-card/90 p-4 transition-colors hover:bg-card",
+											"group flex cursor-pointer flex-col gap-2 rounded-xl border border-l-[3px] bg-card/90 p-3 transition-colors hover:bg-card",
 											isChosen ? "border-primary/60 border-l-primary bg-primary/10" : cn("border-border/45", accentBorder),
 											choosing && locked && "cursor-not-allowed opacity-50",
 										)}
 									>
-										<div className="flex items-start justify-between gap-3">
+										<div className="flex items-start justify-between gap-2.5">
 											<div className="flex min-w-0 flex-1 items-start gap-2.5">
 												{choosing && (
 													<span
@@ -912,9 +914,9 @@ function SkillsTab({
 														{isChosen && <CheckIcon className="size-3" />}
 													</span>
 												)}
-												<div className="min-w-0 flex-1 space-y-1.5">
+												<div className="min-w-0 flex-1 space-y-1">
 													<div className="flex flex-wrap items-center gap-1.5">
-														<span className="font-prose text-[15px] font-semibold leading-snug text-foreground">
+														<span className="line-clamp-2 font-prose text-sm font-semibold leading-snug text-foreground">
 															<RichLine>{s.name}</RichLine>
 														</span>
 													</div>
@@ -1059,9 +1061,9 @@ function ActivityTab({
 	const finishedSessions = data.sessions.filter((s) => s.finished);
 
 	return (
-		<div className="space-y-6" data-testid="course-activity-tab">
+		<div className="space-y-5" data-testid="course-activity-tab">
 			{/* Missed problems */}
-			<section data-testid="course-missed" className="space-y-3">
+			<section data-testid="course-missed" className="space-y-2.5">
 				<h2 className={SECTION_HEAD}>
 					Missed problems
 					{missed.length > 0 && <span className={HEAD_COUNT}>{missed.length}</span>}
@@ -1071,18 +1073,18 @@ function ActivityTab({
 						No open missed problems — nice work!
 					</p>
 				) : (
-					<div className="space-y-2.5">
+					<div className="space-y-2">
 						{shownMissed.map((m) => (
 							<div
 								key={m.id}
 								data-testid={`course-missed-${m.id}`}
-								className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border/45 bg-card/90 p-4"
+								className="flex items-center justify-between gap-2.5 rounded-xl border border-border/45 bg-card/90 px-3.5 py-2.5"
 							>
-								<div className="min-w-0 flex-1 space-y-1">
-									<div className="line-clamp-2 font-prose text-[15px] leading-snug text-foreground">
+								<div className="min-w-0 flex-1 space-y-0.5">
+									<div className="line-clamp-2 font-prose text-sm leading-snug text-foreground">
 										<RichLine>{oneLineStatement(m.statement)}</RichLine>
 									</div>
-									<RichLine className="font-prose text-xs text-muted-foreground">
+									<RichLine className="truncate font-prose text-xs text-muted-foreground">
 										{`${m.skills.map((s) => s.name).join(", ")} · ${m.how} · ${m.at.slice(0, 10)}`}
 									</RichLine>
 								</div>
@@ -1091,7 +1093,7 @@ function ActivityTab({
 									disabled={busy}
 									aria-label="Retry as a new variant"
 									onClick={() => onPracticeSet(m.skills.map((s) => s.id))}
-									className={BTN}
+									className={cn(BTN, "shrink-0")}
 								>
 									Retry
 								</button>
@@ -1107,7 +1109,7 @@ function ActivityTab({
 			</section>
 
 			{/* Sessions */}
-			<section className="space-y-3">
+			<section className="space-y-2.5">
 				<h2 className={SECTION_HEAD}>
 					Sessions
 					{openSessions.length > 0 && <span className={HEAD_COUNT}>{openSessions.length}</span>}
@@ -1122,7 +1124,7 @@ function ActivityTab({
 							<Link
 								key={s.id}
 								href={`/chat/${s.id}`}
-								className="flex items-center justify-between gap-3 rounded-xl border border-border/45 bg-card/90 px-4 py-3 transition-colors hover:bg-card"
+								className="flex items-center justify-between gap-3 rounded-xl border border-border/45 bg-card/90 px-3.5 py-2.5 transition-colors hover:bg-card"
 							>
 								<div className="flex min-w-0 items-center gap-2.5">
 									<span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium", MODE_BADGE_STYLE[s.mode])}>
@@ -1143,7 +1145,7 @@ function ActivityTab({
 							aria-expanded={finishedOpen}
 							data-testid="course-sessions-finished-toggle"
 							onClick={() => setFinishedOpen((v) => !v)}
-							className="m3-target inline-flex w-full items-center gap-2 rounded-xl border border-border/40 bg-card/70 px-3.5 py-2.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
+							className="m3-target inline-flex w-full items-center gap-2 rounded-xl border border-border/40 bg-card/70 px-3.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
 						>
 							{finishedOpen ? <ChevronDownIcon className="size-3.5 shrink-0" /> : <ChevronRightIcon className="size-3.5 shrink-0" />}
 							<span>Finished · {finishedSessions.length}</span>
@@ -1154,7 +1156,7 @@ function ActivityTab({
 									<Link
 										key={s.id}
 										href={`/chat/${s.id}`}
-										className="flex items-center justify-between gap-3 rounded-xl border border-border/35 bg-card/40 px-4 py-2.5 text-muted-foreground transition-colors hover:bg-card/80 hover:text-foreground"
+										className="flex items-center justify-between gap-3 rounded-xl border border-border/35 bg-card/40 px-3.5 py-2 text-muted-foreground transition-colors hover:bg-card/80 hover:text-foreground"
 									>
 										<div className="flex min-w-0 items-center gap-2.5">
 											<span className="shrink-0 rounded-full border border-border/50 px-2 py-0.5 text-[10px]">
@@ -1325,7 +1327,7 @@ export function CourseBody({
 
 					<section className="space-y-3 border-t border-border/45 pt-5">
 						<div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-							<h2 className="text-base font-semibold text-foreground">Curriculum sources</h2>
+							<h2 className={cn(SECTION_HEAD, "mb-0")}>Curriculum sources</h2>
 							{materialCount > 0 && (
 								<button type="button" disabled={busy || data.drafting} onClick={() => onDraft()} className={BTN}>
 									Re-draft skill map

@@ -94,7 +94,7 @@ export function CourseSkillSheet({
 				<div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border sm:hidden" aria-hidden />
 
 				{/* Header */}
-				<div className="flex items-start justify-between gap-3 border-b border-border/60 px-5 py-4">
+				<div className="flex items-start justify-between gap-3 border-b border-border/60 px-4 py-3.5">
 					<div className="min-w-0 flex-1">
 						<div className="mb-1.5 flex flex-wrap items-center gap-2">
 							<span
@@ -116,7 +116,7 @@ export function CourseSkillSheet({
 								{SKILL_STATUS_TEXT[statusKey]}
 							</span>
 						</div>
-						<h2 className="font-prose text-lg font-semibold leading-snug text-foreground">
+						<h2 className="line-clamp-2 font-prose text-base font-semibold leading-snug text-foreground">
 							<RichLine>{skill.name}</RichLine>
 						</h2>
 					</div>
@@ -132,7 +132,7 @@ export function CourseSkillSheet({
 				</div>
 
 				{/* Scrollable body */}
-				<div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
 					{/* Actions + optional pace override */}
 					{!locked && (
 						<div className="space-y-3">
@@ -236,7 +236,7 @@ export function CourseSkillSheet({
 
 					{/* Metrics */}
 					{skill.learned && (
-						<div className="rounded-xl border border-border/45 bg-background/50 p-4" data-testid={`skill-figures-${skill.id}`}>
+						<div className="rounded-xl border border-border/45 bg-background/50 p-3.5" data-testid={`skill-figures-${skill.id}`}>
 							<div className="grid grid-cols-3 gap-3">
 								<div>
 									<div className="font-mono text-lg leading-none tabular-nums text-foreground">
@@ -307,12 +307,14 @@ export function CourseSkillSheet({
 											data-testid="prereq-chip"
 											data-learned={isMet ? "true" : "false"}
 											className={cn(
-												"m3-chip m3-target inline-flex items-center gap-1.5 rounded-full border px-2.5 font-prose text-xs transition-colors hover:bg-accent",
+												"m3-target inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 font-prose text-xs transition-colors hover:bg-accent",
 												isMet ? "border-border/50 bg-background/50 text-foreground" : "border-warning/40 bg-warning/5 text-muted-foreground",
 											)}
 										>
 											{isMet ? <CheckIcon className="size-3 shrink-0 text-success" /> : <LockIcon className="size-3 shrink-0 text-muted-foreground" />}
-											<RichLine>{req?.name ?? reqId}</RichLine>
+											<span className="min-w-0 truncate">
+												<RichLine>{req?.name ?? reqId}</RichLine>
+											</span>
 										</button>
 									);
 								})}
@@ -321,14 +323,14 @@ export function CourseSkillSheet({
 					)}
 
 					{/* Exam priority */}
-					<div className="space-y-2 rounded-xl border border-border/45 bg-background/50 p-4">
+					<div className="space-y-2 rounded-xl border border-border/45 bg-background/50 p-3.5">
 						<WeightEditor skill={skill} />
 						<WeightNote skill={skill} compact />
 					</div>
 
 					{/* Last lesson */}
 					{skill.lessonNote && (
-						<div className="space-y-1.5 rounded-xl border border-border/45 bg-background/50 p-4">
+						<div className="space-y-1.5 rounded-xl border border-border/45 bg-background/50 p-3.5">
 							<div className="flex items-center justify-between gap-2">
 								<h3 className="text-xs font-medium text-muted-foreground">Last lesson</h3>
 								<Link
@@ -353,11 +355,11 @@ export function CourseSkillSheet({
 							</h3>
 							<ul className="space-y-2">
 								{skill.propositions.map((prop) => (
-									<li key={prop.id} className="rounded-xl border border-border/40 bg-background/40 px-3.5 py-2.5 text-xs">
+									<li key={prop.id} className="rounded-xl border border-border/40 bg-background/40 px-3.5 py-2 text-xs">
 										<div className="font-prose font-medium text-foreground">
 											<RichLine>{prop.name}</RichLine>
 										</div>
-										<div className="mt-0.5 font-prose text-muted-foreground">
+										<div className="mt-0.5 line-clamp-3 font-prose text-muted-foreground">
 											<RichText>{prop.statement}</RichText>
 										</div>
 										{prop.sessions.length > 0 && (
