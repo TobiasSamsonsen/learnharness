@@ -67,7 +67,8 @@ test("the real transcript repairs only the arriving Markdown part, and finishes 
 		const thinking = { ...partial, content: [...partial.content, { type: "thinking" as const, thinking: "One more thought" }] };
 		await frame("message_update", thinking);
 		assert.equal(readSourceText(source()).text, "a **bold", "the preceding prose is already complete");
-		assert.match(document.body.textContent ?? "", /Thinking\.\.\./);
+		// FORK (owner 2026-12-19): the live line is the only cue while a step thinks.
+		assert.match(document.body.textContent ?? "", /THINKING…/);
 
 		const output = { ...thinking, stopReason: "toolUse" as const, content: [...thinking.content, fauxToolCall("send_to_user", { message: "next **emphasis" }, { id: "send" })] };
 		await frame("message_update", output);
@@ -88,6 +89,12 @@ const settledTool: LhMessage[] = [toolStep("ls"), {
 }];
 const earlierProse: LhMessage[] = [{ ...fauxAssistantMessage("Fixture prose"), id: "earlier-prose" }];
 const countDividers = (document: Document) => document.querySelectorAll('[data-testid="transcript-prose-rule"]').length;
+const disclosureSelector = '[data-session-find-root] [data-slot="collapsible-trigger"]';
+// FORK (owner 2026-12-19): while a step thinks, the live line is the only cue; no reasoning disclosure is mounted.
+const assertLiveLineOnly = (document: Document) => {
+	assert.match(document.body.textContent ?? "", /THINKING…/);
+	assert.equal(document.querySelector(disclosureSelector) != null, false, "no reasoning disclosure while the step thinks");
+};
 const reportExecution = (toolName: string, isError: boolean) => ({
 	type: "tool_execution_end", toolName, toolCallId: `call-${toolName}`, isError,
 	result: { content: [fauxText(isError ? "Invalid fixture input" : "Accepted")], details: isError ? null : { ok: true } },
@@ -199,12 +206,11 @@ for (const previous of ["plain tool", "prose"] as const) {
 		const separators = previous === "plain tool" ? 0 : 1;
 		await withStreamingTranscript(history, async (document, emit) => {
 			const read = toolStep("read");
-			const placeholder = '[data-slot="collapsible-trigger"]';
 			await emit({ type: "message_start", message: { ...read, content: [] } });
-			assert.match(document.querySelector(placeholder)?.textContent ?? "", /Thinking/);
+			assertLiveLineOnly(document);
 			assert.equal(countDividers(document), 0, "while the Thinking row is empty");
 			await emit({ type: "message_update", message: read });
-			assert.equal(document.querySelector(placeholder), null);
+			assert.equal(document.querySelector(disclosureSelector) != null, false);
 			assert.ok(document.querySelector('[data-testid="live-tool-card"][data-tool="read"]'));
 			assert.equal(countDividers(document), separators, "when the tool replaces the placeholder");
 			await emit({ type: "message_end", message: read });
@@ -219,10 +225,11 @@ test("nonempty thinking after a tool is not a prose boundary", async () => {
 	await withStreamingTranscript(settledTool, async (document, emit) => {
 		const empty = { ...fauxAssistantMessage([]), id: "thinking" };
 		await emit({ type: "message_start", message: empty });
-		assert.match(document.querySelector('[data-slot="collapsible-trigger"]')?.textContent ?? "", /Thinking/);
+		assertLiveLineOnly(document);
 		assert.equal(countDividers(document), 0, "while the Thinking row is empty");
 		const thought = { ...empty, content: [fauxThinking("First thought")] };
 		await emit({ type: "message_update", message: thought });
+		assertLiveLineOnly(document);
 		assert.equal(countDividers(document), 0, "after the first thinking token");
 		await emit({ type: "message_end", message: thought });
 		assert.equal(countDividers(document), 0, "after the reasoning finishes");
@@ -232,13 +239,12 @@ test("nonempty thinking after a tool is not a prose boundary", async () => {
 test("Thinking and a blank text frame do not flash a rule between adjacent prose passages", async () => {
 	await withStreamingTranscript(earlierProse, async (document, emit) => {
 		const empty = { ...fauxAssistantMessage([]), id: "next-prose" };
-		const placeholder = '[data-slot="collapsible-trigger"]';
 		await emit({ type: "message_start", message: empty });
-		assert.match(document.querySelector(placeholder)?.textContent ?? "", /Thinking/);
+		assertLiveLineOnly(document);
 		assert.equal(countDividers(document), 0, "while the Thinking row is empty");
 		await emit({ type: "message_update", message: { ...empty, content: [fauxText("")] } });
-		// FORK: the view drops blank text (src/core/view.ts), so the Thinking row stays until the first token.
-		assert.match(document.querySelector(placeholder)?.textContent ?? "", /Thinking/);
+		// FORK: the view drops blank text (src/core/view.ts), so the live line stays until the first token.
+		assertLiveLineOnly(document);
 		assert.equal(readSourceText(sourceElements(document, empty.id)).text, "");
 		assert.equal(countDividers(document), 0, "while the prose part is blank");
 		await emit({ type: "message_update", message: { ...empty, content: [fauxText("Next prose token")] } });
@@ -260,99 +266,94 @@ test("neither blank nor streaming prose draws a leading rule after a tool", asyn
 	});
 });
 
-test("adjacent reasoning continues in the same open row before the stream settles", async () => {
+// FORK (owner 2026-12-19): adjacent reasoning shows only the live line while it streams,
+// then settles into one collapsed disclosure once prose follows.
+test("adjacent reasoning stays behind the live line, then settles into one disclosure", async () => {
 	await withStreamingTranscript([], async (document, emit) => {
-		const triggerSelector = '[data-session-find-root] [data-slot="collapsible-trigger"]';
 		const first = { ...fauxAssistantMessage([fauxThinking("First **literal")]), id: "first-thought" };
 		await emit({ type: "message_start", message: first });
-		const trigger = document.querySelector<HTMLElement>(triggerSelector)!;
-		assert.ok(trigger);
-		await act(async () => trigger.click());
-		assert.equal(trigger.getAttribute("aria-expanded"), "true");
-		const content = () => document.getElementById(trigger.getAttribute("aria-controls") ?? "")!;
-		assert.equal(content().querySelector("strong")?.textContent, "literal");
-
+		assertLiveLineOnly(document);
 		const secondPart = { ...first, content: [...first.content, fauxThinking("Second **incomplete")] };
 		await emit({ type: "message_update", message: secondPart });
-		assert.deepEqual([...document.querySelectorAll(triggerSelector)], [trigger]);
-		assert.equal(trigger.getAttribute("aria-expanded"), "true");
-		assert.deepEqual([...content().querySelectorAll("strong")].map(node => node.textContent), ["incomplete"]);
-		assert.match(content().textContent ?? "", /First \*\*literal/);
+		assertLiveLineOnly(document);
 		await emit({ type: "message_end", message: secondPart });
-		assert.equal(content().querySelector("strong"), null);
-		assert.match(trigger.textContent ?? "", /Thinking\.\.\./, "the group holds its working cue between live steps");
+		assertLiveLineOnly(document);
 
-		const next = { ...fauxAssistantMessage([]), id: "continued-thought" };
+		const next = { ...fauxAssistantMessage([fauxThinking("Third thought"), fauxText("The answer")]), id: "continued-thought" };
 		await emit({ type: "message_start", message: next });
-		await emit({ type: "message_update", message: { ...next, content: [fauxThinking("Third thought")] } });
-		assert.deepEqual([...document.querySelectorAll(triggerSelector)], [trigger]);
-		assert.equal(trigger.getAttribute("aria-expanded"), "true");
-		assert.match(content().textContent ?? "", /First \*\*literal.*Second \*\*incomplete.*Third thought/s);
+		const triggers = [...document.querySelectorAll<HTMLElement>(disclosureSelector)];
+		assert.ok(triggers.length >= 1, "the settled reasoning is a disclosure");
+		for (const trigger of triggers) assert.equal(trigger.getAttribute("aria-expanded"), "false", "it settles collapsed");
+		await act(async () => { for (const trigger of triggers) trigger.click(); });
+		const contents = triggers.map(trigger => document.getElementById(trigger.getAttribute("aria-controls") ?? "")?.textContent ?? "").join("\n");
+		assert.match(contents, /First \*\*literal.*Second \*\*incomplete/s);
 	});
 });
 
-test("an open Thinking row stays mounted when the first token commits a prose rule", async () => {
+// FORK (owner 2026-12-19): no rule flashes for a thinking step; the seam arrives with the settled entry and stays put.
+test("a thinking step after prose commits its rule once, when the step settles", async () => {
 	await withStreamingTranscript(earlierProse, async (document, emit) => {
-		const triggerSelector = '[data-session-find-root] [data-slot="collapsible-trigger"]';
 		const empty = { ...fauxAssistantMessage([]), id: "thinking" };
 		await emit({ type: "message_start", message: empty });
+		assertLiveLineOnly(document);
 		assert.equal(countDividers(document), 0);
-		const trigger = document.querySelector<HTMLElement>(triggerSelector)!;
-		assert.ok(trigger);
-		await act(async () => trigger.click());
-		assert.equal(trigger.getAttribute("aria-expanded"), "true");
-
 		const thought = { ...empty, content: [fauxThinking("Actually **thinking")] };
 		await emit({ type: "message_update", message: thought });
-		assert.ok(document.querySelector(triggerSelector) === trigger, "the trigger must survive the first token");
-		assert.equal(trigger.getAttribute("aria-expanded"), "true");
+		assertLiveLineOnly(document);
+		assert.equal(countDividers(document), 0, "no rule while the step thinks");
+
+		const answered = { ...thought, content: [...thought.content, fauxText("The answer")] };
+		await emit({ type: "message_update", message: answered });
+		assert.equal(document.querySelector(disclosureSelector) != null, true, "the settled thinking is a disclosure");
 		const rule = document.querySelector('[data-testid="transcript-prose-rule"]');
-		assert.ok(rule);
-		const next = { ...thought, content: [...thought.content, fauxThinking("Another thought")] };
-		await emit({ type: "message_update", message: next });
-		await emit({ type: "message_end", message: next });
+		assert.equal(rule != null, true);
+		await emit({ type: "message_update", message: { ...answered, content: [...thought.content, fauxText("The answer, continued")] } });
+		await emit({ type: "message_end", message: answered });
 		assert.deepEqual([...document.querySelectorAll('[data-testid="transcript-prose-rule"]')], [rule]);
 	});
 });
 
-test("admitting and refreshing a Thinking action leaves the open disclosure and entry in place", async () => {
+// FORK (owner 2026-12-19): a thinking step becomes a plugin entry only once it settles behind the live line.
+test("a Thinking action is admitted when the step settles, and refreshing keeps the disclosure and entry in place", async () => {
 	let register!: () => PluginTranscriptEntryActionRegistration;
 	let entryId: string | undefined;
 	let label = "Inspect thinking";
 	const origins: string[] = [];
 	await withStreamingTranscript(earlierProse, async (document, emit) => {
-		const triggerSelector = '[data-session-find-root] [data-slot="collapsible-trigger"]';
 		const empty = { ...fauxAssistantMessage([]), id: "thinking-with-action" };
 		await emit({ type: "message_start", message: empty });
-		const trigger = document.querySelector<HTMLElement>(triggerSelector)!;
-		const row = trigger.closest(".lh-transcript-action-entry")!;
-		assert.ok(row);
-		await act(async () => { trigger.focus(); trigger.click(); });
-		const assertDisclosure = () => {
-			assert.equal(document.querySelector(triggerSelector), trigger);
-			assert.equal(trigger.closest(".lh-transcript-action-entry"), row);
-			assert.equal(trigger.getAttribute("aria-expanded"), "true");
-			assert.equal(document.activeElement, trigger);
-		};
 		let handle!: PluginTranscriptEntryActionRegistration;
 		await act(async () => { handle = register(); });
-		assertDisclosure();
-		assert.equal(entryId, undefined, "the empty working cue is not a plugin entry");
-
 		const thought = { ...empty, content: [fauxThinking("First token")] };
 		await emit({ type: "message_update", message: thought });
+		assertLiveLineOnly(document);
+		assert.equal(entryId, undefined, "a thinking step is not a plugin entry while it thinks");
+
+		const settled = { ...thought, content: [...thought.content, fauxText("The answer")] };
+		await emit({ type: "message_update", message: settled });
+		const trigger = document.querySelector<HTMLElement>(disclosureSelector)!;
+		assert.equal(trigger != null, true);
+		const row = trigger.closest(".lh-transcript-action-entry")!;
+		assert.equal(row != null, true);
+		await act(async () => { trigger.focus(); trigger.click(); });
+		const assertDisclosure = () => {
+			assert.equal(document.querySelector(disclosureSelector) === trigger, true);
+			assert.equal(trigger.closest(".lh-transcript-action-entry") === row, true);
+			assert.equal(trigger.getAttribute("aria-expanded"), "true");
+			assert.equal(document.activeElement === trigger, true);
+		};
 		assertDisclosure();
 		const admittedId = entryId;
 		assert.ok(admittedId);
 		const button = row.querySelector<HTMLButtonElement>('[aria-label="Inspect thinking"]')!;
-		assert.ok(button);
+		assert.equal(button != null, true);
 
-		await emit({ type: "message_update", message: { ...thought, content: [fauxThinking("First token and more")] } });
+		await emit({ type: "message_update", message: { ...settled, content: [fauxThinking("First token"), fauxText("The answer and more")] } });
 		label = "Inspect updated thinking";
 		await act(async () => handle.refresh(admittedId));
 		assertDisclosure();
 		assert.equal(entryId, admittedId);
-		assert.equal(row.querySelector('[aria-label="Inspect updated thinking"]'), button);
+		assert.equal(row.querySelector('[aria-label="Inspect updated thinking"]') === button, true);
 		await act(async () => button.click());
 		assert.deepEqual(origins, [admittedId]);
 	}, { activate(ctx) {
