@@ -87,7 +87,7 @@ export function FinishLessonButton({
 				data-testid="finish-lesson"
 				disabled={blocked !== null}
 				onClick={onFinish}
-				className="lh-no-drag flex shrink-0 items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground disabled:opacity-50 disabled:hover:border-border/80 disabled:hover:text-muted-foreground"
+				className="m3-target lh-no-drag flex shrink-0 items-center gap-1.5 rounded-full border border-border/80 px-2.5 py-1 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground disabled:opacity-50 disabled:hover:border-border/80 disabled:hover:text-muted-foreground"
 			>
 				<FlagIcon className="size-3" aria-hidden />
 				{lesson ? "Finish lesson" : "Finish session"}

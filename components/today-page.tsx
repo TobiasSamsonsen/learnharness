@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 const BTN =
 	"lh-press m3-target inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-3.5 text-xs font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50";
 const BTN_PRIMARY =
-	"m3-button lh-press m3-target inline-flex h-9 shrink-0 items-center justify-center gap-1.5 bg-primary px-4 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50";
+	"m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 bg-primary px-4 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50";
 const CARD = "min-w-0 rounded-2xl border border-border/45 bg-card p-5";
 
 /** "15 days to the exam", "exam today", "exam passed", or nothing without a date. Pure. */
@@ -28,6 +28,14 @@ export function examDaysLine(daysLeft: number | undefined): string | null {
 	if (daysLeft < 0) return "exam passed";
 	if (daysLeft === 0) return "exam today";
 	return daysLeft === 1 ? "1 day to the exam" : `${daysLeft} days to the exam`;
+}
+
+/** Short mobile exam badge: "15d", "Today", "Passed". Pure. */
+function examDaysShort(daysLeft: number | undefined): string | null {
+	if (daysLeft === undefined) return null;
+	if (daysLeft < 0) return "Passed";
+	if (daysLeft === 0) return "Today";
+	return `${daysLeft}d`;
 }
 
 export function TodayPage({ initial }: { initial: TodayOverview }) {
@@ -46,7 +54,7 @@ export function TodayPage({ initial }: { initial: TodayOverview }) {
 
 	return (
 		<div className="relative h-dvh overflow-y-auto [scrollbar-gutter:stable] bg-background text-foreground">
-			<header className="lh-drag sticky top-0 z-10 border-b border-border/45 bg-background/90 pb-2 pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
+			<header className="lh-drag sticky top-0 z-10 border-b border-border/45 bg-background/90 pb-2 pl-[var(--lh-safe-left)] pr-[var(--lh-safe-right)] pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
 				<div className="mx-auto flex min-h-[56px] max-w-5xl items-center gap-3 px-4 sm:px-6">
 					<SidebarToggle />
 					<h1 className="min-w-0 flex-1 font-title text-[26px] leading-tight sm:text-[30px]">Today</h1>
@@ -99,11 +107,15 @@ export function TodayPage({ initial }: { initial: TodayOverview }) {
 											</Link>
 											{days && (
 												passed ? (
-													<span className="shrink-0 font-prose text-xs text-muted-foreground">{days}</span>
+													<span className="shrink-0 font-prose text-xs text-muted-foreground">
+														<span className="sm:hidden">{examDaysShort(c.daysLeft)}</span>
+														<span className="hidden sm:inline">{days}</span>
+													</span>
 												) : (
 													<span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/50 bg-background/60 px-2.5 py-0.5 text-[11px] text-muted-foreground">
 														<CalendarIcon className="size-3" />
-														{days}
+														<span className="sm:hidden">{examDaysShort(c.daysLeft)}</span>
+														<span className="hidden sm:inline">{days}</span>
 													</span>
 												)
 											)}

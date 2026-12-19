@@ -50,7 +50,7 @@ export function DemoOverlay({
 							onClick={onClose}
 							aria-label="Close"
 							data-testid="demo-overlay-close"
-							className="ml-auto rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+							className="m3-target ml-auto rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 						>
 							<XIcon className="size-4" />
 						</button>

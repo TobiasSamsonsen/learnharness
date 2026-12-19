@@ -142,7 +142,8 @@ export function LectureNotesRow({
 									data-testid="lecture-note-edit"
 									aria-label={`Edit ${n.title}`}
 									onClick={() => setDialog({ kind: "edit", note: n })}
-									className="m3-target absolute right-2 top-2 grid size-8 place-items-center rounded-full border border-border/50 bg-card/90 text-foreground shadow-md backdrop-blur transition-colors hover:bg-accent"
+									style={{ position: "absolute" }}
+									className="m3-target right-2 top-2 grid size-8 place-items-center rounded-full border border-border/50 bg-card/90 text-foreground shadow-md backdrop-blur transition-colors hover:bg-accent"
 								>
 									<MoreHorizontalIcon className="size-4" />
 								</button>

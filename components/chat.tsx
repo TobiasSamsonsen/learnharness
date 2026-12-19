@@ -174,7 +174,7 @@ import { toggleAllDisclosures } from "@/components/disclosure-store";
  */
 const COLUMN = "lh-transcript-column mx-auto w-full px-6";
 /** The transcript's column: the right side is wider (48px) for the margin bubbles of the learner's questions (clarify-layer.tsx). */
-const TRANSCRIPT_COLUMN = "lh-transcript-column mx-auto w-full pl-6 pr-12";
+const TRANSCRIPT_COLUMN = "lh-transcript-column mx-auto w-full px-4 sm:pl-6 sm:pr-12";
 // A landscape touch screen (the tablet) gets a WIDE dock, 60rem, so a question and its options can sit side by side
 // (question-dock.tsx, owner 2026-11-10). The query is repeated in the DOCK class (Tailwind needs it spelled out) and in isWideDock().
 const WIDE_DOCK_QUERY = "(pointer: coarse) and (orientation: landscape) and (min-width: 1100px)";
@@ -2184,6 +2184,7 @@ export function Chat({
 				    band's bottom edge as one line across the app (owner, round 6). */}
 				<TopBar
 					companionReveal={<RightPanelRevealButton target={surfaceTarget} />}
+					wrapMobile
 					// While renaming the bar is NOT a drag surface: app-region:drag
 					// would eat the mousedown, so click-to-escape (below) could
 					// never fire. Rename mode is interactive mode (owner ask) —
@@ -2252,9 +2253,11 @@ export function Chat({
 							<div className="min-w-4 flex-1" aria-hidden="true" />
 					</>
 					)}
-					{/* The plan chip (owner, plan-placement round): session-level
-					    structure beside the phase chip — access to the full-DAG popup
-					    at every width; the marginalia is the wide-screen glance view. */}
+					{/* Single DOM cluster: sits inline right in TopBar on sm+, wraps cleanly onto a compact sub-bar row on <sm so the title gets full width. */}
+					<div
+						data-testid="session-chips"
+						className="flex items-center gap-2 max-sm:order-last max-sm:w-full max-sm:flex-wrap max-sm:border-t max-sm:border-border/40 max-sm:pt-1.5 sm:shrink-0"
+					>
 					{planTree && (
 						<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">
 							<button
@@ -2266,7 +2269,7 @@ export function Chat({
 									setPlanOpen((open) => !open);
 								}}
 								className={cn(
-									"lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors",
+									"m3-target lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors",
 									planOpen
 										? "border-border bg-accent text-foreground"
 										: "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
@@ -2277,13 +2280,6 @@ export function Chat({
 							</button>
 						</Hint>
 					)}
-					{/* The extraction ring (owner-locked redesign, 2026-09-24): fills
-					    with uncovered vs the chunk threshold, pulses while a run is in
-					    flight, vanishes when the graph is off. Click → the exact
-					    numbers. Before the phase label — the chips cluster right. */}
-					{/* Practice (owner, 2026-10-04): the coverage ring hides —
-				    practice never extracts, so an ever-filling ring with no
-				    run behind it would lie. */}
 					{kind !== "practice" && course?.mode !== "placement" && <CoverageRing chatId={chatId} refreshKey={coverageTick} />}
 					{course && (
 						<FinishLessonButton
@@ -2301,8 +2297,6 @@ export function Chat({
 							onFinish={() => void send({ type: "finish" })}
 						/>
 					)}
-					{/* Practice sessions: no phase arc — a quiet Practice tag
-					    instead of the phase chip. */}
 					{course?.mode === "placement" ? (
 						<span
 							data-testid="phase-chip"
@@ -2327,6 +2321,7 @@ export function Chat({
 						<PhaseChip phase={phases.at(-1) ?? "probe"} />
 					)}
 					<PluginSessionTopBarActions readContext={actionContext} captureContext={captureActionContext} refreshRef={refreshPluginActions} />
+					</div>
 				</TopBar>
 
 				<SessionFind scopeRef={sessionFindScopeRef} scrollContextRef={scrollContextRef} />

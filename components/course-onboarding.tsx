@@ -39,17 +39,17 @@ const STEPS = [
 
 export function OnboardingSteps({ active }: { active: 1 | 2 | 3 | 4 }) {
 	return (
-		<nav aria-label="Course setup steps" data-testid="onboarding-steps" className="mb-6">
-			<ol className="flex items-center gap-2 overflow-x-auto pb-1">
+		<nav aria-label="Course setup steps" data-testid="onboarding-steps" className="mb-5">
+			<ol className="flex flex-wrap items-center gap-1.5 pb-1 sm:flex-nowrap sm:gap-2 sm:overflow-x-auto">
 				{STEPS.map((s, idx) => {
 					const done = s.num < active;
 					const current = s.num === active;
 					return (
-						<li key={s.num} className="flex shrink-0 items-center gap-2">
+						<li key={s.num} className="flex shrink-0 items-center gap-1.5 sm:gap-2">
 							<span
 								aria-current={current ? "step" : undefined}
 								className={cn(
-									"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
+									"inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium sm:gap-1.5 sm:px-2.5 sm:text-xs",
 									current
 										? "border-primary/50 bg-primary/15 text-foreground"
 										: done
@@ -67,7 +67,7 @@ export function OnboardingSteps({ active }: { active: 1 | 2 | 3 | 4 }) {
 								</span>
 								<span>{s.label}</span>
 							</span>
-							{idx < STEPS.length - 1 && <span aria-hidden className="h-px w-4 bg-border/60" />}
+							{idx < STEPS.length - 1 && <span aria-hidden className="hidden h-px w-4 bg-border/60 sm:block" />}
 						</li>
 					);
 				})}
@@ -136,7 +136,7 @@ export function NewCourseOnboarding({
 
 	return (
 		<div className="h-dvh overflow-y-auto [scrollbar-gutter:stable] bg-background text-foreground" data-testid="onboarding-new-course">
-			<header className="lh-drag sticky top-0 z-20 border-b border-border/60 bg-background/90 pb-2 pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
+			<header className="lh-drag sticky top-0 z-20 border-b border-border/60 bg-background/90 pb-2 pl-[var(--lh-safe-left)] pr-[var(--lh-safe-right)] pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
 				<div className="mx-auto flex min-h-[56px] max-w-5xl items-center gap-3 px-4 sm:px-6">
 					<SidebarToggle />
 					<h1 className="font-title text-[26px] leading-tight text-foreground sm:text-[30px]">New course</h1>

@@ -96,7 +96,8 @@ export function RightPanelTabs({ state, entries, active }: { state: RightPanelSt
 							event.preventDefault(); event.stopPropagation(); state.select(entries[next]!.id, true);
 						}}><span className="min-w-0 truncate">{entry.title}</span></button>
 					<button type="button" aria-label={labelForClose(entry)} title="Close" data-right-panel-tab-close={entry.id}
-						className={`absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-current transition-[opacity,background-color] hover:bg-muted-foreground/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${selected ? "" : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"}`}
+						style={{ position: "absolute" }}
+						className={`m3-target right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-current transition-[opacity,background-color] hover:bg-muted-foreground/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${selected ? "" : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"}`}
 						onClick={entry.close}><X className="size-3.5" aria-hidden="true" /></button>
 				</div>;
 			})}

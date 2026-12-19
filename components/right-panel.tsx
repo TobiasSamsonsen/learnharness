@@ -142,10 +142,18 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 		{/* Keep the overlay probe in the frame rather than the hidden aside:
 		    its CSS length must remain measurable during auto-suppression. */}
 		<div ref={overlayProbe} data-right-panel-wco-probe="" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 h-0" style={{ width: "var(--lh-wco-right, 0px)" }} />
+		{open && state && (
+			<div
+				data-right-panel-backdrop=""
+				aria-hidden="true"
+				onClick={state.hide}
+				className="fixed inset-0 z-[44] bg-background/60 md:hidden"
+			/>
+		)}
 		<aside ref={region} id={id} data-right-panel="" aria-label="Right panel" hidden={!open} inert={!open} aria-hidden={!open || undefined}
-		className="lh-right-panel lh-no-drag relative flex min-h-0 min-w-0 shrink-0 flex-col items-end border-l border-border bg-background"
+		className="lh-right-panel lh-no-drag relative flex min-h-0 min-w-0 shrink-0 flex-col items-end border-l border-border bg-background max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-[45] max-md:w-[min(24rem,100vw)] max-md:max-w-full max-md:shadow-2xl"
 		style={{ "--lh-panel-width": geometry.total ? `${geometry.width}px` : "22rem", maxWidth: "100%" } as React.CSSProperties}>
-		<div data-right-panel-inner="" className="flex h-full min-h-0 shrink-0 flex-col" style={{ width: "calc(var(--lh-panel-width) - 1px)" }}>
+		<div data-right-panel-inner="" className="flex h-full min-h-0 shrink-0 flex-col max-md:w-full" style={{ width: "calc(var(--lh-panel-width) - 1px)" }}>
 			{state && snapshot.entries.length > 0 && <div data-right-panel-header="" className="shrink-0"><TopBar sidebarToggle={false}>
 				<RightPanelHideButton onHide={state.hide} />
 				<RightPanelTabs state={state} entries={snapshot.entries} active={snapshot.active} />

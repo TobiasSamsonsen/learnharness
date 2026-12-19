@@ -1552,7 +1552,7 @@ export function CoursePage({
 
 	return (
 		<div className="relative h-dvh overflow-y-auto [scrollbar-gutter:stable] bg-background text-foreground">
-			<header className="lh-drag sticky top-0 z-10 border-b border-border/60 bg-background/90 pb-2 pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
+			<header className="lh-drag sticky top-0 z-10 border-b border-border/60 bg-background/90 pb-2 pl-[var(--lh-safe-left)] pr-[var(--lh-safe-right)] pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
 				<div className="mx-auto flex min-h-[56px] max-w-5xl items-center gap-3 px-4 sm:px-6">
 					<SidebarToggle />
 					<FitTitleInput

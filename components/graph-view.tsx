@@ -571,7 +571,7 @@ function GraphSettingsControl({
 				// (pr-2.5) -> scrollbar -> 10px (p-2.5) -> panel edge. The
 				// scrollbar itself does NOT move: it stays pinned at the same
 				// distance from the panel's right border.
-				<div ref={panelRef} style={{ zIndex: INTERACTION_LAYER_Z_BASE + popupLayer.order }} className="absolute right-0 top-full mt-2 flex max-h-[60vh] w-72 flex-col rounded-xl border bg-card/85 p-2.5 shadow-lg backdrop-blur">
+				<div ref={panelRef} style={{ zIndex: INTERACTION_LAYER_Z_BASE + popupLayer.order }} className="absolute right-0 top-full mt-2 flex max-h-[60vh] w-72 max-w-[calc(100vw-1rem)] flex-col rounded-xl border bg-card/85 p-2.5 shadow-lg backdrop-blur">
 					<div className="flex flex-col gap-2 overflow-y-auto pr-2.5">
 							{/* Size/zoom/region sliders: LADDER-mapped 0-100, step 10 (11
 							    stops, every DEFAULT dead-center at 50, every value a nice
@@ -1818,7 +1818,7 @@ export function GraphView({
 
 			{/* Course legend (owner, 2026-11-14): the hull colour is the course. */}
 			{!isEmpty && snapshot?.courseClusters && (
-				<div className="pointer-events-none absolute bottom-4 left-4 z-10 flex flex-col gap-1 text-xs text-muted-foreground" data-testid="course-legend">
+				<div className="pointer-events-none absolute bottom-[calc(1rem+var(--lh-safe-bottom))] left-[calc(1rem+var(--lh-safe-left))] z-10 flex flex-col gap-1 text-xs text-muted-foreground" data-testid="course-legend">
 					{snapshot.courseClusters
 						.filter((c) => c.label && !snapshot.clusters.some((s) => s.id === c.id))
 						.map((c) => (

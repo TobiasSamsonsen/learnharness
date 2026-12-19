@@ -859,7 +859,7 @@ function SessionsSidebar() {
 
 	return (
 		<>
-			{overlay && !open && <div ref={edgeRef} data-testid="sidebar-edge" aria-hidden="true" className="fixed left-0 top-1/2 z-[43] h-[180px] w-6" />}
+			{overlay && !open && <div ref={edgeRef} data-testid="sidebar-edge" aria-hidden="true" className="fixed left-0 top-1/2 z-[43] h-[180px] w-6 -translate-y-1/2" />}
 			{overlay && open && (
 				<div
 					data-testid="sidebar-backdrop"

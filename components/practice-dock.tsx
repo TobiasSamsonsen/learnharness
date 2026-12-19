@@ -363,7 +363,7 @@ export function PracticeDock({
 							aria-pressed={codeMode}
 							title={codeMode ? "Write as text" : "Write as code (Enter = new line, Tab indents, Ctrl+Enter submits)"}
 							onClick={() => { setCodeMode(on => !on); setAsking(false); }}
-							className={cn("ml-auto inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 normal-case tracking-normal transition-colors hover:bg-accent/60 hover:text-foreground", codeMode && "bg-accent text-foreground")}
+							className={cn("m3-target ml-auto inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 normal-case tracking-normal transition-colors hover:bg-accent/60 hover:text-foreground", codeMode && "bg-accent text-foreground")}
 						>
 							<CodeIcon className="size-3.5" />
 							{codeMode && codeLanguage ? codeLanguage : "Code"}
@@ -430,7 +430,7 @@ export function PracticeDock({
 								aria-label="Don't attach the photo"
 								title="Remove the photo"
 								onClick={() => setPhoto(null)}
-								className="flex size-4 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
+								className="m3-target flex size-5 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
 							>
 								<XIcon className="size-3" />
 							</button>
@@ -460,7 +460,7 @@ export function PracticeDock({
 										setSketchError(null);
 										setDetached(true);
 									}}
-								className="flex size-4 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
+								className="m3-target flex size-5 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
 							>
 								<XIcon className="size-3" />
 							</button>

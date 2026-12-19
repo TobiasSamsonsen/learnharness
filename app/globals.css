@@ -341,6 +341,14 @@
 	height: calc(3.75rem + var(--lh-safe-top));
 	padding-top: var(--lh-safe-top);
 }
+@media (width < 40rem) {
+	.lh-safe-bar.lh-safe-bar-wrap {
+		height: auto;
+		min-height: calc(3.75rem + var(--lh-safe-top));
+		padding-top: calc(0.5rem + var(--lh-safe-top));
+		padding-bottom: 0.375rem;
+	}
+}
 
 body {
 	padding-left: var(--lh-safe-left);
@@ -1246,9 +1254,10 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
 	:root {
 		--text-xs: 12px;
 	}
-	/* the arbitrary 11px and 10px sizes (about 57 uses) follow the same floor */
+	/* the arbitrary 11px, 10px, and 9px sizes follow the same floor */
 	.text-\[11px\],
-	.text-\[10px\] {
+	.text-\[10px\],
+	.text-\[9px\] {
 		font-size: 12px;
 	}
 }
