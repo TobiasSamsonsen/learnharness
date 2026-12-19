@@ -1816,15 +1816,21 @@ export function GraphView({
 			</div>
 			</div>
 
-			{/* Course legend (owner, 2026-11-14): the hull colour is the course. */}
+			{/* Course legend (owner, 2026-11-14): the hull colour is the course.
+			    Top-left below the header row so it clears the bottom composer and
+			    Teach/Practice controls on every aspect ratio; width is capped to
+			    leave room for the top-right cost/status chrome. */}
 			{!isEmpty && snapshot?.courseClusters && (
-				<div className="pointer-events-none absolute bottom-[calc(1rem+var(--lh-safe-bottom))] left-[calc(1rem+var(--lh-safe-left))] z-10 flex flex-col gap-1 text-xs text-muted-foreground" data-testid="course-legend">
+				<div
+					className="pointer-events-none absolute top-[calc(3.5rem+var(--lh-safe-top))] left-[calc(1rem+var(--lh-safe-left))] z-10 flex max-w-[calc(100%-7rem-var(--lh-safe-left)-var(--lh-safe-right))] flex-col gap-1 text-xs text-muted-foreground"
+					data-testid="course-legend"
+				>
 					{snapshot.courseClusters
 						.filter((c) => c.label && !snapshot.clusters.some((s) => s.id === c.id))
 						.map((c) => (
-							<div key={c.id} className="flex items-center gap-2">
-								<span className="size-2.5 rounded-full" style={{ background: `hsl(${clusterHue(c.id)} 55% 60%)` }} />
-								<span>{c.label}</span>
+							<div key={c.id} className="flex min-w-0 items-center gap-2">
+								<span className="size-2.5 shrink-0 rounded-full" style={{ background: `hsl(${clusterHue(c.id)} 55% 60%)` }} />
+								<span className="truncate">{c.label}</span>
 							</div>
 						))}
 				</div>
