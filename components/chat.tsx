@@ -2251,7 +2251,9 @@ export function Chat({
 			// Hold the working cue between adjacent live steps, not over old
 			// history. Only the arriving segment uses streaming Markdown.
 			const working = thoughts.some(({ streaming }) => streaming) || (atTail && liveTail && thoughtFromThisTurn);
-			if (segments.length || working) entries.push({
+			// FORK (owner 2026-12-19): while a step is thinking, the fork's live
+			// "THINKING…" line is the only cue; the disclosure appears once it settles.
+			if (segments.length && !working) entries.push({
 				// The empty live cue and the first real token share a disclosure
 				// for this step, even though only the real part has plugin provenance.
 				key: `thought:${first.stepKey ?? first.key}`, kind: segments.length ? "work" : "transient", rail: true,
