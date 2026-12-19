@@ -87,7 +87,7 @@ import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/comp
 import { DemoOverlay } from "@/components/demo-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
 import { upstreamSelectionTools } from "@/components/fork-switches";
-import { ArrowRightIcon, ClipboardCheckIcon, DumbbellIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ClipboardCheckIcon, DumbbellIcon, EllipsisIcon, FlagIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { PluginQuestionDockContent } from "./plugin-question-dock";
@@ -131,7 +131,8 @@ import { SketchDisputeLine, type SketchReadings } from "@/components/artifacts/r
 import { buildSketchReadings } from "@/components/sketch-readings";
 import { carryInkToReask } from "@/components/sketch/reask-carry";
 import { useModelCatalog } from "@/components/model-picker";
-import { PhaseChip, PhaseDivider } from "@/components/phase-divider";
+import { CHIP_LABEL, PhaseChip, PhaseDivider } from "@/components/phase-divider";
+import { MenuShell } from "@/components/menu-shell";
 import {
 	CompactionCutDivider,
 	CompactionMomentDivider,
@@ -1616,6 +1617,22 @@ export function Chat({
 	// The live plan popup (wave 4): opened by any transcript plan block, the
 	// top-bar plan chip, and the dock band's marginalia.
 	const [planOpen, setPlanOpen] = useState(false);
+	// Mobile (<sm) overflow menu for secondary session header controls so the
+	// session title keeps room on a single compact header row.
+	const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+	const headerMenuTriggerRef = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		if (!headerMenuOpen) return;
+		const dismiss = (event: PointerEvent) => {
+			const target = event.target as Node | null;
+			if (!target) return;
+			if (headerMenuTriggerRef.current?.contains(target)) return;
+			if (target instanceof Element && target.closest('[data-testid="session-header-menu"]')) return;
+			setHeaderMenuOpen(false);
+		};
+		document.addEventListener("pointerdown", dismiss);
+		return () => document.removeEventListener("pointerdown", dismiss);
+	}, [headerMenuOpen]);
 	// Real plan presence — gates the marginalia's clickable flank. A JSX
 	// element is always truthy; gating on the node alone mounted a phantom
 	// (invisible, clickable) button in the bottom-right whenever a question
@@ -2184,7 +2201,6 @@ export function Chat({
 				    band's bottom edge as one line across the app (owner, round 6). */}
 				<TopBar
 					companionReveal={<RightPanelRevealButton target={surfaceTarget} />}
-					wrapMobile
 					// While renaming the bar is NOT a drag surface: app-region:drag
 					// would eat the mousedown, so click-to-escape (below) could
 					// never fire. Rename mode is interactive mode (owner ask) —
@@ -2250,78 +2266,173 @@ export function Chat({
 						</Hint>
 							{/* flex-1 spacer: keeps the chips at the right edge AND stays a
 							    drag surface (no carve-out) — the freed bar is grippable. */}
-							<div className="min-w-4 flex-1" aria-hidden="true" />
+							<div className="min-w-2 flex-1 sm:min-w-4" aria-hidden="true" />
 					</>
 					)}
-					{/* Single DOM cluster: sits inline right in TopBar on sm+, wraps cleanly onto a compact sub-bar row on <sm so the title gets full width. */}
-					<div
-						data-testid="session-chips"
-						className="flex items-center gap-2 max-sm:order-last max-sm:w-full max-sm:flex-wrap max-sm:border-t max-sm:border-border/40 max-sm:pt-1.5 sm:shrink-0"
-					>
-					{planTree && (
-						<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">
-							<button
-								type="button"
-								data-testid="plan-chip"
-								aria-expanded={planOpen}
-								onClick={(e) => {
-									blurAfterPointerClick(e);
-									setPlanOpen((open) => !open);
-								}}
-								className={cn(
-									"m3-target lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors",
-									planOpen
-										? "border-border bg-accent text-foreground"
-										: "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
+					{/* Single compact row on all widths: secondary controls sit inline
+					    on sm+ and collapse into an overflow menu on <sm so the title fits. */}
+					{(() => {
+						const finishBlocked = pending
+							? "Answer or dismiss the open question first"
+							: activeProblem
+								? "Finish or dismiss the open problem first"
+								: busy
+									? `Wait for the ${isLesson ? "teacher" : "agent"}'s turn to end`
+									: null;
+						const currentPhase = phases.at(-1) ?? "probe";
+						const phaseLabel =
+							course?.mode === "placement"
+								? "Placement test"
+								: kind === "practice"
+									? "Practice"
+									: CHIP_LABEL[currentPhase];
+						return (
+							<div data-testid="session-chips" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+								{planTree && (
+									<div className="hidden sm:flex">
+										<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">
+											<button
+												type="button"
+												data-testid="plan-chip"
+												aria-expanded={planOpen}
+												onClick={(e) => {
+													blurAfterPointerClick(e);
+													setPlanOpen((open) => !open);
+												}}
+												className={cn(
+													"m3-target lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors",
+													planOpen
+														? "border-border bg-accent text-foreground"
+														: "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
+												)}
+											>
+												<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
+												Plan
+											</button>
+										</Hint>
+									</div>
 								)}
-							>
-								<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
-								Plan
-							</button>
-						</Hint>
-					)}
-					{kind !== "practice" && course?.mode !== "placement" && <CoverageRing chatId={chatId} refreshKey={coverageTick} />}
-					{course && (
-						<FinishLessonButton
-							lesson={isLesson}
-							finished={sessionFinished}
-							blocked={
-								pending
-									? "Answer or dismiss the open question first"
-									: activeProblem
-										? "Finish or dismiss the open problem first"
-										: busy
-											? `Wait for the ${isLesson ? "teacher" : "agent"}'s turn to end`
-											: null
-							}
-							onFinish={() => void send({ type: "finish" })}
-						/>
-					)}
-					{course?.mode === "placement" ? (
-						<span
-							data-testid="phase-chip"
-							data-phase="placement"
-							aria-hidden="true"
-							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
-						>
-							<ClipboardCheckIcon className="size-3" />
-							Placement test
-						</span>
-					) : kind === "practice" ? (
-						<span
-							data-testid="phase-chip"
-							data-phase="practice"
-							aria-hidden="true"
-							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
-						>
-							<DumbbellIcon className="size-3" />
-							Practice
-						</span>
-					) : (
-						<PhaseChip phase={phases.at(-1) ?? "probe"} />
-					)}
-					<PluginSessionTopBarActions readContext={actionContext} captureContext={captureActionContext} refreshRef={refreshPluginActions} />
-					</div>
+								{kind !== "practice" && course?.mode !== "placement" && <CoverageRing chatId={chatId} refreshKey={coverageTick} />}
+								{course && (
+									<div className="hidden sm:flex">
+										<FinishLessonButton
+											lesson={isLesson}
+											finished={sessionFinished}
+											blocked={finishBlocked}
+											onFinish={() => void send({ type: "finish" })}
+										/>
+									</div>
+								)}
+								<div className="hidden sm:flex">
+									{course?.mode === "placement" ? (
+										<span
+											data-testid="phase-chip"
+											data-phase="placement"
+											aria-hidden="true"
+											className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+										>
+											<ClipboardCheckIcon className="size-3" />
+											Placement test
+										</span>
+									) : kind === "practice" ? (
+										<span
+											data-testid="phase-chip"
+											data-phase="practice"
+											aria-hidden="true"
+											className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+										>
+											<DumbbellIcon className="size-3" />
+											Practice
+										</span>
+									) : (
+										<PhaseChip phase={currentPhase} />
+									)}
+								</div>
+								<button
+									ref={headerMenuTriggerRef}
+									type="button"
+									data-testid="session-header-menu-trigger"
+									aria-label="Session menu"
+									aria-haspopup="menu"
+									aria-expanded={headerMenuOpen}
+									onClick={(e) => {
+										blurAfterPointerClick(e);
+										setHeaderMenuOpen((open) => !open);
+									}}
+									className="m3-target lh-no-drag flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:hidden"
+								>
+									<EllipsisIcon className="size-4" aria-hidden />
+								</button>
+								{headerMenuOpen && (
+									<MenuShell
+										anchorRef={headerMenuTriggerRef}
+										testid="session-header-menu"
+										onClose={(reason) => {
+											setHeaderMenuOpen(false);
+											if (reason === "escape" || reason === "back") headerMenuTriggerRef.current?.focus();
+											return "closed";
+										}}
+										preferredSide="down"
+										align="right"
+										menuClass="lh-no-drag w-60 rounded-xl border border-border bg-popover p-1 shadow-lg"
+									>
+										<div role="menu" aria-label="Session controls" className="flex flex-col gap-0.5">
+											<div className="flex items-center gap-2 px-2.5 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+												{course?.mode === "placement" && <ClipboardCheckIcon className="size-3.5 shrink-0" aria-hidden />}
+												{course?.mode !== "placement" && kind === "practice" && <DumbbellIcon className="size-3.5 shrink-0" aria-hidden />}
+												<span>{phaseLabel}</span>
+											</div>
+											{(planTree || course) && <Separator className="my-0.5" />}
+											{planTree && (
+												<button
+													type="button"
+													role="menuitem"
+													data-testid="session-header-menu-plan"
+													onClick={() => {
+														setHeaderMenuOpen(false);
+														setPlanOpen((open) => !open);
+													}}
+													className="m3-target flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
+												>
+													<WaypointsIcon className="size-4 shrink-0 text-primary" aria-hidden />
+													<span>{planOpen ? "Close plan" : "Plan"}</span>
+												</button>
+											)}
+											{course && (
+												sessionFinished ? (
+													<div className="flex items-center gap-2 px-2.5 py-2 text-sm text-muted-foreground">
+														<CheckIcon className="size-4 shrink-0" aria-hidden />
+														<span>Finished</span>
+													</div>
+												) : (
+													<button
+														type="button"
+														role="menuitem"
+														data-testid="session-header-menu-finish"
+														disabled={finishBlocked !== null}
+														onClick={() => {
+															setHeaderMenuOpen(false);
+															void send({ type: "finish" });
+														}}
+														className="m3-target flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+													>
+														<span className="flex items-center gap-2">
+															<FlagIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+															<span>{isLesson ? "Finish lesson" : "Finish session"}</span>
+														</span>
+														{finishBlocked && (
+															<span className="pl-6 text-xs text-muted-foreground">{finishBlocked}</span>
+														)}
+													</button>
+												)
+											)}
+										</div>
+									</MenuShell>
+								)}
+								<PluginSessionTopBarActions readContext={actionContext} captureContext={captureActionContext} refreshRef={refreshPluginActions} />
+							</div>
+						);
+					})()}
 				</TopBar>
 
 				<SessionFind scopeRef={sessionFindScopeRef} scrollContextRef={scrollContextRef} />
