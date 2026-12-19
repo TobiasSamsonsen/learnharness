@@ -7,7 +7,7 @@ import { pluginBackgroundPart } from "../components/artifacts/plugin-worker-card
 import { SubagentSteerCard } from "../components/artifacts/steer-card.tsx";
 import { DispatchCard } from "../components/artifacts/dispatch-card.tsx";
 import { JobsContext } from "../components/jobs-context.ts";
-import { ToolPartRenderer, transcriptToolDisplay } from "../components/plugin-renderers.tsx";
+import { ToolPartRenderer } from "../components/plugin-renderers.tsx";
 import { PluginWorkerResultSurface } from "../components/plugin-worker-result.tsx";
 import { ActivitySection, toBlobs, type FeedJob } from "../components/activity-dock.tsx";
 import { buildAbortSteer, buildSubagentSteer, projectView, type LhMarkerMessage, type LhViewPart, type PluginBackgroundResult } from "../src/core/index.ts";
@@ -98,17 +98,31 @@ describe("default plugin worker transcript presentation", () => {
 			assert.match(html, status === "running" ? /Checking sources/ : status === "done" ? /finished/ : /failed/);
 		}
 		const unrelated = renderToStaticMarkup(<JobsContext.Provider value={[{ ...job, toolCallId: "another-call" }]}><ToolPartRenderer part={{ ...ack, result: undefined }} /></JobsContext.Provider>);
-		assert.doesNotMatch(unrelated, /dispatch-card|tool-call-card/);
+		assert.match(unrelated, /tool-call-card/); assert.doesNotMatch(unrelated, /dispatch-card/);
 	});
 
-	it("draws no row for ordinary sync tools or unsuccessful/non-ACK details, and never a dispatch card", () => {
+	it("uses ACK details first and indexes a jobs snapshot only once for tool cards that need it", () => {
+		let jobReads = 0;
+		const jobs = [{ ...job, get kind() { jobReads++; return job.kind; } }];
+		const render = (part: LhViewPart) => renderToStaticMarkup(<JobsContext.Provider value={jobs}><ToolPartRenderer part={part} /></JobsContext.Provider>);
+		assert.match(render(ack), /dispatch-card/);
+		assert.equal(jobReads, 0, "a matching ACK does not index the jobs snapshot");
+
+		const withoutAck = { ...ack, result: undefined };
+		assert.match(render(withoutAck), /dispatch-card/);
+		assert.match(render({ ...withoutAck, toolCallId: "unrelated" }), /tool-call-card/);
+		assert.equal(jobReads, 1, "separate cards index a shared snapshot only once");
+	});
+
+	it("keeps ordinary sync tools and unsuccessful/non-ACK details generic", () => {
 		const fixtures: Array<NonNullable<LhViewPart["result"]>["details"]> = [undefined, null, { answer: 42 }, { jobId: job.id }, { dispatched: true }, { jobId: 12, dispatched: true }, { jobId: job.id, dispatched: false }];
 		for (const details of fixtures) {
 			const html = renderToStaticMarkup(<ToolPartRenderer part={{ ...ack, result: { ...ack.result, details } }} />);
-			assert.doesNotMatch(html, /dispatch-card|tool-call-card/);
+			assert.match(html, /tool-call-card/); assert.match(html, /Accepted; keep teaching|answer|jobId|dispatched/);
+			assert.doesNotMatch(html, /dispatch-card/);
 		}
 		const failure = renderToStaticMarkup(<ToolPartRenderer part={{ ...ack, state: "output-error", result: { ...ack.result, isError: true } }} />);
-		assert.doesNotMatch(failure, /dispatch-card|tool-call-card/);
+		assert.match(failure, /tool-call-card/); assert.doesNotMatch(failure, /dispatch-card/);
 	});
 
 	it("defaults persisted results to shared collapsed grammar, readable markdown, and raw details", () => {

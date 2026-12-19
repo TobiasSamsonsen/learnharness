@@ -4,7 +4,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from
 import { QUESTION_TOOLS, type ArtifactPartProps, type LhViewPart, type PluginCodeBlockProps, type PluginToolRenderProps } from "@/src/core";
 import { usePlugins } from "@/components/plugins";
 import { type CodeBlockRegistration, type PluginSnapshot, type ToolRendererRegistration, type PluginMount } from "@/components/plugin-manager";
-import { artifactRenderers, artifactToolDisplay } from "@/components/artifacts";
+import { artifactRenderers, artifactTranscriptEntryKind, artifactTranscriptKind, showsSettledArtifact } from "@/components/artifacts";
 import { LiveToolCard } from "@/components/artifacts/live-tool-card";
 import { ToolCallCard } from "@/components/artifacts/tool-call-card";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
@@ -93,12 +93,10 @@ export function PluginToolRenderer({ part, fallback: suppliedFallback }: { part:
 		});
 	}, [registration, toolName, part.toolCallId, part.input, part.state, part.output, part.errorText, content, details, isError, pluginId, taskId, status]);
 	if (part.pluginQuestion) return <p role="status" className="text-xs text-muted-foreground">Question unavailable</p>;
-	const dispatchCard = dispatched ? <DispatchCard kind="plugin" toolCallId={part.toolCallId ?? ""} /> : null;
-	const fallback = suppliedFallback ?? dispatchCard ?? <ToolCallCard part={toolFallbackPart(part)} />;
-	// A tool with no renderer of its own is activity, not content (owner,
-	// 2026-11-17): the live line stands for it, so no plain row is drawn.
-	// A renderer that fails to mount still falls back to the row above.
-	if (!registration || !isToolState(part.state)) return suppliedFallback ?? dispatchCard;
+	const fallback = suppliedFallback ?? (dispatched
+		? <DispatchCard kind="plugin" toolCallId={part.toolCallId ?? ""} />
+		: <ToolCallCard part={toolFallbackPart(part)} />);
+	if (!registration || !isToolState(part.state)) return fallback;
 	return <RendererMount registration={registration} mount={mount} label={`Plugin tool (${toolName})`} fallback={fallback} />;
 }
 
@@ -125,17 +123,19 @@ function builtinToolPresentation(part: LhViewPart) {
 	const Builtin = Object.hasOwn(artifactRenderers, toolName) ? artifactRenderers[toolName] : undefined;
 	const reserved = Builtin || toolName === "plan_init" || (QUESTION_TOOLS as readonly string[]).includes(toolName);
 	if (!reserved) return;
-	const display = Builtin ? artifactToolDisplay(Builtin, part) : "plain-tool";
-	const Renderer = part.state === "input-streaming" ? LiveToolCard : Builtin ?? null;
-	return { Renderer, display };
+	const visiblySettled = Builtin && showsSettledArtifact(Builtin, part);
+	const kind = visiblySettled ? artifactTranscriptKind(Builtin) : null;
+	const entryKind = Builtin ? artifactTranscriptEntryKind(Builtin) : "tool";
+	if (part.state === "input-streaming") return { Renderer: LiveToolCard, visibility: kind ?? "transient" as const, entryKind };
+	return { Renderer: visiblySettled ? Builtin : null, visibility: kind, entryKind };
 }
 
-export function transcriptToolDisplay(part: LhViewPart, registrations: PluginSnapshot["toolRenderers"], jobs: React.ContextType<typeof JobsContext>) {
-	if (part.pluginQuestion) return "visible";
+/** Registered plugin bodies and their fallbacks both occupy the same slot. A
+ * built-in live-only trace, however, may disappear at the ACK (e.g. plan_init).
+ * Keep it visible without using it to commit a prose rule. */
+export function transcriptToolPresentation(part: LhViewPart) {
 	const builtin = builtinToolPresentation(part);
-	if (builtin) return builtin.display;
-	const { registration, dispatched } = pluginToolPresentation(part, registrations, jobs);
-	return registration || dispatched ? "visible" : "plain-tool";
+	return builtin ?? { visibility: "work" as const, entryKind: "tool" as const };
 }
 
 /** Called by chat's default tool branch AFTER its explicit question/dock
@@ -145,10 +145,6 @@ export function ToolPartRenderer({ part }: { part: LhViewPart }) {
 	// Attempts/unreadable metadata must never fall through to raw payloads or
 	// validator error text, including when the renderer is missing.
 	if (part.pluginQuestion) return <p role="status" className="text-xs text-muted-foreground">Question unavailable</p>;
-	const toolName = part.type.slice("tool-".length);
-	// Activity rows are never drawn (owner, 2026-11-17: the live line stands for
-	// them): the filesystem/graph cards and the streaming plan call.
-	if (toolName === "plan_init" || (Object.hasOwn(artifactRenderers, toolName) && artifactRenderers[toolName] === ToolCallCard)) return null;
 	const builtin = builtinToolPresentation(part);
 	if (builtin) return builtin.Renderer ? <builtin.Renderer part={part as ArtifactPartProps["part"]} /> : null;
 	return <PluginToolRenderer part={part} />;

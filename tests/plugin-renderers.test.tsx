@@ -31,11 +31,13 @@ const packageInfo: PluginInfo = { id: "render-proof", origin: "community", enabl
 /** Real provider + React effects, but no network, user files, or provider calls. */
 async function harness(frontend: PluginFrontendModule, { reserved = true } = {}) {
 	const dom = parseHTML("<html><head></head><body><div id='test-root'></div></body></html>");
-	const keys = ["window", "self", "document", "HTMLElement", "Element", "Node", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame", "IS_REACT_ACT_ENVIRONMENT"] as const;
+	const keys = ["window", "self", "document", "HTMLElement", "Element", "Node", "MutationObserver", "ResizeObserver", "requestAnimationFrame", "cancelAnimationFrame", "IS_REACT_ACT_ENVIRONMENT"] as const;
 	const saved = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
 	Object.assign(globalThis, {
 		window: dom.window, self: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element,
 		Node: dom.window.Node, MutationObserver: dom.window.MutationObserver, IS_REACT_ACT_ENVIRONMENT: true,
+		// Native tool fallbacks mount the shared overlay scroller; linkedom has no layout.
+		ResizeObserver: class { observe() {} disconnect() {} },
 		requestAnimationFrame: (callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 0),
 		cancelAnimationFrame: (id: number) => clearTimeout(id),
 	});
@@ -213,14 +215,16 @@ describe("native tool renderer dispatch", () => {
 		} finally { await h.close(); }
 	});
 
-	it("unknown tools draw no row of their own: the live line stands for tool activity (owner, 2026-11-17)", () => {
+	it("unknown tools retain the existing expandable card and native text/images when details are absent", () => {
 		const html = renderToStaticMarkup(<ToolPartRenderer part={nativePart({ result: { content: [{ type: "text", text: "native answer without details" }, { type: "image", data: "NEVER_RENDER_IMAGE_BYTES", mimeType: "image/png" }], details: undefined, isError: false } })} />);
-		assert.equal(html, "");
+		assert.ok(html.includes('data-testid="tool-call-card"')); assert.ok(html.includes("custom_tool"));
+		assert.ok(html.includes("native answer without details")); assert.ok(html.includes("Image attached to the model: image/png"));
+		assert.ok(!html.includes("NEVER_RENDER_IMAGE_BYTES"));
 		const details = renderToStaticMarkup(<ToolPartRenderer part={nativePart({ output: { structured: "details remain readable" } })} />);
-		assert.equal(details, "");
+		assert.ok(details.includes("details remain readable"));
 	});
 
-	it("a failing tool renderer still shows the native result; disabling it leaves no row (owner, 2026-11-17)", async () => {
+	it("tool renderer failures never hide the native result, and disable restores that fallback", async () => {
 		let ctx!: PluginFrontendContext;
 		const h = await harness({ activate(context) { ctx = context; ctx.registerToolRenderer({ toolName: "custom_tool", mount() { throw new Error("tool renderer exploded"); } }); } });
 		try {
@@ -228,11 +232,11 @@ describe("native tool renderer dispatch", () => {
 			assert.ok(document.querySelector('[role="alert"]')?.textContent?.includes("tool renderer exploded"));
 			assert.ok(document.querySelector('[data-testid="tool-call-card"]')?.textContent?.includes("readable native fallback"));
 			await act(async () => { h.manager.reconcile([{ ...packageInfo, enabled: false, status: "disabled" }]); });
-			assert.equal(ctx.signal.aborted, true); assert.ok(!document.body.textContent?.includes("readable native fallback"));
+			assert.equal(ctx.signal.aborted, true); assert.ok(document.body.textContent?.includes("readable native fallback"));
 		} finally { await h.close(); }
 	});
 
-	it("reserves only real built-in presentation: activity cards (read) and the plan call draw nothing and plugins cannot take them", async () => {
+	it("reserves only real built-in presentation and keeps those cards/hidden plans authoritative", async () => {
 		const names = reservedToolRendererNames();
 		for (const name of ["read", "research", "quiz", "probe", "problem", "conclude", "plan_init"]) assert.ok(names.includes(name), name);
 		for (const name of ["web_search", "web_fetch", "pdf_info", "pdf_extract", "write_svg"]) assert.ok(!names.includes(name), name);
@@ -244,7 +248,7 @@ describe("native tool renderer dispatch", () => {
 		try {
 			await h.render(<><MessageResponse isAnimating>{"```mermaid\ngraph TD\nA-->B"}</MessageResponse><ToolPartRenderer part={{ type: "tool-read", toolCallId: "read-1", state: "output-available", input: { path: "fixture.txt" }, output: "builtin output" }} /><ToolPartRenderer part={{ type: "tool-plan_init", toolCallId: "plan-1", state: "output-available", output: { ok: true } }} /></>);
 			assert.equal(pluginMounts, 0); assert.ok(document.querySelector('[data-testid="md-mermaid"]'));
-			assert.equal(document.querySelector('[data-testid="tool-call-card"]'), null, "read is an activity row: drawn by the live line, not a card");
+			assert.ok(document.querySelector('[data-testid="tool-call-card"][data-tool="read"]'));
 			assert.equal(document.querySelector('[data-tool="plan_init"]'), null);
 		} finally { await h.close(); }
 	});

@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useContext, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ANTIGRAVITY_PROVIDER, CLAUDE_CODE_PROVIDER, sessionCacheHitRate, subscriptionLabels, subscriptionLabel, type cliContextWindowOf, type SessionPricing, type TurnUsage } from "@/src/core";
 import { formatTokens, formatUsd, planCostLabel, prettyModel } from "@/components/usage-format";
-import { ModelControl, catalogLimits, useModelCatalog } from "@/components/model-picker";
+import { ComposerModelSeed, ModelControl, catalogLimits, useModelCatalog } from "@/components/model-picker";
 import { PlanUsage } from "@/components/plan-usage";
 import { usePopoverDismiss } from "@/components/popover-dismiss";
 import { INTERACTION_LAYER_Z_BASE } from "@/components/host-dialog";
@@ -81,6 +81,8 @@ export function StatsBar({
 	const [selectedModel, setSelectedModel] = useState<string | undefined>();
 	// Stable (ModelControl's report effect keys on it); the parent's
 	// callback is read through a ref.
+	// Upstream's server-read display seed: the picker paints the model before the record loads.
+	const modelSeed = useContext(ComposerModelSeed);
 	const onModelChangeRef = useRef(onModelChange);
 	onModelChangeRef.current = onModelChange;
 	const onSelectedModel = useCallback((model: string | undefined) => {
@@ -222,7 +224,7 @@ export function StatsBar({
 			    agents (prober/teacher); the record's `turns` above still folds
 			    the ACTUAL models billed, regardless of what the picker says. */}
 			<div className="flex items-center gap-1.5">
-				<ModelControl chatId={chatId} onModelChange={onSelectedModel} />
+				<ModelControl chatId={chatId} onModelChange={onSelectedModel} seed={modelSeed} />
 			</div>
 		</div>
 	);

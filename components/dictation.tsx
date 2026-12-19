@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Loader2Icon, MicIcon } from "lucide-react";
 import { useSettingsDialog } from "@/components/settings/settings-dialog";
 import { Hint } from "@/components/ui/hint";
@@ -1237,8 +1237,9 @@ export function DictationBar({ dictation, compact = false, disabled = false }: {
 	// 2px bar + 2px gap, clamped 8..48). The meter div's width is set by
 	// the row's free space — cells carry no minimum width — so measuring
 	// it once per activation + on resize keeps the strip honest in the
-	// draft/home rows where the slider leaves little middle.
-	useEffect(() => {
+	// draft/home rows where the slider leaves little middle. Measured before
+	// paint (upstream #1543), so the strip never flashes at the wrong count.
+	useLayoutEffect(() => {
 		if (!active) return;
 		const el = meterRef.current;
 		if (!el) return;

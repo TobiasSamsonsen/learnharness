@@ -71,11 +71,12 @@ it("the appearance mapping sets the transcript variable only when capped", () =>
 
 it("the transcript column reads the variable; unset leaves today's full-bleed column", () => {
 	const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-	assert.match(css, /\.lh-transcript-column \{\s*max-width: calc\(var\(--lh-transcript-max\) \+ 1rem\);\s*\}/);
+	// fork (owner, 2026-12-19): the fork's insets, no reserved action-rail margin
+	assert.match(css, /\.lh-transcript-column \{[^}]*--lh-transcript-action-width: 0px;[^}]*padding-inline: 1rem;[^}]*max-width: calc\(var\(--lh-transcript-max\) \+ 1rem\);/);
 	const chat = readFileSync(new URL("../components/chat.tsx", import.meta.url), "utf8");
-	assert.match(chat, /const COLUMN = "lh-transcript-column mx-auto w-full px-6";/);
+	assert.match(chat, /const TRANSCRIPT_COLUMN = "lh-transcript-column mx-auto w-full";/);
 	// The fork's DOCK also carries the 60rem landscape-touch variant (owner, 2026-11-10).
-	assert.match(chat, /const DOCK = "mx-auto w-full max-w-\[46rem\] px-4[^"]*";/);
+	assert.match(chat, /const DOCK = "lh-chat-dock mx-auto w-full max-w-\[46rem\] px-4[^"]*";/);
 });
 
 it("session inline code, math and glued punctuation share a bounded box, except in the single-line preview", () => {

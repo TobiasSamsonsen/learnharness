@@ -314,7 +314,7 @@
    geometry (3ch rail inset, 14px gap, square edges), and their text wraps
    long URLs and paths instead of running past the band. */
 .lh-learner-band {
-	margin-block: calc(var(--spacing) * 2);
+	/* No margin of its own: the transcript flow owns the seams (one spacing rhythm, upstream #1535). */
 	width: 100%;
 	min-width: 0;
 	border-left: calc(3ch - 14px) solid color-mix(in oklab, var(--muted-foreground) 30%, transparent);
@@ -414,14 +414,37 @@ html.lh-native-ink body > *:not([data-testid="sketch-view"]) {
 	line-height: var(--lh-prose-leading);
 }
 
-/* Transcript width (Appearance → Transcript width; session pages). The
-   setting X (rem, on <html> as --lh-transcript-max) is a DOCK-container
-   width: at X the transcript's text column lines up with the edges of a
-   bottom-region card X wide (its px-4 + borders), so the column box is
-   X - 2rem of content plus its own px-6 (3rem). Unset = Full: the calc is
-   invalid at computed-value time and max-width falls back to none. */
+/* Transcript width (Appearance → Transcript width). The scroller reserves
+   equal native scrollbar space on both sides; keep equal padding here too,
+   including the reservation for the action rail. At a capped width X the
+   usable text stays X − 2rem, the same measure as a bottom card's content. */
+.lh-chat-session-layout {
+	container: lh-chat-session / inline-size;
+	--lh-compact-action-width: calc(var(--spacing) * 7);
+}
+
+/* FORK (owner, 2026-12-19): the transcript keeps the fork's insets — 16px on a
+   phone; on wider panes 24px left and 48px right, where the margin bubbles of
+   the learner's questions sit (clarify-layer.tsx). Upstream's side-action rail
+   is not drawn in a margin: entry actions are a small row under their entry
+   (below), so no inset is reserved for it (--lh-transcript-action-width: 0). */
 .lh-transcript-column {
+	--lh-transcript-action-width: 0px;
+	padding-inline: 1rem;
 	max-width: calc(var(--lh-transcript-max) + 1rem);
+	/* One unbroken word must not widen the transcript. Code and tables
+	   still own their scrollports. */
+	overflow-wrap: anywhere;
+}
+@media (min-width: 40rem) {
+	.lh-transcript-column {
+		padding-left: 1.5rem;
+		padding-right: 3rem;
+	}
+}
+
+.lh-chat-dock-overlay {
+	inset-inline: var(--lh-dock-scrollbar-inset, 0px);
 }
 
 /* Keep the portaled stats panel centered above its trigger where it fits.
@@ -780,6 +803,17 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 		white-space: nowrap;
 	}
 }
+/* A formula with several KaTeX bases can wrap between them, but one
+ * indivisible base (for example a wide brace) can still exceed the line.
+ * Contain that overflow on the formula or its punctuation group, never
+ * on the transcript that also holds the side-action rail. */
+.lh-transcript-column :is(:not(.katex-display) > .katex:not(.lh-nobreak *), .lh-nobreak:has(.katex)):not(:where([data-question-preview] *)) {
+	overflow-x: auto;
+	overflow-y: hidden;
+	padding: 0.5em 0.2em;
+	margin: -0.5em -0.2em;
+	max-width: calc(100% + 0.4em);
+}
 /* The adaptive question probe still prefers enough width to keep spans whole.
  * For its hidden width scan only, collect each atom's full overflow locally:
  * looking at the whole probe would miss overflow absorbed by row padding,
@@ -827,25 +861,27 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 	}
 }
 .lh-prose [data-lh-md-code] { @apply font-mono text-sm; }
-/* Inline code shares only the block surface, keeping its inline geometry. */
+/* The same code well for Markdown and tool payloads. On a light page the
+   tint is gentler so the well doesn't read as a heavy slab. */
+:root {
+	--lh-code-well: color-mix(in oklab, var(--background) 86%, black);
+}
+.light {
+	--lh-code-well: color-mix(in oklab, var(--background) 96%, black);
+}
 [data-streamdown="inline-code"],
 [data-streamdown="code-block"],
-[data-lh-md-code] {
+[data-lh-md-code],
+.lh-tool-payload {
 	--lh-md-code-radius: 0.75rem;
 	border: 1px solid var(--border);
-	background: color-mix(in oklab, var(--background) 86%, black);
+	background: var(--lh-code-well);
+}
+[data-streamdown="code-block"], .lh-tool-payload {
+	border-radius: var(--lh-md-code-radius);
 }
 [data-streamdown="code-block"] {
-	border-radius: var(--lh-md-code-radius);
 	padding: 0.375rem;
-}
-/* The same well on the light page, gentler: 14% black over #f5f5f3 reads as
-   a heavy gray slab, 4% keeps it just darker than the page. Inline code
-   shares the well, so it takes the gentler tint too. */
-.light [data-streamdown="inline-code"],
-.light [data-streamdown="code-block"],
-.light [data-lh-md-code] {
-	background: color-mix(in oklab, var(--background) 96%, black);
 }
 .lh-prose.cm-content [data-lh-md-code] { padding-inline: calc(var(--spacing) * 1.5); }
 .lh-prose [data-lh-md-code="open"], .lh-prose [data-lh-md-code="body"] { border-bottom: 0; }
@@ -895,6 +931,11 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 	   Unlayered CSS beats the cells' own utility-layer text-sm, and the
 	   :where keeps specificity zero — the override wins on layering alone. */
 	font-size: var(--lh-prose-size);
+}
+/* The transcript breaks long prose tokens to protect its outer scroller.
+   A table already has its own scroller: preserve its natural cell widths. */
+.lh-transcript-column [data-streamdown="table"] {
+	overflow-wrap: normal;
 }
 [data-streamdown="table"] :where(th, td) {
 	font-size: inherit;
@@ -1213,10 +1254,14 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
    both reservations through the motion (including the collapsing reveal)
    to avoid jumping the X into native controls at the start. Ordinary session
    covers start below the titlebar; a settled companion owns the right edge. */
-[data-page-frame]:has(> [data-right-panel]:is([hidden], [data-right-panel-motion])):has(.lh-wco-reveal) [data-page-surface-corner-close] {
-	right: calc(0.5rem + var(--lh-wco-right, 0px) + var(--lh-panel-reveal-offset, 0px));
+[data-page-surface-corner-pin] {
+	--lh-surface-corner-right: 2.5rem;
+	right: var(--lh-surface-corner-right);
 }
-[data-page-frame]:has(.lh-wco-reveal:is(:not([hidden]), [data-right-panel-motion])) [data-page-surface-corner-close] {
+[data-page-frame]:has(> [data-right-panel]:is([hidden], [data-right-panel-motion])):has(.lh-wco-reveal) :is([data-page-surface-corner-close], [data-page-surface-corner-pin]) {
+	right: calc(var(--lh-surface-corner-right, 0.5rem) + var(--lh-wco-right, 0px) + var(--lh-panel-reveal-offset, 0px));
+}
+[data-page-frame]:has(.lh-wco-reveal:is(:not([hidden]), [data-right-panel-motion])) :is([data-page-surface-corner-close], [data-page-surface-corner-pin]) {
 	--lh-panel-reveal-offset: 3rem;
 }
 
@@ -1236,6 +1281,16 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
 }
 .lh-overlay-scroll::-webkit-scrollbar {
 	display: none;
+}
+.lh-overlay-scroll-thumb {
+	pointer-events: none;
+	opacity: 0;
+}
+.lh-overlay-scroll-area:hover > .lh-overlay-scroll-thumb,
+.lh-overlay-scroll:focus-visible + .lh-overlay-scroll-thumb,
+.lh-overlay-scroll-thumb[data-active="true"] {
+	pointer-events: auto;
+	opacity: 1;
 }
 
 /* Runtime font contracts: Appearance overrides the reading family and,
@@ -1288,6 +1343,106 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
 	}
 }
 
+/* TranscriptFlow chooses the whole seam. Its three heights depend on
+   the reading line, not on whether an action mounts. */
+.lh-transcript-flow {
+	--lh-transcript-line: calc(var(--lh-prose-size) * var(--lh-prose-leading));
+	gap: 0;
+}
+
+.lh-transcript-space {
+	flex: none;
+	block-size: calc(0.5 * var(--lh-transcript-line));
+}
+
+.lh-transcript-space-change {
+	block-size: var(--lh-transcript-line);
+}
+
+.lh-transcript-divider {
+	block-size: calc(3 * var(--lh-transcript-line, var(--lh-prose-size) * var(--lh-prose-leading)));
+}
+
+/* Message jumps and side actions mark a position without consuming a row. */
+.lh-transcript-flow > [data-transcript-anchor] {
+	flex: none;
+	block-size: 0;
+}
+
+/* Two local text registers: disclosure headings and quieter content.
+   Mix opaque inks with the page color; fading the theme's already-muted
+   text would be particularly hard to read on light themes. */
+:root {
+	--lh-transcript-heading: color-mix(in srgb, var(--foreground) 63%, var(--background));
+	--lh-transcript-quiet: color-mix(in srgb, var(--foreground) 54%, var(--background));
+}
+.light {
+	--lh-transcript-heading: color-mix(in srgb, var(--foreground) 90%, var(--background));
+	--lh-transcript-quiet: color-mix(in srgb, var(--foreground) 83%, var(--background));
+}
+
+/* The symmetric column padding is reserved before any actions mount. Only
+   the assistant paint box extends into the right gutter. */
+.lh-transcript-assistant {
+	width: calc(100% + var(--lh-transcript-action-width));
+	max-width: none;
+}
+
+.lh-transcript-assistant > .lh-transcript-flow {
+	padding-inline-end: var(--lh-transcript-action-width);
+}
+
+.lh-transcript-action-entry {
+	/* A former flex item kept its block margins inside the flow seam. The
+	   stable wrapper does the same, with or without a mounted action rail. */
+	display: flow-root;
+	position: relative;
+	min-inline-size: 0;
+}
+
+/* FORK: the actions are one small row under the entry, right-aligned, at
+   every width (owner, 2026-12-19: the right margin belongs to the clarify
+   bubbles, and a phone has no width to spare). The row is in flow, so its
+   stack always fits and the overflow menu never replaces it. */
+.lh-transcript-action-rail {
+	--lh-transcript-action-size: calc(var(--spacing) * 6);
+	display: flex;
+	justify-content: flex-end;
+	margin-block-start: calc(var(--spacing) * 1);
+}
+
+.lh-transcript-action-rail:not(:has(button:not([hidden]))) {
+	display: none;
+}
+
+.lh-transcript-action-buttons {
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-items: center;
+	gap: calc(var(--spacing) * 0.5);
+}
+
+/* Do not inherit transition-all's animated visibility from a host button.
+   Switching between the stack and the menu must take one paint. */
+.lh-transcript-action-buttons > button {
+	transition-property: color, background-color, border-color, opacity, box-shadow;
+}
+
+/* The original actions stay in their parent (and remain measurable), but
+   only the menu trigger can be hit or focused when the stack won't fit. */
+.lh-transcript-action-buttons[data-overflow],
+.lh-transcript-action-buttons > [data-shared-dock-action] {
+	visibility: hidden;
+	pointer-events: none;
+}
+
+/* Only the chevron in this trigger rotates, even inside another disclosure. */
+:is(details[open] > summary, [aria-expanded="true"]) > .lh-transcript-chevron {
+	rotate: 90deg;
+}
+
 /* Let Chromium remember a row's measured height before it becomes older.
    Adding the estimate only at that transition can use the 800px fallback
    for a frame and clamp the transcript's scroll position. */
@@ -1298,6 +1453,16 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
 /* The latest learner turn and the question dock stay fully laid out. */
 [data-older-transcript-row] {
 	content-visibility: auto;
+}
+
+/* A short entry's bottom-aligned trigger or a dock-only action may overhang
+   its row. Let those controls paint without losing their hit box. */
+.lh-transcript-assistant[data-older-transcript-row]:has(.lh-transcript-action-rail:is([data-at-anchor], [data-bleed])) {
+	content-visibility: visible;
+}
+
+.lh-transcript-assistant > .lh-transcript-flow:has(.lh-transcript-action-rail) {
+	overflow: visible;
 }
 
 /* Source-message arrival: a brief, static theme-colored spotlight. */

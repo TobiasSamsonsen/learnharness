@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { renderToString } from "react-dom/server";
+import { parseHTML } from "linkedom";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 import { Chat } from "../components/chat.tsx";
@@ -13,8 +14,10 @@ import { SettingsDialogProvider } from "../components/settings/settings-dialog.t
 import { SidebarProvider } from "../components/sidebar.tsx";
 import { DEFAULT_THEME } from "../src/core/themes.ts";
 import { ANTIGRAVITY_TOOL_REQUEST_UNANSWERED } from "../src/core/contracts/antigravity.ts";
-import type { LhMessage } from "../src/core/native-messages.ts";
-import { buildAbortSteer, buildJobFailureSteer, buildSubagentSteer, type JobRecord } from "../src/core/contracts/jobs.ts";
+import { messageAnchorId } from "../src/core/session-navigation.ts";
+import { newAnswerResult, type LhMessage } from "../src/core/native-messages.ts";
+import { newCompactionMarker } from "../src/core/compaction.ts";
+import { buildAbortSteer, buildJobFailureSteer, buildProbeHandoffSteer, buildSubagentSteer, type JobRecord } from "../src/core/contracts/jobs.ts";
 
 // `next dev` server-renders every chat page with React's development build,
 // which seals each useRef object (Object.seal). A property assigned to a ref
@@ -51,10 +54,12 @@ const assistant = (id: string, content: Assistant["content"], stopReason: Assist
 	id, role: "assistant", content, api: "openai-completions", provider: "openai", model: "fixture", stopReason, timestamp: 2,
 	usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
 });
+const prose = (id: string, text: string) => assistant(id, [{ type: "text", text }]);
 const toolStep = (toolName: string): LhMessage[] => [
 	assistant(toolName, [{ type: "toolCall", id: `call-${toolName}`, name: toolName, arguments: {} }], "toolUse"),
 	{ id: `result-${toolName}`, role: "toolResult", toolName, toolCallId: `call-${toolName}`, content: [{ type: "text", text: "Fixture result" }], details: null, isError: false, timestamp: 3 },
 ];
+const stepsInOrder = (html: string) => [...html.matchAll(/data-testid="(transcript-prose-rule|user-message|phase-divider-plan|phase-divider-teach|compaction-cut-divider|compaction-divider|answered-card|research-complete-badge)"|data-tool="([^"]+)"|fixture prose (?:before|after)|AGENT’S THINKING/g)].map(match => match[1] ?? match[2] ?? match[0]);
 
 const researchJob: JobRecord = {
 	id: "job-research", kind: "research", chatId: "chat_dev_render", toolCallId: "call-research", status: "running",
@@ -72,6 +77,7 @@ describe("chat server render (React development build)", () => {
 		const request: LhMessage = { id: "file-question", role: "user", timestamp: 1, content: "Can you read this file?" };
 		const failed = { ...assistant("tool-refusal", [], "error"), provider: "antigravity", errorMessage: ANTIGRAVITY_TOOL_REQUEST_UNANSWERED };
 		const html = renderChat([request, failed]);
+		// The fork's error card wraps the message (TurnErrorText) beside its Retry button.
 		assert.match(html, /border-destructive\/50 bg-destructive\/10[^>]*><div[^>]*><span>Something went wrong: /);
 		assert.ok(html.includes(ANTIGRAVITY_TOOL_REQUEST_UNANSWERED));
 		assert.match(html, /data-testid="retry-failed-turn"/);
@@ -175,4 +181,99 @@ describe("chat server render (React development build)", () => {
 			assert.doesNotMatch(html, /aria-label="Research agent running"|Status unavailable/);
 		});
 	}
+
+	it("ends a prose run with one rule before the tools, not after them", () => {
+		const tools = ["query_sessions", "grep_sessions", "read"];
+		const html = renderChat([
+			prose("intro", "fixture prose before"), ...tools.flatMap(toolStep), prose("lesson", "fixture prose after"),
+		]);
+		assert.deepEqual(stepsInOrder(html), ["fixture prose before", "transcript-prose-rule", ...tools, "fixture prose after"]);
+		for (const tool of tools) assert.ok(html.includes(`id="${messageAnchorId(tool)}"`), `step anchor for ${tool}`);
+	});
+
+	it("skips a settled blank text block between plain tool calls", () => {
+		const html = renderChat([
+			...toolStep("ls"), prose("blank", " \n"), ...toolStep("read"),
+		]);
+		assert.deepEqual(stepsInOrder(html), ["ls", "read"]);
+	});
+
+	it("draws one rule when a settled invisible step follows prose before a plain tool", () => {
+		const html = renderChat([
+			prose("intro", "fixture prose before"), ...toolStep("plan_init"), ...toolStep("read"),
+		]);
+		assert.deepEqual(stepsInOrder(html), ["fixture prose before", "transcript-prose-rule", "read"]);
+	});
+
+	it("separates prose inside one step, not thinking from tools or parallel tools from one another", () => {
+		const html = renderChat([
+			assistant("think", [
+				{ type: "thinking", thinking: "A real reasoning block" }, { type: "thinking", thinking: "Another thought" },
+				{ type: "text", text: "fixture prose before" },
+				{ type: "toolCall", id: "call-read", name: "read", arguments: { path: "visible.txt" } },
+				{ type: "toolCall", id: "call-ls", name: "ls", arguments: {} },
+			], "toolUse"), ...toolStep("grep"),
+			assistant("think-again", [{ type: "thinking", thinking: "More thinking after the tools" }]),
+		]);
+		assert.deepEqual(stepsInOrder(html), ["AGENT’S THINKING", "fixture prose before", "transcript-prose-rule", "read", "ls", "grep", "AGENT’S THINKING"]);
+		assert.match(html, /visible\.txt/);
+	});
+
+	it("ends tutor prose before a learner band unless a labeled cut already marks the handoff", () => {
+		const user = { id: "learner", role: "user", timestamp: 1, content: "Keep going." } as const;
+		const cut = newCompactionMarker("Not visible", { firstKeptMessageId: user.id, tokensBefore: 2000, at: "fixture" });
+		const question = (id: string) => [assistant(id, [{ type: "toolCall", id, name: "ask_user_question", arguments: { question: "Why?" } }], "toolUse"),
+			newAnswerResult(id, "ask_user_question", { kind: "ask", questionText: "Why?", text: "An answer", answers: [], dontKnow: false, answeredAt: "fixture" })];
+		const html = renderChat([prose("intro", "fixture prose before"), user, prose("lesson", "fixture prose after"), ...question("q1"), ...question("q2")]);
+		assert.deepEqual(stepsInOrder(html), ["fixture prose before", "transcript-prose-rule", "user-message", "fixture prose after", "transcript-prose-rule", "answered-card", "answered-card"]);
+		assert.deepEqual(stepsInOrder(renderChat([prose("intro", "fixture prose before"), user, cut])), ["fixture prose before", "compaction-cut-divider", "user-message", "compaction-divider"]);
+	});
+
+	it("places saved reading thinking in the learner run and keeps answer thinking in the native card", () => {
+		const learner = { id: "learner", role: "user", timestamp: 1, content: "Keep going." } as const;
+		const question = assistant("question", [{ type: "toolCall", id: "call", name: "ask_user_question", arguments: { question: "Why?" } }], "toolUse");
+		const answer = newAnswerResult("call", "ask_user_question", { kind: "ask", questionText: "Why?", text: "My answer", readingThinking: "My reading thought", thinking: "My answer thought", answers: [], dontKnow: false, answeredAt: "fixture" });
+		const { document } = parseHTML(renderChat([learner, question, answer]));
+		const reading = document.querySelector('[data-testid="reading-thinking-block"]')!;
+		assert.match(reading.textContent, /My reading thought/);
+		assert.equal(reading.querySelector("button")?.getAttribute("aria-expanded"), "true");
+		const readingRow = reading.closest(".lh-transcript-action-entry");
+		assert.ok(readingRow);
+		assert.equal(readingRow.previousElementSibling?.className, "lh-transcript-space", "another learner entry starts a compact seam");
+		assert.equal(readingRow.nextElementSibling?.className, "lh-transcript-space lh-transcript-space-change");
+		const card = document.querySelector('[data-testid="answered-card"]')!;
+		const cardRow = card.closest(".lh-transcript-action-entry");
+		assert.ok(cardRow);
+		assert.equal(readingRow.nextElementSibling?.nextElementSibling, cardRow);
+		assert.match(card.querySelector('[data-testid="your-thinking"]')?.textContent ?? "", /My answer thought/);
+		// The side-question segment action is upstream's, off in the fork (fork-switches.ts): neither row draws one.
+		assert.equal(document.querySelector("[data-side-segment-id]"), null, "no side-question action in the fork");
+	});
+
+	it("keeps a READ between thinking disclosures even across provider steps", () => {
+		const thought = (id: string) => assistant(id, [{ type: "thinking", thinking: `Thought ${id}` }]);
+		const html = renderChat([thought("a"), thought("b"), ...toolStep("read"), thought("c"), thought("d")]);
+		assert.deepEqual(stepsInOrder(html), ["AGENT’S THINKING", "read", "AGENT’S THINKING"]);
+	});
+
+	it("keeps the teaching cut after the plan presentation inside an assistant group", () => {
+		const quiz = assistant("teach", [{ type: "toolCall", id: "quiz", name: "quiz", arguments: { nodeId: "lesson", question: "Why?" } }], "toolUse");
+		const answer = newAnswerResult("quiz", "quiz", { kind: "quiz", questionText: "Why?", answers: [], dontKnow: true, answeredAt: "fixture" });
+		const html = renderChat([prose("assessment", "fixture prose before"), ...toolStep("probe_done"),
+			buildProbeHandoffSteer("chat_dev_render"), prose("plan", "fixture prose after"), quiz, answer]);
+		// The fork draws no plan or teach divider for this history (fork main renders it the same way).
+		assert.deepEqual(stepsInOrder(html), ["fixture prose before", "transcript-prose-rule", "fixture prose after", "transcript-prose-rule", "answered-card"]);
+	});
+
+	it("gives a sub-agent return one leading rule, not a sandwich", () => {
+		const html = renderChat([prose("intro", "fixture prose before"), buildSubagentSteer(researchJob, researchFinished), prose("lesson", "fixture prose after")]);
+		assert.deepEqual(stepsInOrder(html), ["fixture prose before", "transcript-prose-rule", "research-complete-badge", "fixture prose after"]);
+	});
+
+	it("reads ordinary text and send_to_user output as one prose run, without a trailing rule", () => {
+		const sentProse = assistant("output", [{ type: "toolCall", id: "send", name: "send_to_user", arguments: { message: "fixture prose after" } }], "toolUse");
+		const html = renderChat([prose("intro", "fixture prose before"), sentProse, prose("continuation", "Still the lesson.")]);
+		assert.deepEqual(stepsInOrder(html), ["fixture prose before", "fixture prose after"]);
+		assert.ok(html.includes(`id="${messageAnchorId(sentProse.id)}"`));
+	});
 });
