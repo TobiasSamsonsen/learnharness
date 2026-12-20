@@ -21,7 +21,7 @@ REPO = "https://packages.termux.dev/apt/termux-main/"
 # name -> (path in the Termux repo, sha256 of the .deb as listed in the repo's Packages index)
 DEBS = {
 	"proot": ("pool/main/p/proot/proot_5.1.107.105_aarch64.deb", "da329490a50b9708d3be17357013cb3cd1c20b84c1849b51d437cb19ea2b1439"),
-	"libtalloc": ("pool/main/libt/libtalloc/libtalloc_2.5.0_aarch64.deb", "556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7"),
+	"libtalloc": ("pool/main/libt/libtalloc/libtalloc_2.6.0_aarch64.deb", "9e1a28ccd53d96cf3f45ee51275f006f642cada4ee551dc38a1a96d4978d753d"),
 	"libandroid-shmem": ("pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb", "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6"),
 }
 PREFIX = "data/data/com.termux/files/usr/"
@@ -69,7 +69,7 @@ def main() -> None:
 	files = {
 		"libproot.so": binary.replace(old, new),
 		"libproot-loader.so": proot[PREFIX + "libexec/proot/loader"],
-		"libtalloc.so": talloc[PREFIX + "lib/libtalloc.so.2.5.0"],
+		"libtalloc.so": talloc[PREFIX + "lib/libtalloc.so.2.6.0"],
 		"libandroid-shmem.so": shmem[PREFIX + "lib/libandroid-shmem.so"],
 	}
 	for name, data in files.items():
