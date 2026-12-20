@@ -322,7 +322,7 @@ export function ModelControl({ chatId, onModelChange, seed, onFit }: {
 	};
 
 	return (
-		<div ref={containerRef} className="relative flex items-center gap-1.5" data-testid="model-control">
+		<div ref={containerRef} className="relative flex min-w-0 items-center gap-1.5" data-testid="model-control">
 			<Hint
 				// ONE control for the model AND its effort (owner, 2026-10-27: the two pills took three lines under
 				// the chat box on a phone). The effort is changed inside the menu. ⌘K opens it (registry,
@@ -338,18 +338,19 @@ export function ModelControl({ chatId, onModelChange, seed, onFit }: {
 					aria-expanded={open === "model"}
 					// Chrome look (owner, fix wave round 3): matches the graph view's floating top-right buttons
 					// (import notes, gear, coverage) — blurred, fuller opacity, shadowed.
-					className="lh-touch flex items-center gap-1.5 rounded-full border bg-card/85 px-2.5 py-1 whitespace-nowrap shadow-lg backdrop-blur transition-colors hover:border-border hover:bg-muted"
+					className="lh-touch flex min-w-0 max-w-full items-center gap-1.5 rounded-full border bg-card/85 px-2.5 py-1 whitespace-nowrap shadow-lg backdrop-blur transition-colors hover:border-border hover:bg-muted"
 				>
-					{/* upstream's display seed paints the model before the record loads (ComposerModelDisplay) */}
-					<span className="text-card-foreground">{displayId ? prettyModel(displayId) : "—"}</span>
+					{/* upstream's display seed paints the model before the record loads (ComposerModelDisplay);
+					    the name is the part that truncates when the row runs out of room (owner 2026-12-20) */}
+					<span className={`${displayId ? "min-w-[4ch]" : ""} truncate text-card-foreground`}>{displayId ? prettyModel(displayId) : "—"}</span>
 					{/* a session still loading has no model yet: one dash, not a pair */}
 					{(displayLevel !== undefined || !(chatId && !session)) && (
 						<>
-							<span aria-hidden className="text-muted-foreground">·</span>
-							<span className="text-muted-foreground">{thinkingLabel}</span>
+							<span aria-hidden className="shrink-0 text-muted-foreground">·</span>
+							<span className="shrink-0 text-muted-foreground">{thinkingLabel}</span>
 						</>
 					)}
-					<span aria-hidden className="text-xs text-muted-foreground">▾</span>
+					<span aria-hidden className="shrink-0 text-xs text-muted-foreground">▾</span>
 				</button>
 			</Hint>
 

@@ -119,7 +119,8 @@ export function StatsBar({
 			// (so its transparent gradient area never blocks scrolling) — this row
 			// must re-enable events or every control on it is dead (the model-
 			// control wave caught this live: buttons rendered, clicks never landed).
-			className="pointer-events-auto relative flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 pt-2 text-xs text-muted-foreground"
+			// One row, always (owner 2026-12-20): the model pill never wraps under the mode switch; its name truncates instead.
+			className="pointer-events-auto relative flex flex-nowrap items-center justify-between gap-x-3 px-3 pt-2 text-xs text-muted-foreground"
 		>
 			{/* The summary button + its popover: the popover anchors to this
 			    wrapper, CENTERED over the button itself (owner, stats round 2)
@@ -129,11 +130,11 @@ export function StatsBar({
 			    counted as outside — the asymmetry the owner observed. */}
 			{/* The leading slot (2026-10-04): the leftmost control surface —
 			    the home composer's mode switch. */}
-			{leadingSlot}
+			{leadingSlot && <div className="flex shrink-0 items-center">{leadingSlot}</div>}
 			{/* The left side: the session-data summary — only once a session
 			    exists (turns). Pre-chat renders nothing (see the header). */}
 			{(chatId || turns.length > 0) && (
-			<div ref={barRef} style={{ anchorName }}>
+			<div ref={barRef} style={{ anchorName }} className="shrink-0">
 				{/* No tooltip — the numbers describe themselves and the popover
 			    speaks on click (owner, subtlety round 2026-09-25). */}
 			<button
@@ -219,11 +220,11 @@ export function StatsBar({
 			    on the left, "· plan 34%" after the summary; hidden off Claude
 			    Code. -ml-1.5 closes the row's gap-3 to the summary's own gap. */}
 			<PlanUsage variant="text" separated={Boolean(chatId || turns.length > 0)} />
-			<div className="min-w-0 flex-1" aria-hidden />
 			{/* The model + thinking control — one controller for the conversation
 			    agents (prober/teacher); the record's `turns` above still folds
 			    the ACTUAL models billed, regardless of what the picker says. */}
-			<div className="flex items-center gap-1.5">
+			{/* ml-auto pushes it right without a spacer element, whose own two gaps cost the name 12px */}
+			<div className="ml-auto flex min-w-0 shrink items-center gap-1.5">
 				<ModelControl chatId={chatId} onModelChange={onSelectedModel} seed={modelSeed} />
 			</div>
 		</div>
