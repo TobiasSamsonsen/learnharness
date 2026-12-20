@@ -139,7 +139,7 @@ const MANIFEST_FILE = "manifest.json";
 export function readManifest(syncDir: string, repo: string, branch: string): SyncManifest {
 	const empty: SyncManifest = { version: 1, repo, branch, commit: null, files: {} };
 	try {
-		const parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ path.join(syncDir, MANIFEST_FILE), "utf8")) as Partial<SyncManifest>;
+		const parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ syncDir, MANIFEST_FILE), "utf8")) as Partial<SyncManifest>;
 		if (parsed.version !== 1 || parsed.repo !== repo || parsed.branch !== branch) return empty;
 		if (!parsed.files || typeof parsed.files !== "object") return empty;
 		const files: Record<string, string> = {};
@@ -153,8 +153,10 @@ export function readManifest(syncDir: string, repo: string, branch: string): Syn
 /** Atomic (tmp + rename): a crash never leaves half a manifest. */
 export function writeManifest(syncDir: string, manifest: SyncManifest): void {
 	fs.mkdirSync(/* turbopackIgnore: true */ syncDir, { recursive: true });
-	const file = path.join(syncDir, MANIFEST_FILE);
+	// The hint belongs on the join itself (as in e76b41e2): unhinted, `<syncDir>/manifest.json` let the tracer
+	// copy every manifest.json in the repo into the server build, and build-server refuses tests/fixtures.
+	const file = path.join(/* turbopackIgnore: true */ syncDir, MANIFEST_FILE);
 	const tmp = `${file}.tmp`;
 	fs.writeFileSync(/* turbopackIgnore: true */ tmp, `${JSON.stringify(manifest, null, "\t")}\n`, "utf8");
-	fs.renameSync(/* turbopackIgnore: true */ tmp, file);
+	fs.renameSync(/* turbopackIgnore: true */ tmp, /* turbopackIgnore: true */ file);
 }
