@@ -9,7 +9,7 @@ import type { AfterToolCallContext } from "@earendil-works/pi-agent-core";
 
 import { lessonGradeHook } from "../src/agent/lesson-grade.ts";
 import { installPracticeGrader } from "../src/agent/practice-grade.ts";
-import { LESSON_HINTS_SENTENCE, graderInstructions, gradesForSkills } from "../src/agent/subagents/grader.ts";
+import { LESSON_HINTS_SENTENCE, SLIP_HINTS_END, graderInstructions, gradesForSkills } from "../src/agent/subagents/grader.ts";
 import { lessonHintsBlock } from "../src/core/final-problem.ts";
 import { toLlmMessages, type LhMessage } from "../src/core/native-messages.ts";
 import { hintPageId, isHintPageId, isSketchId, newSketchId } from "../src/core/sketch.ts";
@@ -55,7 +55,8 @@ describe("lessonHintsBlock", () => {
 
 describe("the grader is told what lesson hints are, only when there are some", () => {
 	it("adds the approved sentence to the Hints paragraph", () => {
-		assert.ok(graderInstructions({ lessonHints: true }).includes("A slip hint never lowers a grade. " + LESSON_HINTS_SENTENCE));
+		// right after the slip passage, which closes on its domain-sign rule since the 2026-12-21 rewording
+		assert.ok(graderInstructions({ lessonHints: true }).includes(SLIP_HINTS_END + " " + LESSON_HINTS_SENTENCE));
 		assert.ok(!graderInstructions({}).includes("HINTS ON EARLIER CHECKS"));
 		assert.equal(graderInstructions({ lessonHints: true }).replace(" " + LESSON_HINTS_SENTENCE, ""), graderInstructions({}));
 	});

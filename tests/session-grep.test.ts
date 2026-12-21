@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -16,6 +16,10 @@ test.after(() => rm(data, { recursive: true, force: true }));
 const chats = path.join(data, "chats");
 await mkdir(chats);
 const save = (record: ChatRecord) => writeFile(path.join(chats, `${record.id}.json`), JSON.stringify(record));
+// Grep reads sessions newest-first by file mtime (2026-12-21). Files written in one burst can share an mtime, so a test
+// that depends on the order pins it: `age` seconds before a fixed time.
+const BASE_TIME = Date.parse("2026-01-01T00:00:00Z") / 1000;
+const setAge = (id: string, age: number) => utimes(path.join(chats, `${id}.json`), BASE_TIME - age, BASE_TIME - age);
 const user = (index: number, content: string): LhMessage => ({ id: `m_${index}`, timestamp: index, role: "user", content });
 const tool = createGrepSessionsTool(grep);
 
@@ -29,8 +33,12 @@ const second = { ...cuedCheck, sideChats: [originalThread, { ...originalThread, 
 	{ ...originalThread.messages[1]!, id: "later_pending", text: "Unsaved partial side message", pending: true },
 ] }] };
 const fixtures = [second, first, incompleteChecks, dismissedPractice, pluginCheck, pluginPractice];
-for (const record of fixtures) await save(record);
+for (const [i, record] of fixtures.entries()) {
+	await save(record);
+	await setAge(record.id, 3600 + i); // the shared fixtures are older than anything a test adds
+}
 await writeFile(path.join(chats, "chat_000_bad.json"), "not a session");
+await setAge("chat_000_bad", 7200);
 
 const whereRow = (hit: SessionGrepHit) => `session_id='${hit.session_id}' AND message_index=${hit.message_index} AND ` + (
 	hit.table === "events" ? `part_index=${hit.part_index}` : `thread_id='${hit.thread_id}'`
@@ -96,7 +104,8 @@ test("matches prose fields independently and omits titles, private keys, pending
 	assert.deepEqual(separate.hits, []);
 	assert.equal(separate.coverage.complete, true);
 	const result = await grep({ pattern: "nonzero|one unit in common|natural|separate hypothesis|intermediate units cancel|placeholder with the inner expression" });
-	assert.deepEqual(result.hits.map(hit => hit.field), ["other_text", "context", "reading_thinking", "reveal_text", "text"]);
+	// which fields match, not in what order (the order follows the sessions' mtimes)
+	assert.deepEqual(result.hits.map(hit => hit.field).sort(), ["context", "other_text", "reading_thinking", "reveal_text", "text"]);
 });
 
 test("uses JS regex by default and supports case-insensitive literals, repeated and multiline text", async () => {
@@ -134,6 +143,10 @@ test("limits keep stable first hits, distinguish caps from exact exhaustion, and
 	const earlier = { ...first, id: "cap_a", messages: [user(0, "cap target")] };
 	const bulky = { ...first, id: "cap_a-0", messages: Array.from({ length: 24 }, (_, i) => user(i, "quoted hit " + '\"\u0001'.repeat(260) + "🙂".repeat(500))) };
 	for (const record of [later, earlier, bulky]) await save(record);
+	// newest first: `earlier` (1 hit), then `bulky` (no hit), then `later` (fills the cap of 20)
+	await setAge(earlier.id, 10);
+	await setAge(bulky.id, 20);
+	await setAge(later.id, 30);
 	try {
 		const limited = await grep({ pattern: "cap target" });
 		assert.equal(limited.hits.length, 20);

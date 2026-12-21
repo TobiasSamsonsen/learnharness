@@ -59,10 +59,12 @@ describe("the instruction texts", () => {
 		assert.doesNotMatch(text, /recall|reveal|retrieval|cue|diagnose/i);
 	});
 
-	it("the tutor is told the answer was aided, and that a right one moves on with no recheck", () => {
+	it("the tutor is told the answer was aided; a right one moves on, with one delayed recheck after two or more hints", () => {
 		assert.match(hintsNextText(1), /^He took 1 hint on this question/);
+		assert.match(hintsNextText(1), /If the answer was right, move on now \(no immediate recheck\)\./);
+		assert.doesNotMatch(hintsNextText(1), /delayed recheck/);
 		assert.match(hintsNextText(2), /^He took 2 hints on this question \(in `hints`\), so the answer is not unaided\./);
-		assert.match(hintsNextText(2), /If the answer was right, go on: the hints do not make it a miss and need no recheck/);
+		assert.match(hintsNextText(2), /If the answer was right, move on now — but flag this node mentally for ONE delayed recheck 2–3 steps later/);
 		assert.doesNotMatch(hintsNextText(2), /once more/);
 	});
 

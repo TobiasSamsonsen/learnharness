@@ -64,8 +64,12 @@ export const LESSON_FINAL_SLIPS_SENTENCE =
 export const LESSON_FINAL_CLARIFY_SENTENCE =
 	"Clarifications the learner asked during the final problem are listed under CLARIFICATIONS ASKED DURING THE FINAL PROBLEM. Pure wording, notation, or problem-statement clarifications are NOT hints and never lower the grade. Conceptual, formula, or derivation help asked during the final problem counts as a hint (size it as nudge, carry, or reveal like any other hint).";
 
+/** The end of the Hints paragraph's slip passage: LESSON_HINTS_SENTENCE goes right after it. Exported so the test fails
+ *  loudly if the paragraph is reworded and the anchor stops matching (the 2026-12-21 rewording broke the old anchor). */
+export const SLIP_HINTS_END = "Domain or modeling sign errors (e.g. wrong sign in an energy/force balance) are `nudge`, not `slip`.";
+
 export function graderInstructions(input: { lessonHints?: boolean; lessonFinal?: boolean; lessonFinalClarify?: boolean }): string {
-	let text = input.lessonHints ? BASE_INSTRUCTIONS.replace("A slip hint never lowers a grade.", () => "A slip hint never lowers a grade. " + LESSON_HINTS_SENTENCE) : BASE_INSTRUCTIONS;
+	let text = input.lessonHints ? BASE_INSTRUCTIONS.replace(SLIP_HINTS_END, () => SLIP_HINTS_END + " " + LESSON_HINTS_SENTENCE) : BASE_INSTRUCTIONS;
 	if (input.lessonFinal) text += "\n\n" + LESSON_FINAL_SLIPS_SENTENCE;
 	if (input.lessonFinalClarify) text += "\n\n" + LESSON_FINAL_CLARIFY_SENTENCE;
 	return text;

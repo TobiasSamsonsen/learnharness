@@ -13,10 +13,16 @@ import { MISSING_QUESTION_MESSAGE } from "../src/core/question-core.ts";
 import { verdictGateReason } from "../src/core/verdict-gate.ts";
 
 describe("a right answer after hints moves on (owner, 2026-11-19)", () => {
-	it("the hinted-answer text asks for no recheck and no mention of the system", () => {
-		const text = hintsNextText(1);
-		assert.match(text, /If the answer was right, go on/);
-		assert.ok(!text.includes(FRESH_CASE) && !/once more/.test(text));
+	// Two tiers since the 2026-12-21 audit: one hint moves on with no recheck, two or more flag ONE delayed recheck.
+	it("the hinted-answer text moves on, never rechecks at once, and never mentions the system", () => {
+		for (const n of [1, 2]) {
+			const text = hintsNextText(n);
+			assert.match(text, /If the answer was right, move on now/);
+			assert.match(text, /never mention the hints or the system/);
+			assert.ok(!text.includes(FRESH_CASE) && !/once more/.test(text));
+		}
+		assert.match(hintsNextText(1), /\(no immediate recheck\)/);
+		assert.match(hintsNextText(2), /ONE delayed recheck 2–3 steps later/);
 	});
 });
 
