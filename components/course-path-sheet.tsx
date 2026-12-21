@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownIcon, ArrowUpIcon, Loader2Icon, PinIcon, RefreshCwIcon, SparklesIcon, XIcon } from "lucide-react";
+import { GripVerticalIcon, Loader2Icon, PinIcon, RefreshCwIcon, SparklesIcon, XIcon } from "lucide-react";
 import type { CourseSkillView, CourseView, LearningPath, LectureNoteListItem } from "@/src/core";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { useInteractionLayer } from "@/components/interaction-layers";
@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * The Path sheet (2026-12-21, docs/learning-order-implementation-plan.md step 6): "Follow my course" (a hint, recent
- * lecture notes, the AI matcher with a 1-click Undo), the pinned "Up next" queue (drag on desktop, up/down buttons
- * everywhere) and the predicted continuation grouped by track. The My path / Exam priority switch lives on the Overview;
+ * lecture notes, the AI matcher with a 1-click Undo), the pinned "Up next" queue (drag the grip by mouse or finger;
+ * ↑ / ↓ on the focused grip) and the predicted continuation grouped by track. The My path / Exam priority switch lives on the Overview;
  * this sheet only shows the mode. Right drawer on sm+, bottom sheet on phones (like CourseSkillSheet).
  */
 
@@ -26,6 +26,15 @@ const ICON_BTN =
 /** The PATCH body that restores `previous` (Undo of a "Follow my course" run). Pure. */
 export function undoPatch(previous: LearningPath): Record<string, unknown> {
 	return { mode: previous.mode ?? null, pinned: previous.pinned, tracks: previous.tracks ?? null, summary: previous.summary ?? null };
+}
+
+/** `list` with the item at `from` moved to `to` (a copy). Pure. */
+export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+	const out = [...list];
+	const [item] = out.splice(from, 1);
+	if (item === undefined) return out;
+	out.splice(Math.max(0, Math.min(to, out.length)), 0, item);
+	return out;
 }
 
 /** The predicted continuation: Up next without the pinned skills, grouped by track in Up next's order (the active track
@@ -66,8 +75,11 @@ export function CoursePathSheet({
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [undo, setUndo] = useState<LearningPath | null>(null);
+	// drag to reorder the pinned queue, by mouse or finger (pointer events on a grip handle)
 	const [dragId, setDragId] = useState<string | null>(null);
-	const [finePointer, setFinePointer] = useState(false);
+	/** The queue as the learner is arranging it (while dragging, and until the saved order comes back). */
+	const [preview, setPreview] = useState<string[] | null>(null);
+	const listRef = useRef<HTMLOListElement>(null);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const backdropDismiss = useBackdropDismiss(onClose);
 	useInteractionLayer({
@@ -79,15 +91,6 @@ export function CoursePathSheet({
 			return "closed";
 		},
 	});
-
-	useEffect(() => {
-		if (typeof window === "undefined" || !window.matchMedia) return;
-		const mq = window.matchMedia("(pointer: fine)");
-		setFinePointer(mq.matches);
-		const on = () => setFinePointer(mq.matches);
-		mq.addEventListener?.("change", on);
-		return () => mq.removeEventListener?.("change", on);
-	}, []);
 
 	useEffect(() => {
 		if (!open) return;
@@ -107,6 +110,9 @@ export function CoursePathSheet({
 	const byId = useMemo(() => new Map(data.skills.map((s) => [s.id, s])), [data.skills]);
 	const pinned = useMemo(() => data.order.path.pinned.filter((id) => byId.has(id) && !byId.get(id)!.learned), [data.order.path.pinned, byId]);
 	const groups = useMemo(() => predictedGroups(data.nextUp, byId), [data.nextUp, byId]);
+	// the saved order (or a failed save) replaces the arranged one
+	const pinnedKey = pinned.join(",");
+	useEffect(() => setPreview(null), [pinnedKey]);
 
 	if (!open) return null;
 
@@ -134,22 +140,37 @@ export function CoursePathSheet({
 	/** The whole stored pinned list with the unlearned part replaced by `next` (learned pins stay, after it). */
 	const setPinned = (next: string[]) => {
 		const learnedPins = data.order.path.pinned.filter((id) => !next.includes(id) && byId.get(id)?.learned);
-		void patch({ pinned: [...next, ...learnedPins] });
+		void patch({ pinned: [...next, ...learnedPins] }).then((ok) => {
+			if (!ok) setPreview(null);
+		});
 	};
-	const move = (id: string, delta: number) => {
-		const i = pinned.indexOf(id);
-		const j = i + delta;
-		if (i < 0 || j < 0 || j >= pinned.length) return;
-		const next = [...pinned];
-		[next[i], next[j]] = [next[j]!, next[i]!];
+	const shown = preview ?? pinned;
+	/** Save an arranged order, keeping it on screen until the saved one comes back. */
+	const commitOrder = (next: string[]) => {
+		if (next.join(",") === pinnedKey) {
+			setPreview(null);
+			return;
+		}
+		setPreview(next);
 		setPinned(next);
 	};
-	const dropOn = (targetId: string) => {
-		if (!dragId || dragId === targetId) return;
-		const next = pinned.filter((id) => id !== dragId);
-		next.splice(next.indexOf(targetId), 0, dragId);
-		setDragId(null);
-		setPinned(next);
+	/** Keyboard reorder on the grip handle (↑ / ↓). */
+	const moveBy = (id: string, delta: number) => {
+		const from = shown.indexOf(id);
+		const to = from + delta;
+		if (from < 0 || to < 0 || to >= shown.length) return;
+		commitOrder(moveItem(shown, from, to));
+	};
+	/** Where the dragged skill lands: before the first other row whose middle is below the pointer. */
+	const dragTo = (id: string, clientY: number) => {
+		const rows = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-pin-id]") ?? [])].filter((el) => el.dataset.pinId !== id);
+		const at = rows.findIndex((el) => {
+			const r = el.getBoundingClientRect();
+			return clientY < r.top + r.height / 2;
+		});
+		const others = rows.map((el) => el.dataset.pinId!);
+		others.splice(at < 0 ? others.length : at, 0, id);
+		setPreview((prev) => ((prev ?? pinned).join(",") === others.join(",") ? prev : others));
 	};
 
 	const plan = async (kind: "match" | "predict") => {
@@ -307,30 +328,61 @@ export function CoursePathSheet({
 						{pinned.length === 0 ? (
 							<p className="font-prose text-xs text-muted-foreground">Nothing pinned. Pin skills to learn them first, in your order.</p>
 						) : (
-							<ol className="space-y-1.5">
-								{pinned.map((id, i) => {
-									const s = byId.get(id)!;
+							<ol ref={listRef} className="space-y-1.5">
+								{shown.map((id, i) => {
+									const s = byId.get(id);
+									if (!s) return null;
 									return (
 										<li
 											key={id}
 											data-testid={`path-pin-${id}`}
-											draggable={finePointer && !disabled}
-											onDragStart={() => setDragId(id)}
-											onDragEnd={() => setDragId(null)}
-											onDragOver={(e) => {
-												if (dragId) e.preventDefault();
-											}}
-											onDrop={(e) => {
-												e.preventDefault();
-												dropOn(id);
-											}}
+											data-pin-id={id}
 											className={cn(
-												"flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-border/45 bg-background/60 px-2.5 py-1.5",
-												finePointer && "cursor-grab",
-												dragId === id && "opacity-50",
+												"flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border bg-background/60 px-2.5 py-1.5 transition-shadow",
+												dragId === id ? "relative z-10 border-primary/50 shadow-lg" : "border-border/45",
 											)}
 										>
-											<span className="w-5 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground">{i + 1}</span>
+											<button
+												type="button"
+												aria-label={`Reorder ${s.name}: drag, or press the up and down arrow keys`}
+												aria-roledescription="drag handle"
+												disabled={disabled}
+												data-testid={`path-drag-${id}`}
+												onPointerDown={(e) => {
+													if (disabled || (e.pointerType === "mouse" && e.button !== 0)) return;
+													e.preventDefault();
+													try {
+														e.currentTarget.setPointerCapture(e.pointerId);
+													} catch {
+														// the pointer is already gone: moves still reach the handle while it is over it
+													}
+													setDragId(id);
+													setPreview(shown);
+												}}
+												onPointerMove={(e) => {
+													if (dragId === id) dragTo(id, e.clientY);
+												}}
+												onPointerUp={(e) => {
+													if (dragId !== id) return;
+													if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+													setDragId(null);
+													commitOrder(preview ?? pinned);
+												}}
+												onPointerCancel={() => {
+													setDragId(null);
+													setPreview(null);
+												}}
+												onKeyDown={(e) => {
+													if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+														e.preventDefault();
+														moveBy(id, e.key === "ArrowUp" ? -1 : 1);
+													}
+												}}
+												className={cn(ICON_BTN, "touch-none", dragId === id ? "cursor-grabbing" : "cursor-grab")}
+											>
+												<GripVerticalIcon className="size-4" />
+											</button>
+											<span className="w-4 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground">{i + 1}</span>
 											<span className="min-w-[10rem] flex-1">
 												<span className="line-clamp-2 font-prose text-sm text-foreground">
 													<RichLine>{s.name}</RichLine>
@@ -338,19 +390,6 @@ export function CoursePathSheet({
 												{s.missing.length > 0 && <span className="block whitespace-nowrap text-[10px] text-muted-foreground">Builds on {s.missing.length}</span>}
 											</span>
 											<span className="ml-auto flex shrink-0 items-center gap-1">
-											<button type="button" aria-label={`Move ${s.name} up`} disabled={disabled || i === 0} onClick={() => move(id, -1)} className={ICON_BTN} data-testid={`path-up-${id}`}>
-												<ArrowUpIcon className="size-4" />
-											</button>
-											<button
-												type="button"
-												aria-label={`Move ${s.name} down`}
-												disabled={disabled || i === pinned.length - 1}
-												onClick={() => move(id, 1)}
-												className={ICON_BTN}
-												data-testid={`path-down-${id}`}
-											>
-												<ArrowDownIcon className="size-4" />
-											</button>
 											<button type="button" aria-label={`Unpin ${s.name}`} disabled={disabled} onClick={() => setPinned(pinned.filter((x) => x !== id))} className={ICON_BTN} data-testid={`path-unpin-${id}`}>
 												<XIcon className="size-4" />
 											</button>

@@ -231,6 +231,17 @@ describe("coursePromptSection: the jumped-ahead block", () => {
 	});
 });
 
+describe("moveItem (the pinned queue's reorder)", () => {
+	it("moves one item, clamps the target and copies", async () => {
+		const { moveItem } = await import("../components/course-path-sheet.tsx");
+		const list = ["a", "b", "c", "d"];
+		assert.deepEqual(moveItem(list, 0, 2), ["b", "c", "a", "d"]);
+		assert.deepEqual(moveItem(list, 3, 0), ["d", "a", "b", "c"]);
+		assert.deepEqual(moveItem(list, 1, 99), ["a", "c", "d", "b"]);
+		assert.deepEqual(list, ["a", "b", "c", "d"]);
+	});
+});
+
 describe("mergeFile: the learning path", () => {
 	const course = (over: Record<string, unknown>) => ({ id: "course_1", title: "C", createdAt: "1", updatedAt: "2026-01-01T00:00:00Z", status: "active", skills: ["a", "b"], version: 1, ...over });
 	const j = (v: unknown) => JSON.stringify(v, null, "\t");
