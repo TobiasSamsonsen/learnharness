@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckIcon, ExternalLinkIcon, LockIcon, XIcon } from "lucide-react";
+import { CheckIcon, CircleDashedIcon, ExternalLinkIcon, PinIcon, XIcon } from "lucide-react";
 import { MAX_UNDERSTANDING, PACES, lastsLabel, retrievability, type CourseMode, type CourseSkillView, type Pace } from "@/src/core";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { useInteractionLayer } from "@/components/interaction-layers";
@@ -38,6 +38,7 @@ export function CourseSkillSheet({
 	onClose,
 	onSelectSkill,
 	onStart,
+	onTogglePin,
 }: {
 	skill: CourseSkillView | null;
 	allSkills: ReadonlyMap<string, CourseSkillView>;
@@ -49,6 +50,8 @@ export function CourseSkillSheet({
 	onClose: () => void;
 	onSelectSkill: (skillId: string) => void;
 	onStart: (mode: CourseMode, skillId: string, pace?: Pace) => void;
+	/** Pin the skill to the end of the learner's "Up next" queue, or unpin it (2026-12-21). */
+	onTogglePin?: (skillId: string) => void;
 }) {
 	const [paceOverride, setPaceOverride] = useState<Pace | "">("");
 	const rootRef = useRef<HTMLDivElement>(null);
@@ -71,7 +74,6 @@ export function CourseSkillSheet({
 
 	const isDueNow = skill.learned && (skill.needsReview || (skill.reviewAt !== null && Date.parse(skill.reviewAt) <= now));
 	const statusKey = skillStatusKey(skill, { isContextCheck, isDue: isDueNow });
-	const locked = !skill.learned && skill.missing.length > 0;
 	const recall = skill.learned && skill.stability !== null && skill.lastReview ? Math.round(retrievability({ stability: skill.stability, lastReview: Date.parse(skill.lastReview) }, now) * 100) : null;
 	const chosenPace = paceOverride === "" ? undefined : paceOverride;
 	const dueValue = dueShortLocal(skill, now);
@@ -134,8 +136,8 @@ export function CourseSkillSheet({
 				{/* Scrollable body */}
 				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
 					{/* Actions + optional pace override */}
-					{!locked && (
-						<div className="space-y-3">
+					{/* no hard locks (2026-12-21): every skill can be started */}
+					<div className="space-y-3">
 							<div className="flex flex-wrap gap-2">
 								{isContextCheck ? (
 									<>
@@ -213,6 +215,20 @@ export function CourseSkillSheet({
 								)}
 							</div>
 
+							{!skill.learned && onTogglePin && (
+								<button
+									type="button"
+									disabled={busy}
+									data-testid={`sheet-pin-${skill.id}`}
+									aria-pressed={skill.pinnedIndex !== undefined}
+									onClick={() => onTogglePin(skill.id)}
+									className="m3-button lh-press m3-target inline-flex w-full items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
+								>
+									<PinIcon className="size-4" />
+									{skill.pinnedIndex !== undefined ? `Pinned #${skill.pinnedIndex + 1} · Unpin` : "Queue next"}
+								</button>
+							)}
+
 							{!skill.known && !isContextCheck && (
 								<label className="flex items-center justify-between gap-3 rounded-xl border border-border/40 bg-background/50 px-3 py-2 font-prose text-xs text-muted-foreground">
 									<span className="shrink-0 whitespace-nowrap">Pace for this lesson</span>
@@ -232,7 +248,6 @@ export function CourseSkillSheet({
 								</label>
 							)}
 						</div>
-					)}
 
 					{/* Metrics */}
 					{skill.learned && (
@@ -294,7 +309,7 @@ export function CourseSkillSheet({
 					{/* Prerequisites */}
 					{skill.requires.length > 0 && (
 						<div className="space-y-2" data-testid={`skill-needs-${skill.id}`}>
-							<h3 className="text-xs font-medium text-muted-foreground">Requires</h3>
+							<h3 className="text-xs font-medium text-muted-foreground">Builds on</h3>
 							<div className="flex flex-wrap gap-1.5">
 								{skill.requires.map((reqId) => {
 									const req = allSkills.get(reqId);
@@ -306,12 +321,13 @@ export function CourseSkillSheet({
 											onClick={() => onSelectSkill(reqId)}
 											data-testid="prereq-chip"
 											data-learned={isMet ? "true" : "false"}
+											title={isMet ? "Learned" : "Not yet learned"}
 											className={cn(
 												"m3-target inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 font-prose text-xs transition-colors hover:bg-accent",
 												isMet ? "border-border/50 bg-background/50 text-foreground" : "border-warning/40 bg-warning/5 text-muted-foreground",
 											)}
 										>
-											{isMet ? <CheckIcon className="size-3 shrink-0 text-success" /> : <LockIcon className="size-3 shrink-0 text-muted-foreground" />}
+											{isMet ? <CheckIcon className="size-3 shrink-0 text-success" /> : <CircleDashedIcon className="size-3 shrink-0 text-muted-foreground" />}
 											<span className="min-w-0 truncate">
 												<RichLine>{req?.name ?? reqId}</RichLine>
 											</span>

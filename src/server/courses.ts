@@ -17,7 +17,10 @@ import type {
 	GraphEdge,
 	GraphSkillLayer,
 	GraphSkillNode,
+	LearningPath,
+	LearningTrack,
 	MissedProblemView,
+	OrderMode,
 	Skill,
 	TodayCourse,
 	TodayOverview,
@@ -27,6 +30,7 @@ import { FOLDER_NAME_MAX, archiveFolderChanges, canonicalFolderName, normalizeFo
 import {
 	daysUntil,
 	examInstant,
+	examReadiness,
 	examReviewScore,
 	examWhen,
 	forecast,
@@ -44,6 +48,7 @@ import {
 	type SkillWeights,
 } from "../core/exam-plan.ts";
 import { approveDraft, draftProblems, type DraftCheckContext } from "../core/course-draft.ts";
+import { MAX_PATH_TEXT, autoOrderMode, resolveLearningOrder, sanitizeLearningPath } from "../core/learning-path.ts";
 import {
 	finishSummaryOf,
 	courseFirstMessage,
@@ -51,6 +56,7 @@ import {
 	courseSessionTitle,
 	newCourseContextMessage,
 	type SessionSkill,
+	type UnlearnedPrereq,
 } from "../core/course-session.ts";
 import { chainsForSelection, formatChainLine } from "../core/chains.ts";
 import { getGraph } from "../core/graph.ts";
@@ -84,6 +90,7 @@ import { mergeSkillLines } from "../core/skills.ts";
 import { piEngineForSpec } from "../agent/models.ts";
 import { draftCourse } from "../agent/subagents/course-planner.ts";
 import { weighCourse } from "../agent/subagents/exam-weigher.ts";
+import { planLearningPath } from "../agent/subagents/path-planner.ts";
 import { callUsage } from "../agent/subagents/extraction.ts";
 import { materialTools } from "../agent/tools/materials.ts";
 import { plannerGraphTools } from "../agent/tools/planner-graph.ts";
@@ -106,7 +113,7 @@ import {
 	type ConceptIdReader,
 } from "./course-vocabulary.ts";
 import { stampNewSession } from "./chats.ts";
-import { removeCourseLectureNotes } from "./lecture-notes.ts";
+import { lectureNoteDigests, removeCourseLectureNotes } from "./lecture-notes.ts";
 import { onDigestBatchComplete } from "./material-digest-run.ts";
 import { listMaterials, removeMaterial, waitForMaterials } from "./materials.ts";
 import { effectiveSettings, stores } from "./stores.ts";
@@ -498,18 +505,70 @@ export function graphSkillLayer(): GraphSkillLayer | undefined {
 	return { nodes, edges, regions };
 }
 
+/** Courses whose path planner (agent/subagents/path-planner.ts) is running. */
+const PATH_RUNS_KEY = Symbol.for("lh.coursePathRuns");
+function pathRuns(): Map<string, AbortController> {
+	const g = globalThis as Record<symbol, Map<string, AbortController> | undefined>;
+	g[PATH_RUNS_KEY] ??= new Map();
+	return g[PATH_RUNS_KEY];
+}
+const pathPlanning = { has: (courseId: string) => pathRuns().has(courseId) };
+
+/** How many path planner passes are running (the idle check reads this). */
+export function coursePathPlanCount(): number {
+	return pathRuns().size;
+}
+
 /** The exam plan of a course (core/exam-plan.ts): priorities, the ordered Next up, the countdown, the forecast and today's
  *  lessons. `ids` are the course's skills in topological order. */
-function examPlanOf(course: CourseRecord, p: SkillPartition, ctx: ReadContext): { plan: CoursePlan; nextUp: string[]; notExamined: string[]; priority: Map<string, number> } {
+function examPlanOf(
+	course: CourseRecord,
+	p: SkillPartition,
+	ctx: ReadContext,
+): { plan: CoursePlan; nextUp: string[]; notExamined: string[]; priority: Map<string, number>; order: CourseView["order"]; trackBySkill: Map<string, string> } {
 	const weights = sanitizeWeights(course.skillWeights);
 	const priority = priorities(p.order, (id) => ctx.skills.get(id)?.requires ?? [], weights);
 	const requiresOf = (id: string) => ctx.skills.get(id)?.requires ?? [];
-	const { nextUp, notExamined } = orderNextUp(p.nextUp, priority, requiresOf, p.order);
-	const skillsLeft = nextUp.length + p.locked.filter((id) => (priority.get(id) ?? 1) > 0).length;
 	const events = ctx.byCourse.get(course.id) ?? [];
+	const daysLeft = course.examDate ? daysUntil(course.examDate, ctx.now) : undefined;
+	// the learning order (2026-12-21, core/learning-path.ts): My path or Exam priority
+	const examAtForCredit = examInstant(course.examDate, ctx.now) ?? ctx.now;
+	const readiness = examReadiness(
+		p.order.map((id) => ({ priority: priority.get(id) ?? 1, credit: effectiveCredit(p.states.get(id)?.state ?? null, examAtForCredit) })),
+		course.pastExams,
+	);
+	const learningPath = sanitizeLearningPath(course.learningPath, p.order, course.updatedAt) ?? { pinned: [], updatedAt: course.updatedAt };
+	const { mode, auto } = autoOrderMode(learningPath, daysLeft, readiness?.score);
+	const lastLessonBySkill = new Map<string, number>();
+	for (const e of events) if (e.outcome === "finished" && e.at > (lastLessonBySkill.get(e.skillId) ?? -Infinity)) lastLessonBySkill.set(e.skillId, e.at);
+	const lastReviewBySkill = new Map<string, number>();
+	for (const id of p.order) {
+		const state = p.states.get(id)?.state;
+		if (state) lastReviewBySkill.set(id, state.lastReview);
+	}
+	const resolved = resolveLearningOrder({
+		allIds: p.order,
+		learned: new Set(p.order.filter((id) => p.states.get(id)?.learned)),
+		lastLessonBySkill,
+		lastReviewBySkill,
+		requiresOf,
+		priority,
+		path: learningPath,
+		mode,
+		examOrder: orderNextUp(p.nextUp, priority, requiresOf, p.order),
+	});
+	const { nextUp, notExamined } = resolved;
+	const order: CourseView["order"] = {
+		path: learningPath,
+		mode,
+		...(auto ? { auto } : {}),
+		...(resolved.activeTrack ? { activeTrack: resolved.activeTrack } : {}),
+		...(pathPlanning.has(course.id) ? { planning: true } : {}),
+	};
+	// every examined skill not learned yet (My path may list skills with unlearned prerequisites, or pinned weight-0 ones)
+	const skillsLeft = p.order.filter((id) => !p.states.get(id)?.learned && (priority.get(id) ?? 1) > 0).length;
 	const finishes = events.filter((e) => e.outcome === "finished").map((e) => e.at);
 	const firstActivity = events.length > 0 ? Math.min(...events.map((e) => e.at)) : undefined;
-	const daysLeft = course.examDate ? daysUntil(course.examDate, ctx.now) : undefined;
 	const f = daysLeft === undefined ? undefined : forecast({ skillsLeft, daysLeft, pacePerDay: lessonsPerDay(finishes, ctx.now, firstActivity), learningCount: p.learning.length, reviewDue: p.review.length });
 	const inCourse = new Set(p.order);
 	const doneLessons = ctx.newlyFinishedToday.filter((id) => inCourse.has(id) && (priority.get(id) ?? 1) > 0);
@@ -533,7 +592,7 @@ function examPlanOf(course: CourseRecord, p: SkillPartition, ctx: ReadContext): 
 		...(doneLessons.length > 0 ? { doneLessons } : {}),
 		...(reviewDoneToday ? { reviewDoneToday: true } : {}),
 	};
-	return { plan, nextUp, notExamined, priority };
+	return { plan, nextUp, notExamined, priority, order, trackBySkill: resolved.trackBySkill };
 }
 
 /** The review pick's ranking for a course with an upcoming exam (core/exam-plan.ts examReviewScore); undefined without one,
@@ -578,7 +637,7 @@ export function todayOverview(): TodayOverview {
 	const upcomingOut: Array<TodayUpcomingCourse & { updatedAt: string }> = [];
 	for (const course of courses) {
 		const p = partitionOf(course, ctx);
-		const { plan, nextUp } = examPlanOf(course, p, ctx);
+		const { plan, nextUp, order } = examPlanOf(course, p, ctx);
 		const doneLessons = plan.doneLessons ?? [];
 		const dueThisWeek = dueThisWeekCount(p, ctx.now);
 		const known = p.known.length;
@@ -596,6 +655,7 @@ export function todayOverview(): TodayOverview {
 				reviewBatch: plan.reviewBatch,
 				...(plan.reviewDoneToday ? { reviewDoneToday: true } : {}),
 				lessons: plan.lessons.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) })),
+				...(order.mode === "path" && order.activeTrack && plan.lessons.length > 0 ? { activeTrack: order.activeTrack } : {}),
 				...(doneLessons.length > 0 ? { doneLessons: doneLessons.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) })) } : {}),
 				dueThisWeek,
 				known,
@@ -658,6 +718,7 @@ export function courseView(courseId: string): CourseView | null {
 	const exam = examPlanOf(course, p, ctx);
 	const examAt = examInstant(course.examDate, ctx.now);
 	const weights = sanitizeWeights(course.skillWeights);
+	const pinnedIndex = new Map(exam.order.path.pinned.map((id, i) => [id, i]));
 	const skills: CourseSkillView[] = p.order.map((id) => {
 		const skill = ctx.skills.get(id)!;
 		const s = p.states.get(id)!;
@@ -675,6 +736,8 @@ export function courseView(courseId: string): CourseView | null {
 			examCredit: effectiveCredit(s.state, examAt ?? ctx.now),
 			lastReview: s.state ? new Date(s.state.lastReview).toISOString() : null,
 			missing: s.missing,
+			...(pinnedIndex.has(id) ? { pinnedIndex: pinnedIndex.get(id)! } : {}),
+			...(exam.trackBySkill.has(id) ? { trackLabel: exam.trackBySkill.get(id)! } : {}),
 			...(ctx.notes.get(id) ? { lessonNote: { summary: ctx.notes.get(id)!.summary, at: new Date(ctx.notes.get(id)!.at).toISOString(), chatId: ctx.notes.get(id)!.chatId } } : {}),
 			weight: weightOf(weights, id),
 			...(weights?.[id] ? { weightBy: weights[id]!.by } : {}),
@@ -713,6 +776,7 @@ export function courseView(courseId: string): CourseView | null {
 		reviewBatch: Math.min(p.review.length, REVIEW_SESSION_SIZE),
 		nextUp: exam.nextUp,
 		notExamined: exam.notExamined,
+		order: exam.order,
 		plan: exam.plan,
 		learning: p.learning,
 		locked: p.locked,
@@ -891,6 +955,7 @@ export function deleteCourse(courseId: string): boolean {
 	autoTermMapPending().delete(courseId);
 	draftRuns().get(courseId)?.abort();
 	weighRuns().get(courseId)?.abort();
+	pathRuns().get(courseId)?.abort();
 	abortCourseTermMapping(courseId);
 	for (const m of stores.materialStore.list(courseId)) removeMaterial(courseId, m.id);
 	stores.materialStore.removeAll(courseId);
@@ -1059,6 +1124,153 @@ async function runWeigh(courseId: string, controller: AbortController): Promise<
 		if (controller.signal.aborted) return;
 		settle({ weightsError: err instanceof Error ? err.message : String(err) });
 	}
+}
+
+// ─── the learning path (2026-12-21, core/learning-path.ts, agent/subagents/path-planner.ts) ─
+
+/** A Path sheet edit (PATCH /api/courses/[id]/path). `mode: null` clears the learner's choice (the automatic default
+ *  applies again: Undo of a first choice); `tracks: null` drops the prediction. */
+export interface LearningPathPatch {
+	mode?: OrderMode | null;
+	pinned?: string[];
+	tracks?: LearningTrack[] | null;
+	summary?: string | null;
+}
+
+/** The body of PATCH /api/courses/[id]/path, read loosely; an error names the first bad field. */
+export function parseLearningPathPatch(raw: unknown): { ok: true; patch: LearningPathPatch } | { ok: false; error: string } {
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { ok: false, error: "Send a JSON object" };
+	const body = raw as Record<string, unknown>;
+	const patch: LearningPathPatch = {};
+	if ("mode" in body) {
+		if (body.mode !== null && body.mode !== "path" && body.mode !== "exam") return { ok: false, error: "mode must be \"path\", \"exam\" or null" };
+		patch.mode = body.mode;
+	}
+	if ("pinned" in body) {
+		if (!Array.isArray(body.pinned) || !body.pinned.every((id) => typeof id === "string")) return { ok: false, error: "pinned must be a list of skill ids" };
+		patch.pinned = body.pinned as string[];
+	}
+	if ("tracks" in body) {
+		if (body.tracks === null) patch.tracks = null;
+		else if (
+			!Array.isArray(body.tracks) ||
+			!body.tracks.every(
+				(t) => typeof t === "object" && t !== null && typeof (t as { label?: unknown }).label === "string" && Array.isArray((t as { skillIds?: unknown }).skillIds) && ((t as { skillIds: unknown[] }).skillIds).every((id) => typeof id === "string"),
+			)
+		) return { ok: false, error: "tracks must be a list of { label, skillIds } or null" };
+		else patch.tracks = body.tracks as LearningTrack[];
+	}
+	if ("summary" in body) {
+		if (body.summary !== null && typeof body.summary !== "string") return { ok: false, error: "summary must be text or null" };
+		patch.summary = body.summary;
+	}
+	return { ok: true, patch };
+}
+
+/** The course's stored path, cleaned, or an empty one. */
+function storedPath(course: CourseRecord, now: string): LearningPath {
+	return sanitizeLearningPath(course.learningPath, course.skills, now) ?? { pinned: [], updatedAt: now };
+}
+
+/** The learner changes the mode, the pinned queue or the tracks. Only the course's own skills. */
+export function setCourseLearningPath(courseId: string, patch: LearningPathPatch): Result<LearningPath> {
+	const course = stores.courseStore.getCourse(courseId);
+	if (!course) return { ok: false, status: 404, error: "Unknown course" };
+	const own = new Set(course.skills);
+	const named = [...(patch.pinned ?? []), ...(patch.tracks ?? []).flatMap((t) => t.skillIds)];
+	const stranger = named.find((id) => !own.has(id));
+	if (stranger) return { ok: false, status: 400, error: `${stranger} is not a skill of this course` };
+	const now = new Date().toISOString();
+	const prev = storedPath(course, now);
+	const merged: Record<string, unknown> = { ...prev, updatedAt: now };
+	if (patch.mode !== undefined) merged.mode = patch.mode ?? undefined;
+	if (patch.pinned !== undefined) merged.pinned = patch.pinned;
+	if (patch.tracks !== undefined) merged.tracks = patch.tracks ?? undefined;
+	if (patch.summary !== undefined) merged.summary = patch.summary ?? undefined;
+	const next = sanitizeLearningPath(merged, course.skills, now)!;
+	stores.courseStore.updateCourse(courseId, { learningPath: next });
+	return { ok: true, value: next };
+}
+
+/** Run the path planner ("Follow my course", "Re-predict"): waits for it, stores the result and returns it with the path
+ *  it replaced (the client's Undo sends that back through setCourseLearningPath). New pins go first; earlier pins the
+ *  planner did not pick stay after them. */
+export async function planCoursePath(
+	courseId: string,
+	opts: { prompt?: string; lectureNoteIds?: string[]; predictOnly?: boolean },
+): Promise<Result<{ learningPath: LearningPath; previous: LearningPath }>> {
+	const course = stores.courseStore.getCourse(courseId);
+	if (!course) return { ok: false, status: 404, error: "Unknown course" };
+	if (course.skills.length === 0) return { ok: false, status: 400, error: "Approve the skill map first" };
+	if (pathRuns().has(courseId)) return { ok: false, status: 409, error: "The learning path is already being planned" };
+	const spec = resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings());
+	if (!spec) return { ok: false, status: 400, error: "No model is configured for the course planner (Settings → Agent: the strong slot or a Course planner override)" };
+	const controller = new AbortController();
+	pathRuns().set(courseId, controller);
+	stores.courseStore.updateCourse(courseId, {});
+	const prompt = opts.prompt?.trim().slice(0, MAX_PATH_TEXT);
+	try {
+		const ctx = readContext();
+		const p = partitionOf(course, ctx);
+		const previous = storedPath(course, course.updatedAt);
+		const lessons = (ctx.byCourse.get(courseId) ?? []).filter((e) => e.outcome === "finished").sort((a, b) => b.at - a.at);
+		const recentlyLearned = [...new Set(lessons.map((e) => e.skillId))].filter((id) => p.order.includes(id)).slice(0, 5);
+		const planned = await planLearningPath(
+			{
+				title: course.title,
+				language: courseLanguage(course),
+				skills: p.order.map((id) => {
+					const s = ctx.skills.get(id)!;
+					return { id, name: s.name, statement: s.statement, requires: s.requires.filter((r) => p.order.includes(r)), learned: p.states.get(id)?.learned ?? false };
+				}),
+				pinned: previous.pinned,
+				recentlyLearned,
+				...(prompt ? { prompt } : {}),
+				...(opts.lectureNoteIds && opts.lectureNoteIds.length > 0 ? { lectureNotes: lectureNoteDigests(courseId, opts.lectureNoteIds) } : {}),
+				...(opts.predictOnly ? { predictOnly: true } : {}),
+			},
+			{
+				engine: piEngineForSpec(spec),
+				signal: controller.signal,
+				tools: materialTools({ chatId: courseId, store: stores.materialStore }),
+				onStep: () => {},
+				courseId,
+			},
+		);
+		const fresh = stores.courseStore.getCourse(courseId);
+		if (!fresh) return { ok: false, status: 404, error: "Unknown course" };
+		const now = new Date().toISOString();
+		// the learner may have pinned while the pass ran: read the queue again
+		const current = storedPath(fresh, now);
+		const pinned = [...planned.pinned, ...current.pinned.filter((id) => !planned.pinned.includes(id))];
+		const learningPath = sanitizeLearningPath(
+			{ ...current, pinned, tracks: planned.tracks, summary: planned.summary, ...(prompt ? { sourceNote: prompt } : {}), error: undefined, updatedAt: now },
+			fresh.skills,
+			now,
+		)!;
+		stores.courseStore.updateCourse(courseId, { learningPath: learningPath });
+		return { ok: true, value: { learningPath, previous } };
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		const fresh = stores.courseStore.getCourse(courseId);
+		if (fresh && !controller.signal.aborted) {
+			const now = new Date().toISOString();
+			stores.courseStore.updateCourse(courseId, { learningPath: { ...storedPath(fresh, now), error: message.slice(0, MAX_PATH_TEXT), updatedAt: now } });
+		}
+		return { ok: false, status: 502, error: message };
+	} finally {
+		pathRuns().delete(courseId);
+	}
+}
+
+/** After an approval: predict the tracks in the background (no pins), when a planner model is configured. Fail-soft. */
+export function scheduleAutoPathPlan(courseId: string): boolean {
+	const course = stores.courseStore.getCourse(courseId);
+	if (!course || course.archived || course.status !== "active" || course.skills.length === 0) return false;
+	if (!resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings())) return false;
+	if (pathRuns().has(courseId)) return false;
+	void planCoursePath(courseId, { predictOnly: true }).catch(() => {});
+	return true;
 }
 
 /** A course left "drafting" by a run that no longer exists (the process
@@ -1420,7 +1632,7 @@ export function createCourseSession(
 	skillId?: string,
 	/** The Learn dialog's pick (fork addition, 2026-11-09): this session's pace. Else the course's, else the global default. */
 	pace?: Pace,
-	/** A chosen set to practice (2026-11-14): learned or next-up skills, known ones too; locked skills are refused. */
+	/** A chosen set to practice (2026-11-14): any course skills, known ones too (no hard locks since 2026-12-21). */
 	skillIds?: readonly string[],
 	/** A placement RETEST (2026-11-16): only skills not learned yet or learned and due or fading before the exam. */
 	retest = false,
@@ -1438,8 +1650,7 @@ export function createCourseSession(
 		chosen = [...new Set(skillIds)];
 		if (chosen.length === 0) return { ok: false, status: 400, error: "Choose at least one skill to practice" };
 		if (chosen.some((id) => !p.order.includes(id))) return { ok: false, status: 400, error: "A chosen skill is not in this course" };
-		// a locked skill cannot be taught from its prerequisites: it has to be learned first
-		if (chosen.some((id) => p.locked.includes(id))) return { ok: false, status: 409, error: "A locked skill cannot be practiced — learn what it builds on first" };
+		// no hard locks (2026-12-21): a skill that builds on unlearned prerequisites can be practiced anytime
 	}
 	let ids: string[];
 	switch (mode) {
@@ -1546,6 +1757,21 @@ function refuseFinishSetting(): boolean {
 	}
 }
 
+/** The direct prerequisites of `skillIds` the learner has not learned yet (2026-12-21, no hard locks), each once, skipping
+ *  the session's own skills; the tutor probes them briefly and backfills real gaps. */
+function unlearnedPrereqsOf(skillIds: readonly string[], ctx: ReadContext): UnlearnedPrereq[] {
+	const own = new Set(skillIds);
+	const out = new Map<string, UnlearnedPrereq>();
+	for (const id of skillIds) {
+		for (const req of ctx.skills.get(id)?.requires ?? []) {
+			const skill = ctx.skills.get(req);
+			if (!skill || own.has(req) || ctx.skillStates.has(req) || out.has(req)) continue;
+			out.set(req, { id: req, name: skill.name, statement: skill.statement });
+		}
+	}
+	return [...out.values()];
+}
+
 /** A course session's per-turn pieces: the prompt section, its mode, and
  *  (practice modes, the placement test) the skills its question/problem
  *  tool may tag. Undefined for other sessions, or when the course is gone. */
@@ -1613,6 +1839,7 @@ export function courseForTurn(
 			date: new Date(s.at).toISOString().slice(0, 10),
 		})),
 		vocabulary?.section,
+		unlearnedPrereqsOf(link.mode === "learn" || link.mode === "practice" ? link.skillIds : [], ctx),
 	);
 	// The exam date becomes the teacher's exam line ("12 Dec 2026, 30 days left"), read fresh every turn so a changed
 	// date, and each passing day, reach the sessions already running. The course's stored time note is no longer read.

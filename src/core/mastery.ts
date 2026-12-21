@@ -418,6 +418,17 @@ export function foldSkills(events: readonly SkillEvent[], requiresOf: (id: strin
 			seed(id, PREREQUISITE_SEED_DAYS);
 		}
 	};
+	/** A passed lesson final on a skill learned ahead of its prerequisites (2026-12-21, no hard locks): credit its
+	 *  transitive prerequisites like placement does, but only those NOT learned yet, so the FSRS state of a learned
+	 *  prerequisite is never disturbed. Directly missed prerequisites stay uncredited. */
+	const creditUnlearnedPrereqs = (skillId: string, at: number, event: SkillEvent) => {
+		for (const id of prerequisiteClosure(skillId, requiresOf)) {
+			if (id === skillId || states.has(id) || missedDirectly.has(id) || creditedOnce.has(id)) continue;
+			creditedOnce.add(id);
+			review(id, "good", at, event);
+			seed(id, PREREQUISITE_SEED_DAYS);
+		}
+	};
 	/** A clean placement credit: the skill itself `easy` and seeded known, plus
 	 *  transitive prerequisites. */
 	const credit = (skillId: string, at: number, event: SkillEvent) => {
@@ -448,6 +459,7 @@ export function foldSkills(events: readonly SkillEvent[], requiresOf: (id: strin
 			continue;
 		}
 		review(event.skillId, grade, event.at, event);
+		if (event.outcome === "finished" && (grade === "good" || grade === "easy")) creditUnlearnedPrereqs(event.skillId, event.at, event);
 	}
 	return states;
 }

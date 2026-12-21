@@ -85,6 +85,7 @@ const data: CoursePayload = {
 	notExamined: [],
 	plan: { skillsLeft: 0, reviewDue: 0, reviewBatch: 0, lessons: [] },
 	nextUp: [],
+	order: { path: { pinned: [], updatedAt: "2026-01-01T00:00:00.000Z" }, mode: "path" },
 	learning: ["b", "c"],
 	locked: ["a"],
 	known: ["d"],
@@ -260,6 +261,7 @@ test("direct 1-click actions on skill rows and inside the detail sheet", async (
 		notExamined: [],
 		plan: { skillsLeft: 0, reviewDue: 0, reviewBatch: 0, lessons: [] },
 		nextUp: ["e"],
+		order: { path: { pinned: [], updatedAt: "2026-01-01T00:00:00.000Z" }, mode: "path" },
 		learning: ["f", "g"],
 		locked: [],
 		known: ["f", "h"],
@@ -315,7 +317,7 @@ async function tapRow(skillId: string): Promise<void> {
 	});
 }
 
-test("Select to practice: a tap ticks instead of opening the sheet, locked skills cannot be ticked, Practice starts one session", async () => {
+test("Select to practice: a tap ticks instead of opening the sheet, skills with unlearned prerequisites can be ticked, Practice starts one session", async () => {
 	const sets: string[][] = [];
 	host = document.createElement("div");
 	document.body.append(host);
@@ -351,8 +353,9 @@ test("Select to practice: a tap ticks instead of opening the sheet, locked skill
 	assert.equal(byTestId("choose-count")?.textContent, "2 skills chosen");
 	assert.ok(byTestId("choose-box-d"));
 
-	await tapRow("a"); // locked: not selectable
-	assert.equal(byTestId("choose-count")?.textContent, "2 skills chosen", "locked stays unticked");
+	await tapRow("a"); // builds on unlearned prerequisites: still selectable (no hard locks, 2026-12-21)
+	assert.equal(byTestId("choose-count")?.textContent, "3 skills chosen", "a skill with unlearned prerequisites can be ticked");
+	await tapRow("a");
 
 	await tapRow("c");
 	assert.equal(byTestId("choose-count")?.textContent, "1 skill chosen");

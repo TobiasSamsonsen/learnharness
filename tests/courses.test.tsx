@@ -1344,6 +1344,7 @@ describe("the UI", () => {
 		notExamined: [],
 		plan: { skillsLeft: 0, reviewDue: 0, reviewBatch: 0, lessons: [] },
 		nextUp: ["b"],
+		order: { path: { pinned: [], updatedAt: "2026-01-01T00:00:00.000Z" }, mode: "path" },
 		learning: [],
 		locked: [],
 		known: ["a"],

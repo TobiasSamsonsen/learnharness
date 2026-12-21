@@ -142,6 +142,11 @@ export function TodayPage({ initial }: { initial: TodayOverview }) {
 												</button>
 											</div>
 										)}
+										{c.activeTrack && c.lessons.length > 0 && (
+											<div className="pt-2 font-prose text-[11px] text-muted-foreground" data-testid="today-active-track">
+												My path · {c.activeTrack}
+											</div>
+										)}
 										{c.lessons.map((l) => (
 											<div key={l.skillId} className="flex items-center justify-between gap-3 py-2.5 text-sm" data-testid="today-learn">
 												<div className="min-w-0 flex-1 space-y-0.5">

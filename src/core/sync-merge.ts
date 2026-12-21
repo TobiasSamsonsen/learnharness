@@ -305,6 +305,8 @@ const COURSE_UNIT = ["status", "skills", "draft", "error", "coverage", "coverage
 const COURSE_WEIGHTS_UNIT = ["skillWeights", "weightsSummary", "weightsAt", "pastExams", "weightsError"] as const;
 /** Archive state moves as one unit so `archived` and `archivedAt` stay paired across devices. */
 const COURSE_ARCHIVE_UNIT = ["archived", "archivedAt"] as const;
+/** The learning order (2026-12-21, core/learning-path.ts): mode, pinned queue and tracks move as one unit, newer wins. */
+const COURSE_PATH_UNIT = ["learningPath"] as const;
 
 function mergeCourse(i: MergeInput & { local: string; remote: string }): MergeResult {
 	const l = parseObj(i.local);
@@ -368,6 +370,12 @@ function mergeCourse(i: MergeInput & { local: string; remote: string }): MergeRe
 	for (const k of COURSE_ARCHIVE_UNIT) delete out[k];
 	Object.assign(out, archive.value as Obj);
 	if (archive.conflict) overridden("archive state");
+
+	const ppick = (side: Obj) => Object.fromEntries(COURSE_PATH_UNIT.filter((k) => k in side).map((k) => [k, side[k]]));
+	const path = threeWay(b ? ppick(b) : null, ppick(l), ppick(r), newer, b !== null);
+	for (const k of COURSE_PATH_UNIT) delete out[k];
+	Object.assign(out, path.value as Obj);
+	if (path.conflict) overridden("learning path");
 
 	out.drafts = unionBy(arr(l.drafts), arr(r.drafts), (d) => (isObj(d) ? str(d.startedAt) : null), (d) => (isObj(d) ? (str(d.startedAt) ?? "") : ""));
 	if (arr(out.drafts).length === 0) delete out.drafts;

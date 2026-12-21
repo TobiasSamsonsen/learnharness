@@ -62,7 +62,7 @@ export const SKILL_STATUS_TEXT: Record<SkillStatusKey, string> = {
 	known: "Known",
 	learning: "Learning",
 	ready: "Ready",
-	locked: "Locked",
+	locked: "Has prereqs",
 	check: "Quick check",
 	"not-examined": "Not examined",
 };
@@ -72,7 +72,7 @@ export const SKILL_STATUS_TOOLTIP: Record<SkillStatusKey, string> = {
 	known: "Understanding is 6/10 or higher",
 	learning: "Started — keep practicing to reach 6/10 (Known)",
 	ready: "All prerequisites are met — ready to learn",
-	locked: "Finish its prerequisite skills first",
+	locked: "Builds on unlearned prerequisites — you can still start anytime",
 	check: "Already learned in another course — take a quick check to confirm it applies here",
 	"not-examined": "Not on past exams and unlocks no examined skills",
 };

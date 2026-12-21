@@ -79,7 +79,7 @@ export const SKILL_CHIP_LABEL: Record<SkillChip, string> = {
 	all: "All",
 	due: "Due",
 	learning: "Learning",
-	locked: "Locked",
+	locked: "Has prereqs",
 	known: "Known",
 };
 

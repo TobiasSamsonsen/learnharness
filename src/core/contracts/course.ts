@@ -216,6 +216,10 @@ export interface CourseRecord {
 	pastExams?: number;
 	/** Why the last weighing pass failed. */
 	weightsError?: string;
+	/** The learner's learning order (2026-12-21, core/learning-path.ts): the ordering mode, the pinned "Up next" queue and
+	 *  the predicted subject tracks. Absent = no saved choice (the mode then follows learning-path.ts autoOrderMode). Moves
+	 *  as one unit in a sync. */
+	learningPath?: LearningPath;
 	/** Why the last drafting run failed. */
 	error?: string;
 	/** Append-only planner usage log. */
@@ -236,6 +240,34 @@ export interface CourseRecord {
 }
 
 export const CURRENT_COURSE_VERSION = 1;
+
+// ─── The learning order (2026-12-21, docs/learning-order-implementation-plan.md) ─
+
+/** path: the learner's own order (pinned queue, then the active subject track); exam: exam priority first. */
+export type OrderMode = "path" | "exam";
+
+/** One predicted subject track ("Linear Algebra"): its skills in the order they are expected to be taught. */
+export interface LearningTrack {
+	label: string;
+	skillIds: string[];
+}
+
+export interface LearningPath {
+	/** The learner's own choice; absent = none made (the automatic default applies). */
+	mode?: OrderMode;
+	/** User-pinned skill ids in exact desired order. */
+	pinned: string[];
+	/** AI-predicted ordered tracks covering the remaining course skills. */
+	tracks?: LearningTrack[];
+	/** Short summary of how the current prediction was derived. */
+	summary?: string;
+	/** The learner's last hint or excerpt ("Week 3: eigenvalues"), kept as context for a re-prediction. */
+	sourceNote?: string;
+	/** ISO — the last change. */
+	updatedAt: string;
+	/** Why the last prediction failed. */
+	error?: string;
+}
 
 // ─── The session's course link (ChatRecord.course) ──────────────────────────
 
@@ -302,6 +334,8 @@ export interface TodayCourse {
 	reviewDoneToday?: boolean;
 	/** The lessons to take today, in order. */
 	lessons: Array<{ skillId: string; name: string; weight: number }>;
+	/** The subject track the lessons follow, when My path orders them by a predicted track. */
+	activeTrack?: string;
 	/** Lessons newly learned via a finished Learn session today, in finish order. */
 	doneLessons?: Array<{ skillId: string; name: string; weight: number }>;
 	/** Reviews coming due in the next 7 days (after today's due reviews). */
@@ -354,8 +388,12 @@ export interface CourseSkillView {
 	examCredit?: number;
 	/** ISO — the last review; null = not learned. */
 	lastReview: string | null;
-	/** The prerequisites not learned yet (locked skills). */
+	/** The prerequisites not learned yet ("Builds on"; soft guidance, never a lock). */
 	missing: string[];
+	/** 0-based place in the learner's pinned queue, when pinned. */
+	pinnedIndex?: number;
+	/** The predicted subject track the skill belongs to, when tracks exist. */
+	trackLabel?: string;
 	/** The skill's exam weight in this course (0-3; 1 = unknown) and who set it; `priority` also counts what it unlocks. */
 	weight: number;
 	weightBy?: "model" | "learner";
@@ -492,10 +530,21 @@ export interface CourseView {
 	review: string[];
 	/** How many of `review` the next Review session takes (the session cap). */
 	reviewBatch: number;
-	/** Not learned, prerequisites learned — what to learn next, by exam priority (core/exam-plan.ts). */
+	/** Not learned — what to learn next, in the course's learning order (core/learning-path.ts): My path (pinned, then the
+	 *  active track; may include skills that build on unlearned prerequisites) or exam priority (prerequisites learned). */
 	nextUp: string[];
 	/** Next-up skills the exams never use and that unlock nothing examined (weight 0): kept apart, still learnable. */
 	notExamined: string[];
+	/** The learning order in effect (2026-12-21): the stored path (normalized; pinned = only ids in the course), the mode
+	 *  that applies, why it was picked automatically (only when the learner made no choice and the auto rule chose Exam
+	 *  priority), the active track, and whether an AI prediction is running. */
+	order: {
+		path: LearningPath;
+		mode: OrderMode;
+		auto?: { daysLeft: number; readiness: number };
+		activeTrack?: string;
+		planning?: boolean;
+	};
 	/** The exam countdown, forecast and today's lessons. */
 	plan: CoursePlan;
 	/** Learned, not known yet — what to practice. */

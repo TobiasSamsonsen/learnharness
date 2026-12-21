@@ -6,7 +6,7 @@
  * unassigned": core terms of the class glossary the draft maps to no skill
  * become excluded ("left out at approval") instead of refusing approval.
  */
-import { approveCourse, queueMissingCourseDigests, scheduleAutoTermMap, scheduleAutoWeigh } from "@/src/server";
+import { approveCourse, queueMissingCourseDigests, scheduleAutoPathPlan, scheduleAutoTermMap, scheduleAutoWeigh } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 		scheduleAutoWeigh(id, { delayMs: 0 });
 		queueMissingCourseDigests(id);
 		scheduleAutoTermMap(id, { delayMs: 0 });
+		// the learning path's predicted tracks (2026-12-21): background, no pins
+		scheduleAutoPathPlan(id);
 	}
 	return result.ok ? Response.json({ course: result.value }) : Response.json({ error: result.error }, { status: result.status });
 }

@@ -39,7 +39,8 @@ export function useNow(everyMs = 60_000): number {
 }
 
 /** One skill's understanding as a bar: filled to understanding/10 in the ramp color, a tick at the known line (6),
- *  dimmed with a dashed sky outline when recall has fallen below the review line, a hatched empty track when locked. */
+ *  dimmed with a dashed sky outline when recall has fallen below the review line. (No locked look since 2026-12-21: a skill
+ *  that builds on unlearned prerequisites can be started anytime.) */
 export function UnderstandingBar({
 	skill,
 	now,
@@ -51,7 +52,6 @@ export function UnderstandingBar({
 }) {
 	const color = understandingColor(skill.understanding);
 	const due = isDue(skill, now);
-	const locked = !skill.learned && skill.missing.length > 0;
 	return (
 		<span
 			role="meter"
@@ -64,9 +64,6 @@ export function UnderstandingBar({
 			className={cn("relative mt-1.5 block h-1.5 w-full rounded-full bg-border/50", className)}
 			style={{
 				...(due ? { backgroundColor: `color-mix(in oklab, ${DUE_COLOR} 20%, var(--border))` } : {}),
-				...(locked
-					? { backgroundImage: "repeating-linear-gradient(135deg, var(--border) 0 2px, transparent 2px 5px)", backgroundColor: "transparent" }
-					: {}),
 			}}
 		>
 			{color && (

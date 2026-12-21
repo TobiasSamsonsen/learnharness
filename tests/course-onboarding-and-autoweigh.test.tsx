@@ -469,6 +469,7 @@ describe("Course UI polish", () => {
 			reviewBatch: 0,
 			nextUp: [],
 			notExamined: [notExaminedSkill.id],
+			order: { path: { pinned: [], updatedAt: "2026-01-01T00:00:00.000Z" }, mode: "path" as const },
 			contextCheck: [],
 			learning: [],
 			locked: [],

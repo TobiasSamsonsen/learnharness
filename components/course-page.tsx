@@ -13,7 +13,9 @@ import {
 	Loader2Icon,
 	MapIcon,
 	NotebookPenIcon,
+	PinIcon,
 	RefreshCwIcon,
+	RouteIcon,
 	SearchIcon,
 	SettingsIcon,
 	SparklesIcon,
@@ -39,6 +41,7 @@ import {
 	type CourseView,
 	type DueBucket,
 	type LessonMaterial,
+	type OrderMode,
 	type Pace,
 	type PlanNodeStatus,
 	type SkillBand,
@@ -59,6 +62,7 @@ import { LectureNotesRow } from "@/components/lecture-notes-row";
 import { CourseOnboarding, CourseDraftReview } from "@/components/course-onboarding";
 import { CourseSkillSheet } from "@/components/course-skill-sheet";
 import { CourseSettingsSheet } from "@/components/course-settings-sheet";
+import { CoursePathSheet } from "@/components/course-path-sheet";
 import { SKILL_STATUS_TEXT, SKILL_STATUS_TOOLTIP, skillStatusKey } from "@/components/course-labels";
 
 /**
@@ -90,7 +94,7 @@ export const MISSED_SHOWN = 3;
 export function skillStateLabel(skill: Pick<CourseSkillView, "understanding" | "learned" | "known" | "missing">): string {
 	if (skill.known) return `Known · understanding ${skill.understanding}/${MAX_UNDERSTANDING} · lasts ${lastsLabel(skill.understanding)}`;
 	if (skill.learned) return `Learned · understanding ${skill.understanding}/${MAX_UNDERSTANDING} · lasts ${lastsLabel(skill.understanding)}`;
-	if (skill.missing.length > 0) return "Locked";
+	if (skill.missing.length > 0) return `Not started · builds on ${skill.missing.length} not learned yet`;
 	return "Not started";
 }
 
@@ -276,6 +280,38 @@ function ExamCard({
 	);
 }
 
+/** The one My path / Exam priority switch (owner, 2026-12-21: in the Overview's Up next header, always shown). */
+function OrderModeSwitch({ mode, busy, onSetMode }: { mode: OrderMode; busy: boolean; onSetMode: (mode: OrderMode) => void }) {
+	const options: Array<{ id: OrderMode; label: string; title: string }> = [
+		{ id: "path", label: "My path", title: "Your pinned skills first, then the subject you are on" },
+		{ id: "exam", label: "Exam priority", title: "The most examined skills first" },
+	];
+	return (
+		<div role="radiogroup" aria-label="Learning order" data-testid="course-order-mode" className="inline-flex rounded-full border border-border/60 bg-background/70 p-0.5">
+			{options.map((o) => (
+				<button
+					key={o.id}
+					type="button"
+					role="radio"
+					aria-checked={mode === o.id}
+					disabled={busy}
+					title={o.title}
+					data-testid={`course-order-mode-${o.id}`}
+					onClick={() => {
+						if (mode !== o.id) onSetMode(o.id);
+					}}
+					className={cn(
+						"lh-press m3-target inline-flex h-7 items-center rounded-full px-2.5 text-xs font-medium transition-colors disabled:opacity-50",
+						mode === o.id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+					)}
+				>
+					{o.label}
+				</button>
+			))}
+		</div>
+	);
+}
+
 function OverviewTab({
 	data,
 	now,
@@ -284,6 +320,8 @@ function OverviewTab({
 	onRetest,
 	onJumpToSkills,
 	onChanged,
+	onSetMode,
+	onOpenPath,
 }: {
 	data: CoursePayload;
 	now: number;
@@ -292,8 +330,11 @@ function OverviewTab({
 	onRetest: () => void;
 	onJumpToSkills: (opts: { filter?: SkillFilter; band?: SkillBand | null; bucket?: DueBucket | null }) => void;
 	onChanged: () => void;
+	onSetMode: (mode: OrderMode) => void;
+	onOpenPath: () => void;
 }) {
 	const { plan, review, reviewBatch, nextUp, learning, skills } = data;
+	const pinnedCount = skills.filter((s) => s.pinnedIndex !== undefined && !s.learned).length;
 	const byId = useMemo(() => new Map(skills.map((s) => [s.id, s])), [skills]);
 	const doneLessons = plan.doneLessons ?? [];
 	const reviewDone = plan.reviewDue === 0 && plan.reviewDoneToday === true;
@@ -337,6 +378,21 @@ function OverviewTab({
 					<div className="min-w-0 flex-1 space-y-1.5">
 						<div className="flex flex-wrap items-center gap-2">
 							<span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Up next</span>
+							<OrderModeSwitch mode={data.order.mode} busy={busy} onSetMode={onSetMode} />
+							<button type="button" className={BTN} onClick={onOpenPath} data-testid="course-path-open" title="Your learning path: pinned skills and predicted tracks">
+								<RouteIcon className="size-3.5" />
+								Path
+								{pinnedCount > 0 ? (
+									<span className="rounded-full bg-primary/15 px-1.5 text-[10px] tabular-nums text-primary">{pinnedCount}</span>
+								) : data.order.activeTrack && data.order.mode === "path" ? (
+									<span className="max-w-[10rem] truncate text-muted-foreground">· {data.order.activeTrack}</span>
+								) : null}
+							</button>
+							{data.order.auto && (
+								<span className="w-full font-prose text-[11px] text-muted-foreground" data-testid="course-order-auto">
+									Auto: exam in {data.order.auto.daysLeft} {data.order.auto.daysLeft === 1 ? "day" : "days"}, readiness {Math.round(data.order.auto.readiness * 100)}%
+								</span>
+							)}
 							{primaryKind === "review" && (plan.reviewFading ?? 0) > 0 && (
 								<span className="rounded-full border border-[var(--lh-due)]/40 bg-[var(--lh-due)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--lh-due)]" data-testid="course-review-fading">
 									{plan.reviewFading} fading before exam
@@ -361,7 +417,8 @@ function OverviewTab({
 									<RichLine>{topLesson.name}</RichLine>
 								</h2>
 								<p className="font-prose text-sm text-muted-foreground">
-									{plan.lessons.length > 0 ? "Recommended next lesson for today's pace." : "Ready to learn next."}
+									{data.order.mode === "path" && data.order.activeTrack ? <span data-testid="course-active-track">{data.order.activeTrack} · </span> : null}
+									{topLesson.pinnedIndex !== undefined ? "Pinned by you." : plan.lessons.length > 0 ? "Recommended next lesson for today's pace." : "Ready to learn next."}
 								</p>
 							</>
 						)}
@@ -587,6 +644,8 @@ function SkillsTab({
 	onSelectionChange,
 	onStart,
 	onPracticeSet,
+	onTogglePin,
+	onOpenPath,
 }: {
 	data: CoursePayload;
 	now: number;
@@ -595,6 +654,8 @@ function SkillsTab({
 	onSelectionChange: (sel: SkillSelection) => void;
 	onStart: (mode: CourseMode, skillId?: string, pace?: Pace) => void;
 	onPracticeSet: (skillIds: string[]) => void;
+	onTogglePin: (skillId: string) => void;
+	onOpenPath: () => void;
 }) {
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState<SkillFilter>("all");
@@ -646,7 +707,7 @@ function SkillsTab({
 		{ id: "ready", label: "Ready to learn", count: counts.ready },
 		{ id: "learning", label: "Learning", count: counts.learning },
 		{ id: "known", label: "Known", count: counts.known },
-		{ id: "locked", label: "Locked", count: counts.locked },
+		{ id: "locked", label: "Has prereqs", count: counts.locked },
 		...(counts["not-examined"] > 0 ? [{ id: "not-examined" as const, label: "Not examined", count: counts["not-examined"] }] : []),
 		...(counts.check > 0 ? [{ id: "check" as const, label: "From another course", count: counts.check }] : []),
 	];
@@ -734,6 +795,19 @@ function SkillsTab({
 							{choosing ? "Cancel selection" : "Select to practice"}
 						</button>
 					)}
+
+					<button type="button" className={BTN} onClick={onOpenPath} data-testid="skills-path-open" title="Your learning path: pinned skills and predicted tracks">
+						<RouteIcon className="size-3.5" />
+						Path
+						{(() => {
+							const pinned = data.skills.filter((s) => s.pinnedIndex !== undefined && !s.learned).length;
+							return pinned > 0 ? (
+								<span className="rounded-full bg-primary/15 px-1.5 text-[10px] tabular-nums text-primary">{pinned}</span>
+							) : data.order.activeTrack && data.order.mode === "path" ? (
+								<span className="max-w-[8rem] truncate text-muted-foreground">· {data.order.activeTrack}</span>
+							) : null;
+						})()}
+					</button>
 
 					<div className="inline-flex rounded-xl border border-border/50 bg-card/80 p-1" role="group" aria-label="View mode">
 						<button
@@ -858,7 +932,6 @@ function SkillsTab({
 								const isCtx = contextCheckSet.has(s.id);
 								const isDueNow = isDue(s, now) || reviewSet.has(s.id);
 								const statusKey = skillStatusKey(s, { isContextCheck: isCtx, isDue: isDueNow });
-								const locked = !s.learned && s.missing.length > 0;
 								const isChosen = chosen.has(s.id);
 								const accentBorder =
 									statusKey === "due"
@@ -877,7 +950,7 @@ function SkillsTab({
 										data-testid={`skill-${s.id}`}
 										onClick={() => {
 											if (choosing) {
-												if (!locked) toggleChosen(s.id);
+												toggleChosen(s.id);
 											} else {
 												setSelectedSkillId(s.id);
 											}
@@ -889,7 +962,7 @@ function SkillsTab({
 											if (e.key === "Enter" || e.key === " ") {
 												e.preventDefault();
 												if (choosing) {
-													if (!locked) toggleChosen(s.id);
+													toggleChosen(s.id);
 												} else {
 													setSelectedSkillId(s.id);
 												}
@@ -898,7 +971,6 @@ function SkillsTab({
 										className={cn(
 											"group flex cursor-pointer flex-col gap-2 rounded-xl border border-l-[3px] bg-card/90 p-3 transition-colors hover:bg-card",
 											isChosen ? "border-primary/60 border-l-primary bg-primary/10" : cn("border-border/45", accentBorder),
-											choosing && locked && "cursor-not-allowed opacity-50",
 										)}
 									>
 										<div className="flex items-start justify-between gap-2.5">
@@ -937,11 +1009,39 @@ function SkillsTab({
 															{SKILL_STATUS_TEXT[statusKey]}
 														</span>
 														{statusKey !== "not-examined" && <WeightChip skill={s} hideModelLow />}
+														{!s.learned && s.missing.length > 0 && (
+															<span className="text-[10px] text-muted-foreground" data-testid={`builds-on-${s.id}`} title="Builds on unlearned prerequisites — you can still start anytime">
+																Builds on {s.missing.length}
+															</span>
+														)}
+														{s.trackLabel && <span className="max-w-[9rem] truncate text-[10px] text-muted-foreground">· {s.trackLabel}</span>}
 													</div>
 												</div>
 											</div>
 
-											{!choosing && !locked && (
+											{!choosing && (
+											<div className="flex shrink-0 items-center gap-1.5">
+											{!s.learned && (
+												<button
+													type="button"
+													disabled={busy}
+													aria-pressed={s.pinnedIndex !== undefined}
+													aria-label={s.pinnedIndex !== undefined ? `Unpin ${s.name} (#${s.pinnedIndex + 1} in your queue)` : `Queue ${s.name} next`}
+													title={s.pinnedIndex !== undefined ? "Pinned — tap to unpin" : "Queue next"}
+													data-testid={`pin-${s.id}`}
+													onClick={(e) => {
+														e.stopPropagation();
+														onTogglePin(s.id);
+													}}
+													className={cn(
+														"lh-press m3-target inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full border px-2 text-xs font-medium disabled:pointer-events-none disabled:opacity-50",
+														s.pinnedIndex !== undefined ? "border-primary/45 bg-primary/10 text-primary" : "border-border/45 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+													)}
+												>
+													<PinIcon className="size-3.5" />
+													{s.pinnedIndex !== undefined ? `#${s.pinnedIndex + 1}` : null}
+												</button>
+											)}
 												<button
 													type="button"
 													disabled={busy}
@@ -961,6 +1061,7 @@ function SkillsTab({
 												>
 													{isCtx ? "Quick check" : s.learned ? "Practice" : "Learn"}
 												</button>
+											</div>
 											)}
 										</div>
 
@@ -1034,6 +1135,7 @@ function SkillsTab({
 					setSelectedSkillId(null);
 					onStart(mode, skillId, pace);
 				}}
+				onTogglePin={onTogglePin}
 			/>
 		</div>
 	);
@@ -1220,6 +1322,29 @@ export function CourseBody({
 		onTabChange?.(next);
 	};
 
+	// the learning path (2026-12-21): the mode switch, pins and the Path sheet
+	const [pathOpen, setPathOpen] = useState(false);
+	const [pathBusy, setPathBusy] = useState(false);
+	const [pathError, setPathError] = useState<string | null>(null);
+	const patchPath = async (body: Record<string, unknown>) => {
+		setPathBusy(true);
+		setPathError(null);
+		try {
+			const res = await fetch(`/api/courses/${data.course.id}/path`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+			if (!res.ok) setPathError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `request failed (${res.status})`);
+		} catch (err) {
+			setPathError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setPathBusy(false);
+			onChanged?.();
+		}
+	};
+	const onSetMode = (mode: OrderMode) => void patchPath({ mode });
+	const onTogglePin = (skillId: string) => {
+		const pinned = data.order.path.pinned;
+		void patchPath({ pinned: pinned.includes(skillId) ? pinned.filter((id) => id !== skillId) : [...pinned, skillId] });
+	};
+
 	const hasSkills = data.skills.length > 0;
 	const isRedrafting = hasSkills && (data.drafting || data.course.status === "drafting" || Boolean(data.course.draft));
 
@@ -1301,11 +1426,13 @@ export function CourseBody({
 				<OverviewTab
 					data={data}
 					now={now}
-					busy={busy}
+					busy={busy || pathBusy}
 					onStart={(mode, skillId) => onStart(mode, skillId)}
 					onRetest={() => onRetest?.()}
 					onJumpToSkills={jumpToSkills}
 					onChanged={() => onChanged?.()}
+					onSetMode={onSetMode}
+					onOpenPath={() => setPathOpen(true)}
 				/>
 			)}
 
@@ -1318,8 +1445,28 @@ export function CourseBody({
 					onSelectionChange={setSelection}
 					onStart={onStart}
 					onPracticeSet={(ids) => onPracticeSet?.(ids)}
+					onTogglePin={onTogglePin}
+					onOpenPath={() => setPathOpen(true)}
 				/>
 			)}
+
+			{pathError && (
+				<p role="alert" className="font-prose text-xs text-destructive" data-testid="course-path-error">
+					{pathError}
+				</p>
+			)}
+
+			<CoursePathSheet
+				open={pathOpen}
+				data={data}
+				busy={busy || pathBusy}
+				onClose={() => setPathOpen(false)}
+				onChanged={() => onChanged?.()}
+				onLearn={(skillId) => {
+					setPathOpen(false);
+					onStart("learn", skillId);
+				}}
+			/>
 
 			{tab === "materials" && (
 				<div className="space-y-6" data-testid="course-materials-tab">

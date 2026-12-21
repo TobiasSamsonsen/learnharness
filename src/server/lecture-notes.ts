@@ -33,6 +33,19 @@ export function listLectureNotes(courseId: string): LectureNoteListItem[] | null
 	return notes.listNotes(courseId).map((n) => ({ ...n, inkAt: Math.round(notes.inkModifiedAt(courseId, n.id)), read: noteReadStatus(courseId, n.id) }));
 }
 
+/** The picked lecture notes of a course with their digests ("" when not read yet), for the path planner; unknown ids are
+ *  skipped. */
+export function lectureNoteDigests(courseId: string, noteIds: readonly string[]): Array<{ title: string; date: string; topic?: string; digest: string }> {
+	if (!courseExists(courseId)) return [];
+	const out: Array<{ title: string; date: string; topic?: string; digest: string }> = [];
+	for (const id of new Set(noteIds)) {
+		const n = notes.getNote(courseId, id);
+		if (!n) continue;
+		out.push({ title: noteLabel(n), date: n.date, ...(n.topic ? { topic: n.topic } : {}), digest: cutDigest(notes.readDigest(courseId, id)?.text ?? "") });
+	}
+	return out;
+}
+
 export function createLectureNote(courseId: string, input: NoteInput): LectureNote | null {
 	if (!courseExists(courseId)) return null;
 	return notes.createNote(courseId, input);

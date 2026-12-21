@@ -312,6 +312,21 @@ function recentSolvedBlock(recentSolved: readonly RecentSolvedForPrompt[]): stri
 	];
 }
 
+/** A prerequisite of the session's skill that the learner has not learned in LearnHarness yet. */
+export interface UnlearnedPrereq {
+	id: string;
+	name: string;
+	statement: string;
+}
+
+/** The jumped-ahead block (owner plan, 2026-12-21): probe the prerequisites briefly, backfill only real gaps. */
+function unlearnedPrereqBlock(prereqs: readonly UnlearnedPrereq[]): string[] {
+	return [
+		"The learner jumped ahead to this skill (for example, following a university lecture) without having completed these prerequisites in LearnHarness yet. Do not assume they lack them and do not lecture them from scratch — probe briefly during setup or the first check, and backfill only the concrete gaps that surface.",
+		...prereqs.map((p) => `  - ${p.name} (${p.id}): ${p.statement}`),
+	];
+}
+
 export function coursePromptSection(
 	mode: CourseMode,
 	courseTitle: string,
@@ -321,6 +336,8 @@ export function coursePromptSection(
 	recentSolved: readonly RecentSolvedForPrompt[] = [],
 	/** The skill's vocabulary block (WP5, core/coverage-ledger.ts vocabularySection); absent or "" adds nothing. */
 	vocabulary?: string,
+	/** Learn and practice (2026-12-21, no hard locks): the target skills' direct prerequisites not learned yet. */
+	unlearnedPrereqs: readonly UnlearnedPrereq[] = [],
 ): string {
 	const body: string[] = [];
 	if (mode === "learn") {
@@ -334,7 +351,7 @@ export function coursePromptSection(
 			`OPENER: when the context lists prerequisite skills the learner has already learned, open the teaching (after the plan is approved, before the first step) with one or two SHORT questions on them, each posed with \`explain\` and type "recall" and \`skill\` set to that skill's id: a fresh case, written by the learner, no hint. They are retrieval practice on earlier skills, and a separate grader rates them when the lesson finishes, so a good answer strengthens that skill's memory and a miss brings its review forward. React to the answer briefly (what was right, the one thing missed) and go on; never turn an opener into a lesson. When the context lists no learned prerequisite, there is no opener.`,
 			`FINISHING: a lesson ends with ONE final problem, posed with \`explain\` and type "final". Pose it when the plan is taught, or at once when the learner asks to finish. It is a fresh case that takes the whole skill as its statement says, at the level the course's past exams ask when the sources hold any. It is unaided: give no hint, no method reminder and no partial answer in its lead, and none while it is open. Its statement may print what the past exams print for that kind of problem: reference formulas and the problem's own givens. It never prints a partial result, a method choice or a hint. Pace never removes it, but a faster pace makes it smaller.`,
 			`After the answer, say what was right and wrong, then call \`${FINISH_LESSON_TOOL}\`. A separate grader rates the final problem. Small slips alone (a plus/minus sign, a dropped or miscopied constant, an arithmetic or copying error) with the method right do not fail it: name each slip to the learner as a slip, say the method was right, name the slips in the finish summary too, and call \`${FINISH_LESSON_TOOL}\`. If it was not solved (or the learner did not know), the lesson is not finished: write the repair in a \`send_to_user\` message, then pose a NEW final problem at once on a different case of the same size (never the one you just explained), with an unaided lead; no check question comes in between. Never pose a question after a finish that went through.`,
-			"A finish that goes through logs the lesson and makes the skill learned at the grader's rating, which unlocks the skills that build on it; spaced practice and review make it known later.",
+			"A finish that goes through logs the lesson and makes the skill learned at the grader's rating, and credits any prerequisites not learned yet; spaced practice and review make it known later.",
 		);
 	} else if (mode === "placement") {
 		if (retest) {
@@ -378,6 +395,7 @@ export function coursePromptSection(
 		}
 	}
 	if (mode === "practice" || mode === "review") body.push(...missedBlock(missed), ...recentSolvedBlock(recentSolved));
+	if ((mode === "learn" || mode === "practice") && unlearnedPrereqs.length > 0) body.push("", ...unlearnedPrereqBlock(unlearnedPrereqs));
 	if (vocabulary) body.push("", vocabulary);
 	return `<course>\n${body.filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n").trim()}\n</course>`;
 }
