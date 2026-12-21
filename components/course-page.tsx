@@ -301,7 +301,7 @@ function OrderModeSwitch({ mode, busy, onSetMode }: { mode: OrderMode; busy: boo
 						if (mode !== o.id) onSetMode(o.id);
 					}}
 					className={cn(
-						"lh-press m3-target inline-flex h-7 items-center rounded-full px-2.5 text-xs font-medium transition-colors disabled:opacity-50",
+						"lh-press m3-target inline-flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors disabled:opacity-50",
 						mode === o.id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-accent hover:text-foreground",
 					)}
 				>
@@ -375,7 +375,8 @@ function OverviewTab({
 			{/* Zone 1: Hero "Up next" card */}
 			<section className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.06] via-card to-card p-4 sm:p-5" data-testid="course-next-up">
 				<div className="flex flex-wrap items-start justify-between gap-4">
-					<div className="min-w-0 flex-1 space-y-1.5">
+					{/* min width: on a narrow phone the CTA wraps below instead of covering the mode switch */}
+					<div className="min-w-[16rem] flex-1 space-y-1.5">
 						<div className="flex flex-wrap items-center gap-2">
 							<span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Up next</span>
 							<OrderModeSwitch mode={data.order.mode} busy={busy} onSetMode={onSetMode} />

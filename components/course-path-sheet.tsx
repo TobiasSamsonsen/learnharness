@@ -325,18 +325,19 @@ export function CoursePathSheet({
 												dropOn(id);
 											}}
 											className={cn(
-												"flex items-center gap-2 rounded-xl border border-border/45 bg-background/60 px-2.5 py-1.5",
+												"flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-border/45 bg-background/60 px-2.5 py-1.5",
 												finePointer && "cursor-grab",
 												dragId === id && "opacity-50",
 											)}
 										>
 											<span className="w-5 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground">{i + 1}</span>
-											<span className="min-w-0 flex-1">
+											<span className="min-w-[10rem] flex-1">
 												<span className="line-clamp-2 font-prose text-sm text-foreground">
 													<RichLine>{s.name}</RichLine>
 												</span>
-												{s.missing.length > 0 && <span className="text-[10px] text-muted-foreground">Builds on {s.missing.length}</span>}
+												{s.missing.length > 0 && <span className="block whitespace-nowrap text-[10px] text-muted-foreground">Builds on {s.missing.length}</span>}
 											</span>
+											<span className="ml-auto flex shrink-0 items-center gap-1">
 											<button type="button" aria-label={`Move ${s.name} up`} disabled={disabled || i === 0} onClick={() => move(id, -1)} className={ICON_BTN} data-testid={`path-up-${id}`}>
 												<ArrowUpIcon className="size-4" />
 											</button>
@@ -356,6 +357,7 @@ export function CoursePathSheet({
 											<button type="button" disabled={disabled} onClick={() => onLearn(id)} className={BTN} data-testid={`path-learn-${id}`}>
 												Learn
 											</button>
+											</span>
 										</li>
 									);
 								})}
