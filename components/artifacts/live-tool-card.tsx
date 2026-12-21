@@ -55,8 +55,8 @@ export function LiveToolCard({ part }: ArtifactPartProps) {
 				<TranscriptChevron />
 			</TranscriptSummary>
 			<div className="mt-2 rounded-xl border bg-card p-3 text-xs">
-				<div className="mb-1 font-medium uppercase tracking-wide text-muted-foreground">Input (streaming)</div>
-				<pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed">
+				<div className="mb-1 font-medium lh-label text-muted-foreground">Input (streaming)</div>
+				<pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-xs leading-relaxed">
 					{hasInput ? JSON.stringify(p.input, null, 2) : "…"}
 				</pre>
 			</div>

@@ -118,7 +118,7 @@ function ToolCallTrace({ part: p, tool, arg }: { part: ToolCallPart; tool: strin
 			onKeyDown={event => toolTraceKey(event, hasReadImage)}
 		>
 			<TranscriptSummary aria-keyshortcuts={shortcuts || undefined}>
-				<span className={`font-medium uppercase tracking-wide ${failed ? "text-error" : ""}`}>
+				<span className={`font-medium lh-label ${failed ? "text-error" : ""}`}>
 					{tool}
 				</span>
 				{arg && <span className="truncate">{arg}</span>}
@@ -129,7 +129,7 @@ function ToolCallTrace({ part: p, tool, arg }: { part: ToolCallPart; tool: strin
 					{p.input != null && <ToolPayload kind="Input">{JSON.stringify(p.input, null, 2)}</ToolPayload>}
 					{typeof p.errorText === "string" ? (
 						<div className="min-w-0">
-							<div className="mb-1 font-medium uppercase tracking-wide text-error">Error</div>
+							<div className="mb-1 font-medium lh-label text-error">Error</div>
 							<ToolPayload kind="Error">{p.errorText}</ToolPayload>
 						</div>
 					) : out != null ? <ToolPayload kind="Output">{out}</ToolPayload> : null}
@@ -147,6 +147,6 @@ function ToolPayload({ kind, children }: { kind: "Input" | "Output" | "Error"; c
 		aria-keyshortcuts="ArrowLeft ArrowRight"
 		areaClassName={`lh-tool-payload min-w-0 flex-none overflow-hidden ${kind === "Input" ? "max-h-32" : "max-h-64"}`}
 		className={`select-text outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring ${kind === "Error" ? "text-error" : "text-(--lh-transcript-quiet)"}`}>
-		<pre className="whitespace-pre-wrap wrap-anywhere p-1.5 font-mono text-[11px] leading-relaxed">{children}</pre>
+		<pre className="whitespace-pre-wrap wrap-anywhere p-1.5 font-mono text-xs leading-relaxed">{children}</pre>
 	</OverlayScrollArea>;
 }

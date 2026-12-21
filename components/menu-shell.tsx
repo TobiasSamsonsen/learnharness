@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { isCoarsePointer } from "./enter-submits.ts";
 import { INTERACTION_LAYER_Z_BASE } from "./host-dialog";
 import { InteractionLayerOwner, useInteractionLayer, useInteractionLayers, type CloseOutcome, type CloseReason } from "./interaction-layers";
+import { useExitGhost } from "./ui/exit-ghost";
 
 /**
  * THE shared menu shell (menu standardization, fix wave chunk B): one
@@ -119,6 +120,7 @@ export function MenuShell({
 	const menuRef = useRef<HTMLDivElement>(null);
 	const placed = useAnchoredPlacement({ root: menuRef, content: fitViewport ? menuRef : undefined, anchorRef, anchorTestid, getAnchorRect, preferredSide, align });
 	const focusedOnceRef = useRef(false);
+	useExitGhost(menuRef);
 	const controller = useInteractionLayers();
 	const anchor = () => {
 		if (anchorRef) return anchorRef.current;
@@ -207,6 +209,7 @@ export function MenuShell({
 				id={menuId} role={menuLabel === undefined ? undefined : "menu"} aria-label={menuLabel}
 				data-testid={testid}
 				data-lh-menu=""
+				data-lh-menu-panel=""
 				data-lh-menu-options={highlightOptions ? "" : undefined}
 				style={{ position: "fixed", left: 0, top: 0, visibility: "hidden" }}
 				className={menuClass}
@@ -222,6 +225,7 @@ export function MenuShell({
 			id={menuId} role={menuLabel === undefined ? undefined : "menu"} aria-label={menuLabel}
 			data-testid={testid}
 			data-lh-menu=""
+				data-lh-menu-panel=""
 			data-lh-menu-options={highlightOptions ? "" : undefined}
 			tabIndex={-1}
 			onKeyDown={onBodyKeyDown}

@@ -50,11 +50,11 @@ export function LessonResultView({
 	return (
 		<div data-testid="lesson-result" className="my-4 space-y-3 rounded-2xl border border-border/70 bg-card/70 p-4 sm:p-5">
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+				<span className="inline-flex items-center gap-1.5 text-xs font-semibold lh-label text-muted-foreground">
 					{result.learned && <CheckCircle2Icon className="size-3.5 text-success" />}
 					Lesson complete
 				</span>
-				<span className="rounded-full border border-border/70 bg-background/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+				<span className="rounded-full border border-border/70 bg-background/60 px-2 py-0.5 text-xs font-medium text-muted-foreground">
 					{result.learned ? "Learned" : "In progress"}
 				</span>
 			</div>

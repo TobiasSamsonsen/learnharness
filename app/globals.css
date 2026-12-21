@@ -31,6 +31,14 @@
 	outline: none;
 }
 
+/* The keyboard ring (owner, 2026-12-22): only while the learner moves with Tab. components/keyboard-nav-mark.tsx sets
+   data-nav on <html> at a Tab press and clears it at any pointer press, so the law above keeps its point: a clicked
+   control never lights up on a later key press. Text fields show their own border. */
+html[data-nav="keyboard"] :is(a, button, summary, [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="option"], [role="menuitem"], [role="slider"], input[type="range"], input[type="checkbox"]):focus-visible {
+	outline: 2.5px solid var(--m3-primary-text);
+	outline-offset: 2px;
+}
+
 /* Dropdown option feedback matches the session-list row: an immediate
    accent fill on hover or keyboard focus, never a color fade. MenuShell
    marks option panels, while the two bespoke file menus use menuitem roles.
@@ -56,7 +64,7 @@
    inline variables on <html> (app/layout.tsx first paint, then the
    appearance provider), so these literals are the Default theme's —
    themeVars(DEFAULT_THEME) in src/core/themes.ts (the warm palette above;
-   its brass primary rides on the theme's `chrome`); tests/themes.test.ts
+   its brass primary rides on the theme's `chrome`); tests/theme-agreement.test.ts
    pins the two equal. */
 :root,
 .dark {
@@ -73,16 +81,16 @@
 	--foreground: #ece5da;
 	--card: #1d1916;
 	--card-foreground: #ece5da;
-	--popover: #1d1916;
+	--popover: #25211e;
 	--popover-foreground: #ece5da;
 	--primary: #e0b45a;
 	--primary-foreground: #1a1410;
-	--lh-skill: #e0b45a;
-	--secondary: #1d1916;
+	--lh-skill: var(--m3-primary-text);
+	--secondary: #302c28;
 	--secondary-foreground: #ece5da;
-	--muted: #1d1916;
+	--muted: #25211e;
 	--muted-foreground: #a1978a;
-	--accent: #2b2724;
+	--accent: #302c28;
 	--accent-foreground: #ece5da;
 	--destructive: #ff6467;
 	--border: #4a433b;
@@ -91,12 +99,48 @@
 	/* The theme accent (rings, toggles, the selected theme card). The
 	   shadcn --accent above is the HOVER surface, not this. */
 	--lh-accent: #e0b45a;
+	/* The Material 3 roles of the Default theme (src/core/color-roles.ts works them out for every theme;
+	   tests/theme-agreement.test.ts pins these literals to it). */
+	--m3-surface: #151210;
+	--m3-surface-container-low: #1d1916;
+	--m3-surface-container: #25211e;
+	--m3-surface-container-high: #302c28;
+	--m3-surface-container-highest: #3b3632;
+	--m3-on-surface: #ece5da;
+	--m3-on-surface-variant: #a1978a;
+	--m3-outline: #4a433b;
+	--m3-outline-variant: #332d28;
+	--m3-primary: #e0b45a;
+	--m3-on-primary: #1a1410;
+	--m3-primary-container: #4f3906;
+	--m3-on-primary-container: #fee1a9;
+	--m3-primary-text: #e0b45a;
+	--m3-practice: #f4a988;
+	--m3-on-practice: #280d02;
+	--m3-practice-container: #5b301c;
+	--m3-on-practice-container: #feddce;
+	--m3-practice-text: #f4a988;
+	--m3-review: #7dc7f7;
+	--m3-on-review: #001828;
+	--m3-review-container: #10425d;
+	--m3-on-review-container: #cce9fe;
+	--m3-review-text: #7dc7f7;
+	--m3-success: #22c55e;
+	--m3-on-success: #031c09;
+	--m3-success-container: #1f4728;
+	--m3-on-success-container: #baf6c5;
+	--m3-success-text: #22c55e;
+	--m3-error: #ff6467;
+	--m3-on-error: #290b0b;
+	--m3-error-container: #5d2d2c;
+	--m3-on-error-container: #fddbd9;
+	--m3-error-text: #ff6467;
 	/* The strong line ink: plan-map outlines, callout borders, the LH mark. */
 	--lh-line-strong: #ece5da;
 	/* Skill understanding ramp (owner, 2026-11-09: color on the course page): steps 1-10 are the 0-10 understanding scale,
 	   orange (just started) through brass to green (known = 6 and up). Lightness rises monotonically with the step (OKLCH L .66 to .78, chroma .15, hue 38 to 150) and each step is at least 3:1 on the raised #1D1916 (dataviz validator, dark mode). Color
 	   never stands alone: the number and the word sit beside every bar. --lh-due marks a skill whose recall fell below
-	   90% (sky, apart from the ramp). Same in every theme. */
+	   90% (sky, apart from the ramp): the theme's review color. The ramp is the same in every theme. */
 	--lh-understanding-1: #dd6d49;
 	--lh-understanding-2: #dd7733;
 	--lh-understanding-3: #da8219;
@@ -107,7 +151,7 @@
 	--lh-understanding-8: #99bf4b;
 	--lh-understanding-9: #82c967;
 	--lh-understanding-10: #67d283;
-	--lh-due: #6fb3e0;
+	--lh-due: var(--m3-review-text);
 	/* Emphasis inks default to the REGULAR TEXT COLOR (owner ruling,
 	   appearance wave 2026-09-26); themes give them their own colors. */
 	--lh-ink-strong: #ece5da;
@@ -159,11 +203,12 @@
 }
 
 @theme inline {
-	/* Chrome/code = JetBrains Mono; sans surfaces follow the reading font
+	/* Code = JetBrains Mono; sans surfaces follow the reading font
 	   (Source Sans 3 by default). The loading-face variables attach in
 	   app/layout.tsx. Keep the sans alias pointed at the RUNTIME prose token,
 	   not the loading face, so font-sans also honors Appearance changes. */
-	--font-ui: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+	/* The interface = Source Sans 3 (owner, 2026-12-22), whatever reading font is picked in Appearance; monospace is code only. */
+	--font-ui: var(--font-sans3), ui-sans-serif, system-ui, sans-serif;
 	--font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
 	--font-sans: var(--font-prose);
 	/* The modular type ladder — each size carries its own line-height.
@@ -177,9 +222,9 @@
 	   their utilities must read the runtime variables, not bake in the
 	   defaults and bypass the Appearance reading-font/serif overrides. The smallest text rung (--text-xs) lives there
 	   too, so a touch screen can raise it. */
-	--text-sm: 12.5px;
+	--text-sm: 14px;
 	--text-sm--line-height: 1.4;
-	--text-base: 14px;
+	--text-base: 15px;
 	--text-base--line-height: 1.45;
 	--text-lg: 16px;
 	--text-lg--line-height: 1.45;
@@ -222,6 +267,35 @@
 	--color-error: var(--lh-error);
 	--color-success: var(--lh-success);
 	--color-warning: var(--lh-warning);
+	/* Material 3 roles (UI overhaul, 2026-12-22): bg-container-high, bg-review-container, text-on-review-container, … */
+	--color-container-low: var(--m3-surface-container-low);
+	--color-container: var(--m3-surface-container);
+	--color-container-high: var(--m3-surface-container-high);
+	--color-container-highest: var(--m3-surface-container-highest);
+	--color-outline-soft: var(--m3-outline-variant);
+	--color-primary-container: var(--m3-primary-container);
+	--color-on-primary-container: var(--m3-on-primary-container);
+	--color-practice: var(--m3-practice);
+	--color-on-practice: var(--m3-on-practice);
+	--color-practice-container: var(--m3-practice-container);
+	--color-on-practice-container: var(--m3-on-practice-container);
+	--color-review: var(--m3-review);
+	--color-on-review: var(--m3-on-review);
+	--color-review-container: var(--m3-review-container);
+	--color-on-review-container: var(--m3-on-review-container);
+	--color-success-container: var(--m3-success-container);
+	--color-on-success-container: var(--m3-on-success-container);
+	--color-error-container: var(--m3-error-container);
+	--color-on-error-container: var(--m3-on-error-container);
+	--color-on-success: var(--m3-on-success);
+	--color-on-error: var(--m3-on-error);
+	/* An accent used as TEXT takes the tone that reads on the page and its cards; fills keep the theme's exact color. */
+	--text-color-primary: var(--m3-primary-text);
+	--text-color-practice: var(--m3-practice-text);
+	--text-color-review: var(--m3-review-text);
+	--text-color-success: var(--m3-success-text);
+	--text-color-error: var(--m3-error-text);
+	--text-color-destructive: var(--m3-error-text);
 }
 
 @layer base {
@@ -287,8 +361,12 @@
 	font-family: var(--font-ui);
 	font-size: 0.875rem;
 	line-height: 1.25rem;
-	font-weight: 500;
-	letter-spacing: 0.00625rem;
+	font-weight: 600;
+	letter-spacing: 0;
+}
+/* A small heading over a block ("Problem", "Hint 2"): sentence case. The words come from many places, some in lower case. */
+.lh-label::first-letter {
+	text-transform: uppercase;
 }
 .m3-button {
 	height: 2.5rem;
@@ -310,15 +388,15 @@
 	border-radius: 0.5rem;
 }
 
-/* The learner's band: the user message and "YOUR THINKING" share one
-   geometry (3ch rail inset, 14px gap, square edges), and their text wraps
-   long URLs and paths instead of running past the band. */
+/* The learner's block: the user message and "Your thinking" share one shape, a soft tinted rounded surface (owner,
+   2026-12-22: no colored bar beside text), and their text wraps long URLs and paths instead of running past it. */
 .lh-learner-band {
 	/* No margin of its own: the transcript flow owns the seams (one spacing rhythm, upstream #1535). */
 	width: 100%;
 	min-width: 0;
-	border-left: calc(3ch - 14px) solid color-mix(in oklab, var(--muted-foreground) 30%, transparent);
-	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 4) calc(var(--spacing) * 1) 14px;
+	border-radius: var(--radius-lgi);
+	background: var(--m3-surface-container);
+	padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
 	font-family: var(--font-ui);
 	font-size: var(--text-xs);
 }
@@ -520,11 +598,11 @@ html.lh-native-ink body > *:not([data-testid="sketch-view"]) {
 /* Reasoning also renders host Markdown without an lh-prose wrapper. */
 blockquote[data-streamdown="blockquote"],
 .lh-prose.cm-content [data-lh-md-quote] {
-	@apply border-l-4 text-muted-foreground italic;
-	border-left-color: var(--border);
+	@apply rounded-xl text-muted-foreground;
+	background: var(--m3-surface-container);
 	--lh-md-quote-inset: calc(var(--spacing) * 4);
 }
-blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset); }
+blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var(--lh-md-quote-inset); }
 /* Same spacing scale as Streamdown's mb-2 / my-4 / mt-6. In an editable
    source, the existing blank row supplies the gap and remains caret-reachable. */
 .lh-prose :where([data-lh-md-gap="after-heading"]) { line-height: calc(var(--spacing) * 2); }
@@ -612,7 +690,72 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 }
 
 .dock-variant {
-	animation: dock-variant-in 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	animation: dock-variant-in var(--lh-spring-spatial-fast-duration) var(--lh-spring-effects);
+}
+
+/* Overlays (Material 3): one look and one motion for every dialog, sheet, menu and popover. HostDialog, ui/sheet.tsx,
+   MenuShell and AnchoredPopover set the attributes; the callers' own box classes only size and pad. A closing overlay
+   leaves an inert copy that plays the way out (components/ui/exit-ghost.ts). Unlayered, so it beats those classes. */
+[data-lh-scrim] {
+	background-color: color-mix(in srgb, #000 58%, transparent);
+	backdrop-filter: none;
+}
+[data-lh-dialog] {
+	border-width: 0;
+	background-color: var(--m3-surface-container-low);
+	box-shadow: 0 12px 40px rgb(0 0 0 / 0.36);
+}
+[data-lh-dialog]:not(.lh-fullscreen-phone) {
+	border-radius: var(--radius-xxl);
+}
+@media (width >= 64rem) {
+	[data-lh-dialog].lh-fullscreen-phone {
+		border-radius: var(--radius-xxl);
+	}
+}
+[data-lh-sheet] {
+	box-shadow: 0 12px 40px rgb(0 0 0 / 0.36);
+}
+[data-lh-menu-panel] {
+	border-width: 0;
+	border-radius: var(--radius-xl);
+	background-color: var(--m3-surface-container);
+	box-shadow: 0 4px 20px rgb(0 0 0 / 0.32), 0 0 0 1px color-mix(in srgb, var(--m3-outline) 45%, transparent);
+	transform-origin: top;
+}
+[data-lh-menu-panel][data-lh-menu-options] button {
+	border-radius: var(--radius-lg);
+}
+@keyframes lh-fade-in { from { opacity: 0; } }
+@keyframes lh-fade-out { to { opacity: 0; } }
+@keyframes lh-dialog-in { from { opacity: 0; transform: translateY(18px) scale(0.95); } }
+@keyframes lh-dialog-out { to { opacity: 0; transform: scale(0.97); } }
+@keyframes lh-sheet-up { from { transform: translateY(100%); } }
+@keyframes lh-sheet-down { to { transform: translateY(100%); } }
+@keyframes lh-side-in { from { transform: translateX(100%); } }
+@keyframes lh-side-out { to { transform: translateX(100%); } }
+@keyframes lh-menu-in { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
+[data-lh-scrim] { animation: lh-fade-in var(--lh-spring-effects-slow-duration) var(--lh-spring-effects-slow); }
+[data-lh-dialog] { animation: lh-dialog-in var(--lh-spring-spatial-duration) var(--lh-spring-spatial); }
+[data-lh-sheet] { animation: lh-sheet-up 420ms cubic-bezier(0.05, 0.7, 0.1, 1); }
+[data-lh-menu-panel] { animation: lh-menu-in var(--lh-spring-effects-duration) var(--lh-spring-effects); }
+[data-lh-ghost] [data-lh-scrim], [data-lh-ghost][data-lh-scrim] { animation: lh-fade-out 200ms ease-in forwards; }
+[data-lh-ghost] [data-lh-dialog] { animation: lh-dialog-out 200ms ease-in forwards; }
+[data-lh-ghost] [data-lh-sheet] { animation: lh-sheet-down 200ms cubic-bezier(0.3, 0, 0.8, 0.15) forwards; }
+[data-lh-ghost][data-lh-menu-panel] { animation: lh-fade-out var(--lh-spring-effects-fast-duration) ease-in forwards; }
+@media (width >= 40rem) {
+	[data-lh-sheet] { animation-name: lh-side-in; }
+	[data-lh-ghost] [data-lh-sheet] { animation-name: lh-side-out; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dock-variant,
+	[data-lh-scrim],
+	[data-lh-dialog],
+	[data-lh-sheet],
+	[data-lh-menu-panel] {
+		animation: none;
+	}
 }
 
 /* ============================================================
@@ -1015,30 +1158,6 @@ blockquote[data-streamdown="blockquote"] { padding-left: var(--lh-md-quote-inset
 	}
 }
 
-/* Settings dialog pop (settings-app wave, 2026-09-20): a short fade +
-   2% settle-scale — understated by design, the app's motion taste
-   (200ms sidebar, 150ms here); honors reduced-motion by appearing. */
-@keyframes settings-pop {
-	from {
-		opacity: 0;
-		scale: 0.98;
-	}
-	to {
-		opacity: 1;
-		scale: 1;
-	}
-}
-
-.settings-dialog-pop {
-	animation: settings-pop 150ms ease-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.settings-dialog-pop {
-		animation: none;
-	}
-}
-
 /* Graph chrome fade-in (empty-graph chrome wave, owner 2026-09-25): the
    search + settings controls appear ONCE, as the first nodes land —
    Import Notes always renders (the empty graph's entry point), the other
@@ -1299,22 +1418,10 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
 @theme {
 	--font-prose: var(--font-sans3), ui-sans-serif, system-ui, sans-serif;
 	--font-title: "lh-cmu", serif;
-	/* The smallest text rung lives here, NOT in the inline block above, so a touch screen can raise it (owner, 2026-10-29:
-	   12px on touch only; the 11px floor stays on desktop). Inline tokens are baked into the utilities and cannot be overridden. */
-	--text-xs: 11px;
+	/* The smallest text rung, the same on every screen (UI overhaul, 2026-12-22: Source Sans 3 is small for its size, so 13px
+	   reads like the 11px monospace it replaces, and nothing sits under the 12px floor). */
+	--text-xs: 13px;
 	--text-xs--line-height: 1.4;
-}
-
-@media (pointer: coarse) {
-	:root {
-		--text-xs: 12px;
-	}
-	/* the arbitrary 11px, 10px, and 9px sizes follow the same floor */
-	.text-\[11px\],
-	.text-\[10px\],
-	.text-\[9px\] {
-		font-size: 12px;
-	}
 }
 
 /* Card enter (owner round, 2026-10-05): the transcript cards' one-shot

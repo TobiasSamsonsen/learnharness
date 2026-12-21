@@ -988,7 +988,7 @@ export function AgentSection({
 									disabled={!override}
 									onClick={() => write(null)}
 									title={`Follow ${follows} again`}
-									className="w-14 shrink-0 text-right text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:invisible"
+									className="w-14 shrink-0 text-right text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:invisible"
 								>
 									Use slot
 								</button>

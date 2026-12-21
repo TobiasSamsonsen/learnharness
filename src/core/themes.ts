@@ -12,6 +12,7 @@
  * combination).
  */
 
+import { deriveRoles } from "./color-roles.ts";
 import type { AppearanceSettings } from "./settings.ts";
 
 /** The variant on screen: the `dark`/`light` class on <html>. */
@@ -67,8 +68,8 @@ export interface ThemeFile {
 	colors: ThemeColors;
 }
 
-/** What a theme sets beyond the twelve colors (fork): the primary buttons' fill and its text. Absent = upstream's rule
- *  (primary is the theme's text color on its background). Only the Default theme carries it: its brass primary. */
+/** What a theme sets beyond the twelve colors (fork): the primary buttons' fill and its text. Absent = the theme's own
+ *  accent, with a text color that reads on it (owner, 2026-12-22). Only the Default theme carries it: its brass primary. */
 export interface ThemeChrome {
 	primary: string;
 	primaryForeground: string;
@@ -256,29 +257,30 @@ export function shiftHex(hex: string, add: number): string {
 	return `#${n.map((c) => Math.min(255, Math.max(0, c + add)).toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** The hover surface sits one step off `surface`: lighter on dark,
- *  darker on light (#1c1c1c → #2a2a2a, the original hand-picked hover). */
-const HOVER_STEP = 14;
-
-/** THE adapter: 12 theme colors → the CSS variables set on <html>.
- *  `--accent` stays the shadcn HOVER surface (derived from `surface`, so
- *  hovers never turn the highlight color); the theme's accent is
- *  `--lh-accent` (ring, toggles, the selected theme card). */
+/** THE adapter: 12 theme colors → the CSS variables set on <html>: the
+ *  Material 3 roles (color-roles.ts) and the older names mapped onto them, so
+ *  plugins and every existing class keep working. `--accent` stays the shadcn
+ *  HOVER surface (the high container, so hovers never turn the highlight
+ *  color); the theme's accent is `--lh-accent` and, since 2026-12-22, the
+ *  primary buttons in every theme. */
 export function themeVars(c: ThemeColors, mode: ThemeMode, chrome?: ThemeChrome): Record<string, string> {
+	const m3 = deriveRoles(c, mode, chrome);
+	const role = (name: string): string => m3[`--m3-${name}`]!;
 	return {
+		...m3,
 		"--background": c.background,
 		"--foreground": c.text,
 		"--card": c.surface,
 		"--card-foreground": c.text,
-		"--popover": c.surface,
+		"--popover": role("surface-container"),
 		"--popover-foreground": c.text,
-		"--primary": chrome?.primary ?? c.text,
-		"--primary-foreground": chrome?.primaryForeground ?? c.background,
-		"--secondary": c.surface,
+		"--primary": role("primary"),
+		"--primary-foreground": role("on-primary"),
+		"--secondary": role("surface-container-high"),
 		"--secondary-foreground": c.text,
-		"--muted": c.surface,
-		"--muted-foreground": c.textMuted,
-		"--accent": shiftHex(c.surface, mode === "dark" ? HOVER_STEP : -HOVER_STEP),
+		"--muted": role("surface-container"),
+		"--muted-foreground": role("on-surface-variant"),
+		"--accent": role("surface-container-high"),
 		"--accent-foreground": c.text,
 		"--destructive": c.error,
 		"--border": c.border,

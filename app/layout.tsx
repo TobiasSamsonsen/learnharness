@@ -11,6 +11,7 @@ import UpdateBanner from "@/components/update-banner";
 import AndroidUpdateCard from "@/components/android-update-card";
 import UpstreamBanner from "@/components/upstream-banner";
 import { PluginsProvider } from "@/components/plugins";
+import { KeyboardNavMark } from "@/components/keyboard-nav-mark";
 import { readThemeBoot } from "@/src/server";
 
 // Chrome = JetBrains Mono, teaching prose = Source Sans 3, titles = CMU
@@ -48,6 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 			suppressHydrationWarning
 		>
 			<body className="min-h-dvh antialiased">
+			<KeyboardNavMark />
 			{/* The notification channel rides OUTSIDE everything: sidebar, dock,
 				 and pages all subscribe as the polls retire (push S3, 2026-10-02). */}
 			<ServerEventsProvider>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckIcon, CircleDashedIcon, ExternalLinkIcon, PinIcon, XIcon } from "lucide-react";
+import { CheckIcon, CircleDashedIcon, ExternalLinkIcon, PinIcon } from "lucide-react";
 import { MAX_UNDERSTANDING, PACES, lastsLabel, retrievability, type CourseMode, type CourseSkillView, type Pace } from "@/src/core";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { useInteractionLayer } from "@/components/interaction-layers";
@@ -10,6 +10,7 @@ import { RichLine, RichText } from "@/components/rich-text";
 import { UnderstandingBar } from "@/components/skill-visuals";
 import { WeightEditor, WeightNote } from "@/components/exam-plan";
 import { SKILL_STATUS_TEXT, SKILL_STATUS_TOOLTIP, skillStatusKey } from "@/components/course-labels";
+import { Sheet, SheetHeader } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
 /**
@@ -79,31 +80,16 @@ export function CourseSkillSheet({
 	const dueValue = dueShortLocal(skill, now);
 
 	return (
-		<div ref={rootRef} className="fixed inset-0 z-50 flex justify-end bg-background/60 backdrop-blur-[2px] max-sm:items-end" {...backdropDismiss}>
-			<div
-				role="dialog"
-				aria-modal="true"
-				aria-label={skill.name}
-				data-testid="course-skill-sheet"
-				onClick={(e) => e.stopPropagation()}
-				className={cn(
-					"flex h-full w-full flex-col border-border bg-card shadow-2xl",
-					"sm:w-[440px] sm:max-w-[92vw] sm:border-l sm:pt-[var(--lh-safe-top)] sm:pb-[var(--lh-safe-bottom)] sm:pr-[var(--lh-safe-right)]",
-					"max-sm:h-auto max-sm:max-h-[88dvh] max-sm:rounded-t-2xl max-sm:border-t max-sm:pb-[calc(1rem+var(--lh-safe-bottom))]",
-				)}
-			>
-				{/* Drag handle hint on phone */}
-				<div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border sm:hidden" aria-hidden />
+		<Sheet rootRef={rootRef} label={skill.name} testid="course-skill-sheet" backdrop={backdropDismiss}>
 
 				{/* Header */}
-				<div className="flex items-start justify-between gap-3 border-b border-border/60 px-4 py-3.5">
-					<div className="min-w-0 flex-1">
-						<div className="mb-1.5 flex flex-wrap items-center gap-2">
+				<SheetHeader title={<RichLine>{skill.name}</RichLine>} titleClassName="line-clamp-2 font-title text-2xl leading-tight font-bold" onClose={onClose} closeLabel="Close skill details" closeTestid="skill-sheet-close">
+					<div className="mt-2 flex flex-wrap items-center gap-2">
 							<span
 								title={SKILL_STATUS_TOOLTIP[statusKey]}
 								data-testid={`skill-sheet-status-${skill.id}`}
 								className={cn(
-									"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+									"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
 									statusKey === "due"
 										? "border-[var(--lh-due)]/50 bg-[var(--lh-due)]/10 text-[var(--lh-due)]"
 										: statusKey === "known"
@@ -118,23 +104,10 @@ export function CourseSkillSheet({
 								{SKILL_STATUS_TEXT[statusKey]}
 							</span>
 						</div>
-						<h2 className="line-clamp-2 font-prose text-base font-semibold leading-snug text-foreground">
-							<RichLine>{skill.name}</RichLine>
-						</h2>
-					</div>
-					<button
-						type="button"
-						aria-label="Close skill details"
-						data-testid="skill-sheet-close"
-						onClick={onClose}
-						className="m3-icon-button m3-target lh-press -mr-1 -mt-1 inline-flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						<XIcon className="size-4" />
-					</button>
-				</div>
+				</SheetHeader>
 
 				{/* Scrollable body */}
-				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
+				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pt-1 pb-6">
 					{/* Actions + optional pace override */}
 					{/* no hard locks (2026-12-21): every skill can be started */}
 					<div className="space-y-3">
@@ -254,34 +227,34 @@ export function CourseSkillSheet({
 						<div className="rounded-xl border border-border/45 bg-background/50 p-3.5" data-testid={`skill-figures-${skill.id}`}>
 							<div className="grid grid-cols-3 gap-3">
 								<div>
-									<div className="font-mono text-lg leading-none tabular-nums text-foreground">
+									<div className="text-lg leading-none tabular-nums text-foreground">
 										{skill.understanding}/{MAX_UNDERSTANDING}
 									</div>
-									<div className="mt-1 text-[11px] text-muted-foreground">understanding</div>
+									<div className="mt-1 text-xs text-muted-foreground">understanding</div>
 								</div>
 								<div>
-									<div className="font-mono text-lg leading-none tabular-nums" style={recall !== null && recall < 90 ? { color: "var(--lh-due)" } : undefined}>
+									<div className="text-lg leading-none tabular-nums" style={recall !== null && recall < 90 ? { color: "var(--lh-due)" } : undefined}>
 										{recall !== null ? `${recall}%` : "—"}
 									</div>
-									<div className="mt-1 text-[11px] text-muted-foreground">recall</div>
+									<div className="mt-1 text-xs text-muted-foreground">recall</div>
 								</div>
 								<div>
-									<div className="font-mono text-lg leading-none tabular-nums" style={dueValue === "now" ? { color: "var(--lh-due)" } : undefined}>
+									<div className="text-lg leading-none tabular-nums" style={dueValue === "now" ? { color: "var(--lh-due)" } : undefined}>
 										{dueValue}
 									</div>
-									<div className="mt-1 text-[11px] text-muted-foreground">next review</div>
+									<div className="mt-1 text-xs text-muted-foreground">next review</div>
 								</div>
 							</div>
 							<div className="mt-4 space-y-3">
 								<div>
-									<div className="mb-1 flex items-center justify-between font-prose text-[11px] text-muted-foreground">
+									<div className="mb-1 flex items-center justify-between font-prose text-xs text-muted-foreground">
 										<span>Understanding · known at 6/{MAX_UNDERSTANDING}</span>
 									</div>
 									<UnderstandingBar skill={skill} now={now} className="mt-0" />
 								</div>
 								{recall !== null && (
 									<div>
-										<div className="mb-1 flex items-center justify-between font-prose text-[11px] text-muted-foreground">
+										<div className="mb-1 flex items-center justify-between font-prose text-xs text-muted-foreground">
 											<span>Recall · review below 90%</span>
 										</div>
 										<span role="meter" aria-label="Recall" aria-valuemin={0} aria-valuemax={100} aria-valuenow={recall} className="relative block h-1.5 rounded-full bg-border/50">
@@ -300,7 +273,7 @@ export function CourseSkillSheet({
 
 					{/* Full statement */}
 					<div className="space-y-1.5">
-						<h3 className="text-[13px] font-medium text-muted-foreground">What you need to do</h3>
+						<h3 className="text-sm font-medium text-muted-foreground">What you need to do</h3>
 						<div className={cn("font-prose text-sm leading-relaxed text-foreground", ITEM_TYPE)} data-testid={`skill-statement-${skill.id}`}>
 							<RichText>{skill.statement}</RichText>
 						</div>
@@ -309,7 +282,7 @@ export function CourseSkillSheet({
 					{/* Prerequisites */}
 					{skill.requires.length > 0 && (
 						<div className="space-y-2" data-testid={`skill-needs-${skill.id}`}>
-							<h3 className="text-[13px] font-medium text-muted-foreground">Builds on</h3>
+							<h3 className="text-sm font-medium text-muted-foreground">Builds on</h3>
 							<div className="flex flex-wrap gap-1.5">
 								{skill.requires.map((reqId) => {
 									const req = allSkills.get(reqId);
@@ -348,7 +321,7 @@ export function CourseSkillSheet({
 					{skill.lessonNote && (
 						<div className="space-y-1.5 rounded-xl border border-border/45 bg-background/50 p-3.5">
 							<div className="flex items-center justify-between gap-2">
-								<h3 className="text-[13px] font-medium text-muted-foreground">Last lesson</h3>
+								<h3 className="text-sm font-medium text-muted-foreground">Last lesson</h3>
 								<Link
 									href={`/chat/${skill.lessonNote.chatId}`}
 									className="inline-flex items-center justify-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
@@ -366,7 +339,7 @@ export function CourseSkillSheet({
 					{/* Supporting propositions */}
 					{skill.propositions.length > 0 && (
 						<div className="space-y-2">
-							<h3 className="text-[13px] font-medium text-muted-foreground">
+							<h3 className="text-sm font-medium text-muted-foreground">
 								Key ideas this rests on ({skill.propositions.length})
 							</h3>
 							<ul className="space-y-2">
@@ -381,7 +354,7 @@ export function CourseSkillSheet({
 										{prop.sessions.length > 0 && (
 											<div className="mt-1.5 flex flex-wrap gap-2">
 												{prop.sessions.map((s) => (
-													<Link key={s.id} href={`/chat/${s.id}`} className="text-[11px] text-primary/90 underline-offset-2 hover:underline">
+													<Link key={s.id} href={`/chat/${s.id}`} className="text-xs text-primary/90 underline-offset-2 hover:underline">
 														{s.title}
 													</Link>
 												))}
@@ -393,7 +366,6 @@ export function CourseSkillSheet({
 						</div>
 					)}
 				</div>
-			</div>
-		</div>
+		</Sheet>
 	);
 }

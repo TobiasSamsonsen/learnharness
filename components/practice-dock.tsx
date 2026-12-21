@@ -322,8 +322,8 @@ export function PracticeDock({
 			    markdown + LaTeX rendered, capped by the measured column
 			    (--dock-max-h; the old fixed 40vh cut long problems short). */}
 			<div data-dock-scroll-area="" className="max-h-[var(--dock-max-h,40vh)] overflow-y-auto px-4 pt-3 pb-2">
-				<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Problem</div>
-				<ClarifyWording messageId={messageId} callId={problemCallId} dock className="lh-prose text-[15px]">
+				<div className="mb-1 text-xs font-medium lh-label text-muted-foreground">Problem</div>
+				<ClarifyWording messageId={messageId} callId={problemCallId} dock className="lh-prose text-base">
 					<ToolContentResponse>{input.statement}</ToolContentResponse>
 				</ClarifyWording>
 			</div>
@@ -332,7 +332,7 @@ export function PracticeDock({
 				<div className={cn("space-y-1.5 border-t border-border/60 px-4 py-2.5 text-sm", wordingOnly && "hidden")} data-testid="hint-list">
 					{hintCtl.lines.map((line, i) => (
 						<div key={i} className="flex gap-2 text-foreground/80">
-							<span className="shrink-0 pt-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Hint {i + 1}</span>
+							<span className="shrink-0 pt-0.5 text-xs font-medium lh-label text-muted-foreground">Hint {i + 1}</span>
 							<div className="min-w-0 flex-1">
 								<ToolContentResponse>{line.text}</ToolContentResponse>
 							</div>
@@ -354,8 +354,8 @@ export function PracticeDock({
 				data-testid="practice-thinking-field"
 				className={cn("m-1.5 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50", wordingOnly && "hidden")}
 			>
-				<div className="flex items-center gap-2 px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-					<span>YOUR THINKING</span>
+				<div className="flex items-center gap-2 px-2.5 pt-2 text-xs font-medium lh-label text-muted-foreground">
+					<span>Your thinking</span>
 					{codeOffered && (
 						<button
 							type="button"
@@ -483,7 +483,7 @@ export function PracticeDock({
 									disabled={compactionRunning}
 									onClick={() => send({ dontKnow: true })}
 									data-testid="practice-dont-know"
-									className="lh-touch h-10 min-w-0 flex-[1.8] truncate rounded-[6px] border border-dashed border-border/70 bg-transparent px-0 text-[11px] tracking-tighter text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+									className="lh-touch h-10 min-w-0 flex-[1.8] truncate rounded-[6px] border border-dashed border-border/70 bg-transparent px-0 text-xs tracking-tighter text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
 								>
 									I don't know
 								</button>

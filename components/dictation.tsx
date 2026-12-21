@@ -1318,7 +1318,7 @@ export function DictationBar({ dictation, compact = false, disabled = false }: {
 		<div className="flex w-full min-w-0 items-center gap-2" data-testid="dictation-bar">
 			<span className="size-1.5 shrink-0 animate-pulse rounded-full bg-destructive" aria-hidden />
 			{dictation.online && (
-				<span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground" data-testid="dictation-online" title="This run uses Google's online recognizer: audio leaves the device">
+				<span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium lh-label text-muted-foreground" data-testid="dictation-online" title="This run uses Google's online recognizer: audio leaves the device">
 					Online
 				</span>
 			)}

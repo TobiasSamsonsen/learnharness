@@ -55,11 +55,11 @@ the key.
 | Key | Where it shows |
 |---|---|
 | `background` | Page background |
-| `surface` | Cards, popovers, inputs; hover states derive from it |
+| `surface` | Cards and inputs; menus, hovers and buttons step up from it towards the text color |
 | `border` | Borders and input outlines |
 | `text` | Body text |
-| `textMuted` | Secondary text and hints |
-| `accent` | Focus rings, toggles, the selected theme card |
+| `textMuted` | Secondary text and hints (lightened or darkened if it would fall under 4.5:1 contrast) |
+| `accent` | Main buttons, the selected tab, progress, toggles, focus rings. The app also makes a soft tint of it, and moves its lightness where text would be hard to read |
 | `bold` | **Bold** text in lessons |
 | `italic` | *Italic* text in lessons |
 | `code` | Inline `code` in lessons |

@@ -35,7 +35,7 @@ export function WeightChip({ skill, hideModelLow = false }: { skill: Pick<Course
 			data-testid={`weight-chip-${skill.id}`}
 			title={`${priorityLabel(skill.weight)}: ${priorityHint(skill.weight)}`}
 			className={cn(
-				"rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none",
+				"rounded-full border px-2 py-0.5 text-xs font-medium leading-none",
 				skill.weight === 3
 					? "border-primary/40 bg-primary/10 text-primary"
 					: skill.weight === 2
@@ -55,9 +55,9 @@ export function WeightEditor({ skill }: { skill: Pick<CourseSkillView, "id" | "w
 	return (
 		<div className="space-y-2" data-testid={`weight-editor-${skill.id}`}>
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<span className="text-[13px] font-medium text-muted-foreground">Exam priority</span>
+				<span className="text-sm font-medium text-muted-foreground">Exam priority</span>
 				{edit && skill.weightBy === "learner" && (
-					<button type="button" className={cn(BTN, "py-0.5 text-[11px]")} data-testid={`weight-${skill.id}-reset`} onClick={() => edit(skill.id, null)}>
+					<button type="button" className={cn(BTN, "py-0.5 text-xs")} data-testid={`weight-${skill.id}-reset`} onClick={() => edit(skill.id, null)}>
 						Reset
 					</button>
 				)}
@@ -150,7 +150,7 @@ export function ReadinessStrip({ readiness, prominent = false }: { readiness: Re
 		<div className={prominent ? "space-y-2.5" : "space-y-1.5"} data-testid="course-exam-readiness">
 			<div className="flex items-baseline justify-between gap-2">
 				<span className={cn("font-prose text-muted-foreground", prominent ? "text-sm font-medium" : "text-sm")}>Readiness</span>
-				<span className={cn("font-mono leading-none tabular-nums text-foreground", prominent ? "text-3xl font-semibold" : "text-xl")}>{percent}%</span>
+				<span className={cn("leading-none tabular-nums text-foreground", prominent ? "text-3xl font-semibold" : "text-xl")}>{percent}%</span>
 			</div>
 			<span
 				role="meter"
@@ -335,7 +335,7 @@ export function ExamPlanSection(props: ExamPlanSectionProps) {
 					<div className={PAGE_HEAD}>Exam</div>
 					{examDate ? (
 						<div className="flex items-baseline gap-2" data-testid="course-exam-countdown">
-							<span className="font-mono text-4xl font-semibold leading-none">{examCountdown(plan.daysLeft ?? 0)}</span>
+							<span className="tabular-nums text-4xl font-semibold leading-none">{examCountdown(plan.daysLeft ?? 0)}</span>
 							<span className="text-sm text-muted-foreground">{examDateLabel(examDate)}</span>
 						</div>
 					) : (

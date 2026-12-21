@@ -291,7 +291,7 @@ export function CoverageMenuBody({
 			{visibleError && (
 				<span
 					data-testid="ctx-coverage-error"
-					className="text-[11px] leading-snug text-destructive break-words"
+					className="text-xs leading-snug text-destructive break-words"
 				>
 					{visibleError}
 				</span>
@@ -450,7 +450,7 @@ export function CoverageRingGlyph({ fill, running }: { fill: number; running: bo
 export function CoverageRingDetail({ coverage, chunkTokens }: { coverage: SessionCoverage; chunkTokens: number }) {
 	return (
 		<>
-			<div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+			<div className="mb-2 text-xs font-medium lh-label text-muted-foreground">
 				Extraction coverage
 			</div>
 			<div className="flex flex-col gap-1 text-muted-foreground">
@@ -493,7 +493,7 @@ export function CoverageRingDetail({ coverage, chunkTokens }: { coverage: Sessio
 				{!coverage.running && coverage.lastError && (
 					<div
 						data-testid="coverage-ring-error"
-						className="mt-1 border-t pt-1.5 text-[11px] leading-snug text-destructive break-words"
+						className="mt-1 border-t pt-1.5 text-xs leading-snug text-destructive break-words"
 					>
 						{coverage.lastError}
 					</div>

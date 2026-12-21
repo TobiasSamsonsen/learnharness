@@ -131,7 +131,6 @@ export function CourseRow({
 				muted && "opacity-75 hover:opacity-100",
 			)}
 		>
-			{active && <span aria-hidden className="absolute inset-y-2 left-0.5 w-[2.5px] rounded-full bg-primary" />}
 			<button
 				type="button"
 				onClick={onOpen}
@@ -145,19 +144,19 @@ export function CourseRow({
 				className="lh-touch min-w-0 flex-1 px-2.5 py-2 text-left"
 			>
 				<span className="flex items-center justify-between gap-2">
-					<span className="truncate font-prose text-[15px] font-medium leading-snug text-foreground">{course.title}</span>
+					<span className="truncate font-prose text-base font-medium leading-snug text-foreground">{course.title}</span>
 					{meta.due && !muted && (
-						<span className="shrink-0 rounded-full bg-[var(--lh-due)]/15 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-[var(--lh-due)]">
+						<span className="shrink-0 rounded-full bg-[var(--lh-due)]/15 px-1.5 py-0.5 text-xs font-medium leading-none tabular-nums text-[var(--lh-due)]">
 							{meta.due}
 						</span>
 					)}
 				</span>
 				{meta.status !== null ? (
-					<span className={cn("mt-0.5 block truncate text-[11px]", course.status === "error" ? "text-error" : "text-muted-foreground")}>
+					<span className={cn("mt-0.5 block truncate text-xs", course.status === "error" ? "text-error" : "text-muted-foreground")}>
 						{meta.status}
 					</span>
 				) : meta.percent !== null ? (
-					<span className="mt-1 flex items-center gap-2 text-[11px] tabular-nums text-muted-foreground" aria-label={courseMeta(course)}>
+					<span className="mt-1 flex items-center gap-2 text-xs tabular-nums text-muted-foreground" aria-label={courseMeta(course)}>
 						<span className="inline-block h-1 w-14 shrink-0 overflow-hidden rounded-full bg-border/50" aria-hidden>
 							<span
 								className={cn("block h-full rounded-full transition-all", muted ? "bg-muted-foreground/50" : "bg-primary/85")}
@@ -529,11 +528,11 @@ export function CoursesSection({
 							)}
 							<span className="min-w-0 flex-1 truncate">{f.name}</span>
 							{!open && folderDue > 0 && (
-								<span className="shrink-0 rounded-full bg-[var(--lh-due)]/15 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-[var(--lh-due)]">
+								<span className="shrink-0 rounded-full bg-[var(--lh-due)]/15 px-1.5 py-0.5 text-xs font-medium leading-none tabular-nums text-[var(--lh-due)]">
 									{folderDue} due
 								</span>
 							)}
-							<span className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/60">{f.courses.length}</span>
+							<span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground/60">{f.courses.length}</span>
 						</button>
 						<button
 							type="button"
@@ -569,7 +568,7 @@ export function CoursesSection({
 						onClick={toggleAllFolders}
 						{...dropProps("section", null)}
 						className={cn(
-							"m3-target rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground",
+							"m3-target rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground",
 							dropTarget === "section" && "bg-accent text-foreground ring-1 ring-primary/50",
 						)}
 					>
@@ -580,7 +579,7 @@ export function CoursesSection({
 						data-testid="courses-toggle"
 						{...dropProps("section", null)}
 						className={cn(
-							"rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground/75 transition-colors",
+							"rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground/75 transition-colors",
 							dropTarget === "section" && "bg-accent text-foreground ring-1 ring-primary/50",
 						)}
 					>
@@ -625,7 +624,7 @@ export function CoursesSection({
 						>
 							<ArchiveIcon className="size-3.5 shrink-0" />
 							Archived
-							<span className="text-[11px] font-normal tabular-nums text-muted-foreground/60">
+							<span className="text-xs font-normal tabular-nums text-muted-foreground/60">
 								{searching ? archivedMatchCount : archivedCourses.length}
 							</span>
 							{archivedExpanded ? (

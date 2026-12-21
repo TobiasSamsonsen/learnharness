@@ -49,7 +49,7 @@ export function ConfidenceButtons({
 				>
 					<span className="max-w-full truncate leading-none">{level.label}</span>
 					{/* the level's percentage, quiet: the word stays the main thing */}
-					<span aria-hidden className="text-[10px] font-normal leading-none tracking-normal text-muted-foreground/70">
+					<span aria-hidden className="text-xs font-normal leading-none tracking-normal text-muted-foreground/70">
 						{level.stop}%
 					</span>
 				</button>

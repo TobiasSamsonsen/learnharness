@@ -53,7 +53,7 @@ describe("appearanceVars — the mapping the provider applies", () => {
 	it("factory appearance on Default: the Default palette plus the type tokens", () => {
 		const vars = appearanceVars(resolveAppearance(undefined), DEFAULT_THEME);
 		assert.equal(vars["--background"], "#151210");
-		assert.equal(vars["--accent"], "#2b2724", "the hover surface: the warm surface + 14 per channel");
+		assert.equal(vars["--accent"], "#302c28", "the hover surface: the high container");
 		assert.equal(vars["--lh-ink-strong"], "#ece5da", "emphasis = text on Default");
 		assert.equal(vars["--lh-prose-size"], "16px");
 		assert.equal(vars["--lh-heading-weight"], "900");

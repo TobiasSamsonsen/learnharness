@@ -96,10 +96,10 @@ export function PluginQuestionAnswered({ snapshot, answer, chatId, registration 
 	const headerRoot = useRef<HTMLSpanElement>(null);
 	const footerRoot = useRef<HTMLDivElement>(null);
 	return <div data-testid="plugin-question-answered" className="rounded-2xl border bg-card px-4 py-3">
-		<div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{snapshot.label}<span ref={headerRoot} className="inline-flex items-center" /></div>
+		<div className="mb-2 flex items-center gap-2 text-xs font-medium lh-label text-muted-foreground">{snapshot.label}<span ref={headerRoot} className="inline-flex items-center" /></div>
 		<PluginQuestionPresentation snapshot={snapshot} answer={answer} chatId={chatId} registration={registration} headerRoot={headerRoot} footerRoot={footerRoot} />
 		{(answer.thinking !== undefined || !!answer.images?.thinking?.length) && <ThinkingBlock
-			testId="your-thinking" label="YOUR THINKING" text={answer.thinking ?? ""} images={answer.images?.thinking} inCard
+			testId="your-thinking" label="Your thinking" text={answer.thinking ?? ""} images={answer.images?.thinking} inCard
 		/>}
 		<div ref={footerRoot} />
 	</div>;

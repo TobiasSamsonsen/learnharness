@@ -6,6 +6,7 @@ import type { CourseSkillView, CourseView, LearningPath, LectureNoteListItem } f
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { useInteractionLayer } from "@/components/interaction-layers";
 import { RichLine } from "@/components/rich-text";
+import { Sheet, SheetHeader } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
 /**
@@ -205,46 +206,21 @@ export function CoursePathSheet({
 	const storedError = data.order.path.error;
 
 	return (
-		<div ref={rootRef} className="fixed inset-0 z-50 flex justify-end bg-background/60 backdrop-blur-[2px] max-sm:items-end" {...backdropDismiss}>
-			<div
-				role="dialog"
-				aria-modal="true"
-				aria-label="Learning path"
-				data-testid="course-path-sheet"
-				onClick={(e) => e.stopPropagation()}
-				className={cn(
-					"flex h-full w-full flex-col border-border bg-card shadow-2xl",
-					"sm:w-[440px] sm:max-w-[92vw] sm:border-l sm:pt-[var(--lh-safe-top)] sm:pb-[var(--lh-safe-bottom)] sm:pr-[var(--lh-safe-right)]",
-					"max-sm:h-auto max-sm:max-h-[88dvh] max-sm:rounded-t-2xl max-sm:border-t max-sm:pb-[calc(1rem+var(--lh-safe-bottom))]",
-				)}
-			>
-				<div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border sm:hidden" aria-hidden />
+		<Sheet rootRef={rootRef} label="Learning path" testid="course-path-sheet" backdrop={backdropDismiss}>
 
 				{/* Header */}
-				<div className="flex items-start justify-between gap-3 border-b border-border/60 px-4 py-3.5">
-					<div className="min-w-0 flex-1">
-						<h2 className="font-prose text-base font-semibold text-foreground">Learning path</h2>
+				<SheetHeader title="Learning path" onClose={onClose} closeLabel="Close learning path" closeTestid="path-sheet-close">
 						<p className="mt-0.5 font-prose text-xs text-muted-foreground" data-testid="path-sheet-mode">
 							{data.order.mode === "path" ? "My path" : "Exam priority"}
 							{data.order.auto ? " (auto)" : ""}
 							{data.order.mode === "exam" ? " is on: Up next follows exam priority. Switch to My path on the Overview to use this order." : ""}
 						</p>
-					</div>
-					<button
-						type="button"
-						aria-label="Close learning path"
-						data-testid="path-sheet-close"
-						onClick={onClose}
-						className="m3-icon-button m3-target lh-press -mr-1 -mt-1 inline-flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						<XIcon className="size-4" />
-					</button>
-				</div>
+				</SheetHeader>
 
-				<div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-3.5">
+				<div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pt-1 pb-6">
 					{/* Follow my course */}
 					<section className="space-y-2.5 rounded-xl border border-border/45 bg-background/50 p-3.5" data-testid="path-follow">
-						<h3 className="text-[13px] font-medium text-muted-foreground">Follow my course</h3>
+						<h3 className="text-sm font-medium text-muted-foreground">Follow my course</h3>
 						<textarea
 							value={hint}
 							onChange={(e) => setHint(e.target.value)}
@@ -319,7 +295,7 @@ export function CoursePathSheet({
 					{/* Pinned queue */}
 					<section className="space-y-2" data-testid="path-pinned">
 						<div className="flex items-center justify-between gap-2">
-							<h3 className="text-[13px] font-medium text-muted-foreground">Up next · Pinned</h3>
+							<h3 className="text-sm font-medium text-muted-foreground">Up next · Pinned</h3>
 							{pinned.length > 0 && (
 								<button type="button" disabled={disabled} onClick={() => setPinned([])} data-testid="path-clear" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
 									Clear
@@ -383,12 +359,12 @@ export function CoursePathSheet({
 											>
 												<GripVerticalIcon className="size-4" />
 											</button>
-											<span className="w-4 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground">{i + 1}</span>
+											<span className="w-4 shrink-0 text-center text-xs tabular-nums text-muted-foreground">{i + 1}</span>
 											<span className="min-w-0 flex-1">
 												<span className="block font-prose text-sm text-foreground">
 													<RichLine>{s.name}</RichLine>
 												</span>
-												{s.missing.length > 0 && <span className="block whitespace-nowrap text-[11px] text-muted-foreground">Builds on {s.missing.length}</span>}
+												{s.missing.length > 0 && <span className="block whitespace-nowrap text-xs text-muted-foreground">Builds on {s.missing.length}</span>}
 											</span>
 											<span className="flex shrink-0 items-center gap-1">
 											<button type="button" aria-label={`Unpin ${s.name}`} disabled={disabled} onClick={() => setPinned(pinned.filter((x) => x !== id))} className={ICON_BTN} data-testid={`path-unpin-${id}`}>
@@ -408,7 +384,7 @@ export function CoursePathSheet({
 					{/* Predicted continuation */}
 					<section className="space-y-2" data-testid="path-predicted">
 						<div className="flex items-center justify-between gap-2">
-							<h3 className="text-[13px] font-medium text-muted-foreground">Predicted next</h3>
+							<h3 className="text-sm font-medium text-muted-foreground">Predicted next</h3>
 							<button type="button" disabled={disabled} onClick={() => void plan("predict")} data-testid="path-repredict" className={BTN}>
 								{running === "predict" || data.order.planning ? <Loader2Icon className="size-3.5 animate-spin" /> : <RefreshCwIcon className="size-3.5" />}
 								Re-predict
@@ -424,9 +400,9 @@ export function CoursePathSheet({
 										<div className="flex items-center justify-between gap-2 px-0.5">
 											<span className="font-prose text-xs font-medium text-foreground">
 												{g.label}
-												{active && <span className="ml-1.5 text-[11px] font-normal text-primary">current</span>}
+												{active && <span className="ml-1.5 text-xs font-normal text-primary">current</span>}
 											</span>
-											<span className="text-[11px] tabular-nums text-muted-foreground">{g.skills.length} left</span>
+											<span className="text-xs tabular-nums text-muted-foreground">{g.skills.length} left</span>
 										</div>
 										<ul className="divide-y divide-border/30">
 											{g.skills.map((s) => (
@@ -456,7 +432,6 @@ export function CoursePathSheet({
 						)}
 					</section>
 				</div>
-			</div>
-		</div>
+		</Sheet>
 	);
 }

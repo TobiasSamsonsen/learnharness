@@ -307,7 +307,7 @@ export function PendingTurnIndicator({ evaluating, label = "Thinking", quiet = f
 	return (
 		<span
 			aria-hidden={quiet || undefined}
-			className={cn("flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground", quiet && "invisible")}
+			className={cn("flex items-center gap-2 font-ui text-xs font-medium lh-label text-muted-foreground", quiet && "invisible")}
 		>
 			<BrailleSpinner label={text} />
 			<Shimmer duration={1}>{`${text.toUpperCase()}…`}</Shimmer>
@@ -2382,7 +2382,7 @@ export function Chat({
 					case "data-practice-thinking":
 						node = <ThinkingCard data={part.data as PracticeThinkingData} chatId={chatId} reading={sketchReadings.readingFor(mi, pi, (part.data as PracticeThinkingData).sketch?.id)} />;
 						actionKind = "thinking"; author = "learner"; break;
-					case "data-practice-next": node = <div data-testid="practice-next-line" className="flex items-center justify-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					case "data-practice-next": node = <div data-testid="practice-next-line" className="flex items-center justify-center gap-1.5 font-ui text-xs font-medium lh-label text-muted-foreground">
 						<ArrowRightIcon className="size-3" /> Next problem
 					</div>; actionKind = "notice"; break;
 					case "data-sketch-dispute": node = <SketchDisputeLine data={part.data as { sketchId?: unknown; text?: unknown }} />; flowKind = "work"; actionKind = "notice"; break;
@@ -2398,8 +2398,8 @@ export function Chat({
 		const learnerText = m.parts.filter(part => part.type === "text").map(part => part.text).join("\n");
 		const learnerImages = m.parts.filter(part => part.type === "image");
 		const learner = single("learner", <div data-testid="user-message" data-learner-passage="" data-transcript-row="" data-older-transcript-row={older}
-			className="lh-learner-band bg-card">
-			<div className="font-medium uppercase tracking-wide text-muted-foreground">You</div>
+			className="lh-learner-band">
+			<div className="font-medium lh-label text-muted-foreground">You</div>
 			<div className="lh-prose lh-learner-band-text text-foreground" data-transcript-entry-text="">
 				<PathText text={learnerText} />
 			</div>
@@ -2416,7 +2416,7 @@ export function Chat({
 	// applied event supplies the streaming Thinking row. Compaction is the
 	// same temporary cue, before beginTurn or after settle. Neither commits a rule.
 	if (compacting) transcriptTail.push({ key: "compacting", kind: "transient", node: (
-		<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+		<span className="flex items-center gap-2 font-ui text-xs font-medium lh-label text-muted-foreground">
 			<BrailleSpinner label="Compacting context" />
 			<Shimmer duration={1}>COMPACTING CONTEXT…</Shimmer>
 		</span>
@@ -2593,7 +2593,7 @@ export function Chat({
 													if (planOpen) closePlan(); else openPlan();
 												}}
 												className={cn(
-													"m3-target lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide transition-colors",
+													"m3-target lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium lh-label transition-colors",
 													planOpen
 														? "border-border bg-accent text-foreground"
 														: "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
@@ -2622,7 +2622,7 @@ export function Chat({
 											data-testid="phase-chip"
 											data-phase="placement"
 											aria-hidden="true"
-											className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+											className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium lh-label text-muted-foreground"
 										>
 											<ClipboardCheckIcon className="size-3" />
 											Placement test
@@ -2632,7 +2632,7 @@ export function Chat({
 											data-testid="phase-chip"
 											data-phase="practice"
 											aria-hidden="true"
-											className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+											className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium lh-label text-muted-foreground"
 										>
 											<DumbbellIcon className="size-3" />
 											Practice
@@ -2670,7 +2670,7 @@ export function Chat({
 										menuClass="lh-no-drag w-60 rounded-xl border border-border bg-popover p-1 shadow-lg"
 									>
 										<div role="menu" aria-label="Session controls" className="flex flex-col gap-0.5">
-											<div className="flex items-center gap-2 px-2.5 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+											<div className="flex items-center gap-2 px-2.5 py-2 text-xs font-medium lh-label text-muted-foreground">
 												{course?.mode === "placement" && <ClipboardCheckIcon className="size-3.5 shrink-0" aria-hidden />}
 												{course?.mode !== "placement" && kind === "practice" && <DumbbellIcon className="size-3.5 shrink-0" aria-hidden />}
 												<span>{phaseLabel}</span>

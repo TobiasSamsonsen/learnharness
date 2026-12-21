@@ -49,7 +49,7 @@ export function TranscriptRule() {
 export function TranscriptCut({ children, testId }: { children: ReactNode; testId: string }) {
 	return <TranscriptDivider testId={testId}>
 		<span className="h-0 flex-1 border-t-2 border-dotted border-border/50" aria-hidden />
-		<span className="rounded-full border border-border/80 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{children}</span>
+		<span className="rounded-full border border-border/80 px-2.5 py-0.5 text-xs font-medium lh-label text-muted-foreground">{children}</span>
 		<span className="h-0 flex-1 border-t-2 border-dotted border-border/50" aria-hidden />
 	</TranscriptDivider>;
 }

@@ -91,11 +91,11 @@ export function confidenceRailStyle(value: number | null, scaleMin = 0): CSSProp
 // dock's surrounding CONFIDENCE_ROW_PAD supplies its vertical spacing; the
 // rail itself has no separator or extra padding.
 export const QC_CONFIDENCE_ROW = "flex items-center gap-3";
-export const QC_CONFIDENCE_LABEL = "shrink-0 text-xs font-medium uppercase tracking-wide";
+export const QC_CONFIDENCE_LABEL = "shrink-0 text-xs font-medium lh-label";
 export const QC_CONFIDENCE_TRACK = "relative h-4 min-w-0 flex-1";
 // The 12px flex gap plus the 8px rail inset balance label and value.
 // The slot fits "100%" exactly, with shorter values centered in it.
-export const QC_CONFIDENCE_VALUE = "w-[4ch] shrink-0 text-center font-mono text-sm tabular-nums";
+export const QC_CONFIDENCE_VALUE = "w-[4ch] shrink-0 text-center text-sm tabular-nums";
 
 function nearestConfidenceStop(value: number): number {
 	let best = 0;
@@ -140,7 +140,7 @@ export function ConfidenceControl({ label, ariaLabel, title, value, disabled, on
 export function ConfidenceReadout({ value, className, ...props }: HTMLAttributes<HTMLDivElement> & { value: number }) {
 	return <div {...props} className={cn("flex items-center gap-3", className)}>
 		<ConfidenceRail value={value} className="min-w-0 flex-1" />
-		<span className="w-[4ch] shrink-0 text-center font-mono text-sm tabular-nums text-muted-foreground">{value}%</span>
+		<span className="w-[4ch] shrink-0 text-center text-sm tabular-nums text-muted-foreground">{value}%</span>
 	</div>;
 }
 

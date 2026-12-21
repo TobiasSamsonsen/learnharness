@@ -49,7 +49,7 @@ export function OnboardingSteps({ active }: { active: 1 | 2 | 3 | 4 }) {
 							<span
 								aria-current={current ? "step" : undefined}
 								className={cn(
-									"inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium sm:gap-1.5 sm:px-2.5 sm:text-xs",
+									"inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-medium sm:gap-1.5 sm:px-2.5 sm:text-xs",
 									current
 										? "border-primary/50 bg-primary/15 text-foreground"
 										: done
@@ -59,7 +59,7 @@ export function OnboardingSteps({ active }: { active: 1 | 2 | 3 | 4 }) {
 							>
 								<span
 									className={cn(
-										"grid size-4 place-items-center rounded-full text-[10px]",
+										"grid size-4 place-items-center rounded-full text-xs",
 										current ? "bg-primary text-primary-foreground" : done ? "bg-muted text-foreground" : "border border-border/60",
 									)}
 								>
@@ -466,25 +466,25 @@ export function CourseDraftReview({
 					return (
 						<li key={s.key} data-testid={`draft-skill-${s.key}`} className="rounded-xl border border-border/60 bg-card/40 p-4">
 							<div className="flex flex-wrap items-baseline gap-2">
-								<span className="font-mono text-xs text-muted-foreground">{index + 1}.</span>
+								<span className="tabular-nums text-xs text-muted-foreground">{index + 1}.</span>
 								<span className="font-prose text-sm font-semibold text-foreground">
 									<RichLine>{s.name}</RichLine>
 								</span>
 								{s.reuse && (
 									<span
 										title={reusedInfo?.name ? `Links to existing skill: ${reusedInfo.name}` : "Reuses an existing skill"}
-										className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+										className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
 									>
 										Reused
 									</span>
 								)}
-								{s.cite && <span className="ml-auto text-[11px] text-muted-foreground">{s.cite}</span>}
+								{s.cite && <span className="ml-auto text-xs text-muted-foreground">{s.cite}</span>}
 							</div>
 							<div className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
 								<RichText>{s.statement}</RichText>
 							</div>
 							{s.requires.length > 0 && (
-								<div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+								<div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
 									<span>Requires:</span>
 									{s.requires.map((reqKey) => (
 										<span key={reqKey} className="rounded-full border border-border/70 px-2 py-0.5 text-foreground/85">

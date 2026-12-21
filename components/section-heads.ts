@@ -8,6 +8,6 @@
  * letter spacing. A count sits on the heading's line in HEAD_COUNT, lighter than the words.
  */
 export const PAGE_HEAD = "pb-2 text-base font-semibold text-foreground";
-export const SECTION_HEAD = "mb-2 text-[13px] font-medium text-muted-foreground";
+export const SECTION_HEAD = "mb-2 text-sm font-medium text-muted-foreground";
 /** A heading's count ("Skills 32"): on the same line, lighter and regular weight. */
 export const HEAD_COUNT = "ml-2 font-normal tabular-nums text-muted-foreground/60";

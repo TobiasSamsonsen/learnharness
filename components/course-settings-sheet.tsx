@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArchiveIcon, ArchiveRestoreIcon, Loader2Icon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { LESSON_LANGUAGES, type CourseRecord, type LessonLanguage, type Pace } from "@/src/core";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { useInteractionLayer } from "@/components/interaction-layers";
 import { CoursePace } from "@/components/course-pace";
 import { DeleteCourseDialog } from "@/components/course-row-actions";
 import { useExamActions } from "@/components/exam-plan";
-import { cn } from "@/lib/utils";
+import { Sheet, SheetHeader } from "@/components/ui/sheet";
 
 /**
  * Slide-over Course Settings sheet (bottom sheet on phone):
@@ -137,33 +137,9 @@ export function CourseSettingsSheet({
 
 	return (
 		<>
-			<div ref={rootRef} className="fixed inset-0 z-50 flex justify-end bg-background/60 backdrop-blur-[2px] max-sm:items-end" {...backdropDismiss}>
-				<div
-					role="dialog"
-					aria-modal="true"
-					aria-label="Course settings"
-					data-testid="course-settings-sheet"
-					onClick={(e) => e.stopPropagation()}
-					className={cn(
-						"flex h-full w-full flex-col border-border bg-card shadow-2xl",
-						"sm:w-[440px] sm:max-w-[92vw] sm:border-l sm:pt-[var(--lh-safe-top)] sm:pb-[var(--lh-safe-bottom)] sm:pr-[var(--lh-safe-right)]",
-						"max-sm:h-auto max-sm:max-h-[88dvh] max-sm:rounded-t-2xl max-sm:border-t max-sm:pb-[calc(1rem+var(--lh-safe-bottom))]",
-					)}
-				>
-					<div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-border sm:hidden" aria-hidden />
+			<Sheet rootRef={rootRef} label="Course settings" testid="course-settings-sheet" backdrop={backdropDismiss}>
 
-					<div className="flex items-center justify-between border-b border-border/45 px-4 py-3.5">
-						<h2 className="text-base font-semibold text-foreground">Course settings</h2>
-						<button
-							type="button"
-							aria-label="Close course settings"
-							data-testid="course-settings-close"
-							onClick={onClose}
-							className="m3-icon-button m3-target lh-press -mr-1 inline-flex items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-						>
-							<XIcon className="size-4" />
-						</button>
-					</div>
+					<SheetHeader title="Course settings" onClose={onClose} closeLabel="Close course settings" closeTestid="course-settings-close" />
 
 					<div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
 						{/* Course details */}
@@ -419,8 +395,7 @@ export function CourseSettingsSheet({
 							</button>
 						</section>
 					</div>
-				</div>
-			</div>
+			</Sheet>
 
 			<DeleteCourseDialog
 				course={confirmDelete ? { id: course.id, title: course.title } : null}

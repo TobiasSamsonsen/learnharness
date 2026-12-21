@@ -143,14 +143,14 @@ export function GraphFolderFilterControl({ organization, listed, selected, onCha
 				<div ref={panelRef} role="group" aria-label="Show folders" tabIndex={-1} data-testid="graph-folder-filter-panel"
 					className="absolute left-0 top-full z-20 mt-2 flex max-h-[60vh] w-64 flex-col rounded-xl border bg-card/85 p-2 shadow-lg backdrop-blur">
 					<div className="mb-1 flex items-center justify-between gap-2 px-2">
-						<span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Show folders</span>
+						<span className="text-xs font-medium lh-label text-muted-foreground">Show folders</span>
 						{activeCount > 0 && (
 							<button type="button" data-testid="graph-folder-filter-clear" data-folder-filter-control onClick={() => {
 								// This button disappears once cleared; keep focus inside the popup.
 								(panelRef.current?.querySelector<HTMLElement>("input[data-folder-filter-control]") ?? panelRef.current)?.focus();
 								onChange(new Set());
 							}}
-								className="text-[10px] text-muted-foreground transition-colors hover:text-foreground">Show all</button>
+								className="text-xs text-muted-foreground transition-colors hover:text-foreground">Show all</button>
 						)}
 					</div>
 					<div className="overflow-y-auto">

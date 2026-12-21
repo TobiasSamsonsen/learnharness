@@ -77,8 +77,8 @@ export const GAP_Y = 48;
 
 /** The server's and first render's stand-in measure: per-character-CLASS
  *  rates least-squares-fitted against getComputedTextLength() of the live
- *  plan titles in Source Sans 3 at 11px (2026-10-07 smoke; residuals within
- *  ±4px per line), wrapping greedily at spaces. Only right for that font
+ *  plan titles in Source Sans 3 at 13px (measured at 11px in the 2026-10-07 smoke, scaled with the
+ *  type step of 2026-12-22), wrapping greedily at spaces. Only right for that font
  *  and spaced scripts — the browser replaces it with real line breaks and
  *  widths right after hydration. */
 const NARROW_CHARS = new Set(" ijltfr.,:;'!|()[]-\\");
@@ -87,15 +87,15 @@ const CAP_DIGIT = /[A-Z0-9]/;
 function chartWidth(text: string): number {
 	let w = 0;
 	for (const ch of text) {
-		if (NARROW_CHARS.has(ch)) w += 3.1;
-		else if (WIDE_CHARS.has(ch)) w += 9.2;
-		else if (CAP_DIGIT.test(ch)) w += 6.0;
-		else w += 5.4;
+		if (NARROW_CHARS.has(ch)) w += 3.7;
+		else if (WIDE_CHARS.has(ch)) w += 10.9;
+		else if (CAP_DIGIT.test(ch)) w += 7.1;
+		else w += 6.4;
 	}
 	return w;
 }
 export const chartMeasure: LabelMeasure = {
-	fontSize: 11,
+	fontSize: 13,
 	width: chartWidth,
 	lines(title, maxWidth) {
 		const lines: string[] = [];

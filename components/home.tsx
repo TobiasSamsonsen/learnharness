@@ -303,7 +303,7 @@ export function Home({
 										className={
 											// A connected button group (Material 3 Expressive, owner 2026-10-29): the selected segment is a filled
 												// gold pill, the others tonal and squarer; the shapes morph on the fast spatial spring.
-												"lh-touch lh-press flex items-center gap-1 px-2 py-0.5 touch:h-9 touch:px-2.5 text-xs uppercase " +
+												"lh-touch lh-press flex items-center gap-1 px-2 py-0.5 touch:h-9 touch:px-2.5 text-xs lh-label " +
 											(mode === m
 												? "rounded-pill bg-primary text-primary-foreground"
 												: "rounded-lg bg-accent text-foreground hover:bg-accent/70")

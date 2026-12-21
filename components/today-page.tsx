@@ -112,7 +112,7 @@ export function TodayPage({ initial }: { initial: TodayOverview }) {
 														<span className="hidden sm:inline">{days}</span>
 													</span>
 												) : (
-													<span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/50 bg-background/60 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+													<span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/50 bg-background/60 px-2.5 py-0.5 text-xs text-muted-foreground">
 														<CalendarIcon className="size-3" />
 														<span className="sm:hidden">{examDaysShort(c.daysLeft)}</span>
 														<span className="hidden sm:inline">{days}</span>
@@ -125,7 +125,7 @@ export function TodayPage({ initial }: { initial: TodayOverview }) {
 												<span className="h-1.5 flex-1 overflow-hidden rounded-full bg-border/45" aria-hidden>
 													<span className="block h-full rounded-full bg-primary/80" style={{ width: `${Math.min(100, Math.max(0, c.progress))}%` }} />
 												</span>
-												<span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{c.progress}%</span>
+												<span className="shrink-0 text-xs tabular-nums text-muted-foreground">{c.progress}%</span>
 											</div>
 										)}
 									</div>
@@ -143,18 +143,18 @@ export function TodayPage({ initial }: { initial: TodayOverview }) {
 											</div>
 										)}
 										{c.activeTrack && c.lessons.length > 0 && (
-											<div className="pt-2 font-prose text-[11px] text-muted-foreground" data-testid="today-active-track">
+											<div className="pt-2 font-prose text-xs text-muted-foreground" data-testid="today-active-track">
 												My path · {c.activeTrack}
 											</div>
 										)}
 										{c.lessons.map((l) => (
 											<div key={l.skillId} className="flex items-center justify-between gap-3 py-2.5 text-sm" data-testid="today-learn">
 												<div className="min-w-0 flex-1 space-y-0.5">
-													<span className="block truncate font-prose text-[15px] text-foreground">
+													<span className="block truncate font-prose text-base text-foreground">
 														<RichLine>{l.name}</RichLine>
 													</span>
 													{l.weight !== 1 && (
-														<span className={cn("inline-flex rounded-full border px-2 py-0.5 text-[10px] leading-none", l.weight === 3 ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 text-muted-foreground")}>
+														<span className={cn("inline-flex rounded-full border px-2 py-0.5 text-xs leading-none", l.weight === 3 ? "border-primary/40 bg-primary/10 text-primary" : "border-border/50 text-muted-foreground")}>
 															{priorityShort(l.weight)}
 														</span>
 													)}
@@ -202,16 +202,16 @@ export function TodayPage({ initial }: { initial: TodayOverview }) {
 													{c.title}
 												</Link>
 												<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-prose text-xs text-muted-foreground">
-													<span className="font-mono tabular-nums">{c.known}/{c.total} known</span>
+													<span className="tabular-nums">{c.known}/{c.total} known</span>
 													{c.dueThisWeek > 0 && (
-														<span className="rounded-full border border-border/50 bg-background/60 px-2 py-0.5 text-[10px] leading-none text-foreground">
+														<span className="rounded-full border border-border/50 bg-background/60 px-2 py-0.5 text-xs leading-none text-foreground">
 															{c.dueThisWeek} due this week
 														</span>
 													)}
 													{days && <span>{days}</span>}
 												</div>
 											</div>
-											<span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{c.progress}%</span>
+											<span className="shrink-0 text-xs tabular-nums text-muted-foreground">{c.progress}%</span>
 										</div>
 
 										<span className="block h-1.5 w-full overflow-hidden rounded-full bg-border/45" aria-hidden>

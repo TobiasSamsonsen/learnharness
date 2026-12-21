@@ -197,7 +197,7 @@ export function DueTimeline({
 					>
 						<span className="block text-xs leading-tight text-muted-foreground">{DUE_BUCKET_LABEL[b]}</span>
 						{/* mt-auto: a label that wraps ("This week" on a phone) leaves the numbers on one line across the tiles */}
-						<span className="mt-auto block pt-0.5 font-mono text-2xl leading-tight tabular-nums" style={highlightNow ? { color: DUE_COLOR } : undefined}>
+						<span className="mt-auto block pt-0.5 text-2xl leading-tight tabular-nums" style={highlightNow ? { color: DUE_COLOR } : undefined}>
 							{counts[b]}
 						</span>
 						<span aria-hidden className="mt-1.5 block h-1 rounded-full bg-border/40">

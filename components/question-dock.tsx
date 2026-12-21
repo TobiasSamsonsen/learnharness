@@ -87,7 +87,7 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 // ─── The question card's static geometry ────────────────────────────────────
 // Shared by the card's JSX and by questionCardStandIn below (answered cards
 // measure a stand-in of the question card, so both solve the same layout).
-const QC_LABEL = "mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground";
+const QC_LABEL = "mb-1 text-xs font-medium lh-label text-muted-foreground";
 const QC_QUESTION = "mb-3 font-medium";
 const QC_CONTEXT = "mb-3 text-sm text-muted-foreground";
 const QC_OTHER_INPUT = "lh-input w-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground";
@@ -403,7 +403,7 @@ export function QuestionDockBar({
 			onClick={onExpand}
 			className="dock-variant flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent/40"
 		>
-			<span className="shrink-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+			<span className="shrink-0 text-xs font-medium lh-label text-muted-foreground">
 				{label ??
 							toolLabel ??
 							(toolName === "quiz" ? "Check" : toolName === "explain" ? "Explain" : "Question")}
@@ -1235,7 +1235,7 @@ function QuestionDockForm({
 								disabled={compactionRunning || preparing}
 								onClick={pressDontKnow}
 								data-testid="dont-know-button"
-								className="lh-touch h-10 min-w-0 flex-[1.8] truncate rounded-[6px] border border-dashed border-border/70 bg-transparent px-0 text-[11px] tracking-tighter text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+								className="lh-touch h-10 min-w-0 flex-[1.8] truncate rounded-[6px] border border-dashed border-border/70 bg-transparent px-0 text-xs tracking-tighter text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
 							>
 								I don't know
 							</button>
@@ -1248,7 +1248,7 @@ function QuestionDockForm({
 				<div className={cn("space-y-1.5 border-t border-border/60 px-4 py-2.5 text-sm", wordingOnly && "hidden")} data-testid="hint-list">
 					{hints.map((hint, i) => (
 						<div key={i} className="flex gap-2 text-foreground/80">
-							<span className="shrink-0 pt-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Hint {i + 1}</span>
+							<span className="shrink-0 pt-0.5 text-xs font-medium lh-label text-muted-foreground">Hint {i + 1}</span>
 							<div className="min-w-0 flex-1">
 								<ToolContentResponse>{hint}</ToolContentResponse>
 							</div>
@@ -1275,7 +1275,7 @@ function QuestionDockForm({
 						disabled={compactionRunning || preparing}
 						onClick={pressDontKnow}
 						data-testid="dont-know-button"
-						className="lh-touch h-9 shrink-0 rounded-[6px] border border-dashed border-border/70 bg-transparent px-3 text-[11px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+						className="lh-touch h-9 shrink-0 rounded-[6px] border border-dashed border-border/70 bg-transparent px-3 text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						I don't know
 					</button>
@@ -1293,8 +1293,8 @@ function QuestionDockForm({
 					data-testid={qd.mode === "text" ? "answer-field" : "thinking-field"}
 					className="rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
 				>
-					<div className="flex items-center gap-2 px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-						<span>{qd.mode === "text" ? "Your answer" : "YOUR THINKING"}</span>
+					<div className="flex items-center gap-2 px-2.5 pt-2 text-xs font-medium lh-label text-muted-foreground">
+						<span>{qd.mode === "text" ? "Your answer" : "Your thinking"}</span>
 						{codeOffered && (
 							<button
 								type="button"

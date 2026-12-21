@@ -43,7 +43,7 @@ export function LearnPaceBody({
 				<div className="mt-3">
 					<PaceRadios pace={pace} onPace={onPace} />
 				</div>
-				<p className="mt-2 text-[11px] text-muted-foreground/70">This lesson only. The course and Settings keep their own defaults.</p>
+				<p className="mt-2 text-xs text-muted-foreground/70">This lesson only. The course and Settings keep their own defaults.</p>
 				<div className="mt-4 flex justify-end gap-2">
 					<button
 						type="button"

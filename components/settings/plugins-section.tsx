@@ -44,7 +44,7 @@ export function PluginsSection({ onOpenSettings, origin = "community" }: { onOpe
 			</div>
 			{allowed && !snapshot.communityChanging && <BrowseControl onOpenSettings={onOpenSettings} />}
 			<div className="space-y-3" data-testid="plugin-authoring-help">
-				<h3 className="text-xs uppercase tracking-widest text-muted-foreground">Build a plugin</h3>
+				<h3 className="text-xs lh-label text-muted-foreground">Build a plugin</h3>
 				<PluginSettingsAction label="Authoring skill" hint="Download the authoring skill for your coding agent.">
 					<Button variant="outline" size="sm" asChild><a href="/plugin-authoring/learnharness-plugins.zip" download={`learnharness-plugins-${process.env.LH_VERSION ?? "authoring"}.zip`} data-testid="download-plugin-authoring">Download authoring skill</a></Button>
 				</PluginSettingsAction>
@@ -79,7 +79,7 @@ function InstalledCommunityPlugins({ children }: { children: React.ReactNode }) 
 	const [folderError, setFolderError] = useState(false);
 	return <div className="space-y-3" data-testid="group-installed-plugins">
 		<div className="flex items-center justify-between gap-2">
-			<h3 className="text-xs uppercase tracking-widest text-muted-foreground">Installed plugins</h3>
+			<h3 className="text-xs lh-label text-muted-foreground">Installed plugins</h3>
 			<div className="flex items-center gap-1">
 				<Button variant="ghost" size="icon-sm" aria-label="Refresh plugins" title="Refresh plugins" aria-busy={snapshot.refreshing}
 					disabled={!manager || snapshot.refreshing || snapshot.plugins.some(plugin => plugin.busy)} onClick={() => void manager?.refresh()}>

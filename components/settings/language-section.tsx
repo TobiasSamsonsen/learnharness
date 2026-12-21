@@ -118,7 +118,7 @@ export function DictationEngineRows({
 					testid={`row-stt-model-${m.language}`}
 				>
 					<span className="flex items-center gap-2">
-						<span className="font-mono text-[11px] text-muted-foreground" data-testid={`stt-model-${m.language}-status`}>
+						<span className="font-mono text-xs text-muted-foreground" data-testid={`stt-model-${m.language}-status`}>
 							{localModelLine(m)}
 						</span>
 						{(m.state === "absent" || m.state === "error") && (

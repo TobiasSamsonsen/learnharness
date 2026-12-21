@@ -86,7 +86,7 @@ function AbortedBadge({ kind }: { kind: string }) {
 	return (
 		<TranscriptNote testId="job-aborted-badge">
 			<CircleX aria-hidden="true" className="size-3.5 shrink-0" />
-			<span className="font-medium uppercase tracking-wide">{kind}</span>
+			<span className="font-medium lh-label">{kind}</span>
 			<span>aborted by the learner</span>
 		</TranscriptNote>
 	);
@@ -102,7 +102,7 @@ function PdfCompleteBadge({ result }: { result: PdfResult }) {
 	const readPages = result.pagesRead ?? result.pagesConsulted;
 	return (
 		<WorkerResultDetails testId="pdf-complete-badge" heading={<>
-				<span className="font-medium uppercase tracking-wide">PDF</span>
+				<span className="font-medium lh-label">PDF</span>
 				<span>reading complete</span>
 				{readPages.length > 0 && (
 					<span>
@@ -123,7 +123,7 @@ function PdfCompleteBadge({ result }: { result: PdfResult }) {
 function ResearchCompleteBadge({ result }: { result: ResearchResult }) {
 	return (
 		<WorkerResultDetails testId="research-complete-badge" heading={<>
-				<span className="font-medium uppercase tracking-wide">Research</span>
+				<span className="font-medium lh-label">Research</span>
 				<span>complete</span>
 				{result.sources.length > 0 && <span>· {result.sources.length} sources</span>}
 			</>}>

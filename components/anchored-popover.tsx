@@ -1,5 +1,6 @@
 "use client";
 
+import { useExitGhost } from "./ui/exit-ghost";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useAnchoredPlacement, type PopupAlign, type PopupSide } from "./anchored-popup-placement";
@@ -76,6 +77,7 @@ export function AnchoredPopover({
 	const controller = useInteractionLayers();
 	const root = useRef<HTMLDivElement>(null);
 	const content = useRef<HTMLDivElement>(null);
+	useExitGhost(root);
 	const [origin] = useState(() => owner === undefined ? controller.ownerOf(anchorRef.current) : owner);
 	const [invoker] = useState(() => opener === undefined ? anchorRef.current : opener);
 	const closeRef = useRef({ onClose, onExpire, onFocusOut });
@@ -194,7 +196,7 @@ export function AnchoredPopover({
 	const hidden = !placement || !trackedOriginAvailable || !originAvailable();
 	return createPortal(<InteractionLayerOwner.Provider value={layer.id}>
 		<div ref={root} role={role} aria-label={title} aria-hidden={hidden || undefined} inert={hidden}
-			data-testid={testid} data-lh-popover="" tabIndex={-1}
+			data-testid={testid} data-lh-popover="" data-lh-menu-panel="" tabIndex={-1}
 			className={`lh-no-drag outline-none ${className}`}
 			style={{ position: "fixed", zIndex: INTERACTION_LAYER_Z_BASE + layer.order,
 				...(placement ? { ...placement.style, maxHeight: placement.maxHeight, overflow: "auto" } :

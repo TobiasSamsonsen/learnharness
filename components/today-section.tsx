@@ -184,7 +184,7 @@ export function TodaySection() {
 				data-testid="today-link"
 				aria-current={active ? "page" : undefined}
 				className={cn(
-					"lh-touch flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-[13px] font-medium transition-colors hover:bg-accent",
+					"lh-touch flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors hover:bg-accent",
 					active
 						? "border-primary/40 bg-accent text-foreground"
 						: "border-border/40 bg-card/60 text-muted-foreground hover:text-foreground",
@@ -193,7 +193,7 @@ export function TodaySection() {
 				<CalendarCheckIcon className={cn("size-3.5 shrink-0", active || count > 0 ? "text-primary" : "")} />
 				Today
 				{count > 0 ? (
-					<span className="ml-auto rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium leading-none tabular-nums text-primary">
+					<span className="ml-auto rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium leading-none tabular-nums text-primary">
 						{count}
 					</span>
 				) : done > 0 ? (

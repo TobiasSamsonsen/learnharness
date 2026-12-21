@@ -124,6 +124,13 @@ Detached, disabled, hidden or superseded targets cannot steal focus; if the invo
 unavailable, the active surface uses its initial-focus policy. Popups retain their
 explicit focus-return rules.
 
+### Leaving
+
+A closing dialog, sheet, menu or popover is gone at once: its layer unregisters, focus returns and Escape or Back goes to
+what is underneath. Only an inert copy of its picture stays for about 200 ms and plays the way out
+(`components/ui/exit-ghost.ts`; the copy has no ids, roles or test ids). Callers never wait for a closing animation, and
+nothing on the way out can be pressed. With reduced motion there is no copy.
+
 ### Nested modal parents
 
 A child modal does not close, remount or hide its parent with `display: none`. Parents

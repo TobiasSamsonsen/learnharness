@@ -9,6 +9,7 @@ import { FocusScope } from "@radix-ui/react-focus-scope";
 import { hideOthers } from "aria-hidden";
 import { RemoveScroll } from "react-remove-scroll";
 import { useBackdropDismiss } from "./backdrop-dismiss";
+import { useExitGhost } from "./ui/exit-ghost";
 import {
 	InteractionLayerOwner, isInteractionElementVisible, useInteractionLayer, useInteractionLayers,
 	type CloseOutcome, type CloseReason, type LayerId, type OpeningLease,
@@ -16,7 +17,7 @@ import {
 
 /** Shared declarative paint ranks, never per-dialog foreground constants. */
 export const INTERACTION_LAYER_Z_BASE = 100;
-type FrameProps = HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> };
+type FrameProps = HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement>; "data-lh-dialog"?: string };
 export interface HostDialogProps {
 	open: boolean;
 	onClose: (reason: CloseReason) => CloseOutcome | void;
@@ -85,6 +86,7 @@ function OpenHostDialog({
 		id: layerId, kind: "modal", enabled: !!portalTarget,
 		ownerId, rootRef: boundaryRef, portalRef: popupRef, onClose, focusInitial, openingLease,
 	});
+	useExitGhost(boundaryRef);
 	const backdropGesture = useBackdropDismiss(() => {
 		if (controller.isLayerEligible(layer.id)) controller.requestClose(layer.id, "backdrop");
 	});
@@ -127,8 +129,11 @@ function OpenHostDialog({
 		return assignRef(originalRef, node);
 	}, [originalRef]);
 	if (!portalTarget || (openingLease && !openingLease.owns())) return null;
+	// the shared look and motion (globals.css); a frame that fills the screen keeps its own
+	const fillsScreen = /(?:^| )absolute inset-0(?: |$)/.test(frame.props.className ?? "");
 	const visual = cloneElement(frame, {
 		ref: frameRef,
+		...(fillsScreen ? {} : { "data-lh-dialog": "" }),
 		// The semantic boundary includes popup portals; the visual frame may
 		// transform/clip freely without changing fixed viewport menu geometry.
 		role: undefined,
@@ -158,7 +163,7 @@ function OpenHostDialog({
 						{/* Local stacking contexts keep caller backdrop/frame z-index
 						    classes from covering their owned popup host. Isolation does
 						    not transform, clip or establish a fixed-position container. */}
-						<div style={{ isolation: "isolate" }}><div {...composedBackdrop}>{visual}</div></div>
+						<div style={{ isolation: "isolate" }}><div {...composedBackdrop} data-lh-scrim={backdropProps.className ? "" : undefined}>{visual}</div></div>
 						<div ref={popupRef} data-interaction-popup-host={layer.id} style={{ isolation: "isolate" }} />
 					</div>
 				</FocusScope>

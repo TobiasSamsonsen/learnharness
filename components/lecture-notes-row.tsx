@@ -135,7 +135,7 @@ export function LectureNotesRow({
 										)}
 									</div>
 									<div className="mt-1.5 line-clamp-2 font-prose text-sm font-medium leading-snug text-foreground">{n.title}</div>
-									{!titleShowsDate(n) && <div className="font-mono text-xs tabular-nums text-muted-foreground">{n.date}</div>}
+									{!titleShowsDate(n) && <div className="text-xs tabular-nums text-muted-foreground">{n.date}</div>}
 								</button>
 								<button
 									type="button"
@@ -219,7 +219,7 @@ function NoteDialog({
 
 	return (
 		<div ref={rootRef} className="contents">
-			<div role="dialog" aria-modal="true" aria-label={editing ? "Edit lecture note" : "New lecture note"} data-testid="lecture-note-dialog" className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm" {...backdropDismiss}>
+			<div role="dialog" aria-modal="true" aria-label={editing ? "Edit lecture note" : "New lecture note"} data-testid="lecture-note-dialog" data-lh-scrim="" className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm" {...backdropDismiss}>
 				<form
 					className="mx-4 w-full max-w-sm rounded-xl border bg-card p-5 shadow-lg"
 					onClick={(e) => e.stopPropagation()}

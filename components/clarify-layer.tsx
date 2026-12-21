@@ -302,7 +302,7 @@ export function ClarifyLayer({ threads, busyKey, error, ask, draft, onDraftDone,
 						>
 							<span
 								className={cn(
-									"flex size-6 items-center justify-center rounded-full border text-[11px] font-medium shadow-sm transition-colors",
+									"flex size-6 items-center justify-center rounded-full border text-xs font-medium shadow-sm transition-colors",
 									openKey === key ? "border-primary bg-primary text-primary-foreground" : "border-border bg-popover text-popover-foreground hover:bg-accent",
 									!thread && "border-dashed",
 								)}
@@ -414,7 +414,7 @@ function ClarifyCard({
 			}}
 		>
 			<div className="flex items-start gap-2 border-b border-border/60 px-3 py-2">
-				<blockquote className="line-clamp-2 min-w-0 flex-1 border-l-2 border-primary/60 pl-2 text-xs italic text-muted-foreground" data-testid="clarify-quote">
+				<blockquote className="line-clamp-2 min-w-0 flex-1 rounded-lg bg-container-high px-2.5 py-1.5 text-xs text-muted-foreground" data-testid="clarify-quote">
 					{quote}
 				</blockquote>
 				<button

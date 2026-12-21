@@ -170,7 +170,7 @@ function AnsweredQuestion({ answer: savedAnswer, input, chatId, reading, message
 			    card is exactly the stacked one. */}
 			<div className={columns ? "grid" : "contents"} style={columnStyle}>
 			<div ref={questionColRef} className={columns ? "min-w-0 [&>*:last-child]:mb-0" : "contents"}>
-			<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+			<div className="mb-1 flex items-center gap-2 text-xs font-medium lh-label text-muted-foreground">
 				{/* The tool's OWN name first (owner 2026-10-09): probe-phase
 			    cards label Probe/Recall — the phase boundary visible in the
 			    transcript. No `tool` on old records: kind labels as before. */}
@@ -245,7 +245,7 @@ function AnsweredQuestion({ answer: savedAnswer, input, chatId, reading, message
 				<div className="mt-3 flex items-center gap-3" data-testid="answered-confidence">
 					<ConfidenceRail value={answer.confidence} className="min-w-0 flex-1" />
 					{/* Sized for "100%", shorter values centered (as on the question card). */}
-					<span className="w-[4ch] shrink-0 text-center font-mono text-sm tabular-nums text-muted-foreground">
+					<span className="w-[4ch] shrink-0 text-center text-sm tabular-nums text-muted-foreground">
 						{answer.confidence}%
 					</span>
 				</div>
@@ -267,7 +267,7 @@ function AnsweredQuestion({ answer: savedAnswer, input, chatId, reading, message
 				    the accent lift read too light); rail only, heights identical. */
 				<ThinkingBlock
 					testId="your-thinking"
-					label="YOUR THINKING"
+					label="Your thinking"
 					text={answer.thinking ?? answer.note ?? ""}
 					images={answer.images?.thinking}
 					inCard

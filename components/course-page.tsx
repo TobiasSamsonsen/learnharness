@@ -216,7 +216,7 @@ function ExamCard({
 
 				{course.examDate && !examPassed ? (
 					<div className="flex items-baseline gap-2" data-testid="course-exam-countdown">
-						<span className="font-mono text-2xl font-semibold leading-none text-foreground">
+						<span className="tabular-nums text-2xl font-semibold leading-none text-foreground">
 							{examCountdown(plan.daysLeft ?? 0)}
 						</span>
 						<span className="font-prose text-xs text-muted-foreground">
@@ -282,7 +282,7 @@ function ExamCard({
 
 /** What the Path buttons show after "Path": how many skills are pinned, else the track My path is on. */
 function PathBadge({ pinned, track }: { pinned: number; track?: string }) {
-	if (pinned > 0) return <span className="rounded-full bg-primary/15 px-1.5 text-[11px] tabular-nums text-primary">{pinned}</span>;
+	if (pinned > 0) return <span className="rounded-full bg-primary/15 px-1.5 text-xs tabular-nums text-primary">{pinned}</span>;
 	if (track) return <span className="max-w-[8rem] truncate text-muted-foreground">· {track}</span>;
 	return null;
 }
@@ -388,12 +388,12 @@ function OverviewTab({
 							<span className={cn(SECTION_HEAD, "mb-0")}>Up next</span>
 							<OrderModeSwitch mode={data.order.mode} busy={busy} onSetMode={onSetMode} />
 							{data.order.auto && (
-								<span className="w-full font-prose text-[11px] text-muted-foreground" data-testid="course-order-auto">
+								<span className="w-full font-prose text-xs text-muted-foreground" data-testid="course-order-auto">
 									Auto: exam in {data.order.auto.daysLeft} {data.order.auto.daysLeft === 1 ? "day" : "days"}, readiness {Math.round(data.order.auto.readiness * 100)}%
 								</span>
 							)}
 							{primaryKind === "review" && (plan.reviewFading ?? 0) > 0 && (
-								<span className="rounded-full border border-[var(--lh-due)]/40 bg-[var(--lh-due)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--lh-due)]" data-testid="course-review-fading">
+								<span className="rounded-full border border-[var(--lh-due)]/40 bg-[var(--lh-due)]/10 px-2 py-0.5 text-xs font-medium text-[var(--lh-due)]" data-testid="course-review-fading">
 									{plan.reviewFading} fading before exam
 								</span>
 							)}
@@ -566,7 +566,7 @@ function OverviewTab({
 											<span className="truncate text-foreground">
 												<RichLine>{s.name}</RichLine>
 											</span>
-											<span className="shrink-0 font-mono text-xs text-muted-foreground">{dueShort(s, now)}</span>
+											<span className="shrink-0 tabular-nums text-xs text-muted-foreground">{dueShort(s, now)}</span>
 										</li>
 									))}
 								</ul>
@@ -603,10 +603,10 @@ function OverviewTab({
 					<div className="flex items-baseline justify-between gap-2">
 						<h2 className={cn(SECTION_HEAD, "mb-0")}>Progress</h2>
 						<div className="flex items-baseline gap-2">
-							<span className="font-mono text-sm font-medium tabular-nums text-foreground">
+							<span className="text-sm font-medium tabular-nums text-foreground">
 								{Math.round(share * 100)}% known
 							</span>
-							<span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+							<span className="text-xs tabular-nums text-muted-foreground">
 								{data.known.length}/{skills.length} at 6+
 							</span>
 						</div>
@@ -620,7 +620,7 @@ function OverviewTab({
 					<div className="border-t border-border/35 pt-4" data-testid="course-due">
 						<div className="mb-2 flex items-baseline justify-between gap-2">
 							<div className={cn(SECTION_HEAD, "mb-0")}>Reviews due</div>
-							<span className="font-prose text-[11px] text-muted-foreground/75">Tap to filter</span>
+							<span className="font-prose text-xs text-muted-foreground/75">Tap to filter</span>
 						</div>
 						<DueTimeline
 							skills={skills}
@@ -932,16 +932,6 @@ function SkillsTab({
 								const isDueNow = isDue(s, now) || reviewSet.has(s.id);
 								const statusKey = skillStatusKey(s, { isContextCheck: isCtx, isDue: isDueNow });
 								const isChosen = chosen.has(s.id);
-								const accentBorder =
-									statusKey === "due"
-										? "border-l-[var(--lh-due)]/80"
-										: statusKey === "known"
-											? "border-l-success/70"
-											: statusKey === "learning"
-												? "border-l-primary/70"
-												: statusKey === "locked"
-													? "border-l-border/40"
-													: "border-l-border/70";
 
 								return (
 									<div
@@ -968,8 +958,8 @@ function SkillsTab({
 											}
 										}}
 										className={cn(
-											"group flex cursor-pointer flex-col gap-2 rounded-xl border border-l-[3px] bg-card/90 p-3 transition-colors hover:bg-card",
-											isChosen ? "border-primary/60 border-l-primary bg-primary/10" : cn("border-border/45", accentBorder),
+											"group flex cursor-pointer flex-col gap-2 rounded-xl p-3.5 transition-colors",
+											isChosen ? "bg-primary-container text-on-primary-container" : "bg-card hover:bg-container-high",
 										)}
 									>
 										{/* name on its own line (full width); state, track and the actions share the line below it */}
@@ -994,7 +984,7 @@ function SkillsTab({
 														<span
 															title={SKILL_STATUS_TOOLTIP[statusKey]}
 															className={cn(
-																"shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none",
+																"shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium leading-none",
 																statusKey === "due"
 																	? "border-[var(--lh-due)]/50 bg-[var(--lh-due)]/10 text-[var(--lh-due)]"
 																	: statusKey === "known"
@@ -1012,11 +1002,11 @@ function SkillsTab({
 															</span>
 														)}
 														{!s.learned && s.missing.length > 0 && (
-															<span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground" data-testid={`builds-on-${s.id}`} title="Builds on unlearned prerequisites — you can still start anytime">
+															<span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground" data-testid={`builds-on-${s.id}`} title="Builds on unlearned prerequisites — you can still start anytime">
 																Builds on {s.missing.length}
 															</span>
 														)}
-														{s.trackLabel && <span className="min-w-0 truncate text-[11px] text-muted-foreground">· {s.trackLabel}</span>}
+														{s.trackLabel && <span className="min-w-0 truncate text-xs text-muted-foreground">· {s.trackLabel}</span>}
 													</div>
 
 											{!choosing && (
@@ -1068,7 +1058,7 @@ function SkillsTab({
 										{s.learned && (
 											<div className="flex items-center gap-3">
 												<UnderstandingBar skill={s} now={now} className="mt-0 flex-1" />
-												<span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+												<span className="shrink-0 text-xs tabular-nums text-muted-foreground">
 													{s.understanding}/{MAX_UNDERSTANDING}
 												</span>
 											</div>
@@ -1229,12 +1219,12 @@ function ActivityTab({
 								className="flex items-center justify-between gap-3 rounded-xl border border-border/45 bg-card/90 px-3.5 py-2.5 transition-colors hover:bg-card"
 							>
 								<div className="flex min-w-0 items-center gap-2.5">
-									<span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium", MODE_BADGE_STYLE[s.mode])}>
+									<span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium", MODE_BADGE_STYLE[s.mode])}>
 										{COURSE_MODE_LABEL[s.mode]}
 									</span>
 									<span className="truncate font-prose text-sm font-medium text-foreground">{s.title}</span>
 								</div>
-								<span className="shrink-0 font-mono text-xs text-muted-foreground">{relativeTimeLabel(s.updatedAt, now)}</span>
+								<span className="shrink-0 tabular-nums text-xs text-muted-foreground">{relativeTimeLabel(s.updatedAt, now)}</span>
 							</Link>
 						))
 					)}
@@ -1261,12 +1251,12 @@ function ActivityTab({
 										className="flex items-center justify-between gap-3 rounded-xl border border-border/35 bg-card/40 px-3.5 py-2 text-muted-foreground transition-colors hover:bg-card/80 hover:text-foreground"
 									>
 										<div className="flex min-w-0 items-center gap-2.5">
-											<span className="shrink-0 rounded-full border border-border/50 px-2 py-0.5 text-[11px]">
+											<span className="shrink-0 rounded-full border border-border/50 px-2 py-0.5 text-xs">
 												{COURSE_MODE_LABEL[s.mode]}
 											</span>
 											<span className="truncate font-prose text-sm">{s.title}</span>
 										</div>
-										<span className="shrink-0 font-mono text-xs">{relativeTimeLabel(s.updatedAt, now)}</span>
+										<span className="shrink-0 tabular-nums text-xs">{relativeTimeLabel(s.updatedAt, now)}</span>
 									</Link>
 								))}
 							</div>
@@ -1420,7 +1410,7 @@ export function CourseBody({
 							>
 								<span>{t.label}</span>
 								{t.badge !== undefined && (
-									<span className={cn("rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums", active ? "bg-primary/15 text-primary" : "bg-card text-muted-foreground")}>
+									<span className={cn("rounded-full px-1.5 py-0.5 text-xs leading-none tabular-nums", active ? "bg-primary/15 text-primary" : "bg-card text-muted-foreground")}>
 										{t.badge}
 									</span>
 								)}
@@ -1732,7 +1722,7 @@ export function CoursePage({
 					/>
 					{progress && !showOnboarding && (
 						<span
-							className="hidden shrink-0 rounded-full border border-border/40 bg-card/80 px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums text-muted-foreground sm:inline-flex"
+							className="hidden shrink-0 rounded-full border border-border/40 bg-card/80 px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground sm:inline-flex"
 							title="Skills at 6/10 understanding or higher"
 							data-testid="course-progress"
 						>

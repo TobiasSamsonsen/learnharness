@@ -69,7 +69,7 @@ export function ReadingThinkingField({
 		>
 			{/* One line until focused (owner, 2026-11-10): the label shows once the field is tapped or holds text; the
 			    placeholder names the field meanwhile. */}
-			<div className={`pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground ${draft.trim() === "" ? "hidden group-focus-within/reading:block" : ""}`}>
+			<div className={`pb-1 text-xs font-medium lh-label text-muted-foreground ${draft.trim() === "" ? "hidden group-focus-within/reading:block" : ""}`}>
 				Thinking while reading
 			</div>
 			<PathInput

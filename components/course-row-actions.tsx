@@ -95,7 +95,7 @@ export function DeleteCourseDialog({
 	};
 
 	return createPortal(
-		<div ref={rootRef} className="fixed inset-0 z-50 flex items-center justify-center bg-background/80" {...backdropDismiss}>
+		<div ref={rootRef} data-lh-scrim="" className="fixed inset-0 z-50 flex items-center justify-center bg-background/80" {...backdropDismiss}>
 			<div
 				role="dialog"
 				aria-modal="true"
@@ -106,7 +106,7 @@ export function DeleteCourseDialog({
 			>
 				<h2 className="text-sm font-semibold text-destructive">Delete course?</h2>
 				<div className="mt-1.5">
-					<code data-testid="course-name-code" className="font-mono text-sm text-foreground">
+					<code data-testid="course-name-code" className="tabular-nums text-sm text-foreground">
 						{course.title}
 					</code>
 				</div>

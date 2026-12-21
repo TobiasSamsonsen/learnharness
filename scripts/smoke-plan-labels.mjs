@@ -69,7 +69,7 @@ const FONTS = [
 	["Impact", '"Impact"'],
 	["missing font", '"No Such Font 671"'],
 ];
-// Label sizes. text-xs is 11px and the build bakes it into the CSS (setting
+// Label sizes. text-xs is 13px and the build bakes it into the CSS (setting
 // --text-xs at runtime changes nothing), so other sizes come from one injected
 // rule on .text-xs in both the drawing and its hidden measuring SVG.
 // check() asserts the size really applied.
@@ -188,10 +188,10 @@ async function measureLabels(page, scope) {
 
 function check(label, rows, size = null) {
 	assert.ok(rows.length > 0, `${label}: no plan labels found`);
-	const wrongSize = rows.filter((r) => r.size !== (size ?? "11px"));
+	const wrongSize = rows.filter((r) => r.size !== (size ?? "13px"));
 	if (wrongSize.length) {
-		failures.push({ label, bad: [`label size ${wrongSize[0].size}, expected ${size ?? "11px"}: the size override did not apply`] });
-		console.log(`FAIL ${label}: labels render at ${wrongSize[0].size}, not ${size ?? "11px"}`);
+		failures.push({ label, bad: [`label size ${wrongSize[0].size}, expected ${size ?? "13px"}: the size override did not apply`] });
+		console.log(`FAIL ${label}: labels render at ${wrongSize[0].size}, not ${size ?? "13px"}`);
 		return;
 	}
 	const bad = rows.filter((r) => r.width > r.W - 2 * PAD_X + SLACK || r.top < -SLACK || r.bottom > r.H + SLACK);
@@ -450,7 +450,7 @@ async function main() {
 			for (const [name, stack] of FONTS) {
 				for (const size of SIZES) {
 					await setFont(page, stack, size);
-					check(`${chat === HARD_CHAT ? "hard titles" : "fixture plan"} · ${name} · ${size ?? "11px"}`, await measureLabels(page, "[data-testid=plan-block-full]"), size);
+					check(`${chat === HARD_CHAT ? "hard titles" : "fixture plan"} · ${name} · ${size ?? "13px"}`, await measureLabels(page, "[data-testid=plan-block-full]"), size);
 				}
 				await setFont(page, stack, null);
 				await shoot(page, "[data-testid=plan-block-full]", `${chat === HARD_CHAT ? "hard" : "fixture"}-${name.replace(/\W+/g, "_")}.png`);
@@ -464,7 +464,7 @@ async function main() {
 		await page.waitForSelector("[data-testid=plan-popup] svg[aria-label='Plan diagram']");
 		for (const [name, stack, size] of [["default", null, null], ["JetBrains Mono", FONTS[1][1], null], ["JetBrains Mono", FONTS[1][1], "24px"]]) {
 			await setFont(page, stack, size);
-			check(`popup · hard titles · ${name} · ${size ?? "11px"}`, await measureLabels(page, "[data-testid=plan-popup]"), size);
+			check(`popup · hard titles · ${name} · ${size ?? "13px"}`, await measureLabels(page, "[data-testid=plan-popup]"), size);
 		}
 		await (await page.$("[data-testid=plan-popup]")).screenshot({ path: path.join(out, "popup-hard-mono-24px.png") });
 		await setFont(page, null, null);
@@ -475,7 +475,7 @@ async function main() {
 		await page.waitForSelector("[data-testid=plan-marginalia] svg[aria-label='Plan diagram']", { visible: true, timeout: 30_000 });
 		for (const [name, stack, size] of [["default", null, null], ["JetBrains Mono", FONTS[1][1], null], ["JetBrains Mono", FONTS[1][1], "16px"]]) {
 			await setFont(page, stack, size);
-			check(`dock marginalia · hard titles · ${name} · ${size ?? "11px"}`, await measureLabels(page, "[data-testid=plan-marginalia]"), size);
+			check(`dock marginalia · hard titles · ${name} · ${size ?? "13px"}`, await measureLabels(page, "[data-testid=plan-marginalia]"), size);
 		}
 		await (await page.$("[data-testid=plan-marginalia]")).screenshot({ path: path.join(out, "marginalia-hard-mono-16px.png") });
 		await setFont(page, null, null);

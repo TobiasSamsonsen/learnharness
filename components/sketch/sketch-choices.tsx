@@ -57,7 +57,7 @@ export function SketchChoices({
 						>
 							<span
 								className={cn(
-									"mt-0.5 flex size-4 shrink-0 items-center justify-center border text-[11px] leading-none",
+									"mt-0.5 flex size-4 shrink-0 items-center justify-center border text-xs leading-none",
 									multi ? "rounded-sm" : "rounded-full",
 									isSel ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40",
 								)}

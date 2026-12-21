@@ -56,7 +56,7 @@ export function SessionSetup({
 				<h4 className="text-xs font-medium text-muted-foreground">How fast do you want to go?</h4>
 				<PaceRadios pace={pace} onPace={onPace} />
 			</div>
-			<p className="hidden text-[11px] text-muted-foreground/70 sm:block">
+			<p className="hidden text-xs text-muted-foreground/70 sm:block">
 				Your pace is the default for new sessions.
 			</p>
 		</section>

@@ -937,7 +937,7 @@ function SessionsSidebar() {
 						data-testid="new-session"
 						data-drawer-close
 						onClick={() => void newSession()}
-						className="lh-touch lh-press flex w-full items-center gap-2 rounded-lgi bg-accent px-2.5 py-1.5 touch:px-3 touch:py-2.5 text-[13px] font-medium text-foreground hover:bg-accent/70 active:rounded-xl"
+						className="lh-touch lh-press flex w-full items-center gap-2 rounded-lgi bg-accent px-2.5 py-1.5 touch:px-3 touch:py-2.5 text-sm font-medium text-foreground hover:bg-accent/70 active:rounded-xl"
 					>
 						<PlusIcon className="size-3.5 touch:size-4" />
 						Teaching
@@ -948,7 +948,7 @@ function SessionsSidebar() {
 						data-testid="new-session-practice"
 						data-drawer-close
 						onClick={() => router.push("/chat/new?mode=practice")}
-						className="lh-touch lh-press flex w-full items-center gap-2 rounded-lgi bg-accent px-2.5 py-1.5 touch:px-3 touch:py-2.5 text-[13px] font-medium text-foreground hover:bg-accent/70 active:rounded-xl"
+						className="lh-touch lh-press flex w-full items-center gap-2 rounded-lgi bg-accent px-2.5 py-1.5 touch:px-3 touch:py-2.5 text-sm font-medium text-foreground hover:bg-accent/70 active:rounded-xl"
 					>
 						<DumbbellIcon className="size-3.5 touch:size-4" />
 						Practice
@@ -1061,11 +1061,11 @@ function SessionsSidebar() {
 							>
 								Courses
 								{hasQuery && sidebarTab !== "courses" && courseMatchCount > 0 ? (
-									<span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-primary">
+									<span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-xs font-medium leading-none tabular-nums text-primary">
 										{courseMatchCount}
 									</span>
 								) : !hasQuery && activeCourseCount > 0 ? (
-									<span className="text-[11px] font-normal tabular-nums text-muted-foreground/65">{activeCourseCount}</span>
+									<span className="text-xs font-normal tabular-nums text-muted-foreground/65">{activeCourseCount}</span>
 								) : null}
 							</button>
 							<button
@@ -1081,7 +1081,7 @@ function SessionsSidebar() {
 							>
 								Sessions
 								{hasQuery && sidebarTab !== "sessions" && sessionMatchCount > 0 ? (
-									<span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-primary">
+									<span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-xs font-medium leading-none tabular-nums text-primary">
 										{sessionMatchCount}
 									</span>
 								) : null}
@@ -1116,7 +1116,7 @@ function SessionsSidebar() {
 									))}
 								</div>
 								{matched !== null && (
-									<span className="truncate text-[11px] tabular-nums text-muted-foreground/65">
+									<span className="truncate text-xs tabular-nums text-muted-foreground/65">
 										{matched.length}
 									</span>
 								)}

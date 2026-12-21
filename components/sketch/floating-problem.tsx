@@ -172,7 +172,7 @@ export function FloatingProblem({
 					}
 					toggle(!box.collapsed);
 				}}
-				className="lh-touch flex cursor-grab touch-none items-center gap-1.5 rounded-full border bg-card py-1.5 pr-3 pl-2.5 text-xs font-medium tracking-wide text-muted-foreground uppercase shadow-lg transition-colors hover:text-foreground active:cursor-grabbing"
+				className="lh-touch flex cursor-grab touch-none items-center gap-1.5 rounded-full border bg-card py-1.5 pr-3 pl-2.5 text-xs font-medium text-muted-foreground lh-label shadow-lg transition-colors hover:text-foreground active:cursor-grabbing"
 			>
 				{box.collapsed ? <PenLineIcon className="size-3.5" /> : <MinusIcon className="size-3.5" />}
 				{label}
@@ -181,11 +181,11 @@ export function FloatingProblem({
 				<div data-testid="sketch-problem-box" className="mt-2 rounded-xl border bg-card shadow-lg">
 					{/* 45vh is short on a landscape tablet (the quiz's options below a long question stayed out of sight), and the
 					    canvas is wide there: a touch screen in landscape gets 68vh (owner request 2026-11-10, "improve the UI on tablets"). */}
-					<div className="lh-prose max-h-[45vh] overflow-y-auto px-3 py-3 text-[15px] [@media(pointer:coarse)_and_(orientation:landscape)]:max-h-[68vh]">
+					<div className="lh-prose max-h-[45vh] overflow-y-auto px-3 py-3 text-base [@media(pointer:coarse)_and_(orientation:landscape)]:max-h-[68vh]">
 						<MessageResponse>{repairMathForDisplay(statement)}</MessageResponse>
 						{lessonText && lessonText.trim() !== "" && (
 							<details data-testid="sketch-lesson-text" className="mt-3 border-t border-border/60 pt-2 text-sm text-muted-foreground">
-								<summary className="lh-touch cursor-pointer text-xs font-medium tracking-wide uppercase">Lesson text</summary>
+								<summary className="lh-touch cursor-pointer text-xs font-medium lh-label">Lesson text</summary>
 								<div className="mt-2">
 									<MessageResponse>{repairMathForDisplay(lessonText)}</MessageResponse>
 								</div>

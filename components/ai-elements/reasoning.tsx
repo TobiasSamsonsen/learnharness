@@ -144,7 +144,7 @@ const defaultGetThinkingMessage = (isStreaming: boolean) => {
   if (isStreaming) {
     return <Shimmer duration={1}>Thinking...</Shimmer>;
   }
-  return <p>AGENT’S THINKING</p>;
+  return <p>Tutor’s thinking</p>;
 };
 
 export const ReasoningTrigger = memo(
@@ -162,7 +162,7 @@ export const ReasoningTrigger = memo(
           /* The heading register (owner round 4, 2026-10-05): the small
              mono caps of the card eyebrows — matching YOUR THINKING, whose
              rail offsets it by exactly the one-character difference. */
-          "lh-touch", transcriptDisclosureTriggerClass, "font-medium uppercase tracking-wide",
+          "lh-touch", transcriptDisclosureTriggerClass, "font-medium lh-label",
           className
         )}
         {...props}

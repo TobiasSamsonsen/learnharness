@@ -95,7 +95,7 @@ export function SketchReadingBody({ part, framed = false }: { part: ArtifactPart
 				I read
 			</button>
 			{showReading && (
-				<div data-testid="read-sketch-reading" className="lh-prose mt-1 text-[15px]">
+				<div data-testid="read-sketch-reading" className="lh-prose mt-1 text-base">
 					<MessageResponse>{repairMathForDisplay(reading)}</MessageResponse>
 				</div>
 			)}

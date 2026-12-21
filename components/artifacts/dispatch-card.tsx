@@ -56,7 +56,7 @@ function DispatchStatusLine({ label, outcome }: { label: string; outcome?: Dispa
 	return (
 		<TranscriptNote testId={outcome ? "dispatch-settled" : "dispatch-unavailable"} className="whitespace-nowrap">
 			<Icon aria-hidden="true" className={outcome === "error" ? "size-3.5 shrink-0 text-error" : "size-3.5 shrink-0"} />
-			<span className="min-w-0 truncate font-medium uppercase tracking-wide">{label}</span>
+			<span className="min-w-0 truncate font-medium lh-label">{label}</span>
 			<span>{outcome === "error" ? "failed" : outcome === "done" ? "finished" : "Status unavailable"}</span>
 		</TranscriptNote>
 	);
@@ -68,7 +68,7 @@ function DispatchRefusedCard({ label, line, button }: { label: string; line: str
 	return (
 		<TranscriptNote testId="dispatch-refused" className="flex-wrap">
 			<SettingsIcon aria-hidden="true" className="size-3.5 shrink-0" />
-			<span className="font-medium uppercase tracking-wide">{label}</span>
+			<span className="font-medium lh-label">{label}</span>
 			<span>{line}</span>
 			{ctx && (
 				<button
@@ -102,7 +102,7 @@ function DispatchActivityCard({ job, label }: { job: DispatchJobStatus; label: s
 		<TranscriptNote testId="dispatch-card">
 			{/* Keep the label at the same x-position when the spinner becomes the settled icon. */}
 			<span className="flex w-3.5 shrink-0 justify-center"><BrailleSpinner label={`${label} running`} /></span>
-			<span className="min-w-0 truncate font-medium uppercase tracking-wide">{label}</span>
+			<span className="min-w-0 truncate font-medium lh-label">{label}</span>
 			{elapsed !== null && <span className="shrink-0">· {elapsed}s</span>}
 			{job.activity && <span data-testid="dispatch-activity-line" className="min-w-0 truncate">· {job.activity}</span>}
 		</TranscriptNote>

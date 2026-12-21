@@ -53,7 +53,7 @@ export function ProbeDoneCard({ part }: { part: { input?: unknown; output?: unkn
 
 	if (note || !strands) return (
 		<div data-testid="probe-done-card" className="rounded-xl border bg-card/60 p-3">
-			<div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+			<div className="mb-2 flex items-center gap-2 text-xs font-medium lh-label text-muted-foreground">
 				{heading}
 			</div>
 			<p className="text-sm text-muted-foreground">{note}</p>
@@ -62,7 +62,7 @@ export function ProbeDoneCard({ part }: { part: { input?: unknown; output?: unkn
 
 	return (
 		<details data-testid="probe-done-card" className="group overflow-hidden rounded-xl border bg-card/60">
-			<TranscriptSummary className="rounded-xl p-3 font-medium uppercase tracking-wide hover:bg-accent/40 group-open:rounded-b-none group-open:border-b">
+			<TranscriptSummary className="rounded-xl p-3 font-medium lh-label hover:bg-accent/40 group-open:rounded-b-none group-open:border-b">
 				{heading}
 				<span className="ml-auto shrink-0 font-normal normal-case tracking-normal text-muted-foreground/70">
 					{strands.length} strand{strands.length === 1 ? "" : "s"}
