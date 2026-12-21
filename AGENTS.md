@@ -22,7 +22,7 @@ The goal is tokens and speed, which means two things at once: **a subagent must 
 
 **Delegate:**
 - **Codebase search and reading.** Locating files and usages, summarizing what a module does, audits like the M5 survey. Ask for conclusions with `file:line` references, not file dumps. Use `Explore` for broad sweeps.
-- **Running checks.** `npm run typecheck`, `npm run lint`, `npm test`. Ask for failures only, with the 10 known Windows failures filtered out, and the totals.
+- **Running checks.** Prefer `npm run test:changed` (or `npm test -- <filter>`) during iteration; `npm test` runs the fast Windows-clean suite (skips 3 slow suites; use `npm run test:slow` or `npm run test:all` for full coverage), `npm run typecheck` checks app code via `tsconfig.app.json` (`npm run typecheck:tests` for tests), and `npm run lint` checks import boundaries. Ask for failures only and the totals.
 - **Mechanical edits.** Rote changes that are fully specified (a rename, a class or attribute added in N known places).
 - **Drafting docs.** First drafts of STATUS.md sections and result tables from facts you supply.
 
@@ -57,7 +57,7 @@ A vague brief is the main source of redone work. If it takes more than a few sen
 # Windows gotchas
 
 - `node_modules` may be a junction: never `rm -rf` through it.
-- Pass a directory or a runner filter to tests, not a huge glob (command-line overflow).
+- `npm test` uses `scripts/run-tests.mjs` (no shell glob overflow, isolated temp `LH_DATA_DIR`, supports `-- <filter>`, `npm run test:changed`, `npm run test:slow`, and `npm run test:all`).
 
 **Keep it from phoning home.** The brief states the small choices already made, and tells the subagent to decide the remaining trivial, mechanical, reversible ones itself (which of two equivalent greps, naming a local variable, formatting) and mention them in one line. It reports back early only for a real decision: a design, naming, data-shape, behavior, default or scope choice, which stays with the owner ("No guessing"). It never asks the owner anything directly; only the main session does.
 

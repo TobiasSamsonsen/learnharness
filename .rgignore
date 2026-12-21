@@ -1,0 +1,7 @@
+# Reduce noise and token spend in ripgrep / agent searches
+tests/fixtures/
+plugins/*/tests/
+plugins/*/.sdk/
+plugins/*/dist/
+examples/
+package-lock.json

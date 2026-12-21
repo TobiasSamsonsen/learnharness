@@ -85,7 +85,7 @@ else
 fi
 
 step "typecheck" npm run typecheck
-step "tests" npm test
+step "tests" npm run test:all
 step "lint" npm run lint
 
 # the tests are what fails: say which
