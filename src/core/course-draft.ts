@@ -46,8 +46,30 @@ export function draftProblems(skills: readonly DraftSkill[], ctx: DraftCheckCont
 		}
 	}
 	if (problems.length === 0) {
-		const byKey = new Map(skills.map((s) => [s.key, s]));
-		if (topoOrder(skills.map((s) => s.key), (k) => byKey.get(k)?.requires ?? []) === null) {
+		// Check acyclicity over the MERGED graph (draft edges ∪ existing ctx.skills edges),
+		// so reusing skills across courses cannot introduce a global prerequisite cycle.
+		const idOf = new Map<string, string>();
+		for (const s of skills) idOf.set(s.key, s.reuse ?? `__draft__:${s.key}`);
+		const draftReqById = new Map<string, string[]>();
+		for (const s of skills) {
+			const id = idOf.get(s.key)!;
+			draftReqById.set(id, s.requires.map((k) => idOf.get(k)!));
+		}
+		const mergedRequires = (id: string): string[] => [
+			...new Set([...(ctx.skills.get(id)?.requires ?? []), ...(draftReqById.get(id) ?? [])]),
+		];
+		const nodeSet = new Set<string>(draftReqById.keys());
+		const queue = [...nodeSet];
+		while (queue.length > 0) {
+			const cur = queue.pop()!;
+			for (const req of mergedRequires(cur)) {
+				if (!nodeSet.has(req)) {
+					nodeSet.add(req);
+					queue.push(req);
+				}
+			}
+		}
+		if (topoOrder([...nodeSet], mergedRequires) === null) {
 			problems.push("the requires edges form a cycle — prerequisites must point one way");
 		}
 	}

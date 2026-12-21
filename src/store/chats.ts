@@ -186,11 +186,25 @@ export async function* readSavedChatsForEvidence(
 			if (options?.sessionId === undefined || id === options.sessionId) yield { id, isFile: entry.isFile() };
 		}
 	}
-	// Grep exposes source order and can stop at its hit cap. Sort IDs before
-	// reading bodies, so first matches don't depend on directory enumeration.
-	const entries = options?.ordered
-		? (await Array.fromAsync(candidates())).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-		: candidates();
+	// Grep exposes source order and can stop at its hit cap. Sort newest-first
+	// by file mtime (tie-breaking by ID desc) so recent sessions are never
+	// truncated out before older ones consume the budget.
+	let entries: AsyncIterable<{ id: string; isFile: boolean }> | Array<{ id: string; isFile: boolean }> = candidates();
+	if (options?.ordered) {
+		const list = await Array.fromAsync(candidates());
+		const withMtime = await Promise.all(
+			list.map(async (entry) => {
+				try {
+					const st = await fs.promises.lstat(/* turbopackIgnore: true */ chatFile(entry.id));
+					return { ...entry, mtimeMs: st.mtimeMs };
+				} catch {
+					return { ...entry, mtimeMs: 0 };
+				}
+			}),
+		);
+		withMtime.sort((a, b) => b.mtimeMs - a.mtimeMs || (a.id > b.id ? -1 : a.id < b.id ? 1 : 0));
+		entries = withMtime;
+	}
 	for await (const { id, isFile } of entries) {
 		signal.throwIfAborted();
 		yield isFile && /^[A-Za-z0-9_-]+$/.test(id) ? await readEvidenceFile(id, maxFileBytes, signal) : null;

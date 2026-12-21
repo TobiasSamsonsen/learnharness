@@ -486,6 +486,7 @@ export async function runVisualMaker(input: VisualMakerInput, opts: VisualMakerO
 			}
 		}
 
+		let textWarnRetried = false;
 		for (let iteration = 0; maxIterations === undefined || iteration < maxIterations; iteration++) {
 			// One model call per iteration (streamSimple, no agent loop — this
 			// loop owns tool execution and the image-in-the-loop injection).
@@ -534,6 +535,28 @@ export async function runVisualMaker(input: VisualMakerInput, opts: VisualMakerO
 							content: [
 								{ type: "text", text: [UNLOOKED_FINISH_MESSAGE, ...image.hints].join("\n") },
 								{ type: "image", data: image.data, mimeType: image.mimeType },
+							],
+							timestamp: Date.now(),
+						},
+					];
+					continue;
+				}
+				if (
+					!textWarnRetried &&
+					currentSvg &&
+					(maxIterations === undefined || iteration + 1 < maxIterations) &&
+					/none of the text shows up|\b(?:text|labels?)\b.{0,40}\b(?:not show|didn'?t render|did not render|missing|invisible|fail(?:ed)? to render)\b/i.test(finalText)
+				) {
+					textWarnRetried = true;
+					messages = [
+						...messages,
+						{
+							role: "user",
+							content: [
+								{
+									type: "text",
+									text: "Your notes report that text or labels did not render. Do not finish with missing text: give every <text> element explicit fill, font-family=\"sans-serif\", and font-size attributes, write_svg, call render_svg, and inspect the new PNG before finishing.",
+								},
 							],
 							timestamp: Date.now(),
 						},

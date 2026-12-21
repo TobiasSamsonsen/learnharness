@@ -178,7 +178,7 @@ function ExamCard({
 		() =>
 			hasWeights
 				? examReadiness(
-						skills.map((s) => ({ priority: s.priority, credit: knownShare(s.understanding) })),
+						skills.map((s) => ({ priority: s.priority, credit: s.examCredit ?? knownShare(s.understanding) })),
 						course.pastExams,
 					)
 				: null,

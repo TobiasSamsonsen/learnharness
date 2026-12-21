@@ -47,6 +47,7 @@ import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai"
 import type { ChatCourseLink, Skill } from "./contracts/course.ts";
 import type { QuestionAnswerData } from "./question-core.ts";
 import { PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMarkerMessage, type LhMessage } from "./native-messages.ts";
+import { readPluginProblemSnapshot } from "./plugin-problems.ts";
 import { PLACEMENT_KNOWN_CONFIDENCE, sessionFinishOf } from "./course-session.ts";
 import { FSRS6Algorithm, FSRS6_DEFAULT_WEIGHTS, FSRS6_MODEL_BOUNDS } from "ts-fsrs/models/fsrs-6";
 import { prerequisiteClosure, topoOrder } from "./skills.ts";
@@ -108,7 +109,13 @@ export interface SkillState {
 const OUTCOMES = new Set<string>(["solved", "solvedWithHints", "movedOn", "surrendered", "taught", "dismissed"]);
 const GRADE_SET = new Set<string>(GRADES);
 
-const algorithm = new FSRS6Algorithm([...FSRS6_DEFAULT_WEIGHTS], false, FSRS6_MODEL_BOUNDS);
+const algorithm = new FSRS6Algorithm([...FSRS6_DEFAULT_WEIGHTS], true, FSRS6_MODEL_BOUNDS);
+
+/** Start of the local calendar day containing `now` in epoch ms. */
+function localMidnightMs(now: number): number {
+	const d = new Date(now);
+	return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
 
 /** The grade an outcome stands for when the tutor gave none; null = no review. */
 export function defaultGrade(outcome: SkillOutcome): Grade | null {
@@ -147,6 +154,24 @@ export function needsReview(state: SkillState, now: number): boolean {
  *  skill is still fine now but will not be fine on the day it counts (owner, 2026-11-16). */
 export function fadesBefore(state: Pick<SkillState, "stability" | "lastReview">, at: number): boolean {
 	return retrievability(state, at) < DESIRED_RETENTION;
+}
+
+/** Should a fading skill (still >= DESIRED_RETENTION today, but projected below it on exam day) enter today's review
+ *  queue? Owner decision (2026-12-21): half-stability / half-horizon spacing + same-day local calendar cooldown so
+ *  freshly learned skills do not get trapped in Day-0 massed cramming. */
+export function needsFadingReview(state: SkillState, now: number, examAt: number): boolean {
+	if (!fadesBefore(state, examAt)) return false;
+	if (state.lastReview >= localMidnightMs(now)) return false;
+	const elapsedDays = Math.max(0, (now - state.lastReview) / DAY_MS);
+	const totalToExamDays = Math.max(0, (examAt - state.lastReview) / DAY_MS);
+	const waitDays = Math.min(0.5 * state.stability, 0.5 * totalToExamDays);
+	return elapsedDays >= waitDays;
+}
+
+/** Decay-aware credit (0–1) for readiness: knownShare multiplied by retrievability at `at` (exam day or now). */
+export function effectiveCredit(state: SkillState | null, at: number): number {
+	if (state === null) return 0;
+	return knownShare(understandingOf(state)) * retrievability(state, at);
 }
 
 /** When retrievability reaches the target (ms) — a stability after the last review. */
@@ -321,8 +346,9 @@ export function skillEventsOf(messages: readonly LhMessage[], link: ChatCourseLi
 		const assistant = m as AssistantMessage;
 		for (const block of assistant.content) {
 			if (block.type !== "toolCall" || !clean.has(block.id)) continue;
-			if (block.name === PRACTICE_PROBLEM_TOOL) {
-				const skills = (block.arguments as { skills?: unknown } | undefined)?.skills;
+			const snap = readPluginProblemSnapshot((detailsOf.get(block.id) as { pluginProblem?: unknown } | null | undefined)?.pluginProblem);
+			if (block.name === PRACTICE_PROBLEM_TOOL || snap) {
+				const skills = (block.arguments as { skills?: unknown } | undefined)?.skills ?? (snap?.input as { skills?: unknown } | undefined)?.skills;
 				active = Array.isArray(skills) ? skills.filter((s): s is string => typeof s === "string") : [];
 			} else if (block.name === PRACTICE_CONCLUDE_TOOL) {
 				const args = block.arguments as { outcome?: unknown; grades?: unknown } | undefined;
@@ -365,7 +391,8 @@ export function foldSkills(events: readonly SkillEvent[], requiresOf: (id: strin
 		const state = states.get(skillId);
 		if (!state && grade === "again") return;
 		onReview?.({ skillId, prev: state, at, event });
-		const elapsedDays = state ? Math.max(0, (at - state.lastReview) / DAY_MS) : 0;
+		const sameDay = state !== undefined && state.lastReview >= localMidnightMs(at);
+		const elapsedDays = state ? (sameDay ? 0 : Math.max(0, (at - state.lastReview) / DAY_MS)) : 0;
 		const next = algorithm.next_state(state ? { stability: state.stability, difficulty: state.difficulty } : null, elapsedDays, GRADE_NUMBER[grade]);
 		states.set(skillId, { stability: next.stability, difficulty: next.difficulty, lastReview: at });
 	};
@@ -379,10 +406,14 @@ export function foldSkills(events: readonly SkillEvent[], requiresOf: (id: strin
 		if (state && state.stability < days) state.stability = days;
 	};
 	/** Credit every transitive prerequisite `good` and seeded lower (inferred,
-	 *  so weaker evidence), skipping any directly missed. */
+	 *  so weaker evidence), skipping any directly missed — at most ONCE per
+	 *  prerequisite across the fold so multiple upper passes do not repeatedly
+	 *  lower the same prerequisite's difficulty. */
+	const creditedOnce = new Set<string>();
 	const creditPrereqs = (skillId: string, at: number, event: SkillEvent) => {
 		for (const id of prerequisiteClosure(skillId, requiresOf)) {
-			if (id === skillId || missedDirectly.has(id)) continue;
+			if (id === skillId || missedDirectly.has(id) || creditedOnce.has(id)) continue;
+			creditedOnce.add(id);
 			review(id, "good", at, event);
 			seed(id, PREREQUISITE_SEED_DAYS);
 		}
@@ -444,16 +475,24 @@ const REVIEW_WEAKEST = 4;
  *  and with `size` or fewer to review, all of them. Posed morale first (the
  *  doctrine's warm open), then weakest to strongest. What is not picked stays
  *  due: the queue works through the skills over several sessions. */
-export function pickReviewSkills(p: Pick<SkillPartition, "review" | "states">, size = REVIEW_SESSION_SIZE, score?: (id: string) => number): string[] {
+export function pickReviewSkills(p: Pick<SkillPartition, "review" | "states">, size = REVIEW_SESSION_SIZE, score?: (id: string) => number, now?: number): string[] {
 	const info = (id: string) => {
 		const state = p.states.get(id)?.state;
-		return { id, understanding: state ? understandingOf(state) : 0, lastReview: state?.lastReview ?? 0, score: score ? score(id) : 0 };
+		const r = state && now !== undefined ? retrievability(state, now) : 1;
+		return { id, understanding: state ? understandingOf(state) : 0, lastReview: state?.lastReview ?? 0, score: score ? score(id) : 0, r };
 	};
 	const pool = p.review.map(info);
-	// with an exam score the "weakest" are the highest scores (exam weight x projected loss); ties and no score: lowest understanding
-	const byWeakness = (a: ReturnType<typeof info>, b: ReturnType<typeof info>) => b.score - a.score || a.understanding - b.understanding || a.lastReview - b.lastReview || a.id.localeCompare(b.id);
+	// With an exam score: highest score (exam weight x projected loss) first.
+	// Without an exam score, when `now` is passed: lowest current retrievability first (most forgotten now).
+	const byWeakness = (a: ReturnType<typeof info>, b: ReturnType<typeof info>) =>
+		b.score - a.score ||
+		(score === undefined && now !== undefined ? a.r - b.r : 0) ||
+		a.understanding - b.understanding ||
+		a.lastReview - b.lastReview ||
+		a.id.localeCompare(b.id);
 	const picked: ReturnType<typeof info>[] = [];
 	const take = (candidates: ReturnType<typeof info>[]) => {
+		if (picked.length >= size) return;
 		const next = candidates.find((c) => !picked.includes(c));
 		if (next) picked.push(next);
 	};
@@ -519,7 +558,7 @@ export function partitionSkills(
 		const learned = state !== null;
 		const known = state !== null && isKnown(state);
 		const due = state !== null && needsReview(state, now);
-		const fading = state !== null && !due && examAt !== undefined && fadesBefore(state, examAt);
+		const fading = state !== null && !due && examAt !== undefined && needsFadingReview(state, now, examAt);
 		const missing = requiresOf(id).filter((req) => skillsById.has(req) && !skillStates.has(req));
 		out.states.set(id, { state, learned, known, needsReview: due, fading, missing });
 		if (learned && (due || fading)) out.review.push(id);

@@ -44,7 +44,7 @@ function fallbackGradeFor(toolName: "probe" | "recall", answer: QuestionAnswerDa
 	return "again";
 }
 
-function buildPlacementGradeInput(
+export function buildPlacementGradeInput(
 	callBlock: { name: string; arguments?: unknown },
 	answer: QuestionAnswerData,
 	skill: { id: string; name: string; statement?: string },

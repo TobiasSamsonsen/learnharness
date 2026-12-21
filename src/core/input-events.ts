@@ -394,8 +394,13 @@ export function inputAppends(
 			throw new ChatInputError("Plugin problem submissions require canonical server validation");
 		case "plugin-question-answer":
 			throw new ChatInputError("Plugin question answers require canonical server validation");
-		case "text":
-			return [...dismissalConclusion(record), newUserMessage(input.text, input.images)];
+		case "text": {
+			const note = unshownFiguresNote(record.messages);
+			const marker: LhMessage[] = note
+				? [{ id: newMessageId(), role: "custom", customType: "figure-reminder", content: note, display: false, details: {}, timestamp: Date.now() }]
+				: [];
+			return [...dismissalConclusion(record), ...marker, newUserMessage(input.text, input.images)];
+		}
 		case "answer": {
 			const pending = danglingQuestionOf(record.messages);
 			if (!pending || pending.toolCallId !== input.toolCallId) {

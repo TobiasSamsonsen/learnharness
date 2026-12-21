@@ -59,12 +59,20 @@ export function normalizeOutput(s: string): string {
 const loose = (s: string) => s.replace(/[\s,]+/g, " ").trim();
 
 /** Indices of the options whose label IS this output — exact matches if
- *  any, else loose ones. */
+ *  any, else loose ones. Outer backticks on either side are unwrapped so a
+ *  `verify` program printing a backtick-wrapped label still matches it without
+ *  trimming meaningful leading spaces on plain output. */
 export function optionsShowingOutput(options: ReadonlyArray<{ label: string }>, output: string): number[] {
 	const out = normalizeOutput(output);
 	const exact = options.flatMap((o, i) => (normalizeOutput(labelAsOutput(o.label)) === out ? [i] : []));
 	if (exact.length > 0) return exact;
-	const l = loose(out);
+	const bt = /^(`+)([\s\S]*?)\1$/.exec(out.trim());
+	if (bt) {
+		const unwrapped = normalizeOutput(bt[2]!);
+		const btExact = options.flatMap((o, i) => (normalizeOutput(labelAsOutput(o.label)) === unwrapped ? [i] : []));
+		if (btExact.length > 0) return btExact;
+	}
+	const l = loose(bt ? bt[2]! : out);
 	return l === "" ? [] : options.flatMap((o, i) => (loose(labelAsOutput(o.label)) === l ? [i] : []));
 }
 

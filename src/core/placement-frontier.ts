@@ -188,15 +188,53 @@ export function placementProgressOf(messages: readonly LhMessage[], skills: read
 		return count;
 	};
 
-	const indexOf = new Map(skills.map((s, idx) => [s.id, idx]));
-	const sinkPool = uncoveredWeighted.length > 0
-		? uncovered.filter((s) => s.priority > 0 && !hasUncoveredDependent.has(s.id))
-		: uncovered.filter((s) => !hasUncoveredDependent.has(s.id));
+	// Uncovered transitive dependents per skill (for midpoint information gain & descendant demotion)
+	const directDeps = new Map<string, string[]>();
+	for (const s of uncovered) {
+		for (const req of s.requires) {
+			if (!uncoveredSet.has(req)) continue;
+			directDeps.set(req, [...(directDeps.get(req) ?? []), s.id]);
+		}
+	}
+	const uncoveredDepCount = (id: string): number => {
+		const seen = new Set<string>();
+		const stack = [...(directDeps.get(id) ?? [])];
+		while (stack.length > 0) {
+			const cur = stack.pop()!;
+			if (seen.has(cur)) continue;
+			seen.add(cur);
+			for (const next of directDeps.get(cur) ?? []) stack.push(next);
+		}
+		return seen.size;
+	};
 
-	// Fallback if a cycle or cross-weight edge leaves no zero-outdegree node in the weighted slice
-	const candidates = sinkPool.length > 0 ? sinkPool : uncoveredWeighted.length > 0 ? uncovered.filter((s) => s.priority > 0) : uncovered;
+	// Demote uncovered skills that sit on top of a directly missed prerequisite
+	const blockedByMiss = (id: string): boolean => {
+		for (const req of prerequisiteClosure(id, requiresOf)) {
+			if (req !== id && missedDirectly.has(req)) return true;
+		}
+		return false;
+	};
+
+	const infoGainScore = (id: string): number => {
+		const a = uncoveredPrereqCount(id);
+		const d = uncoveredDepCount(id);
+		// Midpoint heuristic: prefer nodes whose pass/fail splits the largest remaining subgraph
+		return Math.min(a, d) * 2 + Math.max(a, d) * 0.1;
+	};
+
+	const indexOf = new Map(skills.map((s, idx) => [s.id, idx]));
+	const pool = uncoveredWeighted.length > 0 ? uncovered.filter((s) => s.priority > 0) : uncovered;
+	const unblockedPool = pool.filter((s) => !blockedByMiss(s.id));
+	const candidates = unblockedPool.length > 0 ? unblockedPool : pool;
 	const frontier = [...candidates]
-		.sort((a, b) => b.priority - a.priority || uncoveredPrereqCount(b.id) - uncoveredPrereqCount(a.id) || (indexOf.get(a.id) ?? 0) - (indexOf.get(b.id) ?? 0))
+		.sort(
+			(a, b) =>
+				b.priority - a.priority ||
+				infoGainScore(b.id) - infoGainScore(a.id) ||
+				uncoveredPrereqCount(b.id) - uncoveredPrereqCount(a.id) ||
+				(indexOf.get(a.id) ?? 0) - (indexOf.get(b.id) ?? 0),
+		)
 		.map((s) => s.id);
 
 	return {

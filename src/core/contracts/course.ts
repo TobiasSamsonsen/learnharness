@@ -350,6 +350,8 @@ export interface CourseSkillView {
 	/** FSRS stability in days (recall falls to 90% this long after `lastReview`); null = not learned. Lets the page
 	 *  compute recall now without a refetch (core/mastery.ts recallAt). */
 	stability: number | null;
+	/** Decay-aware readiness credit (0–1): knownShare * retrievability at exam day (or now without an exam). */
+	examCredit?: number;
 	/** ISO — the last review; null = not learned. */
 	lastReview: string | null;
 	/** The prerequisites not learned yet (locked skills). */

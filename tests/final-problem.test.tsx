@@ -18,12 +18,14 @@ import {
 	FINISH_GATE_REASON_DONT_KNOW,
 	FINISH_GATE_REASON_NONE,
 	FINISH_NOT_PASSED_TEXT,
+	finalClarifyBlock,
 	finalProblemSpanOf,
 	finishGateProblem,
 	finishGateReason,
 	lastFinalProblemOf,
 	renderFinalProblemSpan,
 } from "../src/core/final-problem.ts";
+import { graderInstructions } from "../src/agent/subagents/grader.ts";
 import { foldSkills, skillEventsOf, understandingOf } from "../src/core/mastery.ts";
 import type { LhMessage } from "../src/core/native-messages.ts";
 import { normalizeQuizType, questionNeedsReveal } from "../src/core/question-core.ts";
@@ -176,13 +178,53 @@ describe("the lesson grade hook", () => {
 		assert.deepEqual(await lessonGradeHook({ skill })(callOf(messages())), { details: { grades: [], gradeError: "out of credit (Google)" } });
 	});
 
-	it("does nothing for other tools, a refused finish, a finish with no final problem, or with no grader installed", async () => {
+	it("does nothing for other tools, a refused finish, or with no grader installed; refuses a finish with no final problem", async () => {
 		installPracticeGrader(async () => ({ grades: [{ skill: "sk_a", grade: "good" }] }));
 		assert.equal(await lessonGradeHook({ skill })(callOf(messages(), "quiz")), undefined);
 		assert.equal(await lessonGradeHook({ skill })(callOf(messages(), "finish_lesson", true)), undefined);
-		assert.equal(await lessonGradeHook({ skill })(callOf([finish("f1")])), undefined);
+		assert.deepEqual(await lessonGradeHook({ skill })(callOf([finish("f1")])), {
+			content: [{ type: "text", text: FINISH_GATE_REASON_NONE }],
+			details: { grades: [], gradeError: "no final problem was posed" },
+			isError: true,
+		});
 		installPracticeGrader(null);
 		assert.equal(await lessonGradeHook({ skill })(callOf(messages())), undefined);
+	});
+
+	it("includes clarifications asked during the final problem and adds the rubric sentence", () => {
+		const pose = finalCall("x1");
+		const ans = answered("x1");
+		const fin = finish("f1");
+		const poseTs = (pose as { timestamp: number }).timestamp;
+		const ansTs = (ans as { timestamp: number }).timestamp;
+		const threads = [
+			{
+				id: "t_early",
+				anchor: { messageId: "m_old", text: "earlier", occurrence: 0 },
+				quote: "earlier",
+				startedAt: new Date(poseTs - 10).toISOString(),
+				entries: [{ id: "e1", question: "old q", reply: "old r", at: new Date(poseTs - 10).toISOString() }],
+			},
+			{
+				id: "t_window",
+				anchor: { messageId: "m_p", text: "ode", occurrence: 0 },
+				quote: "y'' + y = 0",
+				startedAt: new Date(Math.min(poseTs + 1, ansTs)).toISOString(),
+				entries: [{ id: "e2", question: "how to solve?", reply: "use r^2 + 1 = 0", at: new Date(Math.min(poseTs + 1, ansTs)).toISOString() }],
+			},
+			{
+				id: "t_call",
+				anchor: { messageId: "m_p", text: "y(0)=1", occurrence: 0, callId: "x1" },
+				quote: "y(0)=1",
+				startedAt: new Date(poseTs + 5000).toISOString(),
+				entries: [{ id: "e3", question: "notation?", reply: "initial value", at: new Date(poseTs + 5000).toISOString() }],
+			},
+		];
+		const block = finalClarifyBlock([pose, ans, fin], threads, "f1");
+		assert.ok(!block.includes("old q"));
+		assert.ok(block.includes("how to solve?"));
+		assert.ok(block.includes("notation?"));
+		assert.match(graderInstructions({ lessonFinal: true, lessonFinalClarify: true }), /CLARIFICATIONS ASKED DURING THE FINAL PROBLEM/);
 	});
 });
 

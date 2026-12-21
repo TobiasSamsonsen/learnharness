@@ -11,6 +11,7 @@
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import { PRACTICE_HINT_MARKER } from "./hints.ts";
 import { PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
+import { readPluginProblemSnapshot, readPluginProblemSubmission } from "./plugin-problems.ts";
 import { hintPageId, isHintPageId } from "./sketch.ts";
 import { readSketchCall } from "./sketch-gate.ts";
 
@@ -18,6 +19,14 @@ import { readSketchCall } from "./sketch-gate.ts";
 const READ_SKETCH = "read_sketch";
 
 const roleOf = (m: LhMessage): string | undefined => (m as { role?: string }).role;
+
+function isProblemPoseBlock(block: { type?: string; id?: string; name?: string }, cleanResults: ReadonlyMap<string, ToolResultMessage>): boolean {
+	if (block.type !== "toolCall" || !block.id) return false;
+	const res = cleanResults.get(block.id);
+	if (!res) return false;
+	if (block.name === PRACTICE_PROBLEM_TOOL) return true;
+	return Boolean(readPluginProblemSnapshot((res.details as { pluginProblem?: unknown } | null | undefined)?.pluginProblem));
+}
 
 function textOf(content: unknown): string {
 	if (typeof content === "string") return content;
@@ -28,33 +37,46 @@ function textOf(content: unknown): string {
 		.join("\n");
 }
 
-/** The messages of ONE problem: from the newest cleanly-posed `problem`
+/** The messages of ONE problem: from the newest cleanly-posed `problem` (or plugin problem)
  *  call before the conclude call, through the message holding that conclude
  *  call. Empty when the conclude call is not in `messages` or no clean pose
  *  precedes it. */
 export function problemSpanOf(messages: readonly LhMessage[], concludeCallId: string): LhMessage[] {
 	const end = messages.findIndex((m) => roleOf(m) === "assistant" && (m as AssistantMessage).content.some((b) => b.type === "toolCall" && b.id === concludeCallId));
 	if (end < 0) return [];
-	const clean = new Set<string>();
+	const clean = new Map<string, ToolResultMessage>();
 	for (const m of messages) {
-		if (roleOf(m) === "toolResult" && !(m as ToolResultMessage).isError) clean.add((m as ToolResultMessage).toolCallId);
+		if (roleOf(m) === "toolResult" && !(m as ToolResultMessage).isError) {
+			const tr = m as ToolResultMessage;
+			clean.set(tr.toolCallId, tr);
+		}
 	}
 	for (let i = end; i >= 0; i--) {
 		const m = messages[i]!;
 		if (roleOf(m) !== "assistant") continue;
-		if ((m as AssistantMessage).content.some((b) => b.type === "toolCall" && b.name === PRACTICE_PROBLEM_TOOL && clean.has(b.id))) return messages.slice(i, end + 1);
+		if ((m as AssistantMessage).content.some((b) => isProblemPoseBlock(b, clean))) return messages.slice(i, end + 1);
 	}
 	return [];
 }
 
 /** The skill ids the span's pose tagged (the course's boxes fold over exactly these). */
 export function taggedSkillsOf(span: readonly LhMessage[]): string[] {
+	const clean = new Map<string, ToolResultMessage>();
+	for (const m of span) {
+		if (roleOf(m) === "toolResult" && !(m as ToolResultMessage).isError) {
+			const tr = m as ToolResultMessage;
+			clean.set(tr.toolCallId, tr);
+		}
+	}
 	for (const m of span) {
 		if (roleOf(m) !== "assistant") continue;
 		for (const b of (m as AssistantMessage).content) {
-			if (b.type !== "toolCall" || b.name !== PRACTICE_PROBLEM_TOOL) continue;
-			const skills = (b.arguments as { skills?: unknown } | undefined)?.skills;
-			return Array.isArray(skills) ? [...new Set(skills.filter((s): s is string => typeof s === "string"))] : [];
+			if (b.type !== "toolCall") continue;
+			const isNative = b.name === PRACTICE_PROBLEM_TOOL;
+			const snap = clean.has(b.id) ? readPluginProblemSnapshot((clean.get(b.id)!.details as { pluginProblem?: unknown } | null | undefined)?.pluginProblem) : undefined;
+			if (!isNative && !snap) continue;
+			const rawSkills = (b.arguments as { skills?: unknown } | undefined)?.skills ?? (snap?.input as { skills?: unknown } | undefined)?.skills;
+			return Array.isArray(rawSkills) ? [...new Set(rawSkills.filter((s): s is string => typeof s === "string"))] : [];
 		}
 	}
 	return [];
@@ -83,6 +105,11 @@ export function renderProblemSpan(span: readonly LhMessage[], concludeCallId: st
 		} else if (role === "custom") {
 			const custom = m as { customType?: string; content?: unknown };
 			if (custom.customType === "practice-thinking") lines.push(`LEARNER (work submitted):\n${textOf(custom.content).trim()}`);
+			else if (custom.customType === "plugin-problem-submission") {
+				const sub = readPluginProblemSubmission((m as { details?: unknown }).details);
+				const body = textOf(custom.content).trim();
+				if (body) lines.push(`LEARNER (plugin problem submission${sub?.thinking ? " + thinking" : ""}):\n${body}`);
+			}
 			else if (custom.customType === "sketch-dispute") {
 				const disputeText = String((m as { details?: { text?: unknown } }).details?.text ?? "").trim() || textOf(custom.content).trim();
 				lines.push(disputeText ? `LEARNER disputes the read-back of their sketch: ${disputeText}` : "LEARNER disputes the read-back of their sketch.");

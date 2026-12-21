@@ -416,9 +416,9 @@ function difficultyFor(kind: AgentKind, difficulty: AgentBuildOptions["difficult
 	return difficultySection(difficulty);
 }
 
-/** The learner-profile block: the teacher and the practice agent only; "" when there is none. */
+/** The learner-profile block: the prober, the teacher, and the practice agent; "" when there is none. */
 function learnerFor(kind: AgentKind, learner: string | undefined): string {
-	return kind === "teacher" || kind === "practice" ? (learner ?? "") : "";
+	return kind === "teacher" || kind === "practice" || kind === "prober" ? (learner ?? "") : "";
 }
 
 /** The conversation agent's composed system prompt for one turn — the single

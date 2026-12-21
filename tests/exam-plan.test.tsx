@@ -107,6 +107,95 @@ describe("the exam date, pace and forecast", () => {
 		assert.equal(plan.forecast({ skillsLeft: 3, daysLeft: -1, pacePerDay: 1 }).status, "past");
 		assert.equal(plan.forecastLine(plan.forecast({ skillsLeft: 27, daysLeft: 29, pacePerDay: 1.2 })), "needs 1 lesson/day · your pace 1.2/day · on track");
 		assert.equal(plan.forecastLine(plan.forecast({ skillsLeft: 5, daysLeft: 10, pacePerDay: 0 })), "needs 0.5 lessons/day · no lessons finished lately");
+		assert.equal(
+			plan.forecastLine(plan.forecast({ skillsLeft: 0, daysLeft: 10, pacePerDay: 1, learningCount: 3, reviewDue: 2 })),
+			"Every examined skill is learned · 3 still consolidating · 2 due for review.",
+		);
+	});
+
+	it("spaces fading reviews by half-stability / half-horizon and enforces a same-day cooldown", () => {
+		const t0 = new Date(2026, 10, 1, 10, 0).getTime();
+		const examAt = t0 + 45 * DAY;
+		const state = { stability: 2.3, difficulty: 5, lastReview: t0 };
+		// Day 0: fresh skill is NOT fading even though exam is 45 days away
+		assert.equal(mastery.needsFadingReview(state, t0 + 2 * 3_600_000, examAt), false);
+		// Next day (1d elapsed < 0.5 * 2.3 = 1.15d): still waiting
+		assert.equal(mastery.needsFadingReview(state, t0 + 1 * DAY, examAt), false);
+		// Day 1.5 (>= 1.15d and < 2.3d so still not due): enters fading review
+		assert.equal(mastery.needsFadingReview(state, t0 + 1.5 * DAY, examAt), true);
+		// Short-term same-day review: easy advances stability cleanly; good never regresses
+		const first = mastery.foldSkills([{ skillId: "sk_a", at: t0, outcome: "finished", grade: "good", placement: false }], () => []).get("sk_a")!;
+		const sameDayEasy = mastery.foldSkills(
+			[
+				{ skillId: "sk_a", at: t0, outcome: "finished", grade: "good", placement: false },
+				{ skillId: "sk_a", at: t0 + 30 * 60_000, outcome: "solved", grade: "easy", placement: false },
+			],
+			() => [],
+		);
+		const sameDayGood = mastery.foldSkills(
+			[
+				{ skillId: "sk_a", at: t0, outcome: "finished", grade: "good", placement: false },
+				{ skillId: "sk_a", at: t0 + 30 * 60_000, outcome: "solved", grade: "good", placement: false },
+			],
+			() => [],
+		);
+		assert.ok(sameDayEasy.get("sk_a")!.stability > first.stability, "same-day easy review should advance short-term stability");
+		assert.ok(sameDayGood.get("sk_a")!.stability >= first.stability, "same-day good review should not regress stability");
+		// effectiveCredit decays with time
+		const freshCredit = mastery.effectiveCredit({ stability: 40, difficulty: 5, lastReview: t0 }, t0);
+		const decayedCredit = mastery.effectiveCredit({ stability: 40, difficulty: 5, lastReview: t0 }, t0 + 120 * DAY);
+		assert.equal(freshCredit, 1);
+		assert.ok(decayedCredit < 0.85, `expected decayed credit < 0.85, got ${decayedCredit}`);
+	});
+
+	it("P1.5/P1.6/P1.9: crash pace, hintsNextText, and ANSWER_NEXT_TEXT reflect updated pedagogy", async () => {
+		const { hintsNextText } = await import("../src/core/hints.ts");
+		const { ANSWER_NEXT_TEXT } = await import("../src/core/prose-gate.ts");
+		const { paceSection } = await import("../src/core/pace.ts");
+		assert.match(hintsNextText(2), /delayed recheck/i);
+		assert.match(ANSWER_NEXT_TEXT, /predict/i);
+		const crash = paceSection("teacher", "crash");
+		assert.match(crash, /skip the confirmation stop/i);
+		assert.match(crash, /concrete worked example/i);
+		assert.match(crash, /never call `finish_lesson`/i);
+	});
+
+	it("P2.10/P2.12: orderNextUp breaks ties by unlock fan-out, pickReviewSkills ranks by retrievability(now), and check-nudge handles send_to_user", async () => {
+		const { needsCheckNudge } = await import("../src/core/check-nudge.ts");
+		const { textFigureProblems } = await import("../src/core/figure-nudge.ts");
+		const req = (id: string) => ({ a: [], b: [], c: ["b"], d: ["c"] })[id] ?? [];
+		const p = new Map<string, 0 | 1 | 2 | 3>([["a", 2], ["b", 2], ["c", 2], ["d", 2]]);
+		// b unlocks c and d (fan-out 2); a unlocks nothing (fan-out 0)
+		assert.deepEqual(plan.orderNextUp(["a", "b"], p, req, ["a", "b", "c", "d"]).nextUp, ["b", "a"]);
+
+		// Without exam score, pickReviewSkills(p, size, undefined, now) picks the lowest retrievability(now) first
+		const t0 = 1_700_000_000_000;
+		const now = t0 + 30 * DAY;
+		const states = new Map([
+			["freshLowS", { state: { stability: 3, difficulty: 5, lastReview: now - 3.2 * DAY }, learned: true, known: false, needsReview: true, fading: false, missing: [] }],
+			["neglectedHighS", { state: { stability: 15, difficulty: 5, lastReview: now - 60 * DAY }, learned: true, known: false, needsReview: true, fading: false, missing: [] }],
+		]);
+		const picked = mastery.pickReviewSkills({ review: ["freshLowS", "neglectedHighS"], states } as never, 1, undefined, now);
+		assert.deepEqual(picked, ["neglectedHighS"]);
+
+		// send_to_user-only turn counts as a text stop for check-nudge and figure-nudge
+		const history = [
+			{ id: "a1", role: "assistant", content: [{ type: "toolCall", id: "q1", name: "quiz", arguments: { type: "check", nodeId: "n1" } }], stopReason: "toolUse", timestamp: 1 },
+			{ id: "r1", role: "toolResult", toolCallId: "q1", toolName: "quiz", content: [{ type: "text", text: "ok" }], isError: false, timestamp: 2 },
+		];
+		const sendOnly = {
+			id: "a2",
+			role: "assistant" as const,
+			content: [{ type: "toolCall" as const, id: "s1", name: "send_to_user", arguments: { text: "Here is the next step.\n```logic\nBAD\n```" } }],
+			api: "faux",
+			provider: "faux",
+			model: "faux",
+			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+			stopReason: "stop" as const,
+			timestamp: 3,
+		};
+		assert.equal(needsCheckNudge([...history, sendOnly], sendOnly as never), true);
+		assert.ok(textFigureProblems(sendOnly as never).length >= 1);
 	});
 
 	it("suggests 1 to 3 lessons today: enough for the pace, one without an exam date, none with nothing next, and counts down as lessons finish", () => {
@@ -187,12 +276,12 @@ describe("the course view with weights", () => {
 	it("orders Next up by priority, splits off unexamined skills, and counts what is left", () => {
 		const { courseId, id } = approvedCourse("Calc", [{ key: "a" }, { key: "b" }, { key: "c" }, { key: "d", requires: ["c"] }]);
 		const before = courses.courseView(courseId)!;
-		assert.deepEqual(before.nextUp, [id("a"), id("b"), id("c")], "no weights: topological order as before");
+		assert.deepEqual(before.nextUp, [id("c"), id("a"), id("b")], "no weights: c unlocks d so it leads ties");
 		assert.deepEqual(before.notExamined, []);
 		assert.ok(before.skills.every((s) => s.weight === 1 && s.priority === 1));
 		assert.equal(before.plan.skillsLeft, 4);
 		assert.equal(before.plan.forecast, undefined, "no exam date, no forecast");
-		assert.deepEqual(before.plan.lessons, [id("a")], "one lesson today without an exam date");
+		assert.deepEqual(before.plan.lessons, [id("c")], "one lesson today without an exam date");
 
 		const set = courses.setCourseSkillWeights(courseId, { [id("a")]: 0, [id("b")]: 3, [id("c")]: 0, [id("d")]: 2 });
 		assert.ok(set.ok);
@@ -690,19 +779,21 @@ describe("exam-aware review (owner, 2026-11-16)", () => {
 		assert.equal(mastery.fadesBefore(state(8, 1), NOW + 12 * DAY), true, "an 8-day stability is below 90% by then");
 	});
 
-	it("partitionSkills puts a skill that fades before the exam in review and in fading; today's due skills stay due only", () => {
-		const skills = new Map([["fine", { id: "fine" }], ["soon", { id: "soon" }], ["due", { id: "due" }]].map(([id, v]) => [id as string, { ...(v as object), name: id, statement: "x", requires: [], restsOn: [] }])) as never;
+	it("partitionSkills puts a skill that fades before the exam in review and in fading once past half-stability spacing; today's due skills stay due only", () => {
+		const skills = new Map([["fine", { id: "fine" }], ["freshSoon", { id: "freshSoon" }], ["soon", { id: "soon" }], ["due", { id: "due" }]].map(([id, v]) => [id as string, { ...(v as object), name: id, statement: "x", requires: [], restsOn: [] }])) as never;
 		const states = new Map([
 			["fine", state(60, 1)],
-			["soon", state(8, 1)],
+			["freshSoon", state(8, 1)], // 1d < 4d half-stability: held back from cramming
+			["soon", state(8, 5)],      // 5d >= 4d half-stability, < 8d so still >= 90% today: enters fading
 			["due", state(2, 5)],
 		]);
-		const without = mastery.partitionSkills(["fine", "soon", "due"], skills, states, NOW);
+		const without = mastery.partitionSkills(["fine", "freshSoon", "soon", "due"], skills, states, NOW);
 		assert.deepEqual(without.review, ["due"]);
 		assert.deepEqual(without.fading, []);
-		const withExam = mastery.partitionSkills(["fine", "soon", "due"], skills, states, NOW, undefined, NOW + 12 * DAY);
+		const withExam = mastery.partitionSkills(["fine", "freshSoon", "soon", "due"], skills, states, NOW, undefined, NOW + 12 * DAY);
 		assert.deepEqual([...withExam.review].sort(), ["due", "soon"]);
-		assert.deepEqual(withExam.fading, ["soon"], "due is not fading: it is due now");
+		assert.deepEqual(withExam.fading, ["soon"], "due is not fading: it is due now; freshSoon waits for spacing");
+		assert.equal(withExam.states.get("freshSoon")!.fading, false);
 		assert.equal(withExam.states.get("soon")!.needsReview, false, "the skill view still says recall is fine today");
 		assert.equal(withExam.states.get("soon")!.fading, true);
 	});

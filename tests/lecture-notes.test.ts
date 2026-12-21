@@ -340,4 +340,17 @@ describe("the client session", () => {
 		assert.equal(inkMemory.inkSaveFailed("ln_testnote0001"), false);
 		await reopened.leave();
 	});
+
+	it("editSegmentText refreshes the stored lecture digest immediately", async () => {
+		const reading = await import("../src/server/lecture-note-reading.ts");
+		const course = courseStore.createCourse("LN Digest Fix");
+		const note = notes.createNote(course.id, { date: "2026-12-21" });
+		const segId = "g1digest1";
+		notes.writeSegment(course.id, note.id, { id: segId, startedAt: 1000, endedAt: 2000, strokes: [stroke(0, 0)] });
+		const fp = notes.segmentFingerprint(course.id, note.id, segId)!;
+		notes.writeTranscript(course.id, note.id, { segId, fingerprint: fp, text: "old misread", digest: "old misread", edited: false, at: "2026-12-21T10:00:00Z" });
+		notes.writeDigest(course.id, note.id, { text: "old misread", from: [`${segId}:2026-12-21T10:00:00Z`], at: "2026-12-21T10:00:00Z" });
+		assert.equal(reading.editSegmentText(course.id, note.id, segId, "corrected eigenvalues note"), true);
+		assert.match(notes.readDigest(course.id, note.id)!.text, /corrected eigenvalues note/);
+	});
 });

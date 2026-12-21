@@ -489,6 +489,8 @@ export interface TeacherToolContext extends PlanToolContext {
 		openerSkills?: ReadonlyArray<{ id: string; name: string }>;
 		/** The skill's vocabulary finish check (WP5, core/vocabulary-ledger.ts); absent without coverage. */
 		vocabulary?: LessonVocabulary;
+		/** Margin clarifications on this chat, inspected for mid-final help. */
+		clarifyThreads?: () => readonly import("../core/contracts/chat.ts").ClarifyThread[] | undefined;
 	};
 }
 

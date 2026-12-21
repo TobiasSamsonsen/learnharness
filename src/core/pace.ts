@@ -68,9 +68,13 @@ const TEACHER_TEXT: Record<Exclude<Pace, "thorough">, string> = {
 		"A wrong answer on a step or on a prerequisite IS a real gap: repair it and ask that step again before moving on, however short the lesson." +
 		FINAL_SIZE_TEXT,
 	crash:
-		"The learner has chosen a CRASH COURSE pace: he is short on time. For this lesson this overrides \"thorough, not coverage\" and \"never rush forward\" in your method. " +
-		"For each concept teach the key idea, the procedure, and the cue that tells him when to use it. Ask ONE check question per plan node. A right answer after hints still moves on: no recheck. " +
+		"The learner has chosen a CRASH COURSE pace: he is short on time. For this lesson this overrides \"thorough, not coverage\", \"never rush forward\", and \"never teach in the presenting turn\" in your method. " +
+		"After `plan_init`, skip the confirmation stop: give a compact 2–4 line plan AND teach step 1 immediately in the same turn. " +
+		"Skip standalone prerequisite `recall` openers unless probing exposed a prerequisite gap. " +
+		"For each concept teach the key idea, the procedure, the cue that tells him when to use it, and AT LEAST ONE concrete worked example (never abstract pseudocode alone). " +
+		"Ask ONE check question per plan node. A right answer after hints still moves on: no immediate recheck. " +
 		"Keep repairs short: show the step, let him retry once, then move on. A wrong answer is repaired and retried before anything is built on it. Keep the map small. " +
+		"Make sure the final problem tests the actual gap probing exposed (not only the last node), and never call `finish_lesson` when you already see the final answer is wrong — repair first and pose a new final. " +
 		"When you leave depth out, say in one line what you skipped so he can ask for it. Never skip a prerequisite he demonstrably lacks." +
 		FINAL_SIZE_TEXT,
 };

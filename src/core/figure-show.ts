@@ -169,10 +169,10 @@ export function unshownFigures(messages: readonly unknown[]): FigureEntry[] {
 	return [...figuresOf(messages).values()].filter((f) => f.onShow && f.ok && !shown.has(f.jobId));
 }
 
-/** The soft reminder a teach question's answer carries for the tutor (never shown to the learner), or undefined. */
+/** The soft reminder a teach question's answer or user turn carries for the tutor (never shown to the learner), or undefined. */
 export function unshownFiguresNote(messages: readonly unknown[]): string | undefined {
 	const waiting = unshownFigures(messages);
 	if (waiting.length === 0) return undefined;
 	const list = waiting.map((f) => `${f.jobId} (${f.kind}: "${figureLabel(messages, f)}")`).join(", ");
-	return `Figures ready but not shown yet: ${list}. Show one with show_figure in the turn whose teaching it serves; leave it until then.`;
+	return `Figures ready but not shown yet: ${list}. Call show_figure right away in the turn whose teaching it serves — especially in short or compressed sessions, do not explain the concept with text alone while a ready demo/visual sits hidden.`;
 }

@@ -29,12 +29,31 @@ const CHECKER_TIMEOUT_MS = 120_000;
 /** Questions the checker already refused once (fingerprints, newest last). */
 const refusedOnce: string[] = [];
 
+/** Stems whose `verify` program failed once (prevents silently dropping `verify` on retry). */
+const verifyRefusedStems: string[] = [];
+
 const fingerprint = (q: ResolvedQuiz) => JSON.stringify([q.question, q.details ?? "", q.lead ?? "", q.keyed, q.correct, q.multiSelect === true]);
+const stemKey = (q: ResolvedQuiz) => JSON.stringify([q.question.trim(), q.details?.trim() ?? ""]);
+
+function rememberVerifyRefused(stem: string): void {
+	const existing = verifyRefusedStems.indexOf(stem);
+	if (existing >= 0) verifyRefusedStems.splice(existing, 1);
+	verifyRefusedStems.push(stem);
+	if (verifyRefusedStems.length > 200) verifyRefusedStems.shift();
+}
+
+function clearVerifyRefused(stem: string): boolean {
+	const existing = verifyRefusedStems.indexOf(stem);
+	if (existing < 0) return false;
+	verifyRefusedStems.splice(existing, 1);
+	return true;
+}
 
 export async function checkQuizKey(q: ResolvedQuiz, signal?: AbortSignal): Promise<string[]> {
 	if (process.env.LH_ANSWER_CHECK === "0" || q.correct.length === 0) return [];
 	const multi = q.multiSelect === true;
 	const facts: string[] = [];
+	const stem = stemKey(q);
 	// Figures (owner, 2026-10-26): a stated figure quantity is computed and
 	// compared first — a match proves the key; every figure's computed
 	// response becomes a fact for the second model.
@@ -47,15 +66,31 @@ export async function checkQuizKey(q: ResolvedQuiz, signal?: AbortSignal): Promi
 
 	if (q.verify?.trim()) {
 		const unsafe = unsafePythonReason(q.verify);
-		if (unsafe) return [`Your \`verify\` program ${unsafe} — a verify program only computes and prints (no files, processes, network or dynamic code).`];
+		if (unsafe) {
+			rememberVerifyRefused(stem);
+			return [`Your \`verify\` program ${unsafe} — a verify program only computes and prints (no files, processes, network or dynamic code).`];
+		}
 		const run = await runPython(q.verify, signal);
 		if (run) {
 			const verdict = judgeVerifyRun(q.keyed, q.correct, run, multi);
-			if (verdict.problems.length > 0 || verdict.verified) return verdict.problems;
+			if (verdict.problems.length > 0) {
+				rememberVerifyRefused(stem);
+				return verdict.problems;
+			}
+			if (verdict.verified) {
+				clearVerifyRefused(stem);
+				return [];
+			}
 		}
 	}
 
 	const blocks = pythonBlocks([q.question, q.details ?? ""].join("\n\n"));
+	if (!q.verify?.trim() && blocks.length !== 1 && clearVerifyRefused(stem)) {
+		return [
+			"Your previous call included a `verify` program that failed, and this retry dropped `verify`. " +
+				"Fix the `verify` program (or the answer key/options) and resend with `verify` — do not drop it silently.",
+		];
+	}
 	if (blocks.length === 1 && !unsafePythonReason(blocks[0]!)) {
 		const run = await runPython(blocks[0]!, signal);
 		if (run) {

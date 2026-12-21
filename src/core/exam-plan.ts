@@ -111,11 +111,39 @@ export function priorities(ids: readonly string[], requiresOf: (id: string) => r
 	return new Map(ids.map((id) => [id, priorityOf(id)]));
 }
 
-/** Next up, ordered: highest priority first, the course's topological order within a priority; a skill with priority 0
- *  (not examined, unlocking nothing examined) is split off. `ids` are in topological order. */
-export function orderNextUp(ids: readonly string[], priority: ReadonlyMap<string, SkillWeightValue>): { nextUp: string[]; notExamined: string[] } {
-	const indexed = ids.map((id, i) => ({ id, i, p: priority.get(id) ?? DEFAULT_WEIGHT }));
-	const examined = indexed.filter((x) => x.p > 0).sort((a, b) => b.p - a.p || a.i - b.i);
+/** Next up, ordered: highest priority first; when `requiresOf` is given, ties break by downstream unlock fan-out
+ *  (most skills in `allIds ?? ids` that transitively depend on `id`); then topological order. A skill with priority 0 is split off. */
+export function orderNextUp(
+	ids: readonly string[],
+	priority: ReadonlyMap<string, SkillWeightValue>,
+	requiresOf?: (id: string) => readonly string[],
+	allIds?: readonly string[],
+): { nextUp: string[]; notExamined: string[] } {
+	const fanOut = new Map<string, number>();
+	if (requiresOf) {
+		const universe = allIds ?? ids;
+		const idSet = new Set(universe);
+		const deps = new Map<string, string[]>();
+		for (const id of universe) {
+			for (const req of requiresOf(id)) {
+				if (!idSet.has(req)) continue;
+				deps.set(req, [...(deps.get(req) ?? []), id]);
+			}
+		}
+		for (const id of ids) {
+			const seen = new Set<string>();
+			const stack = [...(deps.get(id) ?? [])];
+			while (stack.length > 0) {
+				const cur = stack.pop()!;
+				if (seen.has(cur)) continue;
+				seen.add(cur);
+				for (const next of deps.get(cur) ?? []) stack.push(next);
+			}
+			fanOut.set(id, seen.size);
+		}
+	}
+	const indexed = ids.map((id, i) => ({ id, i, p: priority.get(id) ?? DEFAULT_WEIGHT, f: fanOut.get(id) ?? 0 }));
+	const examined = indexed.filter((x) => x.p > 0).sort((a, b) => b.p - a.p || b.f - a.f || a.i - b.i);
 	return { nextUp: examined.map((x) => x.id), notExamined: indexed.filter((x) => x.p === 0).map((x) => x.id) };
 }
 
@@ -302,6 +330,10 @@ export interface Forecast {
 	neededPerDay: number;
 	/** Lessons a day over the recent window. */
 	pacePerDay: number;
+	/** Learned skills still below `known` (consolidating), when reported. */
+	learningCount?: number;
+	/** Skills currently due for review (including spaced fading), when reported. */
+	reviewDue?: number;
 }
 
 const round1 = (n: number): number => Math.round(n * 10) / 10;
@@ -310,22 +342,30 @@ const ceil1 = (n: number): number => Math.ceil(n * 10 - 1e-9) / 10;
 
 /** Will the recent pace finish the remaining skills by the exam? `daysLeft` is the days until the exam day, which is
  *  not a study day: with the exam tomorrow (daysLeft 1) only today is left to learn in. */
-export function forecast(input: { skillsLeft: number; daysLeft: number; pacePerDay: number }): Forecast {
+export function forecast(input: { skillsLeft: number; daysLeft: number; pacePerDay: number; learningCount?: number; reviewDue?: number }): Forecast {
 	const pacePerDay = round1(input.pacePerDay);
-	if (input.skillsLeft <= 0) return { status: "done", neededPerDay: 0, pacePerDay };
-	if (input.daysLeft < 0) return { status: "past", neededPerDay: 0, pacePerDay };
-	if (input.daysLeft === 0) return { status: "exam-today", neededPerDay: input.skillsLeft, pacePerDay };
+	const extra = {
+		...(input.learningCount !== undefined ? { learningCount: input.learningCount } : {}),
+		...(input.reviewDue !== undefined ? { reviewDue: input.reviewDue } : {}),
+	};
+	if (input.skillsLeft <= 0) return { status: "done", neededPerDay: 0, pacePerDay, ...extra };
+	if (input.daysLeft < 0) return { status: "past", neededPerDay: 0, pacePerDay, ...extra };
+	if (input.daysLeft === 0) return { status: "exam-today", neededPerDay: input.skillsLeft, pacePerDay, ...extra };
 	const neededPerDay = ceil1(input.skillsLeft / input.daysLeft);
-	if (input.pacePerDay === 0) return { status: "no-pace", neededPerDay, pacePerDay };
-	return { status: input.pacePerDay >= input.skillsLeft / input.daysLeft ? "on-track" : "behind", neededPerDay, pacePerDay };
+	if (input.pacePerDay === 0) return { status: "no-pace", neededPerDay, pacePerDay, ...extra };
+	return { status: input.pacePerDay >= input.skillsLeft / input.daysLeft ? "on-track" : "behind", neededPerDay, pacePerDay, ...extra };
 }
 
 /** The forecast's one line: "needs 1.1 lessons/day · your pace 1.2/day · on track". */
 export function forecastLine(f: Forecast): string {
 	const lessons = `${f.neededPerDay} ${f.neededPerDay === 1 ? "lesson" : "lessons"}/day`;
 	switch (f.status) {
-		case "done":
-			return "Every examined skill is learned.";
+		case "done": {
+			const parts = ["Every examined skill is learned"];
+			if ((f.learningCount ?? 0) > 0) parts.push(`${f.learningCount} still consolidating`);
+			if ((f.reviewDue ?? 0) > 0) parts.push(`${f.reviewDue} due for review`);
+			return parts.join(" · ") + ".";
+		}
 		case "past":
 			return "The exam date has passed.";
 		case "exam-today":

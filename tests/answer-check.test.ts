@@ -21,6 +21,7 @@ import { installQuestionVerifier, resolveQuiz } from "../src/agent/question-veri
 import { checkerPrompt } from "../src/agent/subagents/answer-checker.ts";
 import { probeQuizTool } from "../src/agent/tools.ts";
 import { findPython, runPython } from "../src/server/python-run.ts";
+import { checkQuizKey } from "../src/server/question-check.ts";
 
 const opts = (...labels: string[]) => labels.map((label, i) => ({ label, value: String.fromCharCode(97 + i) }));
 const ran = (stdout: string) => ({ ok: true, stdout, stderr: "", timedOut: false });
@@ -94,6 +95,13 @@ describe("judging an explicit verify program", () => {
 	it("a crashing verify program is the author's to fix", () => {
 		assert.match(judgeVerifyRun(o, [0], { ok: false, stdout: "", stderr: "NameError: name 'x' is not defined", timedOut: false }, false).problems[0]!, /NameError/);
 	});
+
+	it("matches backticked stdout symmetrically with backticked option labels and UTF-8", () => {
+		assert.equal(judgeVerifyRun(opts("`8`", "`9`"), [0], ran("`8`\n"), false).verified, true);
+		assert.equal(judgeVerifyRun(opts("`(2, 2)`", "`(2, 3)`"), [0], ran("`(2, 2)`\n"), false).verified, true);
+		assert.equal(judgeVerifyRun(opts("`|··Kari|4.57···|`", "`|Kari|4.57|`"), [0], ran("|··Kari|4.57···|\n"), false).verified, true);
+		assert.equal(judgeVerifyRun(opts("`8`", "`9`"), [0], ran("8\n"), false).verified, true);
+	});
 });
 
 describe("judging the second model", () => {
@@ -157,6 +165,25 @@ describe("the Python runner (the machine's own interpreter)", async () => {
 	it("starts in an empty temp directory", { skip: !python && "no Python on this machine" }, async () => {
 		const run = (await runPython("import os\nprint(len(os.listdir('.')))"))!;
 		assert.equal(run.stdout.trim(), "1", "only the snippet itself");
+	});
+
+	it("preserves UTF-8 non-ASCII characters in isolated mode", { skip: !python && "no Python on this machine" }, async () => {
+		const run = (await runPython("print('|··Kari|')"))!;
+		assert.equal(run.ok, true);
+		assert.equal(run.stdout.trim(), "|··Kari|");
+	});
+
+	it("refuses once if a retry silently drops verify after a verify failure", { skip: !python && "no Python on this machine" }, async () => {
+		const base = {
+			question: "Verify drop guard unique stem 9f8a",
+			options: [{ label: "`8`", value: "a" }, { label: "`9`", value: "b" }],
+			correctAnswer: "a",
+		};
+		const failed = await checkQuizKey(resolveQuiz({ ...base, verify: "print(9)" }));
+		assert.equal(failed.length, 1);
+		const dropped = await checkQuizKey(resolveQuiz(base));
+		assert.equal(dropped.length, 1);
+		assert.match(dropped[0]!, /dropped `verify`/);
 	});
 });
 

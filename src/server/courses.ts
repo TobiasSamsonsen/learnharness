@@ -56,10 +56,11 @@ import { chainsForSelection, formatChainLine } from "../core/chains.ts";
 import { getGraph } from "../core/graph.ts";
 import {
 	courseProgressPercent,
-	fadesBefore,
+	effectiveCredit,
 	foldSkills,
 	inCourseEvidence,
 	isKnown,
+	needsFadingReview,
 	needsReview,
 	retrievability,
 	partitionSkills,
@@ -502,13 +503,14 @@ export function graphSkillLayer(): GraphSkillLayer | undefined {
 function examPlanOf(course: CourseRecord, p: SkillPartition, ctx: ReadContext): { plan: CoursePlan; nextUp: string[]; notExamined: string[]; priority: Map<string, number> } {
 	const weights = sanitizeWeights(course.skillWeights);
 	const priority = priorities(p.order, (id) => ctx.skills.get(id)?.requires ?? [], weights);
-	const { nextUp, notExamined } = orderNextUp(p.nextUp, priority);
+	const requiresOf = (id: string) => ctx.skills.get(id)?.requires ?? [];
+	const { nextUp, notExamined } = orderNextUp(p.nextUp, priority, requiresOf, p.order);
 	const skillsLeft = nextUp.length + p.locked.filter((id) => (priority.get(id) ?? 1) > 0).length;
 	const events = ctx.byCourse.get(course.id) ?? [];
 	const finishes = events.filter((e) => e.outcome === "finished").map((e) => e.at);
 	const firstActivity = events.length > 0 ? Math.min(...events.map((e) => e.at)) : undefined;
 	const daysLeft = course.examDate ? daysUntil(course.examDate, ctx.now) : undefined;
-	const f = daysLeft === undefined ? undefined : forecast({ skillsLeft, daysLeft, pacePerDay: lessonsPerDay(finishes, ctx.now, firstActivity) });
+	const f = daysLeft === undefined ? undefined : forecast({ skillsLeft, daysLeft, pacePerDay: lessonsPerDay(finishes, ctx.now, firstActivity), learningCount: p.learning.length, reviewDue: p.review.length });
 	const inCourse = new Set(p.order);
 	const doneLessons = ctx.newlyFinishedToday.filter((id) => inCourse.has(id) && (priority.get(id) ?? 1) > 0);
 	const startSkillsLeft = skillsLeft + doneLessons.length;
@@ -517,7 +519,7 @@ function examPlanOf(course: CourseRecord, p: SkillPartition, ctx: ReadContext): 
 	const examAt = examInstant(course.examDate, ctx.now);
 	const reviewDoneToday =
 		p.review.length === 0 &&
-		ctx.todayReviews.some((r) => inCourse.has(r.skillId) && (needsReview(r.prev, r.at) || (examAt !== undefined && fadesBefore(r.prev, examAt))));
+		ctx.todayReviews.some((r) => inCourse.has(r.skillId) && (needsReview(r.prev, r.at) || (examAt !== undefined && needsFadingReview(r.prev, r.at, examAt))));
 	const plan: CoursePlan = {
 		...(course.examDate ? { examDate: course.examDate } : {}),
 		...(daysLeft !== undefined ? { daysLeft } : {}),
@@ -654,6 +656,7 @@ export function courseView(courseId: string): CourseView | null {
 	const titles = new Map(stores.chatStore.listChats().map((c) => [c.id, c.title]));
 	const nodes = new Map(ctx.graph.nodes.map((n) => [n.id, n]));
 	const exam = examPlanOf(course, p, ctx);
+	const examAt = examInstant(course.examDate, ctx.now);
 	const weights = sanitizeWeights(course.skillWeights);
 	const skills: CourseSkillView[] = p.order.map((id) => {
 		const skill = ctx.skills.get(id)!;
@@ -669,6 +672,7 @@ export function courseView(courseId: string): CourseView | null {
 			needsReview: s.needsReview,
 			reviewAt: s.state ? new Date(reviewAt(s.state)).toISOString() : null,
 			stability: s.state ? s.state.stability : null,
+			examCredit: effectiveCredit(s.state, examAt ?? ctx.now),
 			lastReview: s.state ? new Date(s.state.lastReview).toISOString() : null,
 			missing: s.missing,
 			...(ctx.notes.get(id) ? { lessonNote: { summary: ctx.notes.get(id)!.summary, at: new Date(ctx.notes.get(id)!.at).toISOString(), chatId: ctx.notes.get(id)!.chatId } } : {}),
@@ -1453,7 +1457,7 @@ export function createCourseSession(
 		case "review":
 			// one session's worth: the weakest, the stalest, a morale skill;
 			// the rest stay due for the next session
-			ids = pickReviewSkills(p, undefined, examReviewScoreOf(course, p, ctx));
+			ids = pickReviewSkills(p, undefined, examReviewScoreOf(course, p, ctx), ctx.now);
 			if (ids.length === 0) return { ok: false, status: 409, error: "Nothing needs review right now" };
 			break;
 		case "placement":
@@ -1599,6 +1603,9 @@ export function courseForTurn(
 			skillNames: m.skills.filter((s) => link.skillIds.includes(s)).map(nameOf),
 			how: m.skippedInLesson ? "skipped it in the lesson (not taught yet)" : (MISS_HOW[m.outcome] ?? "missed it"),
 			date: new Date(m.at).toISOString().slice(0, 10),
+			...(m.missClass ? { missClass: m.missClass } : {}),
+			...(m.rung ? { rung: m.rung } : {}),
+			...(m.verdict ? { verdict: m.verdict } : {}),
 		})),
 		recentSolved.map((s) => ({
 			statement: s.statement,

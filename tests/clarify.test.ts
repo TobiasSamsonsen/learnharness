@@ -24,6 +24,7 @@ process.env.LH_DATA_DIR = TMP_DATA;
 process.env.OPENROUTER_API_KEY ??= "test-key-clarify";
 
 const { clarifyPrompt, handleClarifyRead, handleClarifyRequest, parseAnchor } = await import("../src/server/clarify.ts");
+const { clarifyConversationEntries, sanitizeClarifyReply } = await import("../src/core/clarify-delivery.ts");
 const { chatStore } = await import("../src/store/chats.ts");
 const { CLARIFY_ANCHOR_MAX, CLARIFY_CALL_ID_MAX, CLARIFY_QUESTION_MAX, CLARIFY_QUOTE_MAX } = await import("../src/core/contracts/chat.ts");
 const { beginTurn, endTurn } = await import("../src/server/turn-liveness.ts");
@@ -406,5 +407,48 @@ describe("handleClarifyRead", () => {
 
 	it("404 for an unknown chat", () => {
 		assert.equal(handleClarifyRead("chat_never_existed").status, 404);
+	});
+});
+
+describe("P0.3 — spoiler safety, sanitization, and tutor delivery", () => {
+	it("strips leaked <fragment-type> wrapper tags from saved replies", async () => {
+		const chat = answeredChat("Clarify sanitize");
+		const { engine } = scripted([reply("<fragment-type>response</fragment-type>Mercury is closest.")]);
+		const res = await handleClarifyRequest(chat.id, { anchor: ANCHOR, quote: "The inner planets", question: "which?" }, engine);
+		assert.equal(res.status, 200);
+		const body = (await res.json()) as { thread: { entries: Array<{ reply: string }> } };
+		assert.equal(body.thread.entries[0]!.reply, "Mercury is closest.");
+		assert.equal(sanitizeClarifyReply("<fragment-type>hello</fragment-type>"), "hello");
+	});
+
+	it("omits pending quiz answer key and explanation from Clarify context", async () => {
+		const chat = pendingChat("Clarify spoiler safe");
+		const { engine, contexts } = scripted([reply("It asks which planet is nearest the sun.")]);
+		const res = await handleClarifyRequest(chat.id, { anchor: ANCHOR, quote: "the basics", question: "what does innermost mean?" }, engine);
+		assert.equal(res.status, 200);
+		const prompt = lastUserText(contexts[0]);
+		assert.ok(prompt.includes("<lesson>"));
+		assert.ok(!prompt.includes("Mercury is the innermost planet."), "explanation must not leak");
+	});
+
+	it("delivers each Clarify entry once via clarify-context marker", () => {
+		const record = {
+			messages: [],
+			clarifyThreads: [
+				{
+					id: "th_1",
+					anchor: ANCHOR,
+					quote: "i and j",
+					startedAt: "2026-12-14T12:22:00Z",
+					entries: [{ id: "e_1", question: "what are i and j?", reply: "row and column", at: "2026-12-14T12:22:00Z" }],
+				},
+			],
+		};
+		const first = clarifyConversationEntries(record);
+		assert.equal(first.length, 1);
+		assert.equal(first[0]!.customType, "clarify-context");
+		assert.match(first[0]!.content, /what are i and j\?/);
+		const second = clarifyConversationEntries({ ...record, messages: first });
+		assert.equal(second.length, 0);
 	});
 });

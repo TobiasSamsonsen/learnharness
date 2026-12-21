@@ -56,6 +56,7 @@ import { beginTurn, endTurn, isTurnRunning } from "./turn-liveness.ts";
 import { claimPreparingTurn, type TurnPreparation } from "./turn-preparation.ts";
 import { applyParkedDismissal } from "./dismissal-park.ts";
 import { sideConversationEntries } from "../core/side-chat.ts";
+import { clarifyConversationEntries } from "../core/clarify-delivery.ts";
 import { sideChats, type SideChatService } from "./side-chat.ts";
 import { savedSessionMemory } from "./session-query/evidence.ts";
 import { ANTIGRAVITY_SIDE_CONTEXT_BUDGET_ERROR, SIDE_CONTEXT_BUDGET_ERROR, nativeSideBudget, sideBudgetRetryDrops, sideContextWindow } from "./side-context-budget.ts";
@@ -561,13 +562,22 @@ export async function handleChatInput(
 							requirePluginProblemTarget(current, input);
 							if (hasUnresolvedQuestion(current.messages)) return current.messages;
 						}
-						const updates = sideConversationEntries({ messages: current.messages, sideChats: sideContext.snapshot(chatId) });
+						const updates = [
+							...clarifyConversationEntries({ messages: current.messages, clarifyThreads: current.clarifyThreads }),
+							...sideConversationEntries({ messages: current.messages, sideChats: sideContext.snapshot(chatId) }),
+						];
 						return updates.length ? [...current.messages, ...updates] : current.messages;
 					}
 					const next = input.type === "steers" ? input.steers.filter((entry) => !steerDelivered(current.messages, entry.id)) : inputAppends(current, input);
 					const after = [...current.messages, ...next];
-					if (hasUnresolvedQuestion(after)) return current.messages;
-					const updates = sideConversationEntries({ messages: current.messages, sideChats: sideContext.snapshot(chatId) }, after);
+					const clarifyUpdates = clarifyConversationEntries({ messages: current.messages, clarifyThreads: current.clarifyThreads }, after);
+					if (hasUnresolvedQuestion(after)) {
+						if (!clarifyUpdates.length) return current.messages;
+						const projected = [...current.messages, ...clarifyUpdates, ...next];
+						const omitted = input.type === "retry" ? retryDrops(current.messages) : new Set<string>();
+						return projected.filter((message) => !omitted.has(message.id));
+					}
+					const updates = [...clarifyUpdates, ...sideConversationEntries({ messages: current.messages, sideChats: sideContext.snapshot(chatId) }, after)];
 					if (!updates.length) return current.messages;
 					const projected = [...current.messages, ...(input.type === "answer" || input.type === "retry-question" ? [...next, ...updates] : [...updates, ...next])];
 					const omitted = input.type === "retry" ? retryDrops(current.messages) : new Set<string>();
@@ -804,9 +814,10 @@ export async function handleChatInput(
 	// SDK preparation re-collects live text and validates queued steering too.
 	const sideContextSnapshots = sideContext.snapshot(chatId);
 	const afterInput = [...record.messages, ...appends];
-	const sideQuestions = hasUnresolvedQuestion(afterInput) ? [] : sideConversationEntries({
-		messages: record.messages, sideChats: sideContextSnapshots,
-	}, afterInput);
+	const clarifyUpdates = clarifyConversationEntries({ messages: record.messages, clarifyThreads: record.clarifyThreads }, afterInput);
+	const sideQuestions = hasUnresolvedQuestion(afterInput)
+		? clarifyUpdates
+		: [...clarifyUpdates, ...sideConversationEntries({ messages: record.messages, sideChats: sideContextSnapshots }, afterInput)];
 	const withSideQuestions = input.type === "answer" || input.type === "retry-question" || input.type === "plugin-question-answer" ? [...appends, ...sideQuestions] : [...sideQuestions, ...appends];
 	const prospective = [...record.messages, ...withSideQuestions].filter((message) => !retryOmissions.has(message.id));
 	const sideContextBlocked = sideQuestions.length > 0 && !fitsSideContext(prospective);
@@ -975,9 +986,12 @@ export async function handleChatInput(
 			if (hasUnresolvedQuestion(live)) return [];
 			// Include the loop's already-injected entries, but don't fold saved
 			// suffixes twice. Full disk history keeps the pre-compaction ledger.
-			const pending = live.filter((message) => message.role === "custom" && message.customType === "side-question" && !saved.has(message.id));
+			const pending = live.filter((message) => message.role === "custom" && (message.customType === "side-question" || message.customType === "clarify-context") && !saved.has(message.id));
 			const history = [...current.messages, ...pending];
-			const updates = sideConversationEntries({ messages: history, sideChats: sideContext.snapshot(chatId) });
+			const updates = [
+				...clarifyConversationEntries({ messages: history, clarifyThreads: current.clarifyThreads }),
+				...sideConversationEntries({ messages: history, sideChats: sideContext.snapshot(chatId) }),
+			];
 			// No genuine matching native report yet: defer optional exchanges,
 			// without blocking the learner's own native task or inventing a
 			// catalogue capacity/host compaction target.
@@ -1106,7 +1120,7 @@ export async function handleChatInput(
 						// = no research tool in the teacher's registry.
 						searchAvailable,
 						// A course lesson (owner, 2026-11-13): its skill, for the final problem and the grader's rating of it.
-						...(course?.mode === "learn" && course.lessonSkill ? { lesson: { skill: course.lessonSkill, sessionModel: conversation, ...(course.openerSkills ? { openerSkills: course.openerSkills } : {}), ...(course.vocabulary ? { vocabulary: course.vocabulary } : {}) } } : {}),
+						...(course?.mode === "learn" && course.lessonSkill ? { lesson: { skill: course.lessonSkill, sessionModel: conversation, clarifyThreads: () => stores.chatStore.getChat(chatId)?.clarifyThreads, ...(course.openerSkills ? { openerSkills: course.openerSkills } : {}), ...(course.vocabulary ? { vocabulary: course.vocabulary } : {}) } } : {}),
 					},
 					agentOpts,
 				)

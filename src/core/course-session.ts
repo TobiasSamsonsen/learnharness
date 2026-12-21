@@ -275,6 +275,10 @@ export interface MissedForPrompt {
 	how: string;
 	/** "2026-11-12" */
 	date: string;
+	/** Diagnostic miss class / hint rung / short verdict from the prior conclude. */
+	missClass?: string;
+	rung?: string;
+	verdict?: string;
 }
 
 /** A recently solved problem in the course, shown so Practice/Review varies the angle/surface. */
@@ -290,7 +294,12 @@ function missedBlock(missed: readonly MissedForPrompt[]): string[] {
 	return [
 		"",
 		"MISSED EARLIER — the learner missed the problems below in earlier sessions. For each one, pose a VARIANT in this session as a problem on those skills: the same idea at the same difficulty on a fresh surface (new numbers, a changed situation), never the original and never its solution, tagged with the same skills. The variant counts as one of the session's problems for those skills, not an extra. Pose them early in the session. When the learner solves a variant without hints, the miss is closed.",
-		...missed.map((m) => `- (${m.skillNames.join(", ")}; ${m.how} on ${m.date}) ${m.statement.replace(/\s+/g, " ").trim()}`),
+		...missed.map((m) => {
+			const diag = [m.missClass, m.rung].filter(Boolean).join(" · ");
+			const meta = [m.skillNames.join(", "), `${m.how}${diag ? ` (${diag})` : ""} on ${m.date}`].join("; ");
+			const tail = m.verdict ? ` — Diagnosis: ${m.verdict}` : "";
+			return `- (${meta}) ${m.statement.replace(/\s+/g, " ").trim()}${tail}`;
+		}),
 	];
 }
 

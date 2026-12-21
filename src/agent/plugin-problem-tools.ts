@@ -43,7 +43,7 @@ export function pluginProblemTools(contributions: readonly NativePluginProblemCo
           requiresSubmissionRefinement: !!definition.validateSubmission, requiresProcessing: !!definition.processSubmission,
         });
         contribution.requireActive();
-        const refused = admitPracticeProblem(gate, accepted.value, graphNodes, definition.tool.toolName, { ...admission, requireSkills: false });
+        const refused = admitPracticeProblem(gate, accepted.value, graphNodes, definition.tool.toolName, admission);
         return refused ?? { ...problemResult(), details: { pluginProblem } };
       },
     };

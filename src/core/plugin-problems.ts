@@ -142,8 +142,9 @@ export function createPluginProblemParameters(definition: PluginProblemTypeDefin
 }
 function buildProblemParameters(base: TSchema & { properties: Record<string, TSchema> }): TSchema {
   const common = preparePluginQuestionSchema(practiceProblemInputSchema) as TSchema & { properties: Record<string, TSchema>; required: string[] };
+  const skillsSchema = { type: "array", items: { type: "string" }, description: "Course session skill ids tested by this problem." } as unknown as TSchema;
   const prepared = copyImmutableData({ ...common, additionalProperties: false,
-    properties: { ...common.properties, payload: base.properties.payload }, required: [...common.required, "payload"] }) as TSchema;
+    properties: { ...common.properties, skills: skillsSchema, payload: base.properties.payload }, required: [...common.required, "payload"] }) as TSchema;
   preparePluginSchema(prepared);
   return prepared;
 }

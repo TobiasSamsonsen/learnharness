@@ -401,11 +401,12 @@ function userContentToSummaryText(content: unknown): string {
 /** Serialize a message span as labeled text for the summarizer. Tool
  * results truncate at ~2k chars (the kept tail carries them verbatim for
  * the model; the SUMMARY only needs their gist). */
-export function serializeForSummary(messages: readonly LhMessage[]): string {
+export function serializeForSummary(messages: readonly LhMessage[], fullMessages?: readonly LhMessage[]): string {
 	const lines: string[] = [];
 	// A sketch is its recorded reading, never its pixels (Android plan M2):
 	// `[sketch sk_x — read as: …]`, or `not read` when no reading survives.
-	const sketchStates = sketchStatesOf(messages as readonly AgentMessage[]);
+	// When `fullMessages` is passed, read_sketch calls after the cut also resolve.
+	const sketchStates = sketchStatesOf((fullMessages ?? messages) as readonly AgentMessage[]);
 	const sketchLine = (m: LhMessage): string | null => {
 		const ref = sketchOfMessage(m as AgentMessage);
 		if (!ref) return null;
@@ -497,6 +498,10 @@ export function buildCompactionPrompt(input: {
 }): string {
 	const planSection =
 		input.planTreeText ?? "No plan tree exists in this session (nothing was persisted).";
+	const practiceSection =
+		input.kind === "practice"
+			? `\n## Practice obligations & skills\nList every skill id/name covered vs. remaining, every open \`retest: true\` obligation (reveal/recall gaps not yet re-asked in a fresh wording), and the hint-rung trajectory per problem.\n`
+			: "";
 	return `You are compacting the earlier part of a tutoring session — writing the summary your future self will read INSTEAD of that transcript. Everything before the cut is replaced by what you write; everything after stays verbatim. The learner's transcript below labels the learner as [LEARNER], the tutoring agent as [TUTOR], tool traffic as [RESULT …]/[SYSTEM NOTE].
 
 Write the summary with EXACTLY these sections, in this order:
@@ -506,7 +511,7 @@ The most detailed picture you can give of what this learner knows and how that E
 
 ## The teaching arc
 How the session progressed: what was covered and in what order, which explanations landed and which didn't, how the learner responded, where the momentum went. Include probe-phase findings if present.
-
+${practiceSection}
 ## The plan dependency tree
 Reproduce the session's current plan tree verbatim from the structure below — do not drop nodes, edges, or statuses.
 

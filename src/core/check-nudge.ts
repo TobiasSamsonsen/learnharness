@@ -42,8 +42,13 @@ function callOf(history: readonly unknown[], toolCallId: string): CallLike | und
  */
 export function needsCheckNudge(history: readonly unknown[], message: AssistantMessage): boolean {
 	if (message.stopReason !== "stop") return false;
-	if (message.content.some((b) => b.type === "toolCall")) return false;
-	if (!message.content.some((b) => b.type === "text" && b.text.trim().length > 0)) return false;
+	const calls = message.content.filter((b) => b.type === "toolCall");
+	// A turn that only called `send_to_user` is still a text-only stop (no question posed).
+	if (calls.some((b) => b.type === "toolCall" && b.name !== "send_to_user")) return false;
+	const hasProse =
+		message.content.some((b) => b.type === "text" && b.text.trim().length > 0) ||
+		calls.some((b) => b.type === "toolCall" && b.name === "send_to_user");
+	if (!hasProse) return false;
 	for (let i = history.length - 1; i >= 0; i--) {
 		const m = history[i] as { role?: string };
 		if (m === (message as unknown)) continue;

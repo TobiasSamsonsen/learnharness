@@ -89,6 +89,8 @@ export interface PracticeGate {
 	sketch?: SketchGate | null;
 	/** The Hint-button hints already recorded on the active problem (core/hints.ts): conclude may not contradict their sizes. */
 	hints?: { size: HintSize }[];
+	/** True when the learner pressed "I don't know" on the active problem. */
+	surrendered?: boolean;
 }
 
 /** Seed the turn's gate from the record (result-aware activeProblemOf —
@@ -100,11 +102,21 @@ export function createPracticeGate(ctx: PracticeToolContext): PracticeGate {
 	// ids, whatever the record kept: a name the pose was normalized from still
 	// resolves, so a conclude can never be refused for grading "the wrong" skill
 	const list = ctx.courseSkills?.() ?? [];
+	const surrendered = Boolean(
+		record &&
+			active &&
+			record.messages.some((m) => {
+				if (m.role !== "custom" || m.customType !== "practice-thinking") return false;
+				const d = m.details as { problemCallId?: unknown; dontKnow?: unknown } | null | undefined;
+				return d?.problemCallId === active.toolCallId && d.dontKnow === true;
+			}),
+	);
 	return {
 		problemActive: active !== null,
 		skills: Array.isArray(tagged) ? [...new Set(tagged.filter((s): s is string => typeof s === "string").map((s) => resolveSkillId(s, list) ?? s))] : [],
 		sketch: record ? sketchGateOf(record.messages as unknown as AgentMessage[], active?.toolCallId ?? null) : null,
 		hints: record && active ? practiceHintsOf(record.messages, active.toolCallId) : [],
+		surrendered,
 	};
 }
 
@@ -272,6 +284,7 @@ export function admitPracticeProblem(
 	gate.problemActive = true;
 	gate.skills = Array.isArray(input.skills) ? input.skills.filter((s): s is string => typeof s === "string") : [];
 	gate.sketch = null; // a fresh problem starts with no sketch
+	gate.surrendered = false;
 	return undefined;
 }
 
@@ -351,10 +364,11 @@ export function concludeTool(gate: PracticeGate): AgentTool<typeof concludeInput
 			// THE HINT RULE (owner, 2026-11-17): a nudge or carry from the Hint button makes a solve a hinted solve; slips alone do not.
 			const hintProblems = [
 				...hintOutcomeProblems(input.outcome, input.rung, gate.hints ?? []),
-				...givenConcludeProblems({ outcome: input.outcome, missClass: input.missClass ?? null, retest: input.retest }, { revealed: (gate.hints ?? []).some((h) => h.size === "reveal"), surrendered: false }),
+				...givenConcludeProblems({ outcome: input.outcome, missClass: input.missClass ?? null, retest: input.retest }, { revealed: (gate.hints ?? []).some((h) => h.size === "reveal"), surrendered: gate.surrendered === true }),
 			];
 			if (hintProblems.length > 0) return invalidInputResult("conclude", hintProblems);
 			gate.problemActive = false;
+			gate.surrendered = false;
 			return concludeResult();
 		},
 	};

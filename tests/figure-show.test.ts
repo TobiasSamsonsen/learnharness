@@ -171,7 +171,7 @@ describe("the soft note", () => {
 		assert.equal(
 			unshownFiguresNote(messages),
 			'Figures ready but not shown yet: job_1 (visual: "The ε-band around L on the graph of f, with δ-window marked"), job_2 (demo: "Damped oscillator"). ' +
-				"Show one with show_figure in the turn whose teaching it serves; leave it until then.",
+				"Call show_figure right away in the turn whose teaching it serves — especially in short or compressed sessions, do not explain the concept with text alone while a ready demo/visual sits hidden.",
 		);
 		const shownOne = [...messages, showCall("s1", "job_1"), showResult("s1", "job_1")];
 		assert.deepEqual(unshownFigures(shownOne).map((f) => f.jobId), ["job_2"]);

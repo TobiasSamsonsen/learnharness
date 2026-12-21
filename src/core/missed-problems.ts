@@ -9,6 +9,7 @@
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { ProblemOutcome } from "./mastery.ts";
 import { PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
+import { readPluginProblemSnapshot } from "./plugin-problems.ts";
 import type { PlanTree } from "./contracts/plan.ts";
 import { FINISH_LESSON_TOOL } from "./course-session.ts";
 
@@ -16,6 +17,11 @@ import { FINISH_LESSON_TOOL } from "./course-session.ts";
 const MISS_OUTCOMES = new Set<string>(["surrendered", "movedOn", "taught", "solvedWithHints"]);
 /** The longest problem statement kept (the prompt and the page show it; a longer one is cut). */
 export const MISSED_STATEMENT_MAX = 600;
+
+/** Minimum spacing before a same-session solve can close an open miss (owner, 2026-12-21): 12 hours. */
+export const MISS_CLOSE_SPACING_MS = 12 * 60 * 60 * 1000;
+/** Longest tutor verdict excerpt retained on a missed problem. */
+export const MISSED_VERDICT_MAX = 240;
 
 /** One concluded course problem. */
 export interface ConcludedProblem {
@@ -26,6 +32,12 @@ export interface ConcludedProblem {
 	/** The skill ids the problem was tagged with. */
 	skills: string[];
 	outcome: ProblemOutcome;
+	/** Diagnostic metadata from the conclude call (P1.8, 2026-12-21). */
+	missClass?: string;
+	rung?: string;
+	verdict?: string;
+	/** Independent grader per-skill grades from the conclude toolResult, when present. */
+	graderGrades?: Record<string, string>;
 	/** A part of a finished lesson's plan that was never taught (skipped for time): no problem was posed, the statement
 	 *  names the plan node. */
 	skippedInLesson?: true;
@@ -40,9 +52,12 @@ export interface MissedProblem extends ConcludedProblem {
 /** Every cleanly concluded problem of one practice or review chat, in order. A dismissed problem, and a pose or conclude
  *  that errored, count for nothing (the same rule as skillEventsOf). */
 export function concludedProblemsOf(messages: readonly LhMessage[], chatId: string): ConcludedProblem[] {
-	const clean = new Set<string>();
+	const cleanResults = new Map<string, ToolResultMessage>();
 	for (const m of messages) {
-		if ((m as { role?: string }).role === "toolResult" && !(m as ToolResultMessage).isError) clean.add((m as ToolResultMessage).toolCallId);
+		if ((m as { role?: string }).role === "toolResult" && !(m as ToolResultMessage).isError) {
+			const tr = m as ToolResultMessage;
+			cleanResults.set(tr.toolCallId, tr);
+		}
 	}
 	const out: ConcludedProblem[] = [];
 	let active: { statement: string; skills: string[] } | null = null;
@@ -50,17 +65,45 @@ export function concludedProblemsOf(messages: readonly LhMessage[], chatId: stri
 		if ((m as { role?: string }).role !== "assistant") continue;
 		const assistant = m as AssistantMessage;
 		for (const block of assistant.content) {
-			if (block.type !== "toolCall" || !clean.has(block.id)) continue;
-			if (block.name === PRACTICE_PROBLEM_TOOL) {
-				const args = (block.arguments ?? {}) as { statement?: unknown; skills?: unknown };
+			if (block.type !== "toolCall") continue;
+			const result = cleanResults.get(block.id);
+			if (!result) continue;
+			const snap = readPluginProblemSnapshot((result.details as { pluginProblem?: unknown } | null | undefined)?.pluginProblem);
+			if (block.name === PRACTICE_PROBLEM_TOOL || snap) {
+				const args = ((block.arguments ?? snap?.input ?? {}) as { statement?: unknown; skills?: unknown });
 				active = {
 					statement: typeof args.statement === "string" ? args.statement.slice(0, MISSED_STATEMENT_MAX) : "",
 					skills: Array.isArray(args.skills) ? [...new Set(args.skills.filter((s): s is string => typeof s === "string"))] : [],
 				};
 			} else if (block.name === PRACTICE_CONCLUDE_TOOL) {
-				const outcome = (block.arguments as { outcome?: unknown } | undefined)?.outcome;
+				const args = (block.arguments ?? {}) as { outcome?: unknown; missClass?: unknown; rung?: unknown; verdict?: unknown };
+				const outcome = args.outcome;
 				if (active && active.skills.length > 0 && typeof outcome === "string" && outcome !== "dismissed") {
-					out.push({ chatId, at: assistant.timestamp, statement: active.statement, skills: active.skills, outcome: outcome as ProblemOutcome });
+					const rawGrades = (result.details as { grades?: unknown } | null | undefined)?.grades;
+					let graderGrades: Record<string, string> | undefined;
+					if (Array.isArray(rawGrades) && rawGrades.length > 0) {
+						graderGrades = {};
+						for (const g of rawGrades) {
+							const entry = g as { skill?: unknown; grade?: unknown };
+							if (typeof entry.skill === "string" && typeof entry.grade === "string") {
+								graderGrades[entry.skill] = entry.grade;
+							}
+						}
+					}
+					const missClass = typeof args.missClass === "string" && args.missClass.trim() ? args.missClass.trim() : undefined;
+					const rung = typeof args.rung === "string" && args.rung.trim() ? args.rung.trim() : undefined;
+					const verdict = typeof args.verdict === "string" && args.verdict.trim() ? args.verdict.replace(/\s+/g, " ").trim().slice(0, MISSED_VERDICT_MAX) : undefined;
+					out.push({
+						chatId,
+						at: assistant.timestamp,
+						statement: active.statement,
+						skills: active.skills,
+						outcome: outcome as ProblemOutcome,
+						...(missClass ? { missClass } : {}),
+						...(rung ? { rung } : {}),
+						...(verdict ? { verdict } : {}),
+						...(graderGrades ? { graderGrades } : {}),
+					});
 				}
 				active = null;
 			}
@@ -69,14 +112,30 @@ export function concludedProblemsOf(messages: readonly LhMessage[], chatId: stri
 	return out;
 }
 
-/** The open misses among a course's concluded problems (any order), newest first. A miss is closed when a LATER problem
- *  that covers every one of its skills was solved cleanly (`solved`). */
+/** True when a later conclusion `q` cleanly closes miss `p`: different session OR >= 12h later,
+ *  covers all of `p.skills`, and independent grader rated every skill of `p` good/easy
+ *  (falling back to tutor `outcome === "solved"` only when no grader grades exist). */
+function closesMiss(p: ConcludedProblem, q: ConcludedProblem): boolean {
+	if (q.at <= p.at) return false;
+	const spaced = q.chatId !== p.chatId || q.at - p.at >= MISS_CLOSE_SPACING_MS;
+	if (!spaced) return false;
+	if (!p.skills.every((s) => q.skills.includes(s))) return false;
+	if (q.graderGrades && Object.keys(q.graderGrades).length > 0) {
+		return p.skills.every((s) => {
+			const g = q.graderGrades![s];
+			return g === "good" || g === "easy";
+		});
+	}
+	return q.outcome === "solved";
+}
+
+/** The open misses among a course's concluded problems (any order), newest first. */
 export function openMisses(problems: readonly ConcludedProblem[]): MissedProblem[] {
 	const sorted = [...problems].sort((a, b) => a.at - b.at);
 	const open: MissedProblem[] = [];
 	sorted.forEach((p, i) => {
 		if (!MISS_OUTCOMES.has(p.outcome)) return;
-		const closed = sorted.slice(i + 1).some((q) => q.at > p.at && q.outcome === "solved" && p.skills.every((s) => q.skills.includes(s)));
+		const closed = sorted.slice(i + 1).some((q) => closesMiss(p, q));
 		if (!closed) open.push({ ...p, id: `${p.chatId}:${p.at}` });
 	});
 	return open.reverse();

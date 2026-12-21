@@ -47,9 +47,9 @@ const skills: PlacementSkillInfo[] = [
 ];
 
 describe("placement-frontier", () => {
-	it("ranks weighted top-down sinks before w=0 and propagates easy/good credits while blocking direct misses", () => {
+	it("ranks weighted midpoint candidates before w=0 and propagates easy/good credits while blocking direct misses", () => {
 		const initial = placementProgressOf([], skills);
-		assert.equal(initial.frontier[0], "sk_top", "highest weight + most prereqs sink comes first");
+		assert.equal(initial.frontier[0], "sk_mid", "midpoint information-gain node comes first");
 		assert.ok(!initial.frontier.includes("sk_zero"), "w=0 is held back while weighted skills remain");
 
 		// Miss sk_base directly, then answer sk_top as `good` -> sk_mid is credited, sk_base is NOT credited

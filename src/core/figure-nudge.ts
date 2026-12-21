@@ -10,11 +10,19 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { figureProblems } from "./figures/index.ts";
 
-/** The figure problems of a finished assistant message's text; empty unless it is a text-only stop. */
+/** The figure problems of a finished assistant message's text; empty unless it is a text-only (or send_to_user-only) stop. */
 export function textFigureProblems(message: AssistantMessage): string[] {
 	if (message.stopReason !== "stop") return [];
-	if (message.content.some((b) => b.type === "toolCall")) return [];
-	const texts = message.content.flatMap((b) => (b.type === "text" && b.text.includes("```") ? [b.text] : []));
+	const calls = message.content.filter((b) => b.type === "toolCall");
+	if (calls.some((b) => b.type === "toolCall" && b.name !== "send_to_user")) return [];
+	const texts = [
+		...message.content.flatMap((b) => (b.type === "text" && b.text.includes("```") ? [b.text] : [])),
+		...calls.flatMap((b) => {
+			if (b.type !== "toolCall" || b.name !== "send_to_user") return [];
+			const t = (b.arguments as { text?: unknown } | undefined)?.text;
+			return typeof t === "string" && t.includes("```") ? [t] : [];
+		}),
+	];
 	return texts.length === 0 ? [] : figureProblems(texts);
 }
 

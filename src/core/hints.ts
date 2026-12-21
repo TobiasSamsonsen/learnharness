@@ -59,7 +59,13 @@ export function hintPrompt(input: { n: number; earlier: readonly string[]; think
 
 /** What the tutor is told with an answer that took hints. */
 export function hintsNextText(n: number): string {
-	return `He took ${n} hint${n === 1 ? "" : "s"} on this question (in \`hints\`), so the answer is not unaided. Do not re-teach what the hints already said. If the answer was right, go on: the hints do not make it a miss and need no recheck, and never mention them or the system in your reply. If it was wrong, repair it as above.`;
+	return (
+		`He took ${n} hint${n === 1 ? "" : "s"} on this question (in \`hints\`), so the answer is not unaided. ` +
+		`Do not re-teach what the hints already said, and never mention the hints or the system in your reply. ` +
+		(n >= 2
+			? "If the answer was right, move on now — but flag this node mentally for ONE delayed recheck 2–3 steps later (before the final problem) once it has left working memory. If it was wrong, repair it as above."
+			: "If the answer was right, move on now (no immediate recheck). If it was wrong, repair it as above.")
+	);
 }
 
 /** The hints on an answer record (or a request body): strings only, trimmed, capped in length and number. */
@@ -133,8 +139,8 @@ export function practiceHintPrompt(input: { n: number; earlier: readonly { size:
 		`[HINT REQUEST — NOT AN ANSWER] The learner has not answered the open practice problem. They ask for a hint (${input.n} of ${HINT_MAX}). Give the SMALLEST hint that unblocks them, judged from where they are stuck (their typed work and handwriting, if any).`,
 		RECALL_DIAGNOSIS,
 		"For a REASONING STALL, label its size:",
-		"slip: they made a small mechanical slip (a dropped sign, an arithmetic or copying error, a misread symbol): point at where to look. Name no rule.",
-		"nudge: they need a push in the right direction: the idea, rule or part of the problem to rethink, without the step itself.",
+		"slip: they made a purely clerical/mechanical slip (a dropped factor/sign while copying, an arithmetic slip, a typo, or a minor indexing/label typo) while the model, formula, and method are correct: point at where to look. Name no rule. Domain/modeling sign errors (e.g. wrong sign in a physical balance or equation setup) are NOT slips — label those nudge.",
+		"nudge: they need a push in the right direction: the idea, rule, modeling sign, or part of the problem to rethink, without the step itself.",
 		"carry: they are stuck so hard that only the next move will carry them forward: outline it in words, without doing it.",
 		"Start low. Go up a size only when the learner is plainly still stuck after the earlier hints.",
 		"For a RECALL GAP, label its size:",

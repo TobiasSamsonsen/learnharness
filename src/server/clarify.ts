@@ -4,6 +4,8 @@ import { piEngineForSpec, type PiEngine } from "../agent/models.ts";
 import { runSubagent } from "../agent/subagents/pi-run.ts";
 import { isSubscriptionProvider } from "../agent/subscription-connections.ts";
 import { activeProblemOf, asAgentMessages, hasProbeDone, pendingQuestionOf, toLlmMessages } from "../core/native-messages.ts";
+import { sanitizeClarifyReply } from "../core/clarify-delivery.ts";
+import { sideChatLessonDocument } from "../core/side-chat.ts";
 import { emit } from "../core/events.ts";
 import { resolveLessonLanguage } from "../core/language.ts";
 import { resolvePace } from "../core/pace.ts";
@@ -142,12 +144,14 @@ export async function handleClarifyRequest(
 	const outcome = await tutorSideCall(
 		chatId,
 		({ waiting }) => clarifyPrompt({ quote: thread.quote, question, earlier: thread.entries, pending: waiting }),
-		{ label: "clarification", failure: "The tutor could not answer just now. Try again.", empty: "The tutor sent an empty answer. Try again." },
+		{ label: "clarification", failure: "The tutor could not answer just now. Try again.", empty: "The tutor sent an empty answer. Try again.", spoilerSafe: true },
 		engineOverride,
 	);
 	if (outcome instanceof Response) return outcome;
 
-	const entry: ClarifyEntry = { id: crypto.randomUUID(), question, reply: outcome.reply, at: new Date().toISOString() };
+	const cleanReply = sanitizeClarifyReply(outcome.reply);
+	if (!cleanReply) return bad("The tutor sent an empty answer. Try again.", 502);
+	const entry: ClarifyEntry = { id: crypto.randomUUID(), question, reply: cleanReply, at: new Date().toISOString() };
 	try {
 		stores.chatStore.appendClarifyEntry(chatId, thread, entry);
 		// The money channel: the call is real spend, filed under the pending question's message (or the newest tutor message).
@@ -184,7 +188,7 @@ export interface SideCallOutcome {
 export async function tutorSideCall(
 	chatId: string,
 	buildPrompt: (ctx: { record: ChatRecordOf; pending: ReturnType<typeof pendingQuestionOf>; waiting: boolean }) => string | Response,
-	opts: { label: string; failure: string; empty: string; usageId?: string; images?: ReadonlyArray<{ data: string; mimeType: string }> },
+	opts: { label: string; failure: string; empty: string; usageId?: string; images?: ReadonlyArray<{ data: string; mimeType: string }>; spoilerSafe?: boolean },
 	/** Test seam: a scripted engine replaces the chat's conversation engine. */
 	engineOverride?: PiEngine,
 ): Promise<SideCallOutcome | Response> {
@@ -246,18 +250,23 @@ export async function tutorSideCall(
 	};
 	let reply: string;
 	try {
+		const lessonDoc = opts.spoilerSafe ? sideChatLessonDocument(record.messages) : null;
+		const finalPrompt = lessonDoc !== null ? `<lesson>\n${lessonDoc || "(No lesson content yet.)"}\n</lesson>\n\n${prompt}` : prompt;
 		const result = await runSubagent([], {
 			// The engine is always injected (the chat's own conversation engine);
 			// the role label never resolves one — compaction's precedent.
 			role: "researcher" as never,
 			engine,
 			systemPrompt,
-			// the prompt is a plain string unless pages ride along: then it is the continuation's final user message
-			messages: opts.images?.length
-				? [...asAgentMessages(record.messages), { role: "user" as const, content: [{ type: "text" as const, text: prompt }, ...opts.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))], timestamp: Date.now() }]
-				: asAgentMessages(record.messages),
+			// Spoiler-safe calls (Clarify) receive a quoted lesson document instead of raw
+			// messages so open answer keys, explanations, and model solutions never leak.
+			messages: lessonDoc !== null
+				? []
+				: opts.images?.length
+					? [...asAgentMessages(record.messages), { role: "user" as const, content: [{ type: "text" as const, text: finalPrompt }, ...opts.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))], timestamp: Date.now() }]
+					: asAgentMessages(record.messages),
 			convertToLlm: (messages) => toLlmMessages(messages, opts.images?.length ? { sketchImage: sketchImagesFor(chatId) } : {}),
-			...(opts.images?.length ? {} : { prompt }),
+			...(opts.images?.length && lessonDoc === null ? {} : { prompt: finalPrompt }),
 			maxTurns: 1,
 			abortSignal: AbortSignal.timeout(CLARIFY_TIMEOUT_MS),
 			onUsage: collect,

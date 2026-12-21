@@ -11,6 +11,7 @@
  */
 
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
+import type { ClarifyThread } from "./contracts/chat.ts";
 import { FINISH_LESSON_TOOL, VOCABULARY_REFUSAL_HEAD } from "./course-session.ts";
 import type { LhMessage } from "./native-messages.ts";
 import { normalizeQuizType } from "./question-core.ts";
@@ -273,4 +274,43 @@ export function lessonHintsBlock(messages: readonly LhMessage[], finishCallId: s
 	}
 	if (lines.length === 0) return "";
 	return ["HINTS ON EARLIER CHECKS OF THIS LESSON (the learner's Hint button, given while they were being taught; none on the final problem, which was unaided).", ...lines].join("\n\n");
+}
+
+/** Margin clarifications asked during the active final problem (by anchor callId or timestamp window), or "". */
+export function finalClarifyBlock(
+	messages: readonly LhMessage[],
+	clarifyThreads: readonly ClarifyThread[] | undefined,
+	finishCallId: string,
+): string {
+	if (!clarifyThreads || clarifyThreads.length === 0) return "";
+	const end = messages.findIndex((m) => roleOf(m) === "assistant" && (m as AssistantMessage).content.some((b) => b.type === "toolCall" && b.id === finishCallId));
+	const upTo = end < 0 ? messages.length : end;
+	const final = lastFinalProblemOf(messages.slice(0, upTo + 1));
+	if (!final) return "";
+	const poseMsg = messages[final.index] as { timestamp?: number } | undefined;
+	const poseAt = typeof poseMsg?.timestamp === "number" ? poseMsg.timestamp : 0;
+	let answerAt = Infinity;
+	for (let i = final.index + 1; i <= upTo && i < messages.length; i++) {
+		const m = messages[i] as { role?: string; toolCallId?: string; timestamp?: number };
+		if (m.role === "toolResult" && m.toolCallId === final.callId && typeof m.timestamp === "number") {
+			answerAt = m.timestamp;
+			break;
+		}
+	}
+	if (answerAt === Infinity && end >= 0) {
+		const finMsg = messages[end] as { timestamp?: number } | undefined;
+		if (typeof finMsg?.timestamp === "number") answerAt = finMsg.timestamp;
+	}
+	const lines: string[] = [];
+	for (const thread of clarifyThreads) {
+		for (const entry of thread.entries) {
+			const at = Date.parse(entry.at) || 0;
+			const matchesCall = thread.anchor.callId === final.callId;
+			const inWindow = poseAt > 0 && at >= poseAt && at <= answerAt;
+			if (!matchesCall && !inWindow) continue;
+			lines.push(`Marked passage: “${thread.quote}”\nLearner: ${entry.question}\nClarification reply: ${entry.reply}`);
+		}
+	}
+	if (lines.length === 0) return "";
+	return ["CLARIFICATIONS ASKED DURING THE FINAL PROBLEM:", ...lines].join("\n\n");
 }

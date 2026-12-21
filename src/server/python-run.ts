@@ -85,7 +85,8 @@ export async function runPython(code: string, signal?: AbortSignal): Promise<Run
 	};
 	try {
 		return await new Promise<RunOutcome>((resolve) => {
-			const child = spawn(/* turbopackIgnore: true */ py.cmd, [...py.args, "-I", file], { cwd: dir, env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+			// -I ignores PYTHONIOENCODING / PYTHONUTF8 on Windows; -X utf8 keeps stdout/stderr UTF-8.
+			const child = spawn(/* turbopackIgnore: true */ py.cmd, [...py.args, "-I", "-X", "utf8", file], { cwd: dir, env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 			let stdout = "";
 			let stderr = "";
 			let timedOut = false;

@@ -107,10 +107,9 @@ describe("which agents get the block", () => {
 		}
 	});
 
-	it("the prober and the placement test do not", () => {
-		for (const kind of ["prober", "placement"] as const) {
-			assert.ok(!agentSystemPrompt(kind, { ...base, learner: block }).includes("<learner>"), kind);
-		}
+	it("the prober gets it; the placement test does not", () => {
+		assert.ok(agentSystemPrompt("prober", { ...base, learner: block }).includes(block), "prober");
+		assert.ok(!agentSystemPrompt("placement", { ...base, learner: block }).includes("<learner>"), "placement");
 	});
 
 	it("an empty or absent profile leaves the prompt byte-identical", () => {

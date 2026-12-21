@@ -6,7 +6,9 @@ import { emit } from "../core";
 import { resolveDifficulty } from "../core/difficulty.ts";
 import { gradeFailureReason, isUngraded, NO_GRADER_MODEL } from "../core/grade-failure.ts";
 import type { Grade } from "../core/mastery.ts";
+import { FINISH_LESSON_TOOL } from "../core/course-session.ts";
 import { PRACTICE_CONCLUDE_TOOL, type LhMessage } from "../core/native-messages.ts";
+import { finalClarifyBlock, finalProblemSpanOf, lessonHintsBlock, renderFinalProblemSpan } from "../core/final-problem.ts";
 import { problemSpanOf, renderProblemSpan, taggedSkillsOf } from "../core/practice-grading.ts";
 import { compactionInFlight } from "./compaction.ts";
 import { courseForTurn } from "./courses.ts";
@@ -130,6 +132,56 @@ export async function regradeConcludedProblem(chatId: string, concludeCallId: st
 	stores.chatStore.saveMessages(chatId, messages);
 	emit("record-changed", { chatId });
 	// the course pages fold understanding from the records: tell them this one moved
+	emit("courses-changed", {});
+	return { ok: true };
+}
+
+const isFinishResult = (m: LhMessage, callId: string): m is ToolResult => {
+	const r = m as Partial<ToolResult>;
+	return r.role === "toolResult" && r.toolCallId === callId && r.toolName === FINISH_LESSON_TOOL && r.isError !== true;
+};
+
+/** "Grade again" on an ungraded `finish_lesson` result (P0.4, 2026-12-21). */
+export async function regradeLessonFinish(chatId: string, finishCallId: string, grader: typeof gradeConcludedProblem = gradeConcludedProblem): Promise<RegradeResult> {
+	const record = stores.chatStore.getChat(chatId);
+	if (!record) return { ok: false, status: 404, error: "Unknown session" };
+	const course = courseForTurn(chatId);
+	if (!course?.lessonSkill) return { ok: false, status: 404, error: "Not a course learn session" };
+	if (busy(chatId)) return BUSY;
+	const stored = record.messages.find((m) => isFinishResult(m, finishCallId));
+	if (!stored) return { ok: false, status: 404, error: "Unknown finished lesson" };
+	if (!isUngraded(stored.details)) return { ok: false, status: 409, error: "This lesson finish is already graded" };
+	const span = finalProblemSpanOf(record.messages, finishCallId);
+	if (span.length === 0) return { ok: false, status: 400, error: "This lesson has no final problem to grade" };
+	const hints = lessonHintsBlock(record.messages, finishCallId);
+	const finalClarify = finalClarifyBlock(record.messages, record.clarifyThreads, finishCallId);
+	const transcript = [renderFinalProblemSpan(span, finishCallId), hints, finalClarify].filter(Boolean).join("\n\n");
+	const input: GradeInput = {
+		skills: [course.lessonSkill],
+		transcript,
+		difficulty: "final problem of a lesson",
+		lessonFinal: true,
+		...(hints ? { lessonHints: true } : {}),
+		...(finalClarify ? { lessonFinalClarify: true } : {}),
+	};
+	const session = resolveConversationSpec(record.settings, effectiveSettings().models.strong) ?? undefined;
+	const outcome = await grader(input, undefined, session);
+	if (outcome.grades.length === 0) {
+		return { ok: false, status: 502, error: outcome.gradeError ? `The grader failed: ${outcome.gradeError}.` : "The grader gave no grades." };
+	}
+	if (busy(chatId)) return BUSY;
+	const fresh = stores.chatStore.getChat(chatId);
+	if (!fresh || !fresh.messages.some((m) => isFinishResult(m, finishCallId) && isUngraded(m.details))) {
+		return { ok: false, status: 409, error: "This lesson finish is already graded" };
+	}
+	const messages = fresh.messages.map((m) => {
+		if (!isFinishResult(m, finishCallId)) return m;
+		const { grades: _grades, gradedBy: _gradedBy, gradeError: _gradeError, ...rest } = (typeof m.details === "object" && m.details !== null ? m.details : {}) as Record<string, unknown>;
+		const details = { ...rest, grades: outcome.grades, ...(outcome.gradedBy ? { gradedBy: outcome.gradedBy } : {}), ...(outcome.gradeError ? { gradeError: outcome.gradeError } : {}) };
+		return { ...m, details } as LhMessage;
+	});
+	stores.chatStore.saveMessages(chatId, messages);
+	emit("record-changed", { chatId });
 	emit("courses-changed", {});
 	return { ok: true };
 }

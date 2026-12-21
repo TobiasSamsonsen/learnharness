@@ -16,8 +16,9 @@
 
 import type { AfterToolCallContext, AfterToolCallResult } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
+import type { ClarifyThread } from "../core/contracts/chat.ts";
 import { FINISH_LESSON_TOOL } from "../core/course-session.ts";
-import { FINISH_NOT_PASSED_TEXT, finalProblemSpanOf, lessonHintsBlock, recallOpenersOf, renderFinalProblemSpan } from "../core/final-problem.ts";
+import { FINISH_GATE_REASON_NONE, FINISH_NOT_PASSED_TEXT, finalClarifyBlock, finalProblemSpanOf, lessonHintsBlock, recallOpenersOf, renderFinalProblemSpan } from "../core/final-problem.ts";
 import { gradeFailureReason } from "../core/grade-failure.ts";
 import type { Grade } from "../core/mastery.ts";
 import type { LhMessage } from "../core/native-messages.ts";
@@ -31,6 +32,8 @@ export interface LessonGradeContext {
 	sessionModel?: ResolvedModelSpec;
 	/** The learned prerequisites a recall opener may test (names for the grader's prompt). */
 	openerSkills?: ReadonlyArray<{ id: string; name: string }>;
+	/** Margin clarifications on this chat, inspected for mid-final help. */
+	clarifyThreads?: () => readonly ClarifyThread[] | undefined;
 }
 
 async function gradeOpeners(
@@ -63,17 +66,36 @@ export function lessonGradeHook(ctx: LessonGradeContext): (call: AfterToolCallCo
 		// the live list may not hold this assistant message yet: add it so the finish call is in the span
 		const live = context.messages as unknown as LhMessage[];
 		const holdsFinish = live.some((m) => (m as { role?: string }).role === "assistant" && (m as AssistantMessage).content.some((b) => b.type === "toolCall" && b.id === toolCall.id));
-		const span = finalProblemSpanOf(holdsFinish ? live : [...live, assistantMessage as unknown as LhMessage], toolCall.id);
-		// no final problem in the transcript (the finish gate let the call through after its refusal cap): nothing to grade
-		if (span.length === 0) return undefined;
+		const withFinish = holdsFinish ? live : [...live, assistantMessage as unknown as LhMessage];
+		const span = finalProblemSpanOf(withFinish, toolCall.id);
+		// no final problem in the transcript (e.g. finish gate refusal cap reached): refuse so mastery cannot default to `good`
+		if (span.length === 0) {
+			return {
+				content: [{ type: "text", text: FINISH_GATE_REASON_NONE }],
+				details: { grades: [], gradeError: "no final problem was posed" },
+				isError: true,
+			};
+		}
 		try {
 			// the hints taken on the lesson's earlier checks ride after the final problem's lines (owner, 2026-11-19)
-			const hints = lessonHintsBlock(live, toolCall.id);
-			const transcript = [renderFinalProblemSpan(span, toolCall.id), hints].filter(Boolean).join("\n\n");
-			const outcome = await grader({ skills: [ctx.skill], transcript, difficulty: "final problem of a lesson", lessonFinal: true, ...(hints ? { lessonHints: true } : {}) }, signal, ctx.sessionModel);
+			const hints = lessonHintsBlock(withFinish, toolCall.id);
+			const finalClarify = finalClarifyBlock(withFinish, ctx.clarifyThreads?.(), toolCall.id);
+			const transcript = [renderFinalProblemSpan(span, toolCall.id), hints, finalClarify].filter(Boolean).join("\n\n");
+			const outcome = await grader({
+				skills: [ctx.skill],
+				transcript,
+				difficulty: "final problem of a lesson",
+				lessonFinal: true,
+				...(hints ? { lessonHints: true } : {}),
+				...(finalClarify ? { lessonFinalClarify: true } : {}),
+			}, signal, ctx.sessionModel);
 			const details = { grades: outcome.grades, ...(outcome.gradedBy ? { gradedBy: outcome.gradedBy } : {}), ...(outcome.gradeError ? { gradeError: outcome.gradeError } : {}) };
-			const grade = outcome.grades.find((g) => g.skill === ctx.skill.id)?.grade;
-			if (grade === "again") return { content: [{ type: "text", text: FINISH_NOT_PASSED_TEXT }], details, isError: true };
+			const gradeEntry = outcome.grades.find((g) => g.skill === ctx.skill.id) as { grade: Grade; reason?: string } | undefined;
+			const grade = gradeEntry?.grade;
+			if (grade === "again") {
+				const why = gradeEntry?.reason ? `\nGrader reason: ${gradeEntry.reason}` : "";
+				return { content: [{ type: "text", text: FINISH_NOT_PASSED_TEXT + why }], details, isError: true };
+			}
 			// The recall openers (owner, 2026-11-13) count as reviews of their skills. They are graded once, when the lesson
 			// finishes; an opener the grader could not grade adds no evidence (nothing is guessed).
 			const openers = await gradeOpeners(grader, recallOpenersOf(live, toolCall.id), ctx, signal);

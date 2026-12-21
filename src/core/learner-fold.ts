@@ -124,6 +124,8 @@ export function learnerEventsOf(chat: LearnerChatInput): LearnerEvents {
 			const result = m as ToolResultMessage;
 			const a = result.details as Partial<QuestionAnswerData> | null | undefined;
 			if (result.isError || !a || typeof a !== "object" || a.kind !== "quiz" || a.dismissed) continue;
+			// Pre-teaching predictions are educated guesses before instruction — exclude from calibration.
+			if ((a as { questionType?: unknown }).questionType === "predict") continue;
 			const dontKnow = a.dontKnow === true;
 			out.answers.push({
 				chatId: chat.id,

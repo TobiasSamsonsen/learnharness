@@ -98,7 +98,9 @@ export interface LhMarkerMessage {
 		| "side-question"
 		| "side-question-told"
 		| "practice-hint"
-		| "check-nudge";
+		| "check-nudge"
+		| "clarify-context"
+		| "figure-reminder";
 	/** The model-facing text ("" for plan blocks — UI-only). */
 	content: string;
 	display: boolean;
@@ -324,6 +326,15 @@ export function newAnswerResult(
 	// an answer that took hints is not unaided (owner, 2026-11-13 — core/hints.ts)
 	const hints = Array.isArray(forModel.hints) ? forModel.hints.length : 0;
 	if (hints > 0 && !steered) forModel.next = [forModel.next, hintsNextText(hints)].filter(Boolean).join(" ");
+	// Soft delayed-retrieval flag (owner, 2026-12-21): low-confidence or missed answers get one delayed recheck 2–3 steps later.
+	const ans = answer as QuestionAnswerData;
+	const lowConfCorrect = ans.correct === true && typeof ans.confidence === "number" && ans.confidence <= 50;
+	if (!steered && LEAD_TOOLS.includes(toolName) && (ans.dontKnow === true || ans.correct === false || lowConfCorrect)) {
+		forModel.next = [
+			forModel.next,
+			"Flag this step for ONE brief delayed recheck 2–3 steps later (before the final problem) once it has left working memory.",
+		].filter(Boolean).join(" ");
+	}
 	return {
 		id: newMessageId(),
 		role: "toolResult",
@@ -1305,7 +1316,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
 		if (["practice-thinking", "plugin-problem-submission", "practice-next", "sketch-dispute", "lesson-finished"].includes(message.customType)) return "learner";
-		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told", "practice-hint", "check-nudge"].includes(message.customType) ? "neutral" : "unrecognizable";
+		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told", "practice-hint", "check-nudge", "clarify-context", "figure-reminder"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {
 		const pluginAnswer = readPluginQuestionAnswer(message.details);

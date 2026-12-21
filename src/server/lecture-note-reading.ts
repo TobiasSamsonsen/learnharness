@@ -172,8 +172,23 @@ export function catchUpLectureNotes(): void {
 export function editSegmentText(courseId: string, noteId: string, segId: string, text: string): boolean {
 	const fingerprint = notes.segmentFingerprint(courseId, noteId, segId);
 	if (fingerprint === null) return false;
-	const have = notes.readTranscripts(courseId, noteId).get(segId);
-	notes.writeTranscript(courseId, noteId, { segId, fingerprint, text, digest: have?.digest ?? "", edited: true, at: new Date().toISOString() });
+	const at = new Date().toISOString();
+	notes.writeTranscript(courseId, noteId, { segId, fingerprint, text, digest: cutDigest(text), edited: true, at });
+	// Synchronously refresh the stored lecture digest from the ordered segments so callers immediately see the fix.
+	const trs = notes.readTranscripts(courseId, noteId);
+	const ordered = notes.readSegmentFiles(courseId, noteId).flatMap((s) => (trs.has(s.id) ? [trs.get(s.id)!] : []));
+	const digests = ordered.map((t) => t.digest).filter((d) => d !== "");
+	const from = ordered.map((t) => `${t.segId}:${t.at}`);
+	if (digests.length > 0) {
+		notes.writeDigest(courseId, noteId, { text: cutDigest(digests.join(" ")), from, at });
+	}
+	// If a vision model is configured, also refresh the LLM-synthesized digest & topic in the background.
+	const spec = resolveRoleSpec("pdfReader", stores.settingsStore.readSettings());
+	if (spec && digests.length > 0) {
+		void remakeDigest(courseId, noteId, piEngineForSpec(spec))
+			.then(() => emit("courses-changed", {}))
+			.catch((err) => console.warn(`[lecture-notes] remakeDigest failed for ${courseId}/${noteId}:`, err));
+	}
 	emit("courses-changed", {});
 	return true;
 }

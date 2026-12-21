@@ -211,4 +211,91 @@ describe("the fold reads the grader's grades", () => {
 		assert.ok(fold("hard") < fold("good"));
 		assert.ok(fold("good") < fold("easy"));
 	});
+
+	it("wires surrendered state from practice-thinking dontKnow into conclude validation", async () => {
+		const { createPracticeGate, concludeTool } = await import("../src/agent/tools/practice.ts");
+		const { draftProblems } = await import("../src/core/course-draft.ts");
+		const messages = [
+			...pose("p_surr", ["sk_a"]),
+			{
+				id: "m_dk",
+				role: "custom",
+				customType: "practice-thinking",
+				content: "I don't know",
+				display: true,
+				details: { problemCallId: "p_surr", dontKnow: true },
+				timestamp: 100,
+			} as unknown as LhMessage,
+		];
+		const gate = createPracticeGate({
+			chatId: "c_surr",
+			chatStore: { getChat: () => ({ messages }) },
+		});
+		assert.equal(gate.surrendered, true);
+		const refused = await concludeTool(gate).execute("c_try", {
+			outcome: "solved",
+			rung: "R0",
+			verdict: "nope",
+			missClass: null,
+			retest: false,
+		});
+		assert.equal(refused.isError, true);
+
+		// Cross-course global cycle check in draftProblems
+		const existing = new Map([
+			["sk_a", { id: "sk_a", name: "A", statement: "A", requires: [], restsOn: [], createdAt: "t" }],
+			["sk_b", { id: "sk_b", name: "B", statement: "B", requires: ["sk_a"], restsOn: [], createdAt: "t" }],
+		]);
+		const probs = draftProblems(
+			[
+				{ key: "a", name: "A", statement: "A", reuse: "sk_a", requires: ["b"], restsOn: [] },
+				{ key: "b", name: "B", statement: "B", reuse: "sk_b", requires: [], restsOn: [] },
+			],
+			{ skills: existing, nodeIds: new Set() },
+		);
+		assert.ok(probs.some((p) => /cycle/i.test(p)), `expected cycle error, got ${JSON.stringify(probs)}`);
+	});
+
+	it("P1.8: openMisses requires spacing + grader good/easy and preserves missClass/rung/verdict", async () => {
+		const { concludedProblemsOf, openMisses, MISS_CLOSE_SPACING_MS } = await import("../src/core/missed-problems.ts");
+		const { coursePromptSection } = await import("../src/core/course-session.ts");
+		const base = 1_700_000_000_000;
+		const miss = {
+			chatId: "c1",
+			at: base,
+			statement: "Find the energy balance",
+			skills: ["sk_a"],
+			outcome: "solvedWithHints" as const,
+			missClass: "discrimination",
+			rung: "R2",
+			verdict: "Wrong heat-loss sign",
+		};
+		// Same session 5 min later: does NOT close the miss
+		const tooSoon = { chatId: "c1", at: base + 5 * 60_000, statement: "Another", skills: ["sk_a"], outcome: "solved" as const, graderGrades: { sk_a: "good" } };
+		assert.equal(openMisses([miss, tooSoon]).length, 1);
+		// Different session, but grader rated hard: does NOT close the miss
+		const graderHard = { chatId: "c2", at: base + 60_000, statement: "Another", skills: ["sk_a"], outcome: "solved" as const, graderGrades: { sk_a: "hard" } };
+		assert.equal(openMisses([miss, graderHard]).length, 1);
+		// Same session >= 12h later with grader good: CLOSES the miss
+		const spacedGood = { chatId: "c1", at: base + MISS_CLOSE_SPACING_MS + 1, statement: "Another", skills: ["sk_a"], outcome: "solved" as const, graderGrades: { sk_a: "good" } };
+		assert.equal(openMisses([miss, spacedGood]).length, 0);
+
+		const prompt = coursePromptSection("practice", "Kyb", [{ id: "sk_a", name: "Energy balance", statement: "s", understanding: 3, learned: true, known: false, needsReview: true }], false, [
+			{ statement: miss.statement, skillNames: ["Energy balance"], how: "needed hints", date: "2026-12-09", missClass: "discrimination", rung: "R2", verdict: "Wrong heat-loss sign" },
+		]);
+		assert.match(prompt, /discrimination · R2/);
+		assert.match(prompt, /Wrong heat-loss sign/);
+
+		// concludedProblemsOf extracts missClass, rung, verdict, and graderGrades
+		const msgs = [
+			...pose("p_diag", ["sk_a"]),
+			concludeCall("c_diag", { outcome: "solvedWithHints", missClass: "execution", rung: "R1", verdict: "dropped minus sign" }),
+			result("c_diag", "conclude", { grades: [{ skill: "sk_a", grade: "hard" }] }),
+		];
+		const extracted = concludedProblemsOf(msgs, "chat_x");
+		assert.equal(extracted[0]!.missClass, "execution");
+		assert.equal(extracted[0]!.rung, "R1");
+		assert.equal(extracted[0]!.verdict, "dropped minus sign");
+		assert.deepEqual(extracted[0]!.graderGrades, { sk_a: "hard" });
+	});
 });
