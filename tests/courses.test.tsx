@@ -870,8 +870,8 @@ describe("the course service (src/server/courses.ts)", () => {
 		assert.equal(missedMod.missesForSession(missedMod.openMisses(all), ["a"]).length, 1);
 	});
 
-	it("finishing a Learn session makes its skill learned and unlocks what builds on it; practice all = learning", () => {
-		const { courseId, a, b } = approvedCourse();
+	it("finishing a Learn session makes its skill learned and moves what builds on it up; practice all = learning", () => {
+		const { courseId, a, b, c } = approvedCourse();
 		const learn = courses.createCourseSession(courseId, "learn", a);
 		assert.ok(learn.ok);
 		const record = chatStore.getChat(learn.value.id)!;
@@ -887,7 +887,8 @@ describe("the course service (src/server/courses.ts)", () => {
 		const view = courses.courseView(courseId)!;
 		assert.deepEqual(view.learning, [a]);
 		assert.equal(view.skills.find((s) => s.id === a)!.learned, true);
-		assert.deepEqual(view.nextUp, [b], "b unlocks on a learned prerequisite");
+		// no hard locks (2026-12-21): every unlearned skill is in Up next, b first now its prerequisite is learned
+		assert.deepEqual(view.nextUp, [b, c], "b comes first on a learned prerequisite");
 		assert.equal(view.sessions.find((s) => s.id === learn.value.id)!.finished, true);
 		assert.throws(() => inputAppends(chatStore.getChat(learn.value.id)!, { type: "finish" }), /already finished/);
 		const practice = courses.createCourseSession(courseId, "practice");
@@ -919,13 +920,10 @@ describe("the course service (src/server/courses.ts)", () => {
 		assert.deepEqual(chatStore.getChat(known.value.id)!.course!.skillIds, [b]);
 	});
 
-	it("a chosen set refuses a locked skill, a stranger, an empty choice and any mode but practice", async () => {
+	it("a chosen set refuses a stranger, an empty choice and any mode but practice; a skill with unlearned prerequisites is fine", async () => {
 		const { courseId, a, b } = approvedCourse();
-		// nothing learned yet: A is next up, B and C are locked
-		const locked = courses.createCourseSession(courseId, "practice", undefined, undefined, [a, b]);
-		assert.ok(!locked.ok);
-		assert.equal(locked.status, 409);
-		assert.match(locked.error, /locked/);
+		// nothing learned yet: B builds on the unlearned A, and no hard locks (2026-12-21) means it can still be chosen
+		assert.ok(courses.createCourseSession(courseId, "practice", undefined, undefined, [a, b]).ok, "no hard locks");
 		const stranger = courses.createCourseSession(courseId, "practice", undefined, undefined, ["sk_nope"]);
 		assert.ok(!stranger.ok);
 		assert.equal(stranger.status, 400);
@@ -1520,10 +1518,10 @@ describe("the UI", () => {
 
 	it("skill state words", () => {
 		assert.equal(skillStateLabel({ understanding: 8, learned: true, known: true, missing: [] }), "Known · understanding 8/10 · lasts about 4 months");
-		assert.equal(skillStateLabel({ understanding: 0, learned: false, known: false, missing: ["x"] }), "Locked");
+		assert.equal(skillStateLabel({ understanding: 0, learned: false, known: false, missing: ["x"] }), "Not started · builds on 1 not learned yet");
 		assert.equal(skillStateLabel({ understanding: 0, learned: false, known: false, missing: [] }), "Not started");
 		assert.equal(skillStateLabel({ understanding: 4, learned: true, known: false, missing: [] }), "Learned · understanding 4/10 · lasts about 10 days");
-		assert.equal(skillStateLabel({ understanding: 2, learned: true, known: false, missing: ["x"] }), "Learned · understanding 2/10 · lasts about 2 days", "learned outranks locked");
+		assert.equal(skillStateLabel({ understanding: 2, learned: true, known: false, missing: ["x"] }), "Learned · understanding 2/10 · lasts about 2 days", "learned outranks unlearned prerequisites");
 	});
 
 	it("Finish lesson: the button, its blocked state, the finished chip, and the divider", () => {
