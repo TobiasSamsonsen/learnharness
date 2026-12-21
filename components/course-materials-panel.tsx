@@ -174,9 +174,9 @@ export function CourseMaterialsPanel({
 								disabled={busy}
 								data-testid="course-materials-add-files"
 								onClick={() => fileRef.current?.click()}
-								className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+								className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
 							>
-								<UploadIcon className="size-3.5 shrink-0" />
+								<UploadIcon className="size-4 shrink-0" />
 								Add files
 							</button>
 							{camera.available && (
@@ -185,9 +185,9 @@ export function CourseMaterialsPanel({
 									disabled={busy}
 									data-testid="course-materials-camera"
 									onClick={() => camera.open()}
-									className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+									className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
 								>
-									<CameraIcon className="size-3.5 shrink-0" />
+									<CameraIcon className="size-4 shrink-0" />
 									Camera
 								</button>
 							)}
@@ -211,9 +211,9 @@ export function CourseMaterialsPanel({
 									type="submit"
 									disabled={busy || url.trim() === ""}
 									data-testid="course-materials-add-link"
-									className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-xs font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+									className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-sm font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
 								>
-									<LinkIcon className="size-3.5 shrink-0" />
+									<LinkIcon className="size-4 shrink-0" />
 									Add link
 								</button>
 							</form>
@@ -238,9 +238,9 @@ export function CourseMaterialsPanel({
 									disabled={busy}
 									data-testid="course-materials-add-files"
 									onClick={() => fileRef.current?.click()}
-									className="m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 border border-border/70 bg-background/80 px-4 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+									className="m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 border border-border/70 bg-background/80 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
 								>
-									<UploadIcon className="size-3.5 shrink-0" />
+									<UploadIcon className="size-4 shrink-0" />
 									Add files
 								</button>
 								{camera.available && (
@@ -249,9 +249,9 @@ export function CourseMaterialsPanel({
 										disabled={busy}
 										data-testid="course-materials-camera"
 										onClick={() => camera.open()}
-										className="m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+										className="m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
 									>
-										<CameraIcon className="size-3.5 shrink-0" />
+										<CameraIcon className="size-4 shrink-0" />
 										Camera
 									</button>
 								)}
@@ -278,9 +278,9 @@ export function CourseMaterialsPanel({
 								type="submit"
 								disabled={busy || url.trim() === ""}
 								data-testid="course-materials-add-link"
-								className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-xs font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+								className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
 							>
-								<LinkIcon className="size-3.5 shrink-0" />
+								<LinkIcon className="size-4 shrink-0" />
 								Add link
 							</button>
 						</form>

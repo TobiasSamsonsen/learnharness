@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { PlusIcon, MoreHorizontalIcon, PencilLineIcon } from "lucide-react";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { useInteractionLayer } from "@/components/interaction-layers";
-import { HEAD_COUNT, PAGE_HEAD } from "@/components/section-heads";
+import { HEAD_COUNT, SECTION_HEAD } from "@/components/section-heads";
 import { LectureNoteView } from "@/components/lecture-note-view";
 import { createLectureNote, deleteLectureNote, fetchLectureNotes, thumbnailUrl, updateLectureNote, type LectureNoteItem } from "@/components/lecture-notes-client";
 import { useNotifyHub } from "@/components/server-events";
@@ -98,7 +98,7 @@ export function LectureNotesRow({
 		<section data-testid="course-lecture-notes" className={headless ? "contents" : "min-w-0"}>
 			{!headless && (
 				<>
-					<h2 className={PAGE_HEAD}>
+					<h2 className={SECTION_HEAD}>
 						Lecture notes
 						{count > 0 && <span className={HEAD_COUNT}>{count}</span>}
 					</h2>

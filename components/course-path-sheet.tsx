@@ -20,8 +20,9 @@ const RECENT_NOTES = 5;
 
 const BTN =
 	"lh-press m3-target inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-3 text-xs font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50";
+/** An in-row icon action: 32 px like the Learn pill beside it (m3-target still pads the hit area to 48). */
 const ICON_BTN =
-	"m3-icon-button m3-target lh-press inline-flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+	"m3-target lh-press inline-flex size-8 shrink-0 rounded-full items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
 
 /** The PATCH body that restores `previous` (Undo of a "Follow my course" run). Pure. */
 export function undoPatch(previous: LearningPath): Record<string, unknown> {
@@ -213,7 +214,7 @@ export function CoursePathSheet({
 				onClick={(e) => e.stopPropagation()}
 				className={cn(
 					"flex h-full w-full flex-col border-border bg-card shadow-2xl",
-					"sm:w-[480px] sm:max-w-[92vw] sm:border-l sm:pt-[var(--lh-safe-top)] sm:pb-[var(--lh-safe-bottom)] sm:pr-[var(--lh-safe-right)]",
+					"sm:w-[440px] sm:max-w-[92vw] sm:border-l sm:pt-[var(--lh-safe-top)] sm:pb-[var(--lh-safe-bottom)] sm:pr-[var(--lh-safe-right)]",
 					"max-sm:h-auto max-sm:max-h-[88dvh] max-sm:rounded-t-2xl max-sm:border-t max-sm:pb-[calc(1rem+var(--lh-safe-bottom))]",
 				)}
 			>
@@ -243,7 +244,7 @@ export function CoursePathSheet({
 				<div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-3.5">
 					{/* Follow my course */}
 					<section className="space-y-2.5 rounded-xl border border-border/45 bg-background/50 p-3.5" data-testid="path-follow">
-						<h3 className="text-xs font-medium text-muted-foreground">Follow my course</h3>
+						<h3 className="text-[13px] font-medium text-muted-foreground">Follow my course</h3>
 						<textarea
 							value={hint}
 							onChange={(e) => setHint(e.target.value)}
@@ -318,7 +319,7 @@ export function CoursePathSheet({
 					{/* Pinned queue */}
 					<section className="space-y-2" data-testid="path-pinned">
 						<div className="flex items-center justify-between gap-2">
-							<h3 className="text-xs font-medium text-muted-foreground">Up next · Pinned</h3>
+							<h3 className="text-[13px] font-medium text-muted-foreground">Up next · Pinned</h3>
 							{pinned.length > 0 && (
 								<button type="button" disabled={disabled} onClick={() => setPinned([])} data-testid="path-clear" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
 									Clear
@@ -338,7 +339,7 @@ export function CoursePathSheet({
 											data-testid={`path-pin-${id}`}
 											data-pin-id={id}
 											className={cn(
-												"flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border bg-background/60 px-2.5 py-1.5 transition-shadow",
+												"flex items-center gap-1.5 rounded-xl border bg-background/60 py-1.5 pl-1 pr-2 transition-shadow",
 												dragId === id ? "relative z-10 border-primary/50 shadow-lg" : "border-border/45",
 											)}
 										>
@@ -383,13 +384,13 @@ export function CoursePathSheet({
 												<GripVerticalIcon className="size-4" />
 											</button>
 											<span className="w-4 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground">{i + 1}</span>
-											<span className="min-w-[10rem] flex-1">
-												<span className="line-clamp-2 font-prose text-sm text-foreground">
+											<span className="min-w-0 flex-1">
+												<span className="block font-prose text-sm text-foreground">
 													<RichLine>{s.name}</RichLine>
 												</span>
-												{s.missing.length > 0 && <span className="block whitespace-nowrap text-[10px] text-muted-foreground">Builds on {s.missing.length}</span>}
+												{s.missing.length > 0 && <span className="block whitespace-nowrap text-[11px] text-muted-foreground">Builds on {s.missing.length}</span>}
 											</span>
-											<span className="ml-auto flex shrink-0 items-center gap-1">
+											<span className="flex shrink-0 items-center gap-1">
 											<button type="button" aria-label={`Unpin ${s.name}`} disabled={disabled} onClick={() => setPinned(pinned.filter((x) => x !== id))} className={ICON_BTN} data-testid={`path-unpin-${id}`}>
 												<XIcon className="size-4" />
 											</button>
@@ -407,7 +408,7 @@ export function CoursePathSheet({
 					{/* Predicted continuation */}
 					<section className="space-y-2" data-testid="path-predicted">
 						<div className="flex items-center justify-between gap-2">
-							<h3 className="text-xs font-medium text-muted-foreground">Predicted next</h3>
+							<h3 className="text-[13px] font-medium text-muted-foreground">Predicted next</h3>
 							<button type="button" disabled={disabled} onClick={() => void plan("predict")} data-testid="path-repredict" className={BTN}>
 								{running === "predict" || data.order.planning ? <Loader2Icon className="size-3.5 animate-spin" /> : <RefreshCwIcon className="size-3.5" />}
 								Re-predict
@@ -423,14 +424,14 @@ export function CoursePathSheet({
 										<div className="flex items-center justify-between gap-2 px-0.5">
 											<span className="font-prose text-xs font-medium text-foreground">
 												{g.label}
-												{active && <span className="ml-1.5 text-[10px] font-normal text-primary">current</span>}
+												{active && <span className="ml-1.5 text-[11px] font-normal text-primary">current</span>}
 											</span>
-											<span className="text-[10px] tabular-nums text-muted-foreground">{g.skills.length} left</span>
+											<span className="text-[11px] tabular-nums text-muted-foreground">{g.skills.length} left</span>
 										</div>
 										<ul className="divide-y divide-border/30">
 											{g.skills.map((s) => (
 												<li key={s.id} className="flex items-center gap-2 py-1.5">
-													<span className="line-clamp-2 min-w-0 flex-1 font-prose text-sm text-foreground">
+													<span className="min-w-0 flex-1 font-prose text-sm text-foreground">
 														<RichLine>{s.name}</RichLine>
 													</span>
 													<button

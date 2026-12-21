@@ -300,7 +300,7 @@ export function CourseSkillSheet({
 
 					{/* Full statement */}
 					<div className="space-y-1.5">
-						<h3 className="text-xs font-medium text-muted-foreground">What you need to do</h3>
+						<h3 className="text-[13px] font-medium text-muted-foreground">What you need to do</h3>
 						<div className={cn("font-prose text-sm leading-relaxed text-foreground", ITEM_TYPE)} data-testid={`skill-statement-${skill.id}`}>
 							<RichText>{skill.statement}</RichText>
 						</div>
@@ -309,7 +309,7 @@ export function CourseSkillSheet({
 					{/* Prerequisites */}
 					{skill.requires.length > 0 && (
 						<div className="space-y-2" data-testid={`skill-needs-${skill.id}`}>
-							<h3 className="text-xs font-medium text-muted-foreground">Builds on</h3>
+							<h3 className="text-[13px] font-medium text-muted-foreground">Builds on</h3>
 							<div className="flex flex-wrap gap-1.5">
 								{skill.requires.map((reqId) => {
 									const req = allSkills.get(reqId);
@@ -348,7 +348,7 @@ export function CourseSkillSheet({
 					{skill.lessonNote && (
 						<div className="space-y-1.5 rounded-xl border border-border/45 bg-background/50 p-3.5">
 							<div className="flex items-center justify-between gap-2">
-								<h3 className="text-xs font-medium text-muted-foreground">Last lesson</h3>
+								<h3 className="text-[13px] font-medium text-muted-foreground">Last lesson</h3>
 								<Link
 									href={`/chat/${skill.lessonNote.chatId}`}
 									className="inline-flex items-center justify-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
@@ -366,7 +366,7 @@ export function CourseSkillSheet({
 					{/* Supporting propositions */}
 					{skill.propositions.length > 0 && (
 						<div className="space-y-2">
-							<h3 className="text-xs font-medium text-muted-foreground">
+							<h3 className="text-[13px] font-medium text-muted-foreground">
 								Key ideas this rests on ({skill.propositions.length})
 							</h3>
 							<ul className="space-y-2">

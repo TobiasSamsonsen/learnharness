@@ -193,10 +193,10 @@ function ExamCard({
 	const examPassed = Boolean(course.examDate && (plan.daysLeft ?? 0) < 0);
 
 	return (
-		<div className="flex flex-col justify-between gap-3 rounded-2xl border border-border/45 bg-card p-4 sm:p-5" data-testid="course-exam-column">
+		<div className="flex flex-col justify-between gap-3 self-start rounded-2xl border border-border/45 bg-card p-4 sm:p-5" data-testid="course-exam-column">
 			<div className="space-y-3">
 				<div className="flex items-center justify-between gap-2">
-					<h2 className="text-sm font-medium text-muted-foreground">Exam</h2>
+					<h2 className={cn(SECTION_HEAD, "mb-0")}>Exam</h2>
 					{course.examDate && examPassed && (
 						<span
 							data-testid="course-exam-countdown"
@@ -278,6 +278,13 @@ function ExamCard({
 			</div>
 		</div>
 	);
+}
+
+/** What the Path buttons show after "Path": how many skills are pinned, else the track My path is on. */
+function PathBadge({ pinned, track }: { pinned: number; track?: string }) {
+	if (pinned > 0) return <span className="rounded-full bg-primary/15 px-1.5 text-[11px] tabular-nums text-primary">{pinned}</span>;
+	if (track) return <span className="max-w-[8rem] truncate text-muted-foreground">· {track}</span>;
+	return null;
 }
 
 /** The one My path / Exam priority switch (owner, 2026-12-21: in the Overview's Up next header, always shown). */
@@ -378,17 +385,8 @@ function OverviewTab({
 					{/* min width: on a narrow phone the CTA wraps below instead of covering the mode switch */}
 					<div className="min-w-[16rem] flex-1 space-y-1.5">
 						<div className="flex flex-wrap items-center gap-2">
-							<span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Up next</span>
+							<span className={cn(SECTION_HEAD, "mb-0")}>Up next</span>
 							<OrderModeSwitch mode={data.order.mode} busy={busy} onSetMode={onSetMode} />
-							<button type="button" className={BTN} onClick={onOpenPath} data-testid="course-path-open" title="Your learning path: pinned skills and predicted tracks">
-								<RouteIcon className="size-3.5" />
-								Path
-								{pinnedCount > 0 ? (
-									<span className="rounded-full bg-primary/15 px-1.5 text-[10px] tabular-nums text-primary">{pinnedCount}</span>
-								) : data.order.activeTrack && data.order.mode === "path" ? (
-									<span className="max-w-[10rem] truncate text-muted-foreground">· {data.order.activeTrack}</span>
-								) : null}
-							</button>
 							{data.order.auto && (
 								<span className="w-full font-prose text-[11px] text-muted-foreground" data-testid="course-order-auto">
 									Auto: exam in {data.order.auto.daysLeft} {data.order.auto.daysLeft === 1 ? "day" : "days"}, readiness {Math.round(data.order.auto.readiness * 100)}%
@@ -467,6 +465,12 @@ function OverviewTab({
 								Browse skills
 							</button>
 						)}
+						{/* beside the CTA, not in the header row: on a phone the header stays one line */}
+						<button type="button" className={BTN_MD} onClick={onOpenPath} data-testid="course-path-open" title="Your learning path: pinned skills and predicted tracks">
+							<RouteIcon className="size-4" />
+							Path
+							<PathBadge pinned={pinnedCount} track={data.order.mode === "path" ? data.order.activeTrack : undefined} />
+						</button>
 					</div>
 				</div>
 
@@ -475,9 +479,7 @@ function OverviewTab({
 					<div className="mt-4 space-y-3 border-t border-border/35 pt-4">
 						{remainingToday.length > 0 && (
 							<div className="space-y-1.5">
-								<div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-									{remainingToday.length === 1 ? "Today's lesson" : "More lessons today"}
-								</div>
+								<h3 className={cn(SECTION_HEAD, "mb-0")}>{remainingToday.length === 1 ? "Today's lesson" : "More lessons today"}</h3>
 								<div className="divide-y divide-border/30">
 									{remainingToday.map((id) => {
 										const s = byId.get(id);
@@ -543,7 +545,7 @@ function OverviewTab({
 			{showComingUpThisWeek && (dueThisWeekSkills.length > 0 || aheadSkills.length > 0) && (
 				<section className="rounded-2xl border border-border/45 bg-card p-4 sm:p-5" data-testid="course-coming-up-week">
 					<div className="mb-3 flex items-center justify-between gap-2">
-						<h2 className="text-sm font-medium text-muted-foreground">Coming up this week</h2>
+						<h2 className={cn(SECTION_HEAD, "mb-0")}>Coming up this week</h2>
 						{dueThisWeekSkills.length > 0 && (
 							<button
 								type="button"
@@ -557,7 +559,7 @@ function OverviewTab({
 					<div className={cn("grid gap-4", dueThisWeekSkills.length > 0 && aheadSkills.length > 0 && "md:grid-cols-2")}>
 						{dueThisWeekSkills.length > 0 && (
 							<div className="space-y-1.5">
-								<div className="text-xs font-medium text-muted-foreground">Upcoming reviews</div>
+								<h3 className="text-xs font-medium text-muted-foreground/80">Upcoming reviews</h3>
 								<ul className="divide-y divide-border/35">
 									{dueThisWeekSkills.slice(0, 4).map((s) => (
 										<li key={s.id} className="flex items-center justify-between gap-2 py-1.5 font-prose text-sm">
@@ -572,7 +574,7 @@ function OverviewTab({
 						)}
 						{aheadSkills.length > 0 && (
 							<div className="space-y-1.5">
-								<div className="text-xs font-medium text-muted-foreground">Get ahead</div>
+								<h3 className="text-xs font-medium text-muted-foreground/80">Get ahead</h3>
 								<ul className="divide-y divide-border/35">
 									{aheadSkills.map((id) => {
 										const s = byId.get(id);
@@ -599,7 +601,7 @@ function OverviewTab({
 			<div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
 				<section className="space-y-3 rounded-2xl border border-border/45 bg-card p-4 sm:p-5" data-testid="course-overview">
 					<div className="flex items-baseline justify-between gap-2">
-						<h2 className="text-sm font-medium text-muted-foreground">Progress</h2>
+						<h2 className={cn(SECTION_HEAD, "mb-0")}>Progress</h2>
 						<div className="flex items-baseline gap-2">
 							<span className="font-mono text-sm font-medium tabular-nums text-foreground">
 								{Math.round(share * 100)}% known
@@ -802,11 +804,7 @@ function SkillsTab({
 						Path
 						{(() => {
 							const pinned = data.skills.filter((s) => s.pinnedIndex !== undefined && !s.learned).length;
-							return pinned > 0 ? (
-								<span className="rounded-full bg-primary/15 px-1.5 text-[10px] tabular-nums text-primary">{pinned}</span>
-							) : data.order.activeTrack && data.order.mode === "path" ? (
-								<span className="max-w-[8rem] truncate text-muted-foreground">· {data.order.activeTrack}</span>
-							) : null;
+							return <PathBadge pinned={pinned} track={data.order.mode === "path" ? data.order.activeTrack : undefined} />;
 						})()}
 					</button>
 
@@ -860,7 +858,7 @@ function SkillsTab({
 							type="button"
 							data-testid="clear-band"
 							onClick={() => onSelectionChange({ ...selection, band: null })}
-							className="m3-chip m3-target inline-flex items-center justify-center gap-1 rounded-full border border-foreground/40 bg-accent px-2.5 text-xs text-foreground"
+							className="m3-chip m3-target inline-flex items-center justify-center gap-1 border border-foreground/40 bg-accent px-2.5 text-xs text-foreground"
 						>
 							{SKILL_BAND_LABEL[selection.band]}
 							<XIcon className="size-3 shrink-0" />
@@ -871,7 +869,7 @@ function SkillsTab({
 							type="button"
 							data-testid="clear-bucket"
 							onClick={() => onSelectionChange({ ...selection, bucket: null })}
-							className="m3-chip m3-target inline-flex items-center justify-center gap-1 rounded-full border border-foreground/40 bg-accent px-2.5 text-xs text-foreground"
+							className="m3-chip m3-target inline-flex items-center justify-center gap-1 border border-foreground/40 bg-accent px-2.5 text-xs text-foreground"
 						>
 							Due: {DUE_BUCKET_LABEL[selection.bucket]}
 							<XIcon className="size-3 shrink-0" />
@@ -897,7 +895,7 @@ function SkillsTab({
 									setFilter("all");
 									onSelectionChange(NO_SELECTION);
 								}}
-								className="m3-chip m3-target inline-flex items-center gap-1 rounded-full border border-border/50 bg-card/70 px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+								className="m3-chip m3-target inline-flex items-center gap-1 border border-border/50 bg-card/70 px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
 							>
 								<XIcon className="size-3" />
 								Clear
@@ -974,8 +972,8 @@ function SkillsTab({
 											isChosen ? "border-primary/60 border-l-primary bg-primary/10" : cn("border-border/45", accentBorder),
 										)}
 									>
-										<div className="flex items-start justify-between gap-2.5">
-											<div className="flex min-w-0 flex-1 items-start gap-2.5">
+										{/* name on its own line (full width); state, track and the actions share the line below it */}
+										<div className="flex min-w-0 items-start gap-2.5">
 												{choosing && (
 													<span
 														data-testid={`choose-box-${s.id}`}
@@ -987,17 +985,16 @@ function SkillsTab({
 														{isChosen && <CheckIcon className="size-3" />}
 													</span>
 												)}
-												<div className="min-w-0 flex-1 space-y-1">
-													<div className="flex flex-wrap items-center gap-1.5">
-														<span className="line-clamp-2 font-prose text-sm font-semibold leading-snug text-foreground">
-															<RichLine>{s.name}</RichLine>
-														</span>
-													</div>
-													<div className="flex flex-wrap items-center gap-1.5">
+												<span className="min-w-0 flex-1 font-prose text-sm font-semibold leading-snug text-foreground">
+													<RichLine>{s.name}</RichLine>
+												</span>
+										</div>
+										<div className="flex min-w-0 items-center gap-2">
+													<div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
 														<span
 															title={SKILL_STATUS_TOOLTIP[statusKey]}
 															className={cn(
-																"rounded-full border px-2 py-0.5 text-[10px] font-medium leading-none",
+																"shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none",
 																statusKey === "due"
 																	? "border-[var(--lh-due)]/50 bg-[var(--lh-due)]/10 text-[var(--lh-due)]"
 																	: statusKey === "known"
@@ -1009,16 +1006,18 @@ function SkillsTab({
 														>
 															{SKILL_STATUS_TEXT[statusKey]}
 														</span>
-														{statusKey !== "not-examined" && <WeightChip skill={s} hideModelLow />}
+														{statusKey !== "not-examined" && (
+															<span className="flex shrink-0">
+																<WeightChip skill={s} hideModelLow />
+															</span>
+														)}
 														{!s.learned && s.missing.length > 0 && (
-															<span className="text-[10px] text-muted-foreground" data-testid={`builds-on-${s.id}`} title="Builds on unlearned prerequisites — you can still start anytime">
+															<span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground" data-testid={`builds-on-${s.id}`} title="Builds on unlearned prerequisites — you can still start anytime">
 																Builds on {s.missing.length}
 															</span>
 														)}
-														{s.trackLabel && <span className="max-w-[9rem] truncate text-[10px] text-muted-foreground">· {s.trackLabel}</span>}
+														{s.trackLabel && <span className="min-w-0 truncate text-[11px] text-muted-foreground">· {s.trackLabel}</span>}
 													</div>
-												</div>
-											</div>
 
 											{!choosing && (
 											<div className="flex shrink-0 items-center gap-1.5">
@@ -1230,7 +1229,7 @@ function ActivityTab({
 								className="flex items-center justify-between gap-3 rounded-xl border border-border/45 bg-card/90 px-3.5 py-2.5 transition-colors hover:bg-card"
 							>
 								<div className="flex min-w-0 items-center gap-2.5">
-									<span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium", MODE_BADGE_STYLE[s.mode])}>
+									<span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium", MODE_BADGE_STYLE[s.mode])}>
 										{COURSE_MODE_LABEL[s.mode]}
 									</span>
 									<span className="truncate font-prose text-sm font-medium text-foreground">{s.title}</span>
@@ -1262,7 +1261,7 @@ function ActivityTab({
 										className="flex items-center justify-between gap-3 rounded-xl border border-border/35 bg-card/40 px-3.5 py-2 text-muted-foreground transition-colors hover:bg-card/80 hover:text-foreground"
 									>
 										<div className="flex min-w-0 items-center gap-2.5">
-											<span className="shrink-0 rounded-full border border-border/50 px-2 py-0.5 text-[10px]">
+											<span className="shrink-0 rounded-full border border-border/50 px-2 py-0.5 text-[11px]">
 												{COURSE_MODE_LABEL[s.mode]}
 											</span>
 											<span className="truncate font-prose text-sm">{s.title}</span>
@@ -1393,8 +1392,13 @@ export function CourseBody({
 			)}
 
 			{/* Tab bar */}
-			<nav aria-label="Course sections" className="lh-no-scrollbar -mx-4 overflow-x-auto border-b border-border/45 px-4 sm:mx-0 sm:px-0">
-				<div role="tablist" className="flex min-w-max items-center gap-1">
+			{/* On a phone the tabs scroll sideways: the right edge fades so the cut-off tab reads as "more", and the chosen
+			    tab scrolls into view. */}
+			<nav
+				aria-label="Course sections"
+				className="lh-no-scrollbar -mx-4 overflow-x-auto border-b border-border/45 px-4 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:mx-0 sm:px-0 sm:[mask-image:none]"
+			>
+				<div role="tablist" className="flex min-w-max items-center gap-1 pr-6 sm:pr-0">
 					{tabs.map((t) => {
 						const active = tab === t.id;
 						return (
@@ -1404,15 +1408,19 @@ export function CourseBody({
 								role="tab"
 								aria-selected={active}
 								data-testid={`course-tab-${t.id}`}
-								onClick={() => setTab(t.id)}
+								onClick={(e) => {
+									setTab(t.id);
+									// optional: the test DOM has no scrollIntoView
+									e.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+								}}
 								className={cn(
-									"m3-target relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3.5 py-2.5 text-sm font-medium transition-colors",
+									"m3-target relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors sm:px-3.5",
 									active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
 								)}
 							>
 								<span>{t.label}</span>
 								{t.badge !== undefined && (
-									<span className={cn("rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums", active ? "bg-primary/15 text-primary" : "bg-card text-muted-foreground")}>
+									<span className={cn("rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums", active ? "bg-primary/15 text-primary" : "bg-card text-muted-foreground")}>
 										{t.badge}
 									</span>
 								)}
@@ -1701,7 +1709,9 @@ export function CoursePage({
 	const progress = courseProgress(data);
 
 	return (
-		<div className="relative h-dvh overflow-y-auto [scrollbar-gutter:stable] bg-background text-foreground">
+		// RichLine/RichText take their size from --lh-prose-size (the reading size, 16 px by default); 1em hands each one
+		// its host's own text-* size instead, so a skill name in a text-sm row is text-sm (UI pass 2026-12-21).
+		<div className="relative h-dvh overflow-y-auto [scrollbar-gutter:stable] bg-background text-foreground [--lh-prose-size:1em]">
 			<header className="lh-drag sticky top-0 z-10 border-b border-border/60 bg-background/90 pb-2 pl-[var(--lh-safe-left)] pr-[var(--lh-safe-right)] pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
 				<div className="mx-auto flex min-h-[56px] max-w-5xl items-center gap-3 px-4 sm:px-6">
 					<SidebarToggle />
@@ -1736,7 +1746,7 @@ export function CoursePage({
 							title="New lecture note"
 							aria-label="New note"
 							onClick={() => setCreateNoteSignal((n) => n + 1)}
-							className="m3-button lh-press m3-target lh-no-drag inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-card/80 px-3 text-xs font-medium text-foreground hover:bg-accent sm:px-3.5"
+							className="m3-button lh-press m3-target lh-no-drag inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-card/80 px-3 text-sm font-medium text-foreground hover:bg-accent sm:px-4"
 						>
 							<NotebookPenIcon className="size-4 shrink-0" aria-hidden />
 							<span className="hidden sm:inline">New note</span>

@@ -141,7 +141,7 @@ export function DistributionStrip({
 						disabled={counts[b] === 0}
 						onClick={() => onPick(active === b ? null : b)}
 						className={cn(
-							"m3-chip m3-target flex items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors hover:bg-accent/70 disabled:pointer-events-none disabled:opacity-40",
+							"m3-chip m3-target flex items-center gap-1.5 border px-2.5 text-xs transition-colors hover:bg-accent/70 disabled:pointer-events-none disabled:opacity-40",
 							active === b ? "border-foreground/40 bg-card text-foreground" : "border-transparent text-muted-foreground",
 						)}
 					>
@@ -187,7 +187,7 @@ export function DueTimeline({
 						disabled={counts[b] === 0}
 						onClick={() => onPick(active === b ? null : b)}
 						className={cn(
-							"m3-target min-w-0 rounded-xl border px-3.5 py-2.5 text-left transition-colors hover:bg-accent/70 disabled:pointer-events-none disabled:opacity-40",
+							"m3-target flex min-w-0 flex-col rounded-xl border px-2.5 py-2.5 text-left transition-colors sm:px-3.5 hover:bg-accent/70 disabled:pointer-events-none disabled:opacity-40",
 							active === b
 								? "border-foreground/50 bg-accent/60"
 								: highlightNow
@@ -195,8 +195,9 @@ export function DueTimeline({
 									: "border-border/45 bg-background/55",
 						)}
 					>
-						<span className="block text-xs text-muted-foreground">{DUE_BUCKET_LABEL[b]}</span>
-						<span className="block font-mono text-2xl leading-tight tabular-nums" style={highlightNow ? { color: DUE_COLOR } : undefined}>
+						<span className="block text-xs leading-tight text-muted-foreground">{DUE_BUCKET_LABEL[b]}</span>
+						{/* mt-auto: a label that wraps ("This week" on a phone) leaves the numbers on one line across the tiles */}
+						<span className="mt-auto block pt-0.5 font-mono text-2xl leading-tight tabular-nums" style={highlightNow ? { color: DUE_COLOR } : undefined}>
 							{counts[b]}
 						</span>
 						<span aria-hidden className="mt-1.5 block h-1 rounded-full bg-border/40">

@@ -55,7 +55,7 @@ export function WeightEditor({ skill }: { skill: Pick<CourseSkillView, "id" | "w
 	return (
 		<div className="space-y-2" data-testid={`weight-editor-${skill.id}`}>
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<span className="text-xs font-medium text-muted-foreground">Exam priority</span>
+				<span className="text-[13px] font-medium text-muted-foreground">Exam priority</span>
 				{edit && skill.weightBy === "learner" && (
 					<button type="button" className={cn(BTN, "py-0.5 text-[11px]")} data-testid={`weight-${skill.id}-reset`} onClick={() => edit(skill.id, null)}>
 						Reset
@@ -71,7 +71,7 @@ export function WeightEditor({ skill }: { skill: Pick<CourseSkillView, "id" | "w
 							aria-pressed={skill.weight === w}
 							className={cn(
 								BTN,
-								"m3-target inline-flex min-h-9 items-center justify-center rounded-lg border-border/60 px-2 py-1.5 text-center text-xs font-medium leading-tight",
+								"m3-target inline-flex h-8 items-center justify-center rounded-full border-border/60 px-2 py-0 text-center text-xs font-medium leading-tight",
 								skill.weight === w ? "border-primary/60 bg-primary/15 text-foreground" : "bg-background/50 text-muted-foreground hover:text-foreground",
 							)}
 							data-testid={`weight-${skill.id}-${w}`}
