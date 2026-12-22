@@ -45,6 +45,12 @@ export interface ServerEvents {
 	"plugins-changed": { communityEnabled?: boolean };
 	/** Live-only, plugin-scoped notifications. Reconnect requires snapshot resync. */
 	"plugin-message": { pluginId: string; topic: string; data?: unknown };
+	/** PC ↔ Tablet Companion Mode status or connected tablet count changed. */
+	"companion-changed": { active: boolean; connectedCount: number };
+	/** Laptop navigated to a session/page or requested the tablet open a sketch. */
+	"companion-focus": { path: string; chatId?: string; sketchKey?: string; openSketch?: boolean; seq: number };
+	/** An unsent ink draft was saved or deleted on the server (live cross-device sketch sync). */
+	"ink-draft-changed": { key: string; deleted?: boolean; clientId?: string };
 }
 
 export type ServerEventType = keyof ServerEvents;
@@ -66,6 +72,9 @@ export const SERVER_EVENT_TYPES = [
 	"side-chats-changed",
 	"plugins-changed",
 	"plugin-message",
+	"companion-changed",
+	"companion-focus",
+	"ink-draft-changed",
 ] as const satisfies readonly ServerEventType[];
 
 /** One notification: distribute over the vocabulary so narrowing `type`

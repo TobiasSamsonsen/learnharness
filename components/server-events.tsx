@@ -232,3 +232,31 @@ export function useServerResync(cb: () => void): void {
 		};
 	}, [hub]);
 }
+
+/** Like `useServerEvent`, but a quiet no-op when rendered outside `<ServerEventsProvider>` (isolated component tests). */
+export function useOptionalServerEvent<K extends ServerEventType>(type: K, cb: (payload: ServerEvents[K]) => void): void {
+	const hub = useContext(EventsContext);
+	const cbRef = useRef(cb);
+	cbRef.current = cb;
+	useEffect(() => {
+		if (!hub) return;
+		const off = hub.subscribe(type, (payload) => cbRef.current(payload));
+		return () => {
+			off();
+		};
+	}, [hub, type]);
+}
+
+/** Like `useServerResync`, but a quiet no-op when rendered outside `<ServerEventsProvider>`. */
+export function useOptionalServerResync(cb: () => void): void {
+	const hub = useContext(EventsContext);
+	const cbRef = useRef(cb);
+	cbRef.current = cb;
+	useEffect(() => {
+		if (!hub) return;
+		const off = hub.onResync(() => cbRef.current());
+		return () => {
+			off();
+		};
+	}, [hub]);
+}

@@ -251,17 +251,19 @@ export function markInkSaveFailed(key: string, failed: boolean): void {
 	setSaveFailed(key, failed);
 }
 
-function persistInk(key: string, state: InkState): void {
+function persistInk(key: string, state: InkState, skipServerDraft = false): void {
 	const handler = handlerFor(key);
 	if (handler) {
 		handler(key, state);
 		return;
 	}
 	// the server copy goes first and does not depend on the local write: a full store must not stop it
-	if (state.thawed !== undefined) {
-		// a thawed page is the sent page with edits: the server already holds the sent part, and no draft is kept
-	} else if (state.strokes.length === 0) dropDraft(key);
-	else scheduleDraftPush(key, strokesJson(state.strokes));
+	if (!skipServerDraft) {
+		if (state.thawed !== undefined) {
+			// a thawed page is the sent page with edits: the server already holds the sent part, and no draft is kept
+		} else if (state.strokes.length === 0) dropDraft(key);
+		else scheduleDraftPush(key, strokesJson(state.strokes));
+	}
 	const be = backing();
 	if (be === null) persistLocal(key, state);
 	else persistBacked(be, key, state);
@@ -577,6 +579,34 @@ export function restoreDraft(key: string): void {
 			}
 		});
 	});
+}
+
+/** Write ink received from a companion device without echoing a PUT/DELETE back to the server. */
+function writeInkLocalOnly(key: string, state: InkState): void {
+	if (backing() !== null) hydrated.add(key);
+	if (state.strokes.length === 0 && state.undo.length === 0 && state.redo.length === 0 && state.thawed === undefined) ink.delete(key);
+	else ink.set(key, state);
+	persistInk(key, state, true);
+	notify();
+}
+
+/** Live companion sync: adopt a draft saved or deleted by another device without causing an echo loop. */
+export async function adoptRemoteDraft(key: string, deleted?: boolean): Promise<void> {
+	if (handlerFor(key)) return;
+	if (deleted) {
+		writeInkLocalOnly(key, EMPTY_INK);
+		return;
+	}
+	const text = await fetchDraft(key);
+	if (!text) return;
+	try {
+		const payload = parseSketchPayload({ id: newSketchId(), producer: "web-canvas", strokes: JSON.parse(text) });
+		writeInkLocalOnly(key, { strokes: payload.strokes, undo: [], redo: [] });
+		const held = readKept(key);
+		if (held) dropRedundantInk(key, held.strokes);
+	} catch {
+		// ignore malformed remote draft
+	}
 }
 
 export function useInk(key: string): InkState {

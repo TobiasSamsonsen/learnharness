@@ -21,11 +21,24 @@ import type {
 	LearningTrack,
 	MissedProblemView,
 	OrderMode,
+	ScheduleCourseWeek,
+	ScheduleDay,
+	ScheduleDayCourse,
+	ScheduleLessonItem,
+	ScheduleWeek,
 	Skill,
 	TodayCourse,
 	TodayOverview,
 	TodayUpcomingCourse,
 } from "../core/contracts.ts";
+import {
+	dailyLessonPace,
+	examProjectionQueue,
+	localDayIndexInWeek,
+	localWeekDays,
+	projectFutureLessons,
+	type LocalWeekWindow,
+} from "../core/schedule.ts";
 import { FOLDER_NAME_MAX, archiveFolderChanges, canonicalFolderName, normalizeFolderName, removeFolderChanges, renameFolderChanges } from "../core/course-folders.ts";
 import {
 	daysUntil,
@@ -368,6 +381,12 @@ interface ReadContext {
 	newlyFinishedToday: string[];
 	/** Reviews today (`dayStart <= at <= now`) on already-learned skills (`prev !== undefined`). */
 	todayReviews: Array<{ skillId: string; prev: SkillState; at: number }>;
+	/** Current Mon–Sun local calendar week window. */
+	weekDays: LocalWeekWindow;
+	/** Per Mon–Sun day (0..6): skill ids not learned before that calendar day that received a Learn `finished` event that day, in finish order. */
+	weekFinishedByDay: string[][];
+	/** Per Mon–Sun day (0..6): distinct already-learned skill ids reviewed on that day. */
+	weekReviewedByDay: Array<Set<string>>;
 	now: number;
 }
 
@@ -378,14 +397,21 @@ function readContext(): ReadContext {
 	const { byCourse, notes, problems } = courseEvidence();
 	const now = Date.now();
 	const dayStart = localMidnight(now);
+	const weekDays = localWeekDays(now);
+	const weekStart = weekDays.days[0]!.startMs;
 	const learnedBeforeToday = new Set<string>();
 	const seenFinishedToday = new Set<string>();
 	const newlyFinishedToday: string[] = [];
 	const todayReviews: Array<{ skillId: string; prev: SkillState; at: number }> = [];
+	const firstEventAt = new Map<string, number>();
+	const weekFinishedByDay: string[][] = Array.from({ length: 7 }, () => []);
+	const weekFinishedSeen: Array<Set<string>> = Array.from({ length: 7 }, () => new Set<string>());
+	const weekReviewedByDay: Array<Set<string>> = Array.from({ length: 7 }, () => new Set<string>());
 	const skillStates = foldSkills(
 		[...byCourse.values()].flat(),
 		(id) => skills.get(id)?.requires ?? [],
 		({ skillId, prev, at, event }) => {
+			if (!firstEventAt.has(skillId)) firstEventAt.set(skillId, at);
 			if (at < dayStart) {
 				learnedBeforeToday.add(skillId);
 			} else if (at <= now) {
@@ -395,9 +421,26 @@ function readContext(): ReadContext {
 					newlyFinishedToday.push(skillId);
 				}
 			}
+			if (at >= weekStart && at <= now) {
+				const dIdx = localDayIndexInWeek(at, weekDays.days);
+				if (dIdx >= 0) {
+					if (prev !== undefined) weekReviewedByDay[dIdx]!.add(skillId);
+					const dayStartMs = weekDays.days[dIdx]!.startMs;
+					const earliest = firstEventAt.get(skillId) ?? at;
+					if (
+						event.outcome === "finished" &&
+						event.skillId === skillId &&
+						earliest >= dayStartMs &&
+						!weekFinishedSeen[dIdx]!.has(skillId)
+					) {
+						weekFinishedSeen[dIdx]!.add(skillId);
+						weekFinishedByDay[dIdx]!.push(skillId);
+					}
+				}
+			}
 		},
 	);
-	return { graph, nodeIds, skills, skillStates, byCourse, notes, problems, newlyFinishedToday, todayReviews, now };
+	return { graph, nodeIds, skills, skillStates, byCourse, notes, problems, newlyFinishedToday, todayReviews, weekDays, weekFinishedByDay, weekReviewedByDay, now };
 }
 
 function checkContext(ctx = readContext()): DraftCheckContext {
@@ -628,24 +671,58 @@ function progressOfPartition(p: SkillPartition): number {
 	}));
 }
 
-/** Daily study overview (GET /api/today): today's actionable courses plus active upcoming-week summaries. */
+/** Daily & weekly study overview (GET /api/today & GET /api/schedule). */
 export function todayOverview(): TodayOverview {
 	const courses = stores.courseStore.listCourses().filter((c) => !c.archived && c.status === "active" && c.skills.length > 0);
-	if (courses.length === 0) return { courses: [], upcoming: [], totalActive: 0 };
 	const ctx = readContext();
+	const { weekDays } = ctx;
+	if (courses.length === 0) {
+		return {
+			courses: [],
+			upcoming: [],
+			totalActive: 0,
+			week: {
+				startDate: weekDays.startDate,
+				endDate: weekDays.endDate,
+				todayDate: weekDays.todayDate,
+				days: weekDays.days.map((d) => ({
+					date: d.date,
+					weekday: d.weekday,
+					relation: d.relation,
+					courses: [],
+					reviewsDue: 0,
+					reviewsDone: 0,
+					lessonsPlanned: 0,
+					lessonsDone: 0,
+					exams: [],
+				})),
+				courses: [],
+			},
+		};
+	}
+
 	const todayOut: Array<TodayCourse & { updatedAt: string }> = [];
 	const upcomingOut: Array<TodayUpcomingCourse & { updatedAt: string }> = [];
+	type SortableDayCourse = ScheduleDayCourse & { daysLeft?: number; updatedAt: string };
+	const dayCourseBuckets: SortableDayCourse[][] = Array.from({ length: 7 }, () => []);
+	const dayExamBuckets: Array<Array<{ courseId: string; title: string }>> = Array.from({ length: 7 }, () => []);
+	const weekCoursesOut: Array<ScheduleCourseWeek & { updatedAt: string }> = [];
+	const tomorrowStartMs = weekDays.days[weekDays.todayIndex]!.endMs;
+	const futureDays = weekDays.days.filter((d) => d.relation === "future");
+
 	for (const course of courses) {
 		const p = partitionOf(course, ctx);
-		const { plan, nextUp, order } = examPlanOf(course, p, ctx);
+		const { plan, nextUp, priority, order } = examPlanOf(course, p, ctx);
 		const doneLessons = plan.doneLessons ?? [];
 		const dueThisWeek = dueThisWeekCount(p, ctx.now);
 		const known = p.known.length;
 		const total = p.order.length;
 		const progress = progressOfPartition(p);
+		const weights = sanitizeWeights(course.skillWeights);
+		const toLessonItems = (ids: readonly string[]): ScheduleLessonItem[] =>
+			ids.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) }));
 		const hasToday = !(plan.reviewDue === 0 && plan.lessons.length === 0 && !plan.reviewDoneToday && doneLessons.length === 0);
 		if (hasToday) {
-			const weights = sanitizeWeights(course.skillWeights);
 			todayOut.push({
 				courseId: course.id,
 				title: course.title,
@@ -654,9 +731,9 @@ export function todayOverview(): TodayOverview {
 				reviewDue: plan.reviewDue,
 				reviewBatch: plan.reviewBatch,
 				...(plan.reviewDoneToday ? { reviewDoneToday: true } : {}),
-				lessons: plan.lessons.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) })),
+				lessons: toLessonItems(plan.lessons),
 				...(order.mode === "path" && order.activeTrack && plan.lessons.length > 0 ? { activeTrack: order.activeTrack } : {}),
-				...(doneLessons.length > 0 ? { doneLessons: doneLessons.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) })) } : {}),
+				...(doneLessons.length > 0 ? { doneLessons: toLessonItems(doneLessons) } : {}),
 				dueThisWeek,
 				known,
 				total,
@@ -664,9 +741,9 @@ export function todayOverview(): TodayOverview {
 				updatedAt: course.updatedAt,
 			});
 		}
+		const firstNextId = nextUp[0];
+		const nextSkill = firstNextId ? { skillId: firstNextId, name: ctx.skills.get(firstNextId)?.name ?? firstNextId } : undefined;
 		if (!hasToday) {
-			const firstNextId = nextUp[0];
-			const nextSkill = firstNextId ? { skillId: firstNextId, name: ctx.skills.get(firstNextId)?.name ?? firstNextId } : undefined;
 			upcomingOut.push({
 				courseId: course.id,
 				title: course.title,
@@ -680,7 +757,138 @@ export function todayOverview(): TodayOverview {
 				updatedAt: course.updatedAt,
 			});
 		}
+
+		// Weekly Mon–Sun breakdown for this course
+		const inCourse = new Set(p.order);
+		const learnedSet = new Set(p.order.filter((id) => p.states.get(id)?.learned));
+		const todayReviewIds = new Set(p.review);
+		const futureReviewsByDay = Array<number>(7).fill(0);
+		for (const id of p.order) {
+			if (todayReviewIds.has(id)) continue;
+			const s = p.states.get(id);
+			if (!s?.learned || !s.state) continue;
+			const ra = reviewAt(s.state);
+			if (ra >= tomorrowStartMs && ra < weekDays.nextWeekStartMs) {
+				const dIdx = localDayIndexInWeek(ra, weekDays.days);
+				if (dIdx >= 0) futureReviewsByDay[dIdx] = (futureReviewsByDay[dIdx] ?? 0) + 1;
+			}
+		}
+
+		const startSkillsLeft = plan.skillsLeft + doneLessons.length;
+		const startNeededPerDay = plan.daysLeft === undefined ? null : forecast({ skillsLeft: startSkillsLeft, daysLeft: plan.daysLeft, pacePerDay: 0 }).neededPerDay;
+		const dailyPace = dailyLessonPace(startNeededPerDay, plan.daysLeft, plan.skillsLeft);
+		const queue = examProjectionQueue({
+			allIds: p.order,
+			learned: learnedSet,
+			nextUp,
+			priority: priority as ReadonlyMap<string, 0 | 1 | 2 | 3>,
+			requiresOf: (id) => ctx.skills.get(id)?.requires ?? [],
+			mode: order.mode,
+		});
+		const projected = projectFutureLessons({
+			queue,
+			alreadyToday: new Set(plan.lessons),
+			dailyPace,
+			futureDays,
+			...(course.examDate ? { examDate: course.examDate } : {}),
+		});
+
+		let reviewsDueWeek = 0;
+		let reviewsDoneWeek = 0;
+		let lessonsPlannedWeek = 0;
+		let lessonsDoneWeek = 0;
+		let examThisWeek: string | undefined;
+
+		for (let i = 0; i < 7; i++) {
+			const day = weekDays.days[i]!;
+			const isExamDay = course.examDate === day.date;
+			if (isExamDay) {
+				examThisWeek = day.date;
+				dayExamBuckets[i]!.push({ courseId: course.id, title: course.title });
+			}
+
+			if (day.relation === "past") {
+				let reviewsDone = 0;
+				for (const id of ctx.weekReviewedByDay[i]!) if (inCourse.has(id)) reviewsDone++;
+				const dayDoneIds = ctx.weekFinishedByDay[i]!.filter((id) => inCourse.has(id) && (priority.get(id) ?? 1) > 0);
+				reviewsDoneWeek += reviewsDone;
+				lessonsDoneWeek += dayDoneIds.length;
+				if (isExamDay || reviewsDone > 0 || dayDoneIds.length > 0) {
+					dayCourseBuckets[i]!.push({
+						courseId: course.id,
+						title: course.title,
+						...(isExamDay ? { isExamDay: true } : {}),
+						reviewsDue: 0,
+						reviewsDone,
+						lessons: [],
+						doneLessons: toLessonItems(dayDoneIds),
+						...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
+						updatedAt: course.updatedAt,
+					});
+				}
+			} else if (day.relation === "today") {
+				let reviewsDone = 0;
+				for (const id of ctx.weekReviewedByDay[i]!) if (inCourse.has(id)) reviewsDone++;
+				reviewsDueWeek += plan.reviewDue;
+				reviewsDoneWeek += reviewsDone;
+				lessonsPlannedWeek += plan.lessons.length;
+				lessonsDoneWeek += doneLessons.length;
+				if (isExamDay || plan.reviewDue > 0 || reviewsDone > 0 || plan.reviewDoneToday || plan.lessons.length > 0 || doneLessons.length > 0) {
+					dayCourseBuckets[i]!.push({
+						courseId: course.id,
+						title: course.title,
+						...(isExamDay ? { isExamDay: true } : {}),
+						reviewsDue: plan.reviewDue,
+						...(plan.reviewDue > 0 ? { reviewBatch: plan.reviewBatch } : {}),
+						reviewsDone,
+						...(plan.reviewDoneToday ? { reviewDoneToday: true } : {}),
+						lessons: toLessonItems(plan.lessons),
+						doneLessons: toLessonItems(doneLessons),
+						...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
+						updatedAt: course.updatedAt,
+					});
+				}
+			} else {
+				const reviewsDue = futureReviewsByDay[i] ?? 0;
+				const futureLessonIds = projected.get(day.date) ?? [];
+				reviewsDueWeek += reviewsDue;
+				lessonsPlannedWeek += futureLessonIds.length;
+				if (isExamDay || reviewsDue > 0 || futureLessonIds.length > 0) {
+					dayCourseBuckets[i]!.push({
+						courseId: course.id,
+						title: course.title,
+						...(isExamDay ? { isExamDay: true } : {}),
+						reviewsDue,
+						reviewsDone: 0,
+						lessons: toLessonItems(futureLessonIds),
+						doneLessons: [],
+						...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
+						updatedAt: course.updatedAt,
+					});
+				}
+			}
+		}
+
+		weekCoursesOut.push({
+			courseId: course.id,
+			title: course.title,
+			...(plan.examDate ? { examDate: plan.examDate } : {}),
+			...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
+			...(examThisWeek ? { examThisWeek } : {}),
+			known,
+			total,
+			progress,
+			reviewsDueWeek,
+			reviewsDoneWeek,
+			lessonsPlannedWeek,
+			lessonsDoneWeek,
+			dailyPace,
+			...(plan.forecast ? { forecastStatus: plan.forecast.status } : {}),
+			...(nextSkill ? { nextSkill } : {}),
+			updatedAt: course.updatedAt,
+		});
 	}
+
 	const isUpcomingExam = (c: { daysLeft?: number }): boolean => c.daysLeft !== undefined && c.daysLeft >= 0;
 	todayOut.sort((a, b) => {
 		if (isUpcomingExam(a) !== isUpcomingExam(b)) return isUpcomingExam(a) ? -1 : 1;
@@ -693,10 +901,48 @@ export function todayOverview(): TodayOverview {
 		if (a.dueThisWeek !== b.dueThisWeek) return b.dueThisWeek - a.dueThisWeek;
 		return b.updatedAt.localeCompare(a.updatedAt);
 	});
+	weekCoursesOut.sort((a, b) => {
+		if (isUpcomingExam(a) !== isUpcomingExam(b)) return isUpcomingExam(a) ? -1 : 1;
+		if (isUpcomingExam(a) && isUpcomingExam(b)) return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
+		const loadA = a.reviewsDueWeek + a.lessonsPlannedWeek > 0 ? 1 : 0;
+		const loadB = b.reviewsDueWeek + b.lessonsPlannedWeek > 0 ? 1 : 0;
+		if (loadA !== loadB) return loadB - loadA;
+		return b.updatedAt.localeCompare(a.updatedAt);
+	});
+
+	const days: ScheduleDay[] = weekDays.days.map((d, i) => {
+		const bucket = dayCourseBuckets[i]!;
+		bucket.sort((a, b) => {
+			if (Boolean(a.isExamDay) !== Boolean(b.isExamDay)) return a.isExamDay ? -1 : 1;
+			if (isUpcomingExam(a) !== isUpcomingExam(b)) return isUpcomingExam(a) ? -1 : 1;
+			if (isUpcomingExam(a) && isUpcomingExam(b)) return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
+			return b.updatedAt.localeCompare(a.updatedAt);
+		});
+		const cleaned: ScheduleDayCourse[] = bucket.map(({ daysLeft: _daysLeft, updatedAt: _updatedAt, ...rest }) => rest);
+		return {
+			date: d.date,
+			weekday: d.weekday,
+			relation: d.relation,
+			courses: cleaned,
+			reviewsDue: cleaned.reduce((sum, c) => sum + c.reviewsDue, 0),
+			reviewsDone: cleaned.reduce((sum, c) => sum + c.reviewsDone, 0),
+			lessonsPlanned: cleaned.reduce((sum, c) => sum + c.lessons.length, 0),
+			lessonsDone: cleaned.reduce((sum, c) => sum + c.doneLessons.length, 0),
+			exams: dayExamBuckets[i]!,
+		};
+	});
+
 	return {
 		courses: todayOut.map(({ updatedAt: _updatedAt, ...rest }) => rest),
 		upcoming: upcomingOut.map(({ updatedAt: _updatedAt, ...rest }) => rest),
 		totalActive: courses.length,
+		week: {
+			startDate: weekDays.startDate,
+			endDate: weekDays.endDate,
+			todayDate: weekDays.todayDate,
+			days,
+			courses: weekCoursesOut.map(({ updatedAt: _updatedAt, ...rest }) => rest),
+		},
 	};
 }
 

@@ -12,7 +12,7 @@
 
 import type { LessonLanguage } from "../language.ts";
 import type { Pace } from "../pace.ts";
-import type { CoursePlan, SkillWeights } from "../exam-plan.ts";
+import type { CoursePlan, ForecastStatus, SkillWeights } from "../exam-plan.ts";
 import type { ExtractionStageUsage } from "./chat.ts";
 
 // ─── Skills (the graph's second node kind) ──────────────────────────────────
@@ -358,11 +358,101 @@ export interface TodayUpcomingCourse {
 	nextSkill?: { skillId: string; name: string };
 }
 
-/** GET /api/today payload (backward compatible with `{ courses }`). */
+/** GET /api/today & /api/schedule payload (backward compatible with `{ courses }`). */
 export interface TodayOverview {
 	courses: TodayCourse[];
 	upcoming: TodayUpcomingCourse[];
 	totalActive: number;
+	/** Current Mon–Sun calendar week breakdown and per-course weekly summary. */
+	week?: ScheduleWeek;
+}
+
+/** Alias for the Schedule page overview payload. */
+export type ScheduleOverview = TodayOverview;
+
+/** One scheduled or completed lesson on a day in the weekly schedule. */
+export interface ScheduleLessonItem {
+	skillId: string;
+	name: string;
+	weight: number;
+}
+
+/** One course's activity or planned work on a single calendar day (Mon–Sun). */
+export interface ScheduleDayCourse {
+	courseId: string;
+	title: string;
+	/** True when this course's exam falls on this day. */
+	isExamDay?: boolean;
+	/** Reviews due on this day (today: currently due; future: learned skills whose FSRS reviewAt falls on this day; past: 0). */
+	reviewsDue: number;
+	/** Next review session batch size (meaningful on today when reviewsDue > 0). */
+	reviewBatch?: number;
+	/** Distinct already-learned skills reviewed on this day (past days & today). */
+	reviewsDone: number;
+	/** On today, true when all due/fading reviews were cleared today. */
+	reviewDoneToday?: boolean;
+	/** Planned / remaining lessons for this day (today: remaining lessons; future: projected lessons in learning order; past: []). */
+	lessons: ScheduleLessonItem[];
+	/** Examined lessons newly finished via a Learn session on this day (past days & today). */
+	doneLessons: ScheduleLessonItem[];
+}
+
+/** One calendar day (Mon–Sun) in the current week's schedule. */
+export interface ScheduleDay {
+	/** Local calendar date "YYYY-MM-DD". */
+	date: string;
+	/** 0 = Mon .. 6 = Sun. */
+	weekday: number;
+	relation: "past" | "today" | "future";
+	/** Per-course breakdown for this day (only courses with something due, planned, completed, or an exam on this day). */
+	courses: ScheduleDayCourse[];
+	reviewsDue: number;
+	reviewsDone: number;
+	lessonsPlanned: number;
+	lessonsDone: number;
+	/** Courses whose exam falls on this day. */
+	exams: Array<{ courseId: string; title: string }>;
+}
+
+/** Per-course summary across the current Mon–Sun week. */
+export interface ScheduleCourseWeek {
+	courseId: string;
+	title: string;
+	examDate?: string;
+	daysLeft?: number;
+	/** Exam date ("YYYY-MM-DD") if it falls within this Mon–Sun week. */
+	examThisWeek?: string;
+	known: number;
+	total: number;
+	progress: number;
+	/** Total reviews due today + upcoming through Sunday. */
+	reviewsDueWeek: number;
+	/** Reviews completed so far this week (Mon..today). */
+	reviewsDoneWeek: number;
+	/** Total remaining lessons planned for today..Sunday. */
+	lessonsPlannedWeek: number;
+	/** New lessons completed so far this week (Mon..today). */
+	lessonsDoneWeek: number;
+	/** Daily lesson target (1–3/day with exam date, 1/day without; 0 when done or exam today/passed). */
+	dailyPace: number;
+	/** Forecast status when the course has an exam date. */
+	forecastStatus?: ForecastStatus;
+	/** Next unlearned skill to jump into ("Get ahead"). */
+	nextSkill?: { skillId: string; name: string };
+}
+
+/** The current Mon–Sun calendar week overview. */
+export interface ScheduleWeek {
+	/** Local Monday "YYYY-MM-DD". */
+	startDate: string;
+	/** Local Sunday "YYYY-MM-DD". */
+	endDate: string;
+	/** Local today "YYYY-MM-DD". */
+	todayDate: string;
+	/** 7 entries, Monday (index 0) through Sunday (index 6). */
+	days: ScheduleDay[];
+	/** All active courses' weekly summaries. */
+	courses: ScheduleCourseWeek[];
 }
 
 /** One skill's state in a course view. */
