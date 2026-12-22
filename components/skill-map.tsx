@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ExpandIcon, MaximizeIcon, MinusIcon, PlusIcon, ShrinkIcon } from "lucide-react";
 import type { PlanNodeStatus } from "@/src/core";
-import { GRAPH_PAD, PlanDiagram, PlanLayoutProbe, usePlanLayout } from "@/components/plan-block";
+import { GRAPH_PAD, PlanDiagram, PlanLayoutProbe, usePlanLayout, type NodeLook } from "@/components/plan-block";
 import { NODE_W_MIN, type LayoutNode } from "@/components/plan-layout";
 
 /** The node height fallback of the old layout (a single-line label); plan-layout.ts now measures each node. */
@@ -78,7 +78,16 @@ export function SkillMap({
 	tall = false,
 	highlightedIds,
 	onSelectSkill,
+	lookOf,
+	viewKey,
+	header,
 }: {
+	/** Each box's own look; else the plan's status styling (`statusOf`). */
+	lookOf?: (id: string) => NodeLook;
+	/** Another map is shown in the same frame (a unit opened): the view starts over. */
+	viewKey?: string;
+	/** Above the map, also while it is expanded. */
+	header?: React.ReactNode;
 	nodes: readonly LayoutNode[];
 	edges: ReadonlyArray<{ from: string; to: string }>;
 	statusOf: (id: string) => PlanNodeStatus;
@@ -136,13 +145,13 @@ export function SkillMap({
 	// expanding / collapsing — until the learner moves the map themselves.
 	useEffect(() => {
 		userAdjustedRef.current = false;
-	}, [expanded]);
+	}, [expanded, viewKey]);
 	useEffect(() => {
 		if (userAdjustedRef.current || !size.w || !size.h) return;
 		setView(fitted ? fitGraphView(box, size, floor) : initialMapView(box, size, focus));
 		const raf = requestAnimationFrame(() => setSettled(true));
 		return () => cancelAnimationFrame(raf);
-	}, [box, size, focus, expanded, fitted, floor]);
+	}, [box, size, focus, expanded, fitted, floor, viewKey]);
 
 	useEffect(() => {
 		const el = viewportRef.current;
@@ -212,6 +221,7 @@ export function SkillMap({
 				expanded && "lh-no-drag fixed inset-x-0 bottom-0 top-13 z-40 flex flex-col bg-background/95 p-4 pb-[calc(1rem+var(--lh-safe-bottom))] backdrop-blur-sm",
 			)}
 		>
+			{header}
 			<div
 				ref={viewportRef}
 				data-testid="skill-map-viewport"
@@ -241,6 +251,7 @@ export function SkillMap({
 						pad={PAD}
 						naturalSize
 						highlightedIds={highlightedIds}
+						lookOf={lookOf}
 						nodeLink={onSelectSkill ? (id) => ({ href: `#skill-${id}`, label: "View details" }) : undefined}
 						onNodeClick={handleNodeClick}
 					/>

@@ -20,6 +20,10 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import type { Viewport } from "./pan-zoom.ts";
 import { GestureTracker, type GestureSurface } from "./pointer-gestures.ts";
 
+/** How far (px) a lone pointer may wander before a press is a drag. */
+const DRAG_SLOP = 4;
+const preventDrag = (e: { preventDefault(): void }) => e.preventDefault();
+
 export function usePanZoomGestures({
 	viewportRef,
 	view,
@@ -45,6 +49,8 @@ export function usePanZoomGestures({
 	const [panning, setPanning] = useState(false);
 	/** The last gesture moved the view: a click that ends it is a drag, not a click (upstream #1436 plan node links). */
 	const draggedRef = useRef(false);
+	/** Where the pointer went down, until the press has become a drag. */
+	const pressRef = useRef<{ x: number; y: number } | null>(null);
 
 	useEffect(() => {
 		const el = viewportRef.current;
@@ -67,11 +73,12 @@ export function usePanZoomGestures({
 			if ((e.target as HTMLElement).closest("button")) return;
 			draggedRef.current = false;
 			tracker.down(e.pointerId, local(e), live.current.view);
+			pressRef.current = local(e);
 			// At the floor a lone pointer has nothing to move: stay out of the
 			// way (no capture, no grabbing cursor) — a second finger can still join.
 			if (tracker.count === 1 && live.current.view.zoom <= live.current.surface.floor + 1e-9) return;
 			setPanning(true);
-			e.currentTarget.setPointerCapture?.(e.pointerId);
+			// No capture yet: a captured pointer's click goes to the viewport, and a tap on a box would never reach it.
 		},
 		[tracker],
 	);
@@ -81,8 +88,16 @@ export function usePanZoomGestures({
 			const { surface: s, setView: set, touchPanNeedsTwo: two } = live.current;
 			// A lone touch on the inline map is the page's scroll, not ours.
 			if (two && e.pointerType === "touch" && tracker.count < 2) return;
-			const next = tracker.move(e.pointerId, local(e), s);
+			// A hand is never quite still: a lone pointer drags only once it has gone a few pixels, or a tap would be lost.
+			const at = local(e);
+			if (tracker.count === 1 && pressRef.current) {
+				if (Math.hypot(at.x - pressRef.current.x, at.y - pressRef.current.y) < DRAG_SLOP) return;
+				pressRef.current = null;
+			}
+			const next = tracker.move(e.pointerId, at, s);
 			if (next) {
+				// It is a drag now: keep it when the pointer leaves the map.
+				e.currentTarget.setPointerCapture?.(e.pointerId);
 				if (tracker.count >= 2) setPanning(true);
 				set(next);
 			}
@@ -105,6 +120,10 @@ export function usePanZoomGestures({
 	return {
 		panning,
 		draggedRef,
-		handlers: { onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd },
+		handlers: {
+			onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd,
+			// a box is a link: the browser's own link-dragging would cancel the pan
+			onDragStart: preventDrag,
+		},
 	};
 }

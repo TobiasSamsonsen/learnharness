@@ -39,14 +39,13 @@ import {
 	type LessonMaterial,
 	type OrderMode,
 	type Pace,
-	type PlanNodeStatus,
 	type SkillBand,
 	type SkillSelection,
 	type SkillWeightValue,
 } from "@/src/core";
 import { DistributionStrip, DueTimeline, UnderstandingBar, useNow } from "@/components/skill-visuals";
 import { ReadinessStrip, WeightChip, WeightEditContext, examCountdown, skillsLeftLabel, useExamActions } from "@/components/exam-plan";
-import { SkillMap } from "@/components/skill-map";
+import { CourseMap } from "@/components/course/course-map";
 import { CoursePathView } from "@/components/course/course-path-view";
 import { Segmented } from "@/components/ui/segmented";
 import { SidebarToggle } from "@/components/sidebar";
@@ -118,11 +117,6 @@ export function reviewLabel(data: Pick<CourseView, "review" | "reviewBatch">): s
 export function courseProgress(data: Pick<CourseView, "skills" | "known">): string | null {
 	if (data.skills.length === 0) return null;
 	return `${data.known.length}/${data.skills.length} known`;
-}
-
-function diagramStatus(skill: CourseSkillView): PlanNodeStatus {
-	if (skill.known) return "visited";
-	return skill.learned || skill.missing.length === 0 ? "current" : "upcoming";
 }
 
 function readPlacementSkipped(courseId: string): boolean {
@@ -558,12 +552,6 @@ function SkillsTab({
 	const notExaminedSet = useMemo(() => new Set(data.notExamined), [data.notExamined]);
 	const reviewSet = useMemo(() => new Set(data.review), [data.review]);
 
-	const mapNodes = useMemo(() => data.skills.map((s) => ({ id: s.id, title: s.name })), [data.skills]);
-	const mapEdges = useMemo(
-		() => data.skills.flatMap((s) => s.requires.filter((r) => skillsById.has(r)).map((from) => ({ from, to: s.id }))),
-		[data.skills, skillsById],
-	);
-
 	const counts = useMemo(() => {
 		let due = 0;
 		let ready = 0;
@@ -734,7 +722,7 @@ function SkillsTab({
 						<p className="font-prose text-xs text-muted-foreground">
 							{hasActiveFilter
 								? `Highlighting ${filtered.length} of ${data.skills.length} skills`
-								: "Tap any skill node to view details, prerequisites, and start learning."}
+								: "Tap a unit to see its skills, and a skill to see details and start learning."}
 						</p>
 						{hasActiveFilter && (
 							<button
@@ -751,19 +739,7 @@ function SkillsTab({
 							</button>
 						)}
 					</div>
-					<SkillMap
-						nodes={mapNodes}
-						edges={mapEdges}
-						statusOf={(id) => {
-							const s = skillsById.get(id);
-							return s ? diagramStatus(s) : "upcoming";
-						}}
-						focusIds={[...data.review, ...data.nextUp]}
-						fitted
-						tall
-						highlightedIds={highlightedIds}
-						onSelectSkill={(id) => setSelectedSkillId(id)}
-					/>
+					<CourseMap data={data} now={now} highlightedIds={highlightedIds} onSelectSkill={(id) => setSelectedSkillId(id)} />
 				</div>
 			)}
 

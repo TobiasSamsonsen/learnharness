@@ -42,6 +42,8 @@ import { curveBasis, line } from "d3-shape";
 export interface LayoutNode {
 	id: string;
 	title: string;
+	/** One more line under the title, never wrapped (the course map: "3 of 8 learned", "Due"). */
+	note?: string;
 }
 
 /** The label font's answers, all in px. `lines` breaks a title into lines
@@ -194,9 +196,9 @@ export function blockLayout(
 	const minH = 2 * lineH + 2 * PAD_Y;
 	for (const n of nodes) {
 		const wrapped = measure.lines(n.title, MAX_LINE_EM * measure.fontSize);
-		const widest = Math.max(1, ...wrapped.map(measure.width));
+		const widest = Math.max(1, ...wrapped.map(measure.width), ...(n.note ? [measure.width(n.note)] : []));
 		const w = Math.max(NODE_W_MIN, Math.ceil(widest) + 2 * PAD_X);
-		const h = Math.max(minH, wrapped.length * lineH + 2 * PAD_Y);
+		const h = Math.max(minH, (wrapped.length + (n.note ? 1 : 0)) * lineH + 2 * PAD_Y);
 		lines.set(n.id, wrapped);
 		nodeW.set(n.id, w);
 		nodeH.set(n.id, h);

@@ -16,6 +16,57 @@ export interface PathUnit {
 	learned: number;
 }
 
+/** The map of a large course (owner, 2026-12-22, E2): its units as boxes. */
+export interface UnitMap {
+	nodes: Array<{ index: number; label: string; learned: number; total: number; due: number; /** The next lesson is in it. */ next: boolean }>;
+	/** One arrow between two units whose skills build on each other, by index. When they do so both ways it follows the
+	 *  units' order. */
+	edges: Array<{ from: number; to: number }>;
+}
+
+export function unitMapOf(units: readonly PathUnit[]): UnitMap {
+	const unitOf = new Map(units.flatMap((u, i) => u.skills.map((s) => [s.skill.id, i] as const)));
+	const arrows = new Set<string>();
+	units.forEach((u, to) => {
+		for (const { skill } of u.skills) {
+			for (const need of skill.requires) {
+				const from = unitOf.get(need);
+				if (from !== undefined && from !== to) arrows.add(`${from}>${to}`);
+			}
+		}
+	});
+	return {
+		nodes: units.map((u, index) => ({
+			index,
+			label: u.label ?? "Skills",
+			learned: u.learned,
+			total: u.skills.length,
+			due: u.skills.filter((s) => s.state === "due").length,
+			next: u.skills.some((s) => s.state === "next"),
+		})),
+		edges: [...arrows].map((a) => a.split(">").map(Number) as [number, number]).filter(([from, to]) => from < to || !arrows.has(`${to}>${from}`)).map(([from, to]) => ({ from, to })),
+	};
+}
+
+/** One unit's own map: its skills, what each builds on inside it, and the skills of other units it builds on. */
+export function unitSkillsOf(units: readonly PathUnit[], index: number): { skills: PathUnit["skills"]; outside: Array<{ skill: CourseSkillView; unit: number }>; edges: Array<{ from: string; to: string }> } {
+	const skills = units[index]?.skills ?? [];
+	const own = new Set(skills.map((s) => s.skill.id));
+	const outside = new Map<string, { skill: CourseSkillView; unit: number }>();
+	const edges: Array<{ from: string; to: string }> = [];
+	for (const { skill } of skills) {
+		for (const from of skill.requires) {
+			if (!own.has(from)) {
+				const unit = units.findIndex((u) => u.skills.some((s) => s.skill.id === from));
+				if (unit < 0) continue; // a skill of another course
+				outside.set(from, { skill: units[unit]!.skills.find((s) => s.skill.id === from)!.skill, unit });
+			}
+			edges.push({ from, to: skill.id });
+		}
+	}
+	return { skills, outside: [...outside.values()], edges };
+}
+
 /** The one lesson the path points at: today's first, else the first in the course's order. */
 export function nextLessonOf(data: Pick<CourseView, "plan" | "nextUp">): string | undefined {
 	return data.plan.lessons[0] ?? data.nextUp[0];

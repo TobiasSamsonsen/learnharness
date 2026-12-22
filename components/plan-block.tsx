@@ -197,7 +197,7 @@ export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: Reado
 	// move its boxes. Key the chart and real-font probe on ordered geometry
 	// inputs, not the identities of the record's arrays or view objects.
 	const geometryKey = plan?.nodes.length ? JSON.stringify([
-		plan.nodes.map(({ id, title }) => ({ id, title })),
+		plan.nodes.map(({ id, title, note }) => ({ id, title, ...(note ? { note } : {}) })),
 		plan.edges.map(({ from, to }) => ({ from, to })),
 	]) : "";
 	const [nodes, edges] = useMemo((): readonly [readonly LayoutNode[], ReadonlyArray<{ from: string; to: string }>] => (
@@ -302,6 +302,13 @@ const TEXT: Record<PlanNodeStatus, string> = {
 const MONO_BOX = "fill-card stroke-line-strong";
 const MONO_TEXT = `fill-foreground ${LABEL_TYPE}`;
 
+/** How one box looks when the caller has its own states (the course map): classes for the box and its text. */
+export interface NodeLook {
+	box: string;
+	text: string;
+	dashed?: boolean;
+}
+
 /** The diagram itself: positioned nodes + bezier edges, drawn from the
  *  layout usePlanLayout hands it (`plan`) — every input is data, so SSR
  *  render tests pin the whole thing. The root sets font-family
@@ -325,7 +332,10 @@ export function PlanDiagram({
 	nodeLink,
 	onNodeClick,
 	highlightedIds,
+	lookOf,
 }: {
+	/** Replaces the status styling, with rounded boxes; the arrows then all have one weight. */
+	lookOf?: (id: string) => NodeLook;
 	/** usePlanLayout's result for these same nodes + edges. */
 	layout: PlanLayout;
 	nodes: readonly LayoutNode[];
@@ -445,7 +455,7 @@ export function PlanDiagram({
 				// (supersedes round 6's target-only rule); the in-chat block
 				// stays all-white.
 				const dim =
-					!monochrome &&
+					!monochrome && !lookOf &&
 					(statusOf(e.from) === "upcoming" || statusOf(e.to) === "upcoming");
 				const fromHit = highlightedIds ? highlightedIds.has(e.from) : true;
 				const toHit = highlightedIds ? highlightedIds.has(e.to) : true;
@@ -474,7 +484,8 @@ export function PlanDiagram({
 				// offset is needed.
 				const h = layout.nodeH.get(n.id) ?? 0;
 				const w = layout.nodeW.get(n.id) ?? NODE_W_MIN;
-				const y0 = (h - lines.length * layout.lineH) / 2 + layout.lineH / 2;
+				const y0 = (h - (lines.length + (n.note ? 1 : 0)) * layout.lineH) / 2 + layout.lineH / 2;
+				const look = lookOf?.(n.id);
 				const link = nodeLink?.(n.id);
 				const isHighlighted = highlightedIds ? highlightedIds.has(n.id) : false;
 				const isDimmed = highlightedIds ? !isHighlighted : false;
@@ -491,10 +502,13 @@ export function PlanDiagram({
 						<rect
 							width={w}
 							height={h}
+							rx={look ? 14 : undefined}
+							strokeDasharray={look?.dashed ? "4 4" : undefined}
 							className={cn(
-								monochrome ? MONO_BOX : BOX[status],
+								look ? look.box : monochrome ? MONO_BOX : BOX[status],
 								isHighlighted && "stroke-primary",
-								link && "transition-colors group-hover/plan-node:fill-accent group-focus-visible/plan-node:stroke-ring group-focus-visible/plan-node:stroke-2",
+								link && "transition-[fill,opacity] group-focus-visible/plan-node:stroke-ring group-focus-visible/plan-node:stroke-2",
+								link && (look ? "group-hover/plan-node:opacity-80" : "group-hover/plan-node:fill-accent"),
 							)}
 							strokeWidth={isHighlighted ? 2.2 : STROKE_W}
 						/>
@@ -520,14 +534,19 @@ export function PlanDiagram({
 								y={y0 + i * layout.lineH}
 								textAnchor="middle"
 								dominantBaseline="central"
-								className={monochrome ? MONO_TEXT : TEXT[status]}
+								className={look ? cn(LABEL_TYPE, "font-medium", look.text) : monochrome ? MONO_TEXT : TEXT[status]}
 							>
 								{line}
 							</text>
 						))}
+						{n.note && (
+							<text x={w / 2} y={y0 + lines.length * layout.lineH} textAnchor="middle" dominantBaseline="central" className={cn(LABEL_TYPE, look?.text ?? "fill-muted-foreground")} opacity={0.8}>
+								{n.note}
+							</text>
+						)}
 					</g>
 				);
-				return link ? <a key={n.id} href={link.href} aria-label={`${n.title}: ${link.label}`} className="group/plan-node cursor-pointer"
+				return link ? <a key={n.id} href={link.href} aria-label={`${n.title}${n.note ? `, ${n.note}` : ""}: ${link.label}`} className="group/plan-node cursor-pointer"
 					onClick={event => onNodeClick?.(link.href, event)}>{node}</a> : node;
 			})}
 		</svg>
