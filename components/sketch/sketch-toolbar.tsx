@@ -188,7 +188,7 @@ export function SketchToolbar(p: SketchToolbarProps) {
 
 	return (
 		<div data-testid="sketch-toolbar" className={cn(place, "transition-opacity duration-150", hidden && "opacity-0")}>
-			<div ref={root} className="relative min-[900px]:w-full">
+			<div ref={root} className="relative">
 				<div
 					data-ink-hole=""
 					className={cn(
@@ -243,7 +243,6 @@ export function SketchToolbar(p: SketchToolbarProps) {
 						<EllipsisIcon className="size-4" />
 					</button>
 					)}
-					<span aria-hidden className="hidden flex-1 min-[900px]:block" />
 					{p.work && (typing ? p.work.canDraw : true) && (
 						<button
 							type="button"
