@@ -117,6 +117,8 @@ Run the PC's code in the Android app, with a throwaway data root (see above), in
 5. Debug builds enable WebView debugging: find the socket with `adb shell cat /proc/net/unix` (`webview_devtools_remote_<pid>`), `adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>`, then use the DevTools protocol on `http://127.0.0.1:9222/json`.
 6. `adb shell input swipe` and `input motionevent DOWN|MOVE|UP` inject finger touches through the native ink layer. Start at least ~100 px (device px) in from the screen's side edge: closer is Android's Back gesture and leaves the page.
 
+**On a device with real data, use the test copy.** `gh workflow run android-apk.yml --ref <branch> -f test=true` builds "LearnHarness Test" (`dev.learnharness.android.test`): its own app ID and storage, opening in dev mode on port 3100 (`adb reverse tcp:3100 tcp:3100`). It is only an artifact of that run, never attached to the `android-latest` release. Install it beside the real app, and `adb uninstall dev.learnharness.android.test` when done.
+
 The dev server and the installed app share the origin `http://127.0.0.1:3000`, so a device with real data keeps its settings and unsent ink in the same `localStorage`: never clear it there; remove only keys you created. `next dev` rewrites a heading in `AGENTS.md` when it starts: `git checkout AGENTS.md` before committing.
 
 ## Inspecting the UI without a model

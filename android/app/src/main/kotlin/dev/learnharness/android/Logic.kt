@@ -6,6 +6,8 @@ import kotlin.math.roundToInt
 
 object Server {
 	const val DEFAULT_PORT = 3000
+	/** The test copy's port: the real app's server on the same device holds the default one. */
+	const val TEST_PORT = 3100
 	const val COOKIE = "lh_token"
 
 	/** The shell always loads 127.0.0.1: the server's Host gate allows it, `getUserMedia` needs a secure context, and the cookie jar is per host name. */

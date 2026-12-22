@@ -10,12 +10,18 @@ val releaseCode: Int = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)").find(releaseVersion)?.
 	?.let { (major, minor, patch) -> major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt() }
 	?: throw GradleException("package.json version $releaseVersion is not major.minor.patch")
 
+// A test copy (LH_TEST_APP): its own app ID, name and data, so it sits beside the real app and never touches it. It opens in dev
+// mode on port 3100, away from the port the real app's server holds.
+val testApp = providers.environmentVariable("LH_TEST_APP").isPresent
+
 android {
 	namespace = "dev.learnharness.android"
 	compileSdk = 37
 
 	defaultConfig {
-		applicationId = "dev.learnharness.android"
+		applicationId = if (testApp) "dev.learnharness.android.test" else "dev.learnharness.android"
+		manifestPlaceholders["appLabel"] = if (testApp) "LearnHarness Test" else "@string/app_name"
+		buildConfigField("boolean", "TEST_APP", testApp.toString())
 		minSdk = 31
 		targetSdk = 37
 		versionCode = releaseCode

@@ -105,10 +105,10 @@ class MainActivity : ComponentActivity() {
 	/** The page of this load asked (`update probe`): it has the card. A server older than the card never does. */
 	private var updateProbed = false
 	private var port: Int
-		get() = prefs.getInt("port", Server.DEFAULT_PORT)
+		get() = prefs.getInt("port", if (BuildConfig.TEST_APP) Server.TEST_PORT else Server.DEFAULT_PORT)
 		set(value) = prefs.edit().putInt("port", value).apply()
 	private var dev: Boolean
-		get() = BuildConfig.DEBUG && prefs.getBoolean("dev", false)
+		get() = BuildConfig.DEBUG && prefs.getBoolean("dev", BuildConfig.TEST_APP)
 		set(value) = prefs.edit().putBoolean("dev", value).apply()
 
 	private lateinit var webView: WebView

@@ -9,6 +9,11 @@ on:
     workflows: ["Android server (linux-arm64)"]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      test:
+        description: "Test copy: own app ID, beside the real app; never attached to the release"
+        type: boolean
+        default: false
 
 permissions:
   contents: write # upload to the android-latest release
@@ -45,6 +50,7 @@ jobs:
       - name: Fetch proot
         run: python3 scripts/fetch-proot.py
       - name: Build stamp
+        if: ${{ !inputs.test }}
         # the same "<version>+<sha7>" the server workflow writes to version.txt: the app compares it with the release
         # to know a newer app is published (BuildConfig.BUILD_STAMP)
         env:
@@ -53,7 +59,9 @@ jobs:
       - name: Unit tests and debug APK
         env:
           LH_CI_SIGNING: "1"
-        run: bash gradlew test assembleDebug --no-daemon
+        run: |
+          if [ "${{ inputs.test }}" = "true" ]; then export LH_TEST_APP=1; fi
+          bash gradlew test assembleDebug --no-daemon
       - name: Verify the signature
         run: |
           apk=build/outputs/apk/debug/learnharness-android-debug.apk
@@ -61,11 +69,12 @@ jobs:
           grep -q "CN=Android Debug" "$RUNNER_TEMP/certs.txt"
       - uses: actions/upload-artifact@v7
         with:
-          name: learnharness-android-debug.apk
+          name: ${{ inputs.test && 'learnharness-android-test.apk' || 'learnharness-android-debug.apk' }}
           path: android/app/build/outputs/apk/debug/learnharness-android-debug.apk
           retention-days: 7
           if-no-files-found: error
       - name: Attach to the android-latest release
+        if: ${{ !inputs.test }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
