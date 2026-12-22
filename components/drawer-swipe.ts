@@ -6,7 +6,7 @@
  * sets (the same position) takes over without a jump.
  */
 
-const SETTLE_MS = 200; // the drawer's own `duration-200`
+const SETTLE_MS = 200; // the way out in globals.css (--lh-exit-ms)
 
 /** The inline translate for a drag, kept between fully closed (-100%) and fully open (0): the finger's offset is not
  *  bounded by the swipe recognizer, the drawer must not follow it past either end. `from`: where the drawer was when the
@@ -23,7 +23,7 @@ export function dragDrawer(el: HTMLElement, from: "open" | "closed", offset: num
 
 /** Let go: animate to open or closed, then hand the position back to the classes. */
 export function releaseDrawer(el: HTMLElement, willBeOpen: boolean): void {
-	el.style.transition = `translate ${SETTLE_MS}ms ease`;
+	el.style.transition = `translate ${SETTLE_MS}ms var(--lh-move)`;
 	el.style.translate = willBeOpen ? "0 0" : "-100% 0";
 	setTimeout(() => {
 		el.style.transition = "";

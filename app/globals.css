@@ -321,6 +321,16 @@ html[data-nav="keyboard"] :is(a, button, summary, [role="button"], [role="tab"],
 	--lh-spring-effects-duration: 190ms;
 	--lh-spring-effects-slow: linear(0, 0.041, 0.134, 0.248, 0.364, 0.472, 0.569, 0.652, 0.722, 0.78, 0.826, 0.864, 0.894, 0.918, 0.937, 0.951, 0.963, 0.971, 0.978, 0.983, 0.987, 0.99, 0.993, 0.994, 1); /* ζ 1, k 800 */
 	--lh-spring-effects-slow-duration: 270ms;
+	/* What arrives, leaves, or changes place (docs/motion-plan.md): a soft landing, never past its place. The springs above
+	   stay for buttons and switches. */
+	--lh-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+	--lh-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+	--lh-move: cubic-bezier(0.2, 0, 0, 1);
+	--lh-enter-ms: 400ms;
+	--lh-enter-small-ms: 300ms;
+	--lh-exit-ms: 200ms;
+	--lh-exit-small-ms: 130ms;
+	--lh-move-ms: 300ms;
 }
 
 /* A control that answers a press: its shape and size ride the fast spatial spring (a press shrinks it a little and the
@@ -380,8 +390,8 @@ html[data-nav="keyboard"] :is(a, button, summary, [role="button"], [role="tab"],
 @keyframes lh-seal-in { from { transform: scale(0.5) rotate(-20deg); border-radius: 50%; } }
 .lh-seal { animation: lh-seal-in 560ms var(--lh-spring-spatial-fast); }
 @keyframes lh-panel-in { from { transform: translateX(-60%); opacity: 0; } }
-.lh-problem-panel { animation: lh-panel-in 320ms cubic-bezier(0.05, 0.7, 0.1, 1); }
-.lh-reply-card { animation: lh-menu-in var(--lh-spring-spatial-duration) var(--lh-spring-spatial); }
+.lh-problem-panel { animation: lh-panel-in 320ms var(--lh-enter); }
+.lh-reply-card { animation: lh-grow-in var(--lh-enter-ms) var(--lh-enter); }
 @media (prefers-reduced-motion: reduce) {
 	.lh-problem-panel, .lh-reply-card, .lh-seal { animation: none; }
 }
@@ -779,27 +789,66 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 @keyframes lh-sheet-down { to { transform: translateY(100%); } }
 @keyframes lh-side-in { from { transform: translateX(100%); } }
 @keyframes lh-side-out { to { transform: translateX(100%); } }
-@keyframes lh-menu-in { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
+@keyframes lh-grow-in { from { opacity: 0; transform: scale(0.9); } }
+@keyframes lh-shrink-out { to { opacity: 0; transform: scale(0.94); } }
 [data-lh-scrim] { animation: lh-fade-in var(--lh-spring-effects-slow-duration) var(--lh-spring-effects-slow); }
-[data-lh-dialog] { animation: lh-dialog-in var(--lh-spring-spatial-duration) var(--lh-spring-spatial); }
-[data-lh-sheet] { animation: lh-sheet-up 420ms cubic-bezier(0.05, 0.7, 0.1, 1); }
-[data-lh-menu-panel] { animation: lh-menu-in var(--lh-spring-effects-duration) var(--lh-spring-effects); }
-[data-lh-ghost] [data-lh-scrim], [data-lh-ghost][data-lh-scrim] { animation: lh-fade-out 200ms ease-in forwards; }
-[data-lh-ghost] [data-lh-dialog] { animation: lh-dialog-out 200ms ease-in forwards; }
-[data-lh-ghost] [data-lh-sheet] { animation: lh-sheet-down 200ms cubic-bezier(0.3, 0, 0.8, 0.15) forwards; }
-[data-lh-ghost][data-lh-menu-panel] { animation: lh-fade-out var(--lh-spring-effects-fast-duration) ease-in forwards; }
+[data-lh-dialog], [data-lh-stage] { animation: lh-dialog-in var(--lh-enter-ms) var(--lh-enter); }
+[data-lh-sheet] { animation: lh-sheet-up var(--lh-enter-ms) var(--lh-enter); }
+[data-lh-menu-panel], [data-slot="tooltip-content"] { animation: lh-grow-in var(--lh-enter-small-ms) var(--lh-enter); }
+/* the hidden pass that measures a menu is not the menu arriving */
+[data-lh-menu-panel][style*="visibility: hidden"] { animation: none; }
+[data-slot="tooltip-content"] { transform-origin: var(--radix-tooltip-content-transform-origin); }
+[data-slot="tooltip-content"][data-state="instant-open"] { animation-duration: var(--lh-exit-small-ms); }
+[data-slot="tooltip-content"][data-state="closed"] { animation: lh-shrink-out var(--lh-exit-small-ms) var(--lh-exit) forwards; }
+[data-lh-ghost] [data-lh-scrim], [data-lh-ghost][data-lh-scrim] { animation: lh-fade-out var(--lh-exit-ms) ease-in forwards; }
+[data-lh-ghost] [data-lh-dialog], [data-lh-ghost][data-lh-stage] { animation: lh-dialog-out var(--lh-exit-ms) var(--lh-exit) forwards; }
+[data-lh-ghost] [data-lh-sheet] { animation: lh-sheet-down var(--lh-exit-ms) var(--lh-exit) forwards; }
+[data-lh-ghost][data-lh-menu-panel] { animation: lh-shrink-out var(--lh-exit-small-ms) var(--lh-exit) forwards; }
 @media (width >= 40rem) {
 	[data-lh-sheet] { animation-name: lh-side-in; }
 	[data-lh-ghost] [data-lh-sheet] { animation-name: lh-side-out; }
 }
+/* inside a copy that leaves, nothing arrives again */
+[data-lh-ghost] :is(.lh-card-enter, .lh-seal, .dock-variant) { animation: none; }
+[data-lh-ghost] [data-motion] { transition: none; }
 
+/* Panels that come and go inside a page (components/motion/leave.tsx): each kind says where it comes from, and goes back
+   there. Transitions, so one that is turned around halfway goes back from where it is. `transform` is free for this:
+   Tailwind's own utilities use translate and scale. */
+[data-motion] {
+	--lh-from: none;
+	--lh-from-opacity: 1;
+	--lh-in: var(--lh-enter-ms);
+	--lh-out: var(--lh-exit-ms);
+	transition: transform var(--lh-in) var(--lh-enter), opacity calc(var(--lh-in) / 2) linear;
+}
+[data-motion="left"] { --lh-from: translateX(-100%); }
+[data-motion="right"] { --lh-from: translateX(100%); }
+[data-motion="up"] { --lh-from: translateY(100%); }
+[data-motion="rise"] { --lh-from: translateY(1.5rem); --lh-from-opacity: 0; --lh-in: var(--lh-enter-small-ms); }
+[data-motion="grow"] { --lh-from: scale(0.88); --lh-from-opacity: 0; --lh-in: var(--lh-enter-small-ms); --lh-out: var(--lh-exit-small-ms); }
+[data-motion="fade"] { --lh-from-opacity: 0; }
+[data-motion="fade"][data-lh-scrim] { animation: none; }
+[data-motion][data-leaving] {
+	transform: var(--lh-from);
+	opacity: var(--lh-from-opacity);
+	pointer-events: none;
+	transition: transform var(--lh-out) var(--lh-exit), opacity var(--lh-out) var(--lh-exit);
+}
+[data-motion][data-still] { transition: none; }
+@starting-style {
+	[data-motion] { transform: var(--lh-from); opacity: var(--lh-from-opacity); }
+}
+
+/* The device asks for less motion: everything is where it goes at once, and nothing turns or pulses. One rule for the whole
+   app; what moves in script asks components/motion/less-motion.ts. */
 @media (prefers-reduced-motion: reduce) {
-	.dock-variant,
-	[data-lh-scrim],
-	[data-lh-dialog],
-	[data-lh-sheet],
-	[data-lh-menu-panel] {
-		animation: none;
+	*, ::before, ::after, ::backdrop {
+		animation-duration: 0.01ms !important;
+		animation-delay: 0ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		transition-delay: 0ms !important;
 	}
 }
 

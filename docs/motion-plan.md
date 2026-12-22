@@ -1,6 +1,6 @@
 # Motion: how the app moves
 
-Status: **waiting for approval** (2026-12-22). The owner's brief: "Proper smooth in and out animations that follow Material 3 language. They should make sense, not be too much, but also not just a quick fade."
+Status: **approved** (2026-12-22). The owner's brief: "Proper smooth in and out animations that follow Material 3 language. They should make sense, not be too much, but also not just a quick fade."
 
 ## The owner's answers
 
@@ -57,7 +57,7 @@ These become variables in `app/globals.css`; the hard-coded copies go. The sprin
 ## How it is built
 
 - **Pages (K1 to K4, K12):** the browser's own view transitions, through React's `<ViewTransition>`, which Next 16.4 includes without a new library. The browser animates a picture of the old page, so the new one is usable at once. Tried on 2026-12-22 with Schedule and Courses: it works in Chrome and in the app on the Tab S10+. On the Tab, with the development server, about 100 frames a second after one hitch of up to 65 ms at the start.
-- **Panels (K5 to K11, K13 to K15):** `@radix-ui/react-presence`, already installed, keeps a panel until its way out is done. It works inside the problem page, where the existing way (a copy placed on the page body) is invisible under the native pen layer.
+- **Panels (K5 to K11, K13 to K15):** a small helper of our own (`components/motion/leave.tsx`) keeps a panel until its way out is done. (The plan named `@radix-ui/react-presence`; that one jumps when a movement is turned around halfway.) It works inside the problem page, where the existing way (a copy placed on the page body) is invisible under the native pen layer.
 - **Dialogs, sheets and menus** keep what they have and take the new curves.
 - **Back button on Android and in the browser:** a small helper remembers whether you went in or out, because the browser does not say.
 

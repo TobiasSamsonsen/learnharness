@@ -10,6 +10,7 @@ import { SessionList } from "@/components/sessions/session-list";
 import { KeyboardShortcuts } from "@/components/keyboard-shortcuts";
 import { SettingsDialogProvider } from "@/components/settings/settings-dialog.tsx";
 import { Hint } from "@/components/ui/hint";
+import { Leave } from "@/components/motion/leave";
 import { cn } from "@/lib/utils";
 import type { StartupMessageOffer } from "@/components/startup-message";
 import { kbdEventForAction } from "@/src/core";
@@ -237,14 +238,14 @@ function SessionsPanel() {
 	return (
 		<>
 			{!open && <div ref={edgeRef} data-testid="sidebar-edge" aria-hidden="true" className="fixed top-1/2 left-0 z-[43] h-[180px] w-6 -translate-y-1/2 [@media(pointer:fine)]:hidden" />}
-			{open && <div data-testid="sidebar-backdrop" data-lh-scrim="" aria-hidden="true" className="fixed inset-0 z-[44]" onClick={close} />}
+			<Leave>{open && <div data-testid="sidebar-backdrop" data-lh-scrim="" data-motion="fade" aria-hidden="true" className="fixed inset-0 z-[44]" onClick={close} />}</Leave>
 			<aside
 				ref={asideRef}
 				data-testid="sidebar"
 				aria-label="Sessions"
 				className={cn(
-					"fixed inset-y-0 left-0 z-[45] flex w-[22rem] max-w-[88vw] flex-col overflow-hidden rounded-r-xxl bg-container-low pt-[calc(0.5rem+var(--lh-safe-top))] pb-[var(--lh-safe-bottom)] pl-[var(--lh-safe-left)] transition-transform duration-300 ease-[cubic-bezier(0.05,0.7,0.1,1)]",
-					open ? "translate-x-0 shadow-2xl" : "-translate-x-full",
+					"fixed inset-y-0 left-0 z-[45] flex w-[22rem] max-w-[88vw] flex-col overflow-hidden rounded-r-xxl bg-container-low pt-[calc(0.5rem+var(--lh-safe-top))] pb-[var(--lh-safe-bottom)] pl-[var(--lh-safe-left)] transition-transform",
+					open ? "translate-x-0 shadow-2xl duration-(--lh-enter-ms) ease-(--lh-enter)" : "-translate-x-full duration-(--lh-exit-ms) ease-(--lh-exit)",
 				)}
 				aria-hidden={!open}
 				inert={!open}

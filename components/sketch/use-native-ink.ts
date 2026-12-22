@@ -174,7 +174,7 @@ export function useNativeInk(options: NativeInkOptions): NativeInk {
 		};
 		// holes anywhere in the view: the floating box and the zoom buttons sit inside the wrapper, the top bar's option panels over it
 		const scope = wrapper.closest<HTMLElement>("[data-ink-scope]") ?? wrapper.parentElement ?? wrapper;
-		const reportHoles = () => send({ op: "holes", rects: [...scope.querySelectorAll("[data-ink-hole]")].map(rectOf) });
+		const reportHoles = () => send({ op: "holes", rects: [...scope.querySelectorAll("[data-ink-hole]:not([data-leaving] *)")].map(rectOf) });
 		const reportAll = () => {
 			reportRect();
 			reportHoles();
@@ -199,7 +199,7 @@ export function useNativeInk(options: NativeInkOptions): NativeInk {
 		window.visualViewport?.addEventListener("resize", reportAll);
 		// the floating box moves and collapses through style/class changes under the wrapper
 		const mutations = typeof MutationObserver !== "undefined" ? new MutationObserver(reportHoles) : null;
-		mutations?.observe(scope, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class"] });
+		mutations?.observe(scope, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "data-leaving"] });
 		// something that slides or grows is reported where it starts by the observer above, and here where it ends
 		scope.addEventListener("transitionend", reportHoles);
 		scope.addEventListener("animationend", reportHoles);

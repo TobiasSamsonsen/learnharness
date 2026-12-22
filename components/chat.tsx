@@ -138,6 +138,7 @@ import { SketchDisputeLine, type SketchReadings } from "@/components/artifacts/r
 import { buildSketchReadings } from "@/components/sketch-readings";
 import { carryInkToReask } from "@/components/sketch/reask-carry";
 import { useModelCatalog } from "@/components/model-picker";
+import { lessMotion } from "@/components/motion/less-motion";
 import { CHIP_LABEL, PhaseChip, PhaseDivider } from "@/components/phase-divider";
 import { MenuShell } from "@/components/menu-shell";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
@@ -1791,7 +1792,7 @@ export function Chat({
 				return;
 			}
 			if (animation) return;
-			if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { clearFloor(); return; }
+			if (lessMotion()) { clearFloor(); return; }
 			animation = content.animate([
 				{ minHeight: `${dockExitFloor}px` },
 				{ minHeight: `${Math.max(clientHeight, naturalHeight)}px` },
@@ -3809,7 +3810,7 @@ export function DockOverlay({
 	useIsoLayoutEffect(() => {
 		if (prevExpandedForFadeRef.current === expanded) return;
 		prevExpandedForFadeRef.current = expanded;
-		contentRef.current?.animate(
+		if (!lessMotion()) contentRef.current?.animate(
 			[{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "translateY(0)" }],
 			{ duration: 160, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
 		);

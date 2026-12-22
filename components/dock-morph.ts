@@ -1,5 +1,7 @@
 /** Private height-only WAAPI owner for DockOverlay. Content fades and plugin
  * animations are deliberately outside this controller's ownership. */
+import { lessMotion } from "./motion/less-motion.ts";
+
 const DURATION = 120;
 const EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 const EPSILON = 1;
@@ -43,7 +45,7 @@ export function createDockMorph() {
 			cancel();
 			const height = shell.getBoundingClientRect().height;
 			onNaturalLayout();
-			if (previous?.shell === shell && Math.abs(previous.height - height) > EPSILON) {
+			if (previous?.shell === shell && Math.abs(previous.height - height) > EPSILON && !lessMotion()) {
 				const animation = shell.animate([
 					{ height: `${previous.height}px` }, { height: `${height}px` },
 				], { duration: DURATION, easing: EASING });
@@ -109,7 +111,7 @@ export function createDockWidthMorph() {
 			if (!changed) return;
 			running?.cancel();
 			running = null;
-			if (!Number.isFinite(from) || Math.abs(from - width) <= EPSILON) return;
+			if (!Number.isFinite(from) || Math.abs(from - width) <= EPSILON || lessMotion()) return;
 			const animation = el.animate([{ maxWidth: `${from}px` }, { maxWidth: `${width}px` }], { duration: DURATION, easing: EASING });
 			running = animation;
 			animation.finished.then(() => { if (running === animation) { running = null; onFinish(); } }, () => {});

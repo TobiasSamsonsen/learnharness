@@ -7,6 +7,7 @@ import { isCoarsePointer } from "./enter-submits.ts";
 import { INTERACTION_LAYER_Z_BASE } from "./host-dialog";
 import { InteractionLayerOwner, useInteractionLayer, useInteractionLayers, type CloseOutcome, type CloseReason } from "./interaction-layers";
 import { useExitGhost } from "./ui/exit-ghost";
+import { useGrowOrigin } from "./ui/grow-origin";
 
 /**
  * THE shared menu shell (menu standardization, fix wave chunk B): one
@@ -121,6 +122,7 @@ export function MenuShell({
 	const placed = useAnchoredPlacement({ root: menuRef, content: fitViewport ? menuRef : undefined, anchorRef, anchorTestid, getAnchorRect, preferredSide, align });
 	const focusedOnceRef = useRef(false);
 	useExitGhost(menuRef);
+	useGrowOrigin(menuRef, () => popupAnchorRect({ getAnchorRect, anchorRef, anchorTestid }, document), placed);
 	const controller = useInteractionLayers();
 	const anchor = () => {
 		if (anchorRef) return anchorRef.current;

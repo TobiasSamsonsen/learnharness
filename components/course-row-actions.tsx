@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CourseSummary } from "@/src/core";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
+import { useExitGhost } from "@/components/ui/exit-ghost";
 import { useInteractionLayer } from "./interaction-layers";
 
 /**
@@ -49,13 +50,18 @@ export function CourseRenameRow({ course, onCommit, onCancel }: { course: Course
 	);
 }
 
-export function DeleteCourseDialog({
-	course,
-	onClose,
-	onDeleted,
-}: {
+export function DeleteCourseDialog({ course, ...rest }: {
 	/** The course up for deletion; null = closed. */
 	course: Pick<CourseSummary, "id" | "title"> | null;
+	onClose: () => void;
+	onDeleted: (id: string) => void;
+}) {
+	// a fresh dialog for every course starts clean
+	return course && <DeleteCourse key={course.id} course={course} {...rest} />;
+}
+
+function DeleteCourse({ course, onClose, onDeleted }: {
+	course: Pick<CourseSummary, "id" | "title">;
 	onClose: () => void;
 	onDeleted: (id: string) => void;
 }) {
@@ -66,15 +72,9 @@ export function DeleteCourseDialog({
 	});
 	const rootRef = useRef<HTMLDivElement>(null);
 	// Esc and the Android back close it through the shared modal layer (interaction-layers.tsx).
-	useInteractionLayer({ kind: "modal", enabled: course !== null, rootRef, onClose: () => { onClose(); return "closed"; } });
+	useInteractionLayer({ kind: "modal", enabled: true, rootRef, onClose: () => { onClose(); return "closed"; } });
 
-	// a fresh dialog starts clean
-	useEffect(() => {
-		setBusy(false);
-		setFailure(null);
-	}, [course?.id]);
-
-	if (!course) return null;
+	useExitGhost(rootRef);
 
 	const run = async () => {
 		setBusy(true);
@@ -95,14 +95,15 @@ export function DeleteCourseDialog({
 	};
 
 	return createPortal(
-		<div ref={rootRef} data-lh-scrim="" className="fixed inset-0 z-50 flex items-center justify-center bg-background/80" {...backdropDismiss}>
+		<div ref={rootRef} data-lh-scrim="" className="fixed inset-0 z-50 flex items-center justify-center" {...backdropDismiss}>
 			<div
 				role="dialog"
 				aria-modal="true"
 				aria-label="Delete course"
 				data-testid="delete-course-dialog"
+				data-lh-dialog=""
 				onClick={(e) => e.stopPropagation()}
-				className="w-[32rem] max-w-[calc(100vw-2rem)] rounded-xl border bg-card p-5 shadow-xl"
+				className="w-[32rem] max-w-[calc(100vw-2rem)] p-5"
 			>
 				<h2 className="text-sm font-semibold text-destructive">Delete course?</h2>
 				<div className="mt-1.5">

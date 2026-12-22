@@ -4,6 +4,7 @@ import { XIcon } from "lucide-react";
 import { createContext, useContext, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useInteractionLayer } from "@/components/interaction-layers";
+import { useExitGhost } from "@/components/ui/exit-ghost";
 import { cn } from "@/lib/utils";
 
 /**
@@ -22,9 +23,11 @@ export function FigureStage({ label, onClose, children }: { label: string; onClo
 	const host = useContext(FigureStageContext)?.current ?? null;
 	const root = useRef<HTMLDivElement>(null);
 	useInteractionLayer({ kind: "modal", enabled: true, rootRef: root, onClose: () => { onClose(); return "closed"; } });
+	useExitGhost(root, true, host);
 	return createPortal(
 		<div
 			ref={root}
+			data-lh-stage=""
 			data-ink-hole=""
 			data-testid="figure-stage"
 			role="dialog"

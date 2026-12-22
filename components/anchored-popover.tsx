@@ -1,6 +1,7 @@
 "use client";
 
 import { useExitGhost } from "./ui/exit-ghost";
+import { useGrowOrigin } from "./ui/grow-origin";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useAnchoredPlacement, type PopupAlign, type PopupSide } from "./anchored-popup-placement";
@@ -191,6 +192,8 @@ export function AnchoredPopover({
 			if (controller.isElementEligible(invoker)) invoker?.focus({ preventScroll: true });
 		});
 	}, [controller, invoker]);
+
+	useGrowOrigin(root, () => anchorRef.current?.getBoundingClientRect() ?? null, placement);
 
 	if (!portal) return null;
 	const hidden = !placement || !trackedOriginAvailable || !originAvailable();
