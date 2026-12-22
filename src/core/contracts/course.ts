@@ -14,6 +14,7 @@ import type { LessonLanguage } from "../language.ts";
 import type { Pace } from "../pace.ts";
 import type { CoursePlan, SkillWeights } from "../exam-plan.ts";
 import type { ExtractionStageUsage } from "./chat.ts";
+import type { ContinueItem } from "../continue.ts";
 
 // ─── Skills (the graph's second node kind) ──────────────────────────────────
 
@@ -360,6 +361,8 @@ export interface TodayUpcomingCourse {
 
 /** GET /api/today payload (backward compatible with `{ courses }`). */
 export interface TodayOverview {
+	/** The start screen's big card (core/continue.ts); null when there is nothing to continue or start. */
+	continue?: ContinueItem | null;
 	courses: TodayCourse[];
 	upcoming: TodayUpcomingCourse[];
 	totalActive: number;

@@ -6,7 +6,7 @@ import { AnchoredPopover } from "./anchored-popover";
 import { useSettingsSaved } from "@/components/settings-signal";
 import { formatTokens } from "@/components/usage-format";
 import { Hint } from "@/components/ui/hint";
-import { timeAgo } from "@/components/sidebar";
+import { timeAgo } from "@/components/sessions/session-list";
 import { resolveSettings } from "@/src/core";
 
 /**

@@ -67,7 +67,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 			    Electron-only pushes) and the fork's upstream release notice
 			    (fork addition) and, in the Android app only, the fork's own update
 			    card — stacked, never overlapping. */}
-			<div className="pointer-events-none fixed right-[calc(1rem+var(--lh-safe-right))] bottom-[calc(1rem+var(--lh-safe-bottom))] z-50 flex flex-col items-end gap-2">
+			<div className="lh-notices pointer-events-none fixed right-[calc(1rem+var(--lh-safe-right))] bottom-[calc(1rem+var(--lh-safe-bottom))] z-50 flex flex-col items-end gap-2">
 				<UpstreamBanner />
 				<AndroidUpdateCard />
 				<UpdateBanner />

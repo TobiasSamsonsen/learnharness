@@ -1,0 +1,30 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CourseSummary } from "@/src/core";
+import { useServerEvent, useServerResync } from "@/components/server-events";
+
+/** The courses, fresh on the server's own events: titles for the session rows and course hits in the search. */
+export function useCourseList(): CourseSummary[] {
+	const [courses, setCourses] = useState<CourseSummary[]>([]);
+	const refresh = useCallback(async () => {
+		try {
+			const res = await fetch("/api/courses", { cache: "no-store" });
+			if (res.ok) setCourses(((await res.json()) as { courses: CourseSummary[] }).courses);
+		} catch {
+			// a transient failure keeps the last list
+		}
+	}, []);
+	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const schedule = () => {
+		clearTimeout(timer.current);
+		timer.current = setTimeout(() => void refresh(), 250);
+	};
+	useServerEvent("courses-changed", schedule);
+	useServerResync(() => void refresh());
+	useEffect(() => {
+		void refresh();
+		return () => clearTimeout(timer.current);
+	}, [refresh]);
+	return courses;
+}

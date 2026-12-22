@@ -1,12 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarCheckIcon, CheckIcon, ChevronRightIcon } from "lucide-react";
 import type { TodayCourse, TodayOverview } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
-import { cn } from "@/lib/utils";
 
 /**
  * The sidebar's Today list (owner, 2026-11-13 — core/exam-plan.ts): above Courses, so the next step is one tap away on
@@ -81,6 +78,7 @@ export function useTodayOverview(initial: TodayOverview | null = null): TodayOve
 				courses,
 				upcoming: d.upcoming ?? [],
 				totalActive: d.totalActive ?? courses.length,
+				continue: d.continue ?? null,
 			});
 		} catch {
 			setOverview((prev) => prev ?? { courses: [], upcoming: [], totalActive: 0 });
@@ -161,46 +159,4 @@ export function useStartLearn() {
 		}
 	};
 	return { busy, startLearn };
-}
-
-/**
- * The sidebar's Today row: visible whenever active courses exist so /today (and "Coming up this week")
- * is always reachable.
- */
-export function TodaySection() {
-	const pathname = usePathname();
-	const overview = useTodayOverview();
-	const courses = overview?.courses ?? null;
-	const totalActive = overview?.totalActive ?? 0;
-	const count = courses ? todayItemCount(courses) : 0;
-	const done = courses ? todayDoneCount(courses) : 0;
-	if (count === 0 && done === 0 && totalActive === 0) return null;
-	const active = pathname === "/today";
-	return (
-		<div className="mx-3 mb-2 shrink-0" data-testid="today-section">
-			<Link
-				href="/today"
-				data-drawer-close
-				data-testid="today-link"
-				aria-current={active ? "page" : undefined}
-				className={cn(
-					"lh-touch flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors hover:bg-accent",
-					active
-						? "border-primary/40 bg-accent text-foreground"
-						: "border-border/40 bg-card/60 text-muted-foreground hover:text-foreground",
-				)}
-			>
-				<CalendarCheckIcon className={cn("size-3.5 shrink-0", active || count > 0 ? "text-primary" : "")} />
-				Today
-				{count > 0 ? (
-					<span className="ml-auto rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium leading-none tabular-nums text-primary">
-						{count}
-					</span>
-				) : done > 0 ? (
-					<CheckIcon className="ml-auto size-3.5 shrink-0 text-success" aria-label="All done today" data-testid="today-done" />
-				) : null}
-				<ChevronRightIcon className={cn("size-3.5 shrink-0 text-muted-foreground/70", count === 0 && done === 0 && "ml-auto")} />
-			</Link>
-		</div>
-	);
 }

@@ -83,7 +83,7 @@ export function CourseSkillSheet({
 		<Sheet rootRef={rootRef} label={skill.name} testid="course-skill-sheet" backdrop={backdropDismiss}>
 
 				{/* Header */}
-				<SheetHeader title={<RichLine>{skill.name}</RichLine>} titleClassName="line-clamp-2 font-title text-2xl leading-tight font-bold" onClose={onClose} closeLabel="Close skill details" closeTestid="skill-sheet-close">
+				<SheetHeader title={<RichLine className="[--font-prose:var(--font-title)]">{skill.name}</RichLine>} titleClassName="line-clamp-2 font-title text-2xl leading-tight font-bold" onClose={onClose} closeLabel="Close skill details" closeTestid="skill-sheet-close">
 					<div className="mt-2 flex flex-wrap items-center gap-2">
 							<span
 								title={SKILL_STATUS_TOOLTIP[statusKey]}

@@ -48,6 +48,9 @@ import {
 	type SkillWeights,
 } from "../core/exam-plan.ts";
 import { approveDraft, draftProblems, type DraftCheckContext } from "../core/course-draft.ts";
+import { pickContinue, type ContinueItem } from "../core/continue.ts";
+import { derivePlanStatusesLh } from "../core/contracts/plan.ts";
+import { sessionProgress } from "../core/session-progress.ts";
 import { MAX_PATH_TEXT, autoOrderMode, resolveLearningOrder, sanitizeLearningPath } from "../core/learning-path.ts";
 import {
 	finishSummaryOf,
@@ -628,10 +631,27 @@ function progressOfPartition(p: SkillPartition): number {
 	}));
 }
 
+/** The big card of the start screen (core/continue.ts), with how far the chosen session got: the one record read in full. */
+function continueOf(today: readonly TodayCourse[], active: readonly CourseRecord[]): ContinueItem | null {
+	const item = pickContinue({ chats: stores.chatStore.listChats(), today, courseTitles: new Map(active.map((c) => [c.id, c.title])), now: Date.now() });
+	if (item?.kind !== "session") return item;
+	const chat = stores.chatStore.getChat(item.chatId);
+	if (!chat?.course) return item;
+	const tree = chat.tree ?? null;
+	const progress = sessionProgress(chat.course.mode, {
+		messages: chat.messages,
+		skillCount: chat.course.skillIds.length,
+		tree,
+		statuses: tree ? derivePlanStatusesLh(tree, chat.messages) : null,
+		finished: false,
+	});
+	return progress > 0 ? { ...item, progress } : item;
+}
+
 /** Daily study overview (GET /api/today): today's actionable courses plus active upcoming-week summaries. */
 export function todayOverview(): TodayOverview {
 	const courses = stores.courseStore.listCourses().filter((c) => !c.archived && c.status === "active" && c.skills.length > 0);
-	if (courses.length === 0) return { courses: [], upcoming: [], totalActive: 0 };
+	if (courses.length === 0) return { courses: [], upcoming: [], totalActive: 0, continue: continueOf([], courses) };
 	const ctx = readContext();
 	const todayOut: Array<TodayCourse & { updatedAt: string }> = [];
 	const upcomingOut: Array<TodayUpcomingCourse & { updatedAt: string }> = [];
@@ -693,8 +713,10 @@ export function todayOverview(): TodayOverview {
 		if (a.dueThisWeek !== b.dueThisWeek) return b.dueThisWeek - a.dueThisWeek;
 		return b.updatedAt.localeCompare(a.updatedAt);
 	});
+	const today = todayOut.map(({ updatedAt: _updatedAt, ...rest }) => rest);
 	return {
-		courses: todayOut.map(({ updatedAt: _updatedAt, ...rest }) => rest),
+		continue: continueOf(today, courses),
+		courses: today,
 		upcoming: upcomingOut.map(({ updatedAt: _updatedAt, ...rest }) => rest),
 		totalActive: courses.length,
 	};

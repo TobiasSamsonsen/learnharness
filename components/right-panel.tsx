@@ -10,7 +10,7 @@ import { FloatingPinButton } from "./floating-window";
 import { useInteractionLayers } from "./interaction-layers";
 import { findCurrentSurfaceBoundary, findSurfaceBoundary } from "./plugin-surface-targets";
 import { rootRem } from "./question-layout";
-import { SIDEBAR_AUTOCLOSE, useSidebar } from "./sidebar";
+import { SIDEBAR_AUTOCLOSE } from "./sidebar";
 import { NATIVE_SIDE_PANEL, NATIVE_SIDE_PANEL_IDENTITY, panelChromeMinimum, panelExpansionTarget, panelMinimumFrame, panelWidth, rightPanelState, type RightPanelState } from "./right-panel-state";
 import { rightPanelLayouts, type PanelIntent } from "./right-panel-layout";
 const INITIAL = { entries: [], active: null, visible: false } as const;
@@ -45,7 +45,8 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 	onNativeClose?: () => void; onNativeFloat?: () => void;
 }) {
 	const interaction = useInteractionLayers();
-	const { requestedOpen: sidebarRequested } = useSidebar();
+	// nothing beside the page widens with the panel any more: the sessions list lies over it
+	const sidebarRequested = false;
 	const id = useId();
 	const nativeRoot = useRef<HTMLDivElement>(null);
 	const overlayProbe = useRef<HTMLDivElement>(null);

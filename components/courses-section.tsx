@@ -126,8 +126,8 @@ export function CourseRow({
 		<div
 			data-course-id={course.id}
 			className={cn(
-				"group relative mb-0.5 flex w-full items-center rounded-xl transition-colors hover:bg-accent/70",
-				active && "bg-accent",
+				"group relative mb-2 flex w-full items-center rounded-[24px] bg-container-low transition-colors hover:bg-container",
+				active && "bg-container",
 				muted && "opacity-75 hover:opacity-100",
 			)}
 		>
@@ -141,25 +141,25 @@ export function CourseRow({
 				data-drawer-close
 				data-testid="course-row"
 				data-course-id={course.id}
-				className="lh-touch min-w-0 flex-1 px-2.5 py-2 text-left"
+				className="lh-touch min-w-0 flex-1 rounded-[24px] py-4 pr-2 pl-5 text-left"
 			>
 				<span className="flex items-center justify-between gap-2">
-					<span className="truncate font-prose text-base font-medium leading-snug text-foreground">{course.title}</span>
+					<span className="truncate text-lg font-semibold leading-snug text-foreground">{course.title}</span>
 					{meta.due && !muted && (
-						<span className="shrink-0 rounded-full bg-[var(--lh-due)]/15 px-1.5 py-0.5 text-xs font-medium leading-none tabular-nums text-[var(--lh-due)]">
+						<span className="shrink-0 rounded-full bg-review-container px-2.5 py-1 text-xs font-semibold leading-none tabular-nums text-on-review-container">
 							{meta.due}
 						</span>
 					)}
 				</span>
 				{meta.status !== null ? (
-					<span className={cn("mt-0.5 block truncate text-xs", course.status === "error" ? "text-error" : "text-muted-foreground")}>
+					<span className={cn("mt-0.5 block truncate text-sm", course.status === "error" ? "text-error" : "text-muted-foreground")}>
 						{meta.status}
 					</span>
 				) : meta.percent !== null ? (
-					<span className="mt-1 flex items-center gap-2 text-xs tabular-nums text-muted-foreground" aria-label={courseMeta(course)}>
-						<span className="inline-block h-1 w-14 shrink-0 overflow-hidden rounded-full bg-border/50" aria-hidden>
+					<span className="mt-2.5 flex items-center gap-3 text-sm tabular-nums text-muted-foreground" aria-label={courseMeta(course)}>
+						<span className="inline-block h-2 min-w-14 flex-1 overflow-hidden rounded-full bg-container-highest" aria-hidden>
 							<span
-								className={cn("block h-full rounded-full transition-all", muted ? "bg-muted-foreground/50" : "bg-primary/85")}
+								className={cn("block h-full rounded-full transition-all", muted ? "bg-muted-foreground/50" : "bg-primary")}
 								style={{ width: `${Math.min(100, Math.max(0, course.progress))}%` }}
 							/>
 						</span>
@@ -186,9 +186,9 @@ export function CourseRow({
 						e.stopPropagation();
 						onMenuClick(e);
 					}}
-					className="m3-target mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground/60 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 [@media(pointer:coarse)]:opacity-70"
+					className="m3-icon-button m3-target mr-2 inline-flex shrink-0 items-center justify-center text-muted-foreground hover:bg-container-high hover:text-foreground"
 				>
-					<MoreHorizontalIcon className="size-3.5" />
+					<MoreHorizontalIcon className="size-5" />
 				</button>
 			)}
 		</div>
@@ -204,7 +204,10 @@ export function CoursesSection({
 	onCourses,
 	query = "",
 	visible = true,
+	page = false,
 }: {
+	/** On the Courses page: the page scrolls and has its own New button. */
+	page?: boolean;
 	onCourses?: (courses: CourseSummary[]) => void;
 	query?: string;
 	visible?: boolean;
@@ -528,7 +531,7 @@ export function CoursesSection({
 							)}
 							<span className="min-w-0 flex-1 truncate">{f.name}</span>
 							{!open && folderDue > 0 && (
-								<span className="shrink-0 rounded-full bg-[var(--lh-due)]/15 px-1.5 py-0.5 text-xs font-medium leading-none tabular-nums text-[var(--lh-due)]">
+								<span className="shrink-0 rounded-full bg-review-container px-2.5 py-1 text-xs font-semibold leading-none tabular-nums text-on-review-container">
 									{folderDue} due
 								</span>
 							)}
@@ -548,7 +551,7 @@ export function CoursesSection({
 						</button>
 					</div>
 				)}
-				{open && <div className="ml-3 border-l border-border/40 pl-2 pt-0.5">{f.courses.map((c) => renderCourse(c, isArchived))}</div>}
+				{open && <div className="pt-1 pl-4">{f.courses.map((c) => renderCourse(c, isArchived))}</div>}
 			</div>
 		);
 	};
@@ -560,7 +563,7 @@ export function CoursesSection({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-testid="courses-section">
-			<div className="mx-3 mb-1.5 flex shrink-0 items-center justify-between gap-2">
+			<div className={cn("mb-1.5 flex shrink-0 items-center justify-between gap-2", page ? "empty:hidden" : "mx-3")}>
 				{!searching && activeGroupsAll.folders.length >= 2 ? (
 					<button
 						type="button"
@@ -586,6 +589,7 @@ export function CoursesSection({
 						{searching ? `${activeMatchCount + archivedMatchCount} matching` : activeCourses.length > 0 ? "Active" : "Courses"}
 					</span>
 				)}
+				{!page && (
 				<button
 					type="button"
 					data-testid="new-course"
@@ -596,9 +600,10 @@ export function CoursesSection({
 					<PlusIcon className="size-3.5 shrink-0" />
 					New
 				</button>
+				)}
 			</div>
 
-			<div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="courses-list">
+			<div className={page ? "pb-2" : "min-h-0 flex-1 overflow-y-auto px-2 pb-2"} data-testid="courses-list">
 				{courses !== null && courses.length === 0 && (
 					<div className="px-2 py-4 text-xs text-muted-foreground">No courses yet.</div>
 				)}
@@ -691,7 +696,7 @@ export function CoursesSection({
 				onClose={() => setDeleting(null)}
 				onDeleted={(id) => {
 					setDeleting(null);
-					if (pathname === `/course/${id}`) router.push("/");
+					if (pathname === `/course/${id}`) router.push("/courses");
 					void refresh();
 				}}
 			/>

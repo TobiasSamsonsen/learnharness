@@ -428,6 +428,25 @@ html[data-nav="keyboard"] :is(a, button, summary, [role="button"], [role="tab"],
 	}
 }
 
+/* Beside the navigation (components/shell/nav.tsx): the bottom bar has already padded for the gesture bar, so the page above
+   it pads for none. The notices sit above the bar. */
+@media (width < 700px) {
+	.lh-nav-inset {
+		--lh-safe-bottom: 0px;
+	}
+	body:has([data-lh-nav="bar"]) .lh-notices {
+		bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+	}
+}
+/* A session has the whole screen: no update notice over a problem (they wait on every other page). */
+body:not(:has([data-lh-nav])) .lh-notices {
+	display: none;
+}
+/* macOS: the window buttons lie over the top of the rail. */
+.lh-electron[data-lh-platform="darwin"] .lh-rail {
+	padding-top: calc(3.25rem / var(--lh-zoom, 1));
+}
+
 body {
 	padding-left: var(--lh-safe-left);
 	padding-right: var(--lh-safe-right);

@@ -8,7 +8,6 @@ import type { FrontendPlugin, RegisteredTopBarItem } from "@/components/plugin-m
 import { AnchoredPopover } from "./anchored-popover";
 import { findCurrentSurfaceBoundary, findSurfaceBoundary, type SurfaceBoundary } from "./plugin-surface-targets";
 import { usePlugins } from "@/components/plugins";
-import { useSidebar } from "@/components/sidebar";
 import { useInteractionLayers } from "@/components/interaction-layers";
 import { MenuShell } from "@/components/menu-shell";
 import { Hint } from "@/components/ui/hint";
@@ -83,33 +82,32 @@ function ActionButton({ item, context, captureContext, className, iconOnly = fal
 
 const SIDEBAR_CONTEXT = { placement: "sidebar", surface: "sidebar" } as const;
 const GRAPH_CONTEXT = { placement: "graph", surface: "graph" } as const;
-const SIDEBAR_BUTTON = "flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs lh-label text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
 const TOP_BUTTON = "flex h-9 min-w-0 max-w-48 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
 const topButtonClass = (item: PlacedPluginAction) => item.iconOnlyInTopBar ? `${TOP_BUTTON} w-9 justify-center` : TOP_BUTTON;
 
-/** Core teaching/practice children lead the same row-major grid as placed actions. */
-export function PluginSidebarActions({ children }: { children: ReactNode }) {
+/** The doors plugins place in the app's navigation: a place in the rail, a line under More on a phone (owner, 2026-12-22;
+ *  the placement keeps its public name, "sidebar"). */
+export function PluginNavActions({ variant, onRun }: { variant: "rail" | "list"; onRun?: () => void }) {
 	const { snapshot } = usePlugins();
 	const actions = placedPluginActions(snapshot.plugins, SIDEBAR_CONTEXT);
-	// Two columns always (owner, 2026-11-16): Teaching and Practice share one row, plugin doors pair up under them.
-	return <div data-testid="sidebar-actions" className="lh-plugin-scroll mx-3 mb-2 grid max-h-[10.25rem] shrink-0 grid-cols-2 gap-1.5 overflow-y-auto">
-		{children}
-		{actions.map(item => <ActionButton key={item.key} item={item} context={SIDEBAR_CONTEXT} className={SIDEBAR_BUTTON} />)}
+	if (actions.length === 0) return null;
+	return <div data-testid="sidebar-actions" className={variant === "rail" ? "grid w-full shrink-0 justify-items-center gap-3 border-t border-border/40 pt-3.5" : "contents"}>
+		{actions.map(item => <ActionButton key={item.key} item={item} context={SIDEBAR_CONTEXT} onRun={onRun}
+			className={variant === "rail"
+				? "lh-no-drag group grid w-20 justify-items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground [&>:first-child]:size-[22px] [&>:last-child]:max-w-20"
+				: "flex min-h-14 w-full items-center gap-4 rounded-2xl px-3 text-left text-base font-medium hover:bg-accent [&>:first-child]:size-[22px] [&>:first-child]:text-muted-foreground"} />)}
 	</div>;
 }
 
 export function PluginGraphActions({ folderFilterVisible = false }: { folderFilterVisible?: boolean }) {
 	const { snapshot } = usePlugins();
-	const { open } = useSidebar();
 	const actions = placedPluginActions(snapshot.plugins, GRAPH_CONTEXT);
 	if (!actions.length) return null;
 	// Only buttons intercept canvas input. Wheel events over a button still
 	// bubble to this scroll container; transparent gaps target the canvas.
-	// Reserve the header's h-9 control + top-2 inset when the filter is
-	// mounted. With the sidebar closed, reserve the toggle/native lights
-	// instead and keep the rail on the far left, independent of the filter.
+	// Reserve the header's h-9 control + top-2 inset when the filter is mounted.
 	return <div data-testid="plugin-graph-actions" aria-label="Plugin graph actions"
-		className={`lh-plugin-scroll lh-no-drag pointer-events-none absolute bottom-0 left-0 z-10 flex w-[3.25rem] flex-col gap-2 overflow-y-auto p-2 ${open ? (folderFilterVisible ? "top-11" : "top-0") : "lh-plugin-graph-closed top-11"}`}>
+		className={`lh-plugin-scroll lh-no-drag pointer-events-none absolute bottom-0 left-0 z-10 flex w-[3.25rem] flex-col gap-2 overflow-y-auto p-2 ${folderFilterVisible ? "top-11" : "top-0"}`}>
 		{actions.map(item => <ActionButton key={item.key} item={item} context={GRAPH_CONTEXT} iconOnly
 			className="pointer-events-auto flex size-9 shrink-0 items-center justify-center rounded-xl border bg-card/85 text-muted-foreground shadow-lg backdrop-blur transition-colors hover:bg-accent hover:text-foreground" />)}
 	</div>;

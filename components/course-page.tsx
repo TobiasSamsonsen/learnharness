@@ -1537,7 +1537,7 @@ export function CoursePage({
 		try {
 			const res = await fetch(`/api/courses/${courseId}`, { cache: "no-store" });
 			if (res.status === 404) {
-				router.push("/");
+				router.push("/courses");
 				return;
 			}
 			const next = (await res.json()) as CoursePayload;
@@ -1701,7 +1701,7 @@ export function CoursePage({
 	return (
 		// RichLine/RichText take their size from --lh-prose-size (the reading size, 16 px by default); 1em hands each one
 		// its host's own text-* size instead, so a skill name in a text-sm row is text-sm (UI pass 2026-12-21).
-		<div className="relative h-dvh overflow-y-auto [scrollbar-gutter:stable] bg-background text-foreground [--lh-prose-size:1em]">
+		<div className="relative h-full overflow-y-auto [scrollbar-gutter:stable] bg-background text-foreground [--lh-prose-size:1em]">
 			<header className="lh-drag sticky top-0 z-10 border-b border-border/60 bg-background/90 pb-2 pl-[var(--lh-safe-left)] pr-[var(--lh-safe-right)] pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
 				<div className="mx-auto flex min-h-[56px] max-w-5xl items-center gap-3 px-4 sm:px-6">
 					<SidebarToggle />
@@ -1851,7 +1851,7 @@ export function CoursePage({
 					onDraft();
 				}}
 				onPlacement={() => void onStart("placement")}
-				onDeleted={() => router.push("/")}
+				onDeleted={() => router.push("/courses")}
 			/>
 		</div>
 	);

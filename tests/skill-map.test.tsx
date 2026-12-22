@@ -11,7 +11,7 @@ import { InteractionLayersProvider } from "../components/interaction-layers";
 // the shared layers need their provider (AppShell mounts it; renders here have no shell)
 const renderToStaticMarkup = (node: React.ReactElement) => renderBare(<InteractionLayersProvider>{node}</InteractionLayersProvider>);
 import { initialMapView, MAP_MAX_H, mapFloor, mapViewportHeight, READABLE_ZOOM, SkillMap } from "../components/skill-map.tsx";
-import { SessionRow } from "../components/sidebar.tsx";
+import { SessionRow } from "../components/sessions/session-list.tsx";
 import type { ChatListItem } from "../src/core/contracts.ts";
 
 describe("the skill map viewport", () => {
