@@ -129,7 +129,8 @@ export function paperSpacing(kind: Exclude<SketchBackground, "none">, size: numb
 	return Math.round(BASE_STEP[kind] * (PAPER_SIZES[size] ?? 1));
 }
 
-const SIZE_KEY = "lh:sketch-paper-size";
+// a new key (2026-12-22): the steps used to count from 32 px for the grid and the dots, so an old choice would now mean another width
+const SIZE_KEY = "lh:sketch-paper-step";
 
 /** The remembered step (an index into PAPER_SIZES); anything unknown is the default. */
 export function loadPaperSize(): number {

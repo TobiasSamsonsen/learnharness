@@ -891,7 +891,7 @@ describe("the paper spacing slider", () => {
 
 	it("shows only with a paper, snaps to six steps and labels the spacing of the paper in use", async () => {
 		localStorage.removeItem("lh:sketch-background");
-		localStorage.removeItem("lh:sketch-paper-size");
+		localStorage.removeItem("lh:sketch-paper-step");
 		await mount({ inkKey: "k-paper-size", onSubmit: async () => true });
 		await click("sketch-more");
 		assert.ok(!document.querySelector('[data-testid="sketch-paper-size"]'), "no paper, no spacing");
@@ -905,7 +905,7 @@ describe("the paper spacing slider", () => {
 		assert.equal(document.querySelector('[data-testid="sketch-paper-size-label"]')!.textContent, "40 px");
 		assert.equal(slider().getAttribute("aria-valuetext"), "40 px");
 		localStorage.removeItem("lh:sketch-background");
-		localStorage.removeItem("lh:sketch-paper-size");
+		localStorage.removeItem("lh:sketch-paper-step");
 	});
 });
 

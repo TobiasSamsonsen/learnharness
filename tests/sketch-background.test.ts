@@ -88,7 +88,7 @@ test("the remembered spacing is a valid step, and anything else is the default",
 	savePaperSize(4);
 	assert.equal(loadPaperSize(), 4);
 	for (const bad of ["9", "-1", "1.5", "abc", ""]) {
-		store.set("lh:sketch-paper-size", bad);
+		store.set("lh:sketch-paper-step", bad);
 		assert.equal(loadPaperSize(), DEFAULT_PAPER_SIZE, bad);
 	}
 });
