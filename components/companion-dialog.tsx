@@ -94,7 +94,7 @@ export function ConnectTablet({ onClose }: { onClose: () => void }) {
 								<select aria-label="Address" value={address} onChange={(e) => setPicked(e.target.value)} className="-ml-1 h-9 max-w-full rounded-lg bg-container font-mono text-base text-foreground">
 									{addresses.map((ip) => <option key={ip} value={ip}>{ip}:{status.port}</option>)}
 								</select>
-							) : <p className="truncate font-mono text-base" data-testid="companion-url">{address}:{status.port}</p>}
+							) : <p className="font-mono text-base break-all" data-testid="companion-url">{address}:{status.port}</p>}
 						</div>
 						<Button type="button" variant="secondary" onClick={copy}>{copied ? <CheckIcon /> : <CopyIcon />}{copied ? "Copied" : "Copy link"}</Button>
 					</div>
