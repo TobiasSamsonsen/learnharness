@@ -25,7 +25,7 @@ interface InkLayerListener {
 	fun onErased(count: Int, indices: Set<Int>)
 }
 
-/** The pen's (or the eraser's) reach under a hovering stylus, as a thin ring. */
+/** The eraser's reach under a hovering stylus, as a thin ring. */
 class HoverRing(context: Context) : View(context) {
 	private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 		style = Paint.Style.STROKE
@@ -166,10 +166,13 @@ class InkLayer(context: Context) : FrameLayout(context) {
 		finished.setView(v)
 	}
 
-	/** A hovering stylus at (x, y) in this layer's px (null: gone): a ring the size of the pen's width, or the eraser's reach. */
-	fun hover(x: Float?, y: Float?) {
-		val r = if (eraser) eraserRadius * density else maxOf(1.5f * density, view.penWorldSize(penSize) * view.zoom * density / 2f)
-		hoverRing.show(x, y, r)
+	/**
+	 * A hovering stylus at (x, y) in this layer's px (null: gone): a ring the size of the eraser's reach, when the next touch erases
+	 * (the eraser tool, or [erases]: the pen's button or eraser end). The pen itself has no ring: the system already draws one.
+	 */
+	fun hover(x: Float?, y: Float?, erases: Boolean = false) {
+		val show = eraser || erases
+		hoverRing.show(x.takeIf { show }, y.takeIf { show }, eraserRadius * density)
 	}
 
 	/** Drop the gesture in progress (a second finger turned it into a scroll, or the system cancelled it). */

@@ -1,5 +1,6 @@
 package dev.learnharness.android
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.view.MotionEvent
@@ -84,6 +85,8 @@ class InkFrame(context: Context, private val webView: WebView, private val close
 		layer.cancel(null)
 		layer.visibility = View.GONE
 		webView.setBackgroundColor(closedBackground)
+		removeCallbacks(calm)
+		setFast(false)
 	}
 
 	override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -102,6 +105,7 @@ class InkFrame(context: Context, private val webView: WebView, private val close
 		val canceled = (ev.flags and FLAG_CANCELED) != 0
 		val step = router.step(action, pointers, ev.actionIndex, area, holes, canceled)
 		if (step.penSeenNow) send(InkWire.PEN_SEEN)
+		if (pointers.any { InkRouter.isPen(it.tool) }) penNear()
 		if (step.cancelWeb) {
 		// the palm the page was following is over: it gets a cancel, so no tap or scroll is left half done
 		val cancel = MotionEvent.obtain(ev)
@@ -127,22 +131,50 @@ class InkFrame(context: Context, private val webView: WebView, private val close
 		return true
 	}
 
-	/** A hovering stylus shows the pen's width (or the eraser's reach) as a ring, like the web canvas; over web UI it stays out of the way. */
+	/** A hovering stylus that would erase shows the eraser's reach as a ring, like the web canvas; over web UI it stays out of the way. */
 	override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-	val area = surface
-	if (area != null && ev.pointerCount > 0 && InkRouter.isPen(ev.getToolType(0))) {
-	when (ev.actionMasked) {
-	MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
-	val x = ev.getX(0)
-	val y = ev.getY(0)
-	val over = area.contains(x, y) && holes.none { it.contains(x, y) }
-	layer.hover(if (over) x - area.x else null, if (over) y - area.y else null)
-	if (over) return true
+		val area = surface
+		if (area != null && ev.pointerCount > 0 && InkRouter.isPen(ev.getToolType(0))) {
+			penNear()
+			when (ev.actionMasked) {
+				MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+					val x = ev.getX(0)
+					val y = ev.getY(0)
+					val over = area.contains(x, y) && holes.none { it.contains(x, y) }
+					val erases = ev.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER || (ev.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
+					layer.hover(if (over) x - area.x else null, if (over) y - area.y else null, erases)
+					if (over) return true
+				}
+				MotionEvent.ACTION_HOVER_EXIT -> layer.hover(null, null)
+			}
+		}
+		return super.dispatchGenericMotionEvent(ev)
 	}
-	MotionEvent.ACTION_HOVER_EXIT -> layer.hover(null, null)
+
+	// ── the screen's refresh rate ───────────────────────────────────────────
+
+	private var fast = false
+	private val calm = Runnable { setFast(false) }
+
+	/**
+	 * The pen touches or hovers: run the screen at its fastest, and let go a little after the pen has left. An adaptive screen
+	 * counts a hovering pen as idle and drops to 60 Hz or less, and the pen's own circle then visibly jumps (Tab S10+).
+	 */
+	private fun penNear() {
+		removeCallbacks(calm)
+		postDelayed(calm, PEN_NEAR_MS)
+		setFast(true)
 	}
-	}
-	return super.dispatchGenericMotionEvent(ev)
+
+	private fun setFast(on: Boolean) {
+		if (fast == on) return
+		val window = (context as? Activity)?.window ?: return
+		fast = on
+		val current = display?.mode
+		val fastest = display?.supportedModes
+			?.filter { it.physicalWidth == current?.physicalWidth && it.physicalHeight == current.physicalHeight }
+			?.maxOfOrNull { it.refreshRate } ?: 0f
+		window.attributes = window.attributes.apply { preferredRefreshRate = if (on) fastest else 0f }
 	}
 
 	/** A copy of the event in the layer's own coordinates. */
@@ -153,6 +185,9 @@ class InkFrame(context: Context, private val webView: WebView, private val close
 	}
 
 	private companion object {
+		/** How long after the pen was last near the screen stays at its fastest. */
+		const val PEN_NEAR_MS = 3000L
+
 		/** MotionEvent.FLAG_CANCELED (API 33; a constant, so older systems simply never set it). */
 		const val FLAG_CANCELED = 0x20
 	}
