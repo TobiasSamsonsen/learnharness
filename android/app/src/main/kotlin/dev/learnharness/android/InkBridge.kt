@@ -19,6 +19,8 @@ class InkBridge(
 	private val update: ((UpdateOp, (String) -> Unit) -> Unit)? = null,
 	/** The `login` lines (the page's Claude sign-in popup, LoginWire.kt). */
 	private val login: ((LoginOp, (String) -> Unit) -> Unit)? = null,
+	/** The `companion` lines (PC ↔ Tablet live sync, CompanionWire.kt). */
+	private val companion: ((CompanionOp, (String) -> Unit) -> Unit)? = null,
 ) {
 	private var reply: JavaScriptReplyProxy? = null
 
@@ -41,6 +43,10 @@ class InkBridge(
 			}
 			if (UpdateWire.isUpdate(data)) {
 				UpdateWire.parse(data)?.let { op -> update?.invoke(op) { line -> reply?.postMessage(line) } }
+				return@addWebMessageListener
+			}
+			if (CompanionWire.isCompanion(data)) {
+				CompanionWire.parse(data)?.let { op -> companion?.invoke(op) { line -> reply?.postMessage(line) } }
 				return@addWebMessageListener
 			}
 			val op = InkWire.parse(data) ?: return@addWebMessageListener

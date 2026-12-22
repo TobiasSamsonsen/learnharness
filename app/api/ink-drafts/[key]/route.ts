@@ -1,7 +1,7 @@
 /** The server copy of one page's UNSENT ink (owner plan, 2026-11-15): GET it after a reload that lost the browser's copy,
  *  PUT it after a pause in drawing, DELETE it once the page is sent. The body is the strokes JSON the client keeps locally. */
 import { deleteInkDraft, INK_DRAFT_MAX_BYTES, readInkDraft, saveInkDraft } from "@/src/server";
-import { parseSketchPayload, newSketchId } from "@/src/core";
+import { emit, parseSketchPayload, newSketchId } from "@/src/core";
 
 export const dynamic = "force-dynamic";
 
@@ -25,15 +25,19 @@ export async function PUT(req: Request, { params }: Ctx) {
 		// the same validation a submit gets: a damaged draft is refused, never stored
 		parseSketchPayload({ id: newSketchId(), producer: "web-canvas", strokes: JSON.parse(text) });
 		saveInkDraft(key, text);
+		const clientId = req.headers.get("x-lh-client-id")?.trim().slice(0, 64) || undefined;
+		emit("ink-draft-changed", { key, ...(clientId ? { clientId } : {}) });
 	} catch {
 		return Response.json({ error: "Invalid draft" }, { status: 400 });
 	}
 	return new Response(null, { status: 204 });
 }
 
-export async function DELETE(_req: Request, { params }: Ctx) {
+export async function DELETE(req: Request, { params }: Ctx) {
 	const { key } = await params;
 	if (!KEY.test(key)) return Response.json({ error: "Invalid key" }, { status: 400 });
 	deleteInkDraft(key);
+	const clientId = req.headers.get("x-lh-client-id")?.trim().slice(0, 64) || undefined;
+	emit("ink-draft-changed", { key, deleted: true, ...(clientId ? { clientId } : {}) });
 	return new Response(null, { status: 204 });
 }

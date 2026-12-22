@@ -7,7 +7,7 @@ import { MenuShell } from "@/components/menu-shell";
 import { DeleteSessionDialog } from "@/components/delete-session-dialog";
 import { clearOpeningPrompt } from "@/components/opening-prompt";
 import type { ChatDeleteMode, ThemeMode } from "@/src/core";
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, DumbbellIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, DumbbellIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon, TabletIcon, XIcon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoursesSection } from "@/components/courses-section";
 import { ScheduleSection } from "@/components/today-section";
@@ -33,6 +33,9 @@ import { PluginSidebarActions } from "@/components/plugin-chrome";
 import { HostContentRootContext, HostRouteLifetimeProvider } from "@/components/host-content-root";
 import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
 import ClaudeSigninPopup from "@/components/claude-signin-popup";
+import { CompanionController } from "@/components/companion-controller";
+import { CompanionDialog } from "@/components/companion-dialog";
+import { useCompanionStatus } from "@/components/companion-client";
 import { InteractionLayersProvider, useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "@/components/interaction-layers";
 import { useSwipe } from "./use-swipe.ts";
 import { dragDrawer, releaseDrawer } from "./drawer-swipe.ts";
@@ -1195,18 +1198,21 @@ function SessionsSidebar() {
 					    the footer is one row. */}
 					<ActivitySection
 						trailing={
-							<Hint label="Settings" action="open-settings" side="right">
-								<button
-									type="button"
-									onClick={() => openSettings()}
-									data-testid="settings-entry"
-									data-drawer-close
-									className="lh-touch flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-								>
-									<SettingsIcon className="size-3.5" />
-									Settings
-								</button>
-							</Hint>
+							<div className="flex items-center gap-0.5">
+								<CompanionSidebarButton />
+								<Hint label="Settings" action="open-settings" side="right">
+									<button
+										type="button"
+										onClick={() => openSettings()}
+										data-testid="settings-entry"
+										data-drawer-close
+										className="lh-touch flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+									>
+										<SettingsIcon className="size-3.5" />
+										Settings
+									</button>
+								</Hint>
+							</div>
 						}
 					/>
 				</div>
@@ -1311,8 +1317,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 				<PluginWidgets />
 				{/* Android app only: "Claude sign-in expired" (fork, 2026-11-29). */}
 				<ClaudeSigninPopup />
+				{/* PC ↔ Tablet live Companion Mode controller & tablet status bar. */}
+				<CompanionController />
 			</SettingsDialogProvider></InteractionLayersProvider>
 		</HostContentRootContext.Provider>
 		</HostRouteLifetimeProvider>
+	);
+}
+
+function CompanionSidebarButton() {
+	const [open, setOpen] = useState(false);
+	const { status } = useCompanionStatus();
+	const connected = (status?.connectedCount ?? 0) > 0;
+	return (
+		<>
+			<button
+				type="button"
+				onClick={() => setOpen(true)}
+				data-testid="companion-entry"
+				data-drawer-close
+				title="PC ↔ Tablet live sync"
+				className="lh-touch relative flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+			>
+				<TabletIcon className="size-3.5" />
+				{status?.active && (
+					<span className={cn("size-1.5 rounded-full", connected ? "bg-success" : "bg-primary")} aria-hidden />
+				)}
+			</button>
+			<CompanionDialog open={open} onClose={() => setOpen(false)} />
+		</>
 	);
 }
