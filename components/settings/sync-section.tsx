@@ -4,6 +4,8 @@ import { replacePreviewLines, syncNotes, syncStatusLine, type ReplacePreview, ty
 import { notifySettingsSaved } from "@/components/settings-signal";
 import { Button } from "@/components/ui/button";
 import { SettingsRow, Toggle } from "./controls";
+import { CompanionDialog } from "@/components/companion-dialog";
+import { useCompanionStatus } from "@/components/companion-client";
 import { loadSyncState, previewReplace, removeSyncToken, replaceFromRepo, runSyncRound, saveSyncRepo, saveSyncSources, saveSyncToken } from "./sync-client.ts";
 
 /**
@@ -30,6 +32,8 @@ export function SyncSection() {
 	/** The confirmation for "replace this device with the repo": null when closed. */
 	const [confirm, setConfirm] = useState<ReplacePreview | null>(null);
 	const [replacing, setReplacing] = useState(false);
+	const [companionOpen, setCompanionOpen] = useState(false);
+	const { status: companionStatus } = useCompanionStatus();
 	const loaded = useRef(false);
 
 	const load = useCallback(async () => {
@@ -270,6 +274,23 @@ export function SyncSection() {
 				Syncs on start, every few minutes, and a little after you stop working. Settings that belong to this device (custom provider, Claude Code, dictation,
 				appearance) and original source files stay here. Chats are stored readable in the repo.
 			</p>
+			<div className="border-t border-border/50 pt-3">
+				<SettingsRow
+					label="PC ↔ Tablet live sync"
+					hint={
+						companionStatus?.active
+							? companionStatus.connectedCount > 0
+								? `${companionStatus.connectedCount} tablet connected over local Wi-Fi.`
+								: "Pairing active — scan the QR code or enter the PIN on your tablet."
+							: "Type on your laptop and draw on your tablet on the same live question."
+					}
+				>
+					<Button type="button" variant="outline" size="sm" onClick={() => setCompanionOpen(true)}>
+						{companionStatus?.active ? "Manage…" : "Connect tablet…"}
+					</Button>
+				</SettingsRow>
+				<CompanionDialog open={companionOpen} onClose={() => setCompanionOpen(false)} />
+			</div>
 		</div>
 	);
 }

@@ -17,6 +17,7 @@ import { notifySettingsSaved } from "@/components/settings-signal";
 import { PluginWidgets } from "@/components/plugins";
 import { HostContentRootContext, HostRouteLifetimeProvider } from "@/components/host-content-root";
 import ClaudeSigninPopup from "@/components/claude-signin-popup";
+import { CompanionController } from "@/components/companion-controller";
 import { InteractionLayersProvider, useInteractionLayer } from "@/components/interaction-layers";
 import { useSwipe } from "./use-swipe.ts";
 import { dragDrawer, releaseDrawer } from "./drawer-swipe.ts";
@@ -281,6 +282,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 				<PluginWidgets />
 				{/* Android app only: "Claude sign-in expired" (fork, 2026-11-29). */}
 				<ClaudeSigninPopup />
+				{/* A connected tablet: follows the computer, or tells it where this window is. */}
+				<CompanionController />
 			</SettingsDialogProvider></InteractionLayersProvider>
 		</HostContentRootContext.Provider>
 		</HostRouteLifetimeProvider>

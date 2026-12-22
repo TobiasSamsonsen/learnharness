@@ -87,8 +87,9 @@ export * from "./difficulty.ts";
 export * from "./grade-failure.ts";
 // "Retry on <model>" for a failed turn (fork addition, 2026-11-13).
 export * from "./turn-fallback.ts";
-// Exam date, skill weights and the Today plan (fork addition, 2026-11-13).
+// Exam date, skill weights and the Today/Schedule plan (fork addition, 2026-11-13).
 export * from "./exam-plan.ts";
+export * from "./schedule.ts";
 export * from "./learning-path.ts";
 export * from "./course-folders.ts";
 // The Hint button on a lesson question (fork addition, 2026-11-13).
@@ -163,6 +164,9 @@ export * from "./coverage.ts";
 export * from "./session-markdown.ts";
 // sync-status.ts (fork addition, 2026-11-02): the GitHub sync status shape + its one-line summary (pure).
 export * from "./sync-status.ts";
+// PC ↔ Tablet live Companion Mode contracts + pure QR encoder.
+export * from "./companion.ts";
+export * from "./qr.ts";
 // side-chat.ts (shared side conversations): ask-input validation,
 // thread lookup and the side model's lesson document. Pure, browser-safe.
 export * from "./side-chat.ts";

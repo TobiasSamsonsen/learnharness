@@ -70,6 +70,9 @@ class MainActivity : ComponentActivity() {
 	}
 	private val login by lazy { ClaudeLogin(guest) }
 	private val tokens by lazy { TokenStore(File(filesDir, "token")) }
+	private var companionProxy: CompanionProxy? = null
+	private var companionPort: Int? = null
+	private val activePort: Int get() = companionPort ?: port
 	private var loginUrl: String? = null
 	/** The sign-in is running: coming back from the browser must not start it again. */
 	private var loginActive = false
@@ -241,7 +244,7 @@ class MainActivity : ComponentActivity() {
 	 * Does nothing unless a page is showing and nothing else (a start, an update, a sign-in) is in progress.
 	 */
 	private fun reviveServerIfDown() {
-		if (!pageShown || busy || loginActive || dev) return
+		if (!pageShown || busy || loginActive || dev || companionPort != null) return
 		if (reviving) return
 		reviving = true
 		val p = port
@@ -275,7 +278,19 @@ class MainActivity : ComponentActivity() {
 	 * mode; `--es lh.release <base url>` points both first-run downloads at another host (a PC through `adb reverse`).
 	 */
 	private fun applyIntent(intent: Intent?): Boolean {
-		if (!BuildConfig.DEBUG || intent == null) return false
+		if (intent == null) return false
+		// Handle learnharness://pair?host=...&port=...&token=... deep link from QR scan
+		val data = intent.data
+		if (data != null && data.scheme == "learnharness" && data.host == "pair") {
+			val host = data.getQueryParameter("host")?.trim().orEmpty()
+			val p = data.getQueryParameter("port")?.toIntOrNull() ?: CompanionWire.DEFAULT_PORT
+			val token = data.getQueryParameter("token")?.trim().orEmpty()
+			if (host.isNotEmpty() && token.length >= 16 && p in 1..65535) {
+				root.post { connectCompanion(host, p, token = token, pin = null, reply = null) }
+				return false
+			}
+		}
+		if (!BuildConfig.DEBUG) return false
 		var changed = false
 		if (intent.hasExtra("lh.dev")) {
 			val on = intent.getBooleanExtra("lh.dev", false)
@@ -314,7 +329,7 @@ class MainActivity : ComponentActivity() {
 		}
 		WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 		inkFrame = InkFrame(this, webView, BACKGROUND)
-		inkBridge = InkBridge(webView, inkFrame, speech, ::onUpdateOp, ::onLoginOp)
+		inkBridge = InkBridge(webView, inkFrame, speech, ::onUpdateOp, ::onLoginOp, ::onCompanionOp)
 		installBridge()
 		webView.webViewClient = client
 		webView.webChromeClient = chrome
@@ -1143,7 +1158,7 @@ class MainActivity : ComponentActivity() {
 	private val client = object : WebViewClient() {
 		override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
 			val url = request.url.toString()
-			if (Server.isInternal(url, port)) return false
+			if (Server.isInternal(url, activePort)) return false
 			try {
 				startActivity(Intent(Intent.ACTION_VIEW, request.url))
 			} catch (_: ActivityNotFoundException) {
@@ -1158,7 +1173,7 @@ class MainActivity : ComponentActivity() {
 		}
 
 		override fun onPageFinished(view: WebView, url: String?) {
-			if (url == null || !Server.isInternal(url, port)) return
+			if (url == null || !Server.isInternal(url, activePort)) return
 			view.evaluateJavascript(insetsScript + DOWNLOAD_HOOK, null)
 			if (!saw403) rePaired = false
 		}
@@ -1191,7 +1206,7 @@ class MainActivity : ComponentActivity() {
 	private val chrome = object : WebChromeClient() {
 		override fun onPermissionRequest(request: PermissionRequest) {
 			runOnUiThread {
-				val ours = Server.isInternal(request.origin.toString(), port)
+				val ours = Server.isInternal(request.origin.toString(), activePort)
 				if (!ours || PermissionRequest.RESOURCE_AUDIO_CAPTURE !in request.resources) {
 					request.deny()
 					return@runOnUiThread
@@ -1245,11 +1260,93 @@ base64` here; the system picker picks where the
 	 */
 	private fun installBridge() {
 		if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+		val origin = Server.base(activePort).trimEnd('/')
 		WebViewCompat.removeWebMessageListener(webView, "lhShell")
-		WebViewCompat.addWebMessageListener(webView, "lhShell", setOf(Server.base(port).trimEnd('/'))) { _, message: WebMessageCompat, _, isMainFrame, _ ->
+		WebViewCompat.addWebMessageListener(webView, "lhShell", setOf(origin)) { _, message: WebMessageCompat, _, isMainFrame, _ ->
 			if (isMainFrame) save(message.data.orEmpty())
 		}
-		inkBridge.install(Server.base(port).trimEnd('/')) // the native ink layer's `lhAndroid` (M10)
+		inkBridge.install(origin) // the native ink layer's `lhAndroid` (M10)
+	}
+
+	private fun onCompanionOp(op: CompanionOp, reply: (String) -> Unit) {
+		when (op) {
+			is CompanionOp.Probe -> {
+				val host = prefs.getString("companion.host", null)
+				val lastPort = prefs.getInt("companion.port", CompanionWire.DEFAULT_PORT)
+				reply(CompanionWire.statusLine(companionPort != null, host, lastPort))
+			}
+			is CompanionOp.ConnectPin -> connectCompanion(op.host, op.port, token = null, pin = op.pin, reply = reply)
+			is CompanionOp.ConnectToken -> connectCompanion(op.host, op.port, token = op.token, pin = null, reply = reply)
+			is CompanionOp.Disconnect -> disconnectCompanion()
+		}
+	}
+
+	private fun connectCompanion(host: String, remotePort: Int, token: String?, pin: String?, reply: ((String) -> Unit)?) {
+		thread(isDaemon = true, name = "lh-companion-pair") {
+			val proxy = CompanionProxy(host, remotePort)
+			try {
+				val local = proxy.start()
+				val conn = (URL("http://127.0.0.1:$local/companion/pair").openConnection() as HttpURLConnection).apply {
+					requestMethod = "POST"
+					connectTimeout = 5000
+					readTimeout = 8000
+					doOutput = true
+					setRequestProperty("Content-Type", "application/json")
+				}
+				val body = if (token != null) """{"token":"$token"}""" else """{"pin":"$pin"}"""
+				conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+				val code = conn.responseCode
+				val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+				conn.disconnect()
+				if (code !in 200..299) {
+					proxy.stop()
+					val msg = Regex(""""error"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1) ?: "Pairing refused ($code)"
+					runOnUiThread { reply?.invoke(CompanionWire.errorLine(msg)) }
+					return@thread
+				}
+				val sessionCookie = Regex(""""sessionCookie"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1)
+				val roleCookie = Regex(""""roleCookie"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1)
+				val focusPath = Regex(""""focusPath"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1) ?: "/"
+				runOnUiThread {
+					companionProxy?.stop()
+					companionProxy = proxy
+					companionPort = local
+					prefs.edit().putString("companion.host", host).putInt("companion.port", remotePort).apply()
+					val base = Server.base(local)
+					CookieManager.getInstance().apply {
+						if (sessionCookie != null) setCookie(base, sessionCookie)
+						if (roleCookie != null) setCookie(base, roleCookie)
+						flush()
+					}
+					installBridge()
+					pageShown = true
+					status.visibility = View.GONE
+					loginView.visibility = View.GONE
+					webView.visibility = View.VISIBLE
+					webView.loadUrl(base.trimEnd('/') + if (focusPath.startsWith("/")) focusPath else "/")
+				}
+			} catch (e: Exception) {
+				proxy.stop()
+				runOnUiThread { reply?.invoke(CompanionWire.errorLine(e.message ?: "Could not reach $host:$remotePort")) }
+			}
+		}
+	}
+
+	private fun disconnectCompanion() {
+		val oldPort = companionPort
+		companionProxy?.stop()
+		companionProxy = null
+		companionPort = null
+		if (oldPort != null) {
+			val base = Server.base(oldPort)
+			CookieManager.getInstance().apply {
+				setCookie(base, "lh_companion=; Path=/; Max-Age=0")
+				setCookie(base, "lh_companion_role=; Path=/; Max-Age=0")
+				flush()
+			}
+		}
+		installBridge()
+		begin()
 	}
 
 	private fun save(message: String) {
@@ -1265,6 +1362,8 @@ base64` here; the system picker picks where the
 	}
 
 	override fun onDestroy() {
+		companionProxy?.stop()
+		companionProxy = null
 		apkInstaller.stop()
 		login.cancel()
 		WebViewCompat.removeWebMessageListener(webView, "lhShell")

@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ViewReaderRef, NativeQuestionViewState } from "./session-view-readers";
-import { ArrowDownIcon, CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlayIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlayIcon, TabletIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
 import { useCamera } from "@/components/use-camera";
@@ -22,7 +22,10 @@ import { teaserText } from "@/components/teaser-text";
 import { QuestionPreview } from "@/components/question-preview";
 import { SketchChoices } from "@/components/sketch/sketch-choices";
 import { SketchView } from "@/components/sketch/sketch-view";
-import { hasNewInk, pagePayload, readInk, readKept, sendPage, useInk } from "@/components/sketch/ink-memory";
+import { adoptRemoteDraft, hasNewInk, pagePayload, readInk, readKept, sendPage, useInk } from "@/components/sketch/ink-memory";
+import { localClientId } from "@/components/sketch/ink-drafts";
+import { useOptionalServerEvent } from "@/components/server-events";
+import { consumeSketchOpen, isCompanionTablet, sendCompanionFocus, subscribeSketchOpen, useCompanionStatus } from "@/components/companion-client";
 import { nativeInkBridge, nativeInkEnabled } from "@/components/sketch/use-native-ink";
 import { PageAttachments } from "@/components/workspace/page-attachments";
 import { useDeviceLayout } from "@/components/workspace/use-device-layout";
@@ -599,6 +602,17 @@ function QuestionDockForm({
 	 * no work). Ink waiting on this question's page now rides whatever the dock sends, shown as a chip the learner can
 	 * remove. */
 	const inkState = useInk(toolCallId);
+	const { status: companionStatus } = useCompanionStatus();
+	useOptionalServerEvent("ink-draft-changed", (e) => {
+		if (e.key === toolCallId && e.clientId !== localClientId()) void adoptRemoteDraft(toolCallId, e.deleted);
+	});
+	useEffect(() => {
+		if (!sketchAvailable || !isCompanionTablet()) return;
+		if (consumeSketchOpen(toolCallId)) setSketching(true);
+		return subscribeSketchOpen((k) => {
+			if (k === toolCallId && consumeSketchOpen(toolCallId)) setSketching(true);
+		});
+	}, [sketchAvailable, toolCallId]);
 	const [skipInk, setSkipInk] = useState(false);
 	// Dropping unsent ink from an answer takes two taps (owner, 2026-11-15); the note also says when ink could not be attached
 	const [inkNote, setInkNote] = useState<string | null>(null);
@@ -1546,6 +1560,23 @@ function QuestionDockForm({
 							>
 								<PenLineIcon className="size-4" />
 								<span className="hidden @xl/dock:inline">Open in sketch</span>
+							</Button>
+						)}
+						{sketchAvailable && !isCompanionTablet() && (companionStatus?.connectedCount ?? 0) > 0 && (
+							<Button
+								type="button"
+								variant="secondary"
+								data-testid="draw-on-tablet"
+								aria-label="Draw on tablet"
+								onClick={() => {
+									const path = typeof window !== "undefined" ? window.location.pathname : "/";
+									const m = /^\/chat\/([^/?#]+)/.exec(path);
+									void sendCompanionFocus({ path, ...(m?.[1] ? { chatId: m[1] } : {}), sketchKey: toolCallId, openSketch: true });
+								}}
+								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
+							>
+								<TabletIcon className="size-4" />
+								<span className="hidden @xl/dock:inline">Draw on tablet</span>
 							</Button>
 						)}
 						{hintsOffered && (

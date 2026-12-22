@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEventHandler, type ReactNode } from "react";
 import type { ViewReaderRef } from "./session-view-readers";
-import { CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, PenLineIcon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, PenLineIcon, TabletIcon, XIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { RichLine } from "@/components/rich-text";
 import { ClarifyWording } from "@/components/clarify-wording";
@@ -20,7 +20,10 @@ import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { afterPathInputComposition, isPathInputComposing, PathInput } from "@/components/path-input";
 import { CodeAnswerField, codeLanguageOf, fencedCodeAnswer } from "@/components/code-answer-field";
 import { captureWith, restoreSubmittedText, type CarriedSketch, type PrepareThinkingSubmission } from "./plugin-submission-adapters";
-import { pagePayload, sendPage, useInk } from "@/components/sketch/ink-memory";
+import { adoptRemoteDraft, pagePayload, sendPage, useInk } from "@/components/sketch/ink-memory";
+import { localClientId } from "@/components/sketch/ink-drafts";
+import { useOptionalServerEvent } from "@/components/server-events";
+import { consumeSketchOpen, isCompanionTablet, sendCompanionFocus, subscribeSketchOpen, useCompanionStatus } from "@/components/companion-client";
 import { useKeptPage } from "@/components/sketch/kept-page";
 import { hintLabel, useHints } from "@/components/use-hints";
 import { SketchView } from "@/components/sketch/sketch-view";
@@ -180,6 +183,23 @@ export function PracticeDock({
 	// text submit attaches them (the chip) unless the learner removed it.
 	const { kept, status: keptStatus } = useKeptPage(chatId ?? "", problemCallId, keptSketch);
 	const ink = useInk(problemCallId);
+	const { status: companionStatus } = useCompanionStatus();
+	useOptionalServerEvent("ink-draft-changed", (e) => {
+		if (e.key === problemCallId && e.clientId !== localClientId()) void adoptRemoteDraft(problemCallId, e.deleted);
+	});
+	useEffect(() => {
+		if (customInput || !sketchAvailable || !isCompanionTablet()) return;
+		if (consumeSketchOpen(problemCallId)) {
+			setDetached(false);
+			setSketching(true);
+		}
+		return subscribeSketchOpen((k) => {
+			if (k === problemCallId && consumeSketchOpen(problemCallId)) {
+				setDetached(false);
+				setSketching(true);
+			}
+		});
+	}, [customInput, sketchAvailable, problemCallId]);
 	const [detached, setDetached] = useState(false);
 	// Dropping unsent ink from an answer takes two taps: a stray tap must not send the work away (owner, 2026-11-15)
 	const [confirmDetach, setConfirmDetach] = useState(false);
@@ -603,6 +623,22 @@ export function PracticeDock({
 							>
 								<PenLineIcon className="size-4" />
 								<span className="hidden @xl/dock:inline">Open the page</span>
+							</Button>
+						)}
+						{!customInput && sketchAvailable && !isCompanionTablet() && (companionStatus?.connectedCount ?? 0) > 0 && (
+							<Button
+								type="button"
+								variant="secondary"
+								data-testid="draw-on-tablet"
+								aria-label="Draw on tablet"
+								onClick={() => {
+									const path = typeof window !== "undefined" ? window.location.pathname : "/";
+									void sendCompanionFocus({ path, ...(chatId ? { chatId } : {}), sketchKey: problemCallId, openSketch: true });
+								}}
+								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
+							>
+								<TabletIcon className="size-4" />
+								<span className="hidden @xl/dock:inline">Draw on tablet</span>
 							</Button>
 						)}
 						{hintCtl.offered && (

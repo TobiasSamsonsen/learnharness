@@ -65,13 +65,13 @@ export function todayDoneCount(courses: readonly TodayCourse[]): number {
 	return courses.reduce((n, c) => n + (c.reviewDoneToday ? 1 : 0) + (c.doneLessons?.length ?? 0), 0);
 }
 
-/** The full Today overview (courses due today + upcoming week + totalActive), fresh on server events. */
+/** The full Schedule/Today overview (courses due today + weekly Mon–Sun breakdown + totalActive), fresh on server events. */
 export function useTodayOverview(initial: TodayOverview | null = null): TodayOverview | null {
 	const pathname = usePathname();
 	const [overview, setOverview] = useState<TodayOverview | null>(initial);
 	const refresh = useCallback(async () => {
 		try {
-			const res = await fetch("/api/today", { cache: "no-store" });
+			const res = await fetch("/api/schedule", { cache: "no-store" });
 			const d = (await res.json()) as Partial<TodayOverview>;
 			const courses = d.courses ?? [];
 			setOverview({
@@ -79,6 +79,7 @@ export function useTodayOverview(initial: TodayOverview | null = null): TodayOve
 				upcoming: d.upcoming ?? [],
 				totalActive: d.totalActive ?? courses.length,
 				continue: d.continue ?? null,
+				...(d.week ? { week: d.week } : {}),
 			});
 		} catch {
 			setOverview((prev) => prev ?? { courses: [], upcoming: [], totalActive: 0 });
