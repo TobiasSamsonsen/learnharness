@@ -2,8 +2,8 @@
  * Tests for the Schedule rename + Mon–Sun weekly section:
  *   - Pure Mon–Sun calendar week & multi-day lesson projection (src/core/schedule.ts)
  *   - Server todayOverview().week aggregation (past completions, today parity, future FSRS + lessons, exams, archived exclusion)
- *   - GET /api/schedule, GET /api/today, and /today -> /schedule redirect
- *   - UI SSR rendering of ScheduleSection (sidebar) and SchedulePage (Today & This week tabs)
+ *   - GET /api/schedule, GET /api/today, and the /today and /schedule redirects
+ *   - the Schedule page (Today & This week tabs)
  */
 
 import assert from "node:assert/strict";
@@ -24,6 +24,7 @@ const { chatStore } = await import("../src/store/chats.ts");
 const { GET: scheduleGET } = await import("../app/api/schedule/route.ts");
 const { GET: todayGET } = await import("../app/api/today/route.ts");
 const TodayRedirectPage = (await import("../app/today/page.tsx")).default;
+const ScheduleRedirectPage = (await import("../app/schedule/page.tsx")).default;
 const { SchedulePage } = await import("../components/schedule-page.tsx");
 const { ServerEventsProvider } = await import("../components/server-events.tsx");
 import type { TodayOverview, ScheduleWeek } from "../src/core/contracts/course.ts";
@@ -243,15 +244,17 @@ describe("server todayOverview().week and API routes", () => {
 		assert.equal(todayBody.week?.days.length, 7);
 	});
 
-	it("app/today/page.tsx leads to the start screen", () => {
-		let thrown: unknown;
-		try {
-			TodayRedirectPage();
-		} catch (err) {
-			thrown = err;
-		}
-		assert.ok(thrown && typeof thrown === "object" && "digest" in thrown, "redirect throws Next NEXT_REDIRECT");
-		assert.match(String((thrown as { digest: unknown }).digest), /^NEXT_REDIRECT;[a-z]+;\/;/);
+	it("/today leads to the start screen and /schedule to its week", () => {
+		const target = (page: () => unknown) => {
+			try {
+				page();
+			} catch (err) {
+				return String((err as { digest?: unknown }).digest);
+			}
+			return "no redirect";
+		};
+		assert.match(target(TodayRedirectPage), /^NEXT_REDIRECT;[a-z]+;\/;/);
+		assert.match(target(ScheduleRedirectPage), /^NEXT_REDIRECT;[a-z]+;\/\?view=week;/);
 	});
 });
 
@@ -374,38 +377,46 @@ describe("SchedulePage UI rendering", () => {
 		week: sampleWeek,
 	};
 
-	it("renders Schedule header, segmented tabs, and Today tab without Coming up this week", () => {
+	it("opens on Today, under the name Schedule, with both tabs", () => {
 		const html = renderToStaticMarkup(wrap(<SchedulePage initial={sampleOverview} />));
-		assert.match(html, />Schedule</);
-		assert.match(html, /aria-selected="true"[^>]*data-testid="schedule-tab-today"/);
-		assert.match(html, /data-testid="schedule-tab-week"/);
+		assert.match(html, /<h1[^>]*>Schedule</);
+		assert.match(html, /aria-pressed="true"[^>]*data-testid="schedule-tab-today"/);
+		assert.match(html, /aria-pressed="false"[^>]*data-testid="schedule-tab-week"/);
 		assert.match(html, /data-testid="today-page"/);
-		assert.ok(!html.includes('data-testid="today-upcoming"'), "Coming up this week is replaced by the This week tab");
+		assert.ok(!html.includes('data-testid="schedule-week"'));
 	});
 
-	it("renders This week tab with 7-day strip, future day Get ahead, past completions, exam banner, and Courses this week", () => {
-		const futureHtml = renderToStaticMarkup(
-			wrap(<SchedulePage initial={sampleOverview} initialTab="week" initialSelectedDate="2026-12-23" />),
-		);
-		assert.match(futureHtml, /data-testid="schedule-week"/);
-		assert.match(futureHtml, /data-testid="week-strip"/);
-		assert.match(futureHtml, /data-testid="week-day-2026-12-21"/);
-		assert.match(futureHtml, /data-testid="week-day-2026-12-27"/);
-		assert.match(futureHtml, /2 reviews due/);
-		assert.match(futureHtml, /Integration/);
-		assert.match(futureHtml, /data-testid="week-day-ahead-c1-sk_2"[\s\S]*Get ahead/);
-		assert.match(futureHtml, /data-testid="week-courses"[\s\S]*Courses this week/);
-		assert.match(futureHtml, /data-testid="week-ahead-c1"[\s\S]*Get ahead:[\s\S]*Chain rule/);
+	it("This week shows the seven days, the picked day's rows and one card per course", () => {
+		const week = (date?: string) => renderToStaticMarkup(wrap(<SchedulePage initial={sampleOverview} view="week" initialDate={date} />));
+		const future = week("2026-12-23");
+		assert.match(future, /data-testid="week-summary"[\s\S]*5 reviews due, 2 lessons planned, 3 done, 1 exam/);
+		assert.equal(future.match(/data-testid="week-day-2026-12-\d\d"/g)?.length, 7);
+		assert.match(future, /2 reviews due/);
+		assert.match(future, /data-testid="week-day-ahead-c1-sk_2"[\s\S]*Integration[\s\S]*Get ahead · Calc/);
+		assert.match(future, /data-testid="week-course-c1"[\s\S]*On track[\s\S]*4 of 10 skills known[\s\S]*Exam 24 Dec 2026[\s\S]*Pace: 2 lessons a day/);
+		assert.match(future, /data-testid="week-ahead-c1"[\s\S]*Get ahead[\s\S]*Chain rule/);
 
-		const pastHtml = renderToStaticMarkup(
-			wrap(<SchedulePage initial={sampleOverview} initialTab="week" initialSelectedDate="2026-12-21" />),
-		);
-		assert.match(pastHtml, /2 reviews completed/);
-		assert.match(pastHtml, /Limits/);
+		const today = week();
+		assert.match(today, /data-testid="schedule-tab-today"[^>]*>Today<span[^>]*>2</, "a course's reviews count as one thing to do");
+		assert.match(today, /data-testid="schedule-tab-week"[^>]*>This week<span[^>]*>4</, "counted the same way over the week");
+		assert.match(today, /aria-pressed="true"[^>]*data-testid="week-day-2026-12-22"/, "opens on today");
+		assert.match(today, /data-testid="week-day-review"[\s\S]*Review 3 skills/);
+		assert.match(today, /data-testid="week-day-learn"[\s\S]*Chain rule/);
 
-		const examHtml = renderToStaticMarkup(
-			wrap(<SchedulePage initial={sampleOverview} initialTab="week" initialSelectedDate="2026-12-24" />),
-		);
-		assert.match(examHtml, /data-testid="week-day-exams"[\s\S]*Exam: Calc/);
+		const past = week("2026-12-21");
+		assert.match(past, /2 skills reviewed/);
+		assert.match(past, /Limits/);
+		assert.match(week("2026-12-24"), /data-testid="week-day-exam"[\s\S]*Calc exam/);
+		assert.match(week("2026-12-25"), /Nothing planned for this day\./);
+	});
+
+	it("no text of the week is smaller than 12 px (H3)", () => {
+		const html = renderToStaticMarkup(wrap(<SchedulePage initial={sampleOverview} view="week" />));
+		assert.doesNotMatch(html.slice(html.indexOf('data-testid="schedule-week"')), /text-\[(?:\d|1[01])(?:\.\d+)?px\]/);
+	});
+
+	it("without a course both tabs offer to make the first one", () => {
+		const none: TodayOverview = { courses: [], upcoming: [], totalActive: 0, week: { ...sampleWeek, days: sampleWeek.days.map((d) => ({ ...d, courses: [], exams: [], reviewsDue: 0, reviewsDone: 0, lessonsPlanned: 0, lessonsDone: 0 })), courses: [] } };
+		for (const view of ["today", "week"] as const) assert.match(renderToStaticMarkup(wrap(<SchedulePage initial={none} view={view} />)), /data-testid="today-first-course"/);
 	});
 });

@@ -618,7 +618,7 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 					<>
 						{matched!.length === 0 && (
 							<div className="px-2 py-4 text-xs text-muted-foreground">
-								{query.trim() ? "No sessions match." : "No sessions yet. Ask something on Today to start one."}
+								{query.trim() ? "No sessions match." : "No sessions yet. Ask something on Schedule to start one."}
 							</div>
 						)}
 						{shown.map((c, i) => {

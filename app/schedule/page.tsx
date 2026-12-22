@@ -1,9 +1,6 @@
-import { SchedulePage } from "@/components/schedule-page";
-import { todayOverview } from "@/src/server";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-/** The Schedule page: Today's plan and the Mon–Sun weekly overview. */
+/** The week is a tab of the start screen (components/schedule-page.tsx); this address opens it. */
 export default function ScheduleRoute() {
-	return <SchedulePage initial={todayOverview()} />;
+	redirect("/?view=week");
 }

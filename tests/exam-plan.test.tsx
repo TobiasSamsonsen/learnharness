@@ -533,7 +533,8 @@ describe("exam readiness", () => {
 const { renderToStaticMarkup } = await import("react-dom/server");
 const examUi = await import("../components/exam-plan.tsx");
 const todayUi = await import("../components/today-section.tsx");
-const todayPage = await import("../components/today-page.tsx");
+const dayRows = await import("../components/day-rows.tsx");
+const todayPage = await import("../components/schedule-page.tsx");
 
 describe("the exam plan on the page", () => {
 	const names = new Map([["sk_a", "Taylor series"], ["sk_b", "Row reduction"]]);
@@ -753,11 +754,11 @@ describe("the sidebar's Today lines", () => {
 	});
 
 	it("the Today page says the days to each course's exam", () => {
-		assert.equal(todayPage.examDaysLine(15), "15 days to the exam");
-		assert.equal(todayPage.examDaysLine(1), "1 day to the exam");
-		assert.equal(todayPage.examDaysLine(0), "exam today");
-		assert.equal(todayPage.examDaysLine(-3), "exam passed");
-		assert.equal(todayPage.examDaysLine(undefined), null);
+		assert.equal(dayRows.examDaysLine(15), "15 days to the exam");
+		assert.equal(dayRows.examDaysLine(1), "1 day to the exam");
+		assert.equal(dayRows.examDaysLine(0), "exam today");
+		assert.equal(dayRows.examDaysLine(-3), "exam passed");
+		assert.equal(dayRows.examDaysLine(undefined), null);
 	});
 });
 
@@ -944,7 +945,7 @@ describe("completed today items stay struck through instead of being replaced", 
 		assert.equal(entry.reviewDoneToday, true);
 	});
 
-	it("renders unfinished items above struck-through completed items with checkmarks on TodayPage and ExamPlanSection", () => {
+	it("renders unfinished items above struck-through completed items with checkmarks on the Today tab and ExamPlanSection", () => {
 		const router = { push() {}, replace() {}, back() {}, forward() {}, refresh() {}, prefetch: async () => {} } as never;
 		const noopConnect = () => ({ close() {} }) as never;
 		const wrap = (children: unknown) => (
@@ -964,7 +965,7 @@ describe("completed today items stay struck through instead of being replaced", 
 				doneLessons: [{ skillId: "sk_1", name: "Product rule", weight: 1 }],
 			},
 		];
-		const html = renderToStaticMarkup(wrap(<todayPage.TodayPage initial={{ courses: todayCourses, upcoming: [], totalActive: 1 }} />));
+		const html = renderToStaticMarkup(wrap(<todayPage.SchedulePage initial={{ courses: todayCourses, upcoming: [], totalActive: 1 }} />));
 		assert.match(html, /data-testid="today-learn"[\s\S]*Chain rule/);
 		assert.match(html, /data-testid="today-review-done"[\s\S]*line-through[^>]*>Review</);
 		assert.match(html, /data-testid="today-learn-done"[\s\S]*line-through[\s\S]*?Product rule/);
@@ -985,7 +986,7 @@ describe("completed today items stay struck through instead of being replaced", 
 		];
 		assert.equal(todayUi.todayItemCount(allDoneCourses), 0);
 		assert.equal(todayUi.todayDoneCount(allDoneCourses), 2);
-		const allDoneHtml = renderToStaticMarkup(wrap(<todayPage.TodayPage initial={{ courses: allDoneCourses, upcoming: [], totalActive: 1 }} />));
+		const allDoneHtml = renderToStaticMarkup(wrap(<todayPage.SchedulePage initial={{ courses: allDoneCourses, upcoming: [], totalActive: 1 }} />));
 		assert.ok(!allDoneHtml.includes('data-testid="today-empty"'), "does not show empty state when items were completed today");
 		assert.match(allDoneHtml, /data-testid="today-learn-done"/);
 

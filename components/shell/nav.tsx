@@ -29,7 +29,7 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
-	{ href: "/", label: "Today", icon: CalendarCheckIcon },
+	{ href: "/", label: "Schedule", icon: CalendarCheckIcon },
 	{ href: "/courses", label: "Courses", icon: BookOpenIcon, owns: (p) => p.startsWith("/course/") },
 	{ href: "/sessions", label: "Sessions", icon: MessageSquareIcon, owns: (p) => p.startsWith("/chat/") },
 	{ href: "/graph", label: "Graph", icon: WaypointsIcon },
@@ -53,7 +53,7 @@ function NavLink({ item, from, active, badge, className, pill }: { item: NavItem
 	return (
 		<Link
 			href={item.href}
-			// Back leads to Today, then out of the app: moving between places does not pile up history (C5)
+			// Back leads to Schedule, then out of the app: moving between places does not pile up history (C5)
 			replace={from !== "/"}
 			aria-current={active ? "page" : undefined}
 			data-testid={`nav-${item.label.toLowerCase()}`}
