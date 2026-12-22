@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Clipboa
 import type { ViewReaderRef } from "./session-view-readers";
 import { CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, PenLineIcon, TabletIcon, XIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
+import { appStands, growPage } from "@/components/motion/page-turn";
 import { RichLine } from "@/components/rich-text";
 import { ClarifyWording } from "@/components/clarify-wording";
 import { Button } from "@/components/ui/button";
@@ -160,11 +161,13 @@ export function PracticeDock({
 	const custom = useRef(customInput); custom.current = customInput;
 	const thinking = customInput ? customInput.thinking : nativeThinking;
 	const setThinking = (value: string) => { if (custom.current) custom.current.onThinkingChange(value); else { setNativeThinking(value); writeWorkDraft(problemCallId, value); } };
-	const [sketching, setSketchingState] = useState(false);
+	// Coming from another page, a waiting problem's page is there at once: the card that was pressed grows into it.
+	const [sketching, setSketchingState] = useState(() => appStands() && !customInput && expanded && !input.code?.trim());
 	const onPageRef = useRef(onPage); onPageRef.current = onPage;
 	const setSketching = (open: boolean) => {
-		setSketchingState(open);
-		if (open !== sketching) onPageRef.current?.(open);
+		if (open === sketching) return;
+		void growPage(open, () => setSketchingState(open));
+		onPageRef.current?.(open);
 	};
 	// THE PROBLEM PAGE opens by itself (owner, 2026-12-22, D12): every problem is worked on a page of its own, whatever its
 	// length. Closed by the learner, it stays closed for that problem; the dock's button opens it again.
@@ -172,7 +175,7 @@ export function PracticeDock({
 	const closedFor = useRef<string | null>(null);
 	useEffect(() => {
 		if (customInput || !expanded || input.code?.trim() || closedFor.current === problemCallId) return;
-		setSketchingState(true);
+		if (!sketching) void growPage(true, () => setSketchingState(true));
 		onPageRef.current?.(true);
 	}, [problemCallId, expanded, customInput, input.code]);
 	const closePage = () => {

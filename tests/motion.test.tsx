@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { Leave } from "../components/motion/leave.tsx";
-import { arrivePage, goBack, leavePage, notePress, turnOf } from "../components/motion/page-turn.ts";
+import { arrivePage, goBack, grow, leavePage, notePress, turnOf } from "../components/motion/page-turn.ts";
 import { growOrigin } from "../components/ui/grow-origin.ts";
 
 // docs/motion-plan.md: what comes in also goes out, and what is leaving is out of the way at once.
@@ -140,6 +140,28 @@ describe("from page to page", () => {
 		} finally {
 			Object.assign(g, old);
 		}
+	});
+	it("grows one thing into another on the same page, and only makes the change where nothing can move", async () => {
+		const small = document.createElement("i"), large = document.createElement("b");
+		small.textContent = "small"; large.textContent = "large";
+		host.append(small, large);
+		for (const el of [small, large]) rect(el, 100);
+		const log: unknown[] = [];
+		await grow("in", "part", small, () => large, () => { log.push("made", named()); });
+		assert.deepEqual(log, ["made", []]);
+		Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+		let finish = () => {};
+		Object.assign(document, { startViewTransition: (cb: () => void) => { log.push(named()); cb(); return { finished: new Promise<void>((r) => { finish = r; }), ready: Promise.resolve(), updateCallbackDone: Promise.resolve() }; } });
+		log.length = 0;
+		await grow("in", "part", small, () => large, () => { log.push(named()); });
+		assert.deepEqual(log, [["small"], []]);
+		assert.deepEqual(named(), ["large"]);
+		assert.equal(document.documentElement.dataset.grow, "part");
+		finish();
+		await new Promise((r) => setTimeout(r, 0));
+		assert.deepEqual(named(), []);
+		assert.equal(document.documentElement.dataset.turn, undefined);
+		delete (document as unknown as Record<string, unknown>).startViewTransition;
 	});
 	it("names nothing between the main places", () => {
 		list();

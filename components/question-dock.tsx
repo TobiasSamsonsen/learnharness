@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import type { ViewReaderRef, NativeQuestionViewState } from "./session-view-readers";
 import { ArrowDownIcon, CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlayIcon, TabletIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { growPage } from "@/components/motion/page-turn";
 import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
 import { useCamera } from "@/components/use-camera";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
@@ -541,7 +542,8 @@ function QuestionDockForm({
 	// unmounts between questions, so each question starts unset (a recovered
 	// unconfirmed submission restores what was chosen).
 	const [confIdx, setConfIdx] = useState<number | null>(initialDraft?.confidenceIndex ?? null);
-	const [sketching, setSketching] = useState(false);
+	const [sketching, setSketchingState] = useState(false);
+	const setSketching = (open: boolean): Promise<void> => open === sketching ? Promise.resolve() : growPage(open, () => setSketchingState(open));
 	// A question answered in the learner's own words opens on the page on a tablet (owner, 2026-12-22, D12), once it is shown:
 	// never over the text a check still waits behind. Closed by the learner, it stays closed.
 	const device = useDeviceLayout();
@@ -550,7 +552,7 @@ function QuestionDockForm({
 	useEffect(() => {
 		if (autoOpened.current || device !== "tablet" || !pageOffered || qd.code || !sketchAvailable || !active) return;
 		autoOpened.current = true;
-		setSketching(true);
+		void setSketching(true);
 	}, [device, pageOffered, qd.code, sketchAvailable, active]);
 	// A photo of the work (M17): the same read-first sketch answer, as one raster page; sent through the sketch path below
 	const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
@@ -564,7 +566,7 @@ function QuestionDockForm({
 	});
 	// A switch to a text-only model closes an open sketch (its ink stays).
 	useEffect(() => {
-		if (!sketchAvailable) setSketching(false);
+		if (!sketchAvailable) setSketchingState(false);
 	}, [sketchAvailable]);
 	const selectMode: SelectMode = qd.mode === "multi-select" ? "multi-select" : "single-select";
 
@@ -612,7 +614,7 @@ function QuestionDockForm({
 	useEffect(() => {
 		if (!sketchAvailable || !isCompanionTablet()) return;
 		const open = () => {
-			if (sketchRequested(toolCallId)) setSketching(true);
+			if (sketchRequested(toolCallId)) void setSketching(true);
 		};
 		open();
 		return subscribeSketchOpen(open);
@@ -816,7 +818,7 @@ function QuestionDockForm({
 	 * button. */
 	const submitSketch = async (sketch: SketchPayload, pressedIdx?: number, dontKnow?: boolean, onAccepted?: () => void, sliderValue?: number): Promise<boolean> => {
 		if (compactionRunning) return false;
-		setSketching(false);
+		await setSketching(false);
 		if (isDictationActive()) await finishDictation();
 		// The dock's own gate (the view disables Submit with the same one). The sketch page asks for the confidence itself
 		// (its Submit expands into the confidence buttons), so a press there counts like one in the dock.
@@ -832,7 +834,7 @@ function QuestionDockForm({
 	const sendWork = async (mark: SureMark, sketch?: SketchPayload, onAccepted?: () => void): Promise<boolean> => {
 		const level = mark.confidence === undefined ? undefined : (CONFIDENCE_STOPS as readonly number[]).indexOf(mark.confidence);
 		if (sketch) return submitSketch(sketch, level, mark.dontKnow, onAccepted);
-		setSketching(false);
+		await setSketching(false);
 		await pageGone();
 		submitWith(mark.dontKnow ? { dontKnow: true } : level !== undefined ? { confIdx: level } : undefined);
 		return true;
@@ -1569,7 +1571,7 @@ function QuestionDockForm({
 								variant="secondary"
 								data-testid="question-open-sketch"
 								aria-label="Open in sketch"
-								onClick={() => setSketching(true)}
+								onClick={() => void setSketching(true)}
 								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
 							>
 								<PenLineIcon className="size-4" />
@@ -1648,9 +1650,9 @@ function QuestionDockForm({
 					lessonText={typeof (input as { lead?: unknown }).lead === "string" ? (input as { lead: string }).lead : undefined}
 					inkKey={toolCallId}
 					hint={hintsOffered ? hintCtl : undefined}
-					onSteer={steerOffered ? () => { setSketching(false); setSteerOpen(true); } : undefined}
+					onSteer={steerOffered ? () => { void setSketching(false); setSteerOpen(true); } : undefined}
 					onSubmit={(sketch, confidenceIndex, onAccepted) => submitSketch(sketch, confidenceIndex, undefined, onAccepted)}
-					onClose={() => setSketching(false)}
+					onClose={() => void setSketching(false)}
 					onCancelDictation={onEscape}
 					disabled={compactionRunning}
 					blocked={qd.mode === "text" ? undefined : sketchBlocked}

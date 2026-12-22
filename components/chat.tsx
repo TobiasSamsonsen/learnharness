@@ -138,6 +138,7 @@ import { SketchDisputeLine, type SketchReadings } from "@/components/artifacts/r
 import { buildSketchReadings } from "@/components/sketch-readings";
 import { carryInkToReask } from "@/components/sketch/reask-carry";
 import { useModelCatalog } from "@/components/model-picker";
+import { Leave } from "@/components/motion/leave";
 import { lessMotion } from "@/components/motion/less-motion";
 import { CHIP_LABEL, PhaseChip, PhaseDivider } from "@/components/phase-divider";
 import { MenuShell } from "@/components/menu-shell";
@@ -2525,19 +2526,23 @@ export function Chat({
 		    the transcript reserves its height. data-session-surface scopes the
 		    session's reading rules (keep inline code/math whole when they fit, globals.css). */}
 		<div ref={pageFrameRef} data-page-frame="" data-session-surface="" className="relative flex h-full min-w-0">
-			{solved && (
-				<SolutionScreen
-					chatId={chatId}
-					part={solved.part}
-					statement={solved.statement}
-					work={solved.work}
-					busy={busy}
-					continueLabel={nextReady || busy ? "Next problem" : "Continue"}
-					onContinue={() => { setPageProblem(null); if (nextReady) void send({ type: "next" }); }}
-					onClose={() => setPageProblem(null)}
-				/>
-			)}
-			{endingOpen && <EndingPage chatId={chatId} onClose={() => setEnding("seen")} />}
+			<Leave>
+				{solved && (
+					<div data-motion="up" className="absolute inset-0 z-30">
+						<SolutionScreen
+							chatId={chatId}
+							part={solved.part}
+							statement={solved.statement}
+							work={solved.work}
+							busy={busy}
+							continueLabel={nextReady || busy ? "Next problem" : "Continue"}
+							onContinue={() => { setPageProblem(null); if (nextReady) void send({ type: "next" }); }}
+							onClose={() => setPageProblem(null)}
+						/>
+					</div>
+				)}
+			</Leave>
+			<EndingPage chatId={chatId} open={endingOpen} onClose={() => setEnding("seen")} />
 			<div className="flex min-w-0 flex-1 flex-col">
 				{/* The top bar is its own block (owner, top-fade round 4): in flow
 				    above the scroller on the plain page background — no gradient. Its
@@ -3872,7 +3877,7 @@ export function DockOverlay({
 							claim={revealPending}
 						/>
 					)}
-					<div ref={shellRef} data-attachment-composer="" className="pointer-events-auto overflow-hidden rounded-2xl border bg-card shadow-lg">
+					<div ref={shellRef} data-attachment-composer="" data-dock-box="" className="pointer-events-auto overflow-hidden rounded-2xl border bg-card shadow-lg">
 						{(held || pending || practice) && <DockHandle expanded={expanded} onCollapse={collapseByUser} onExpand={pending ? expandAndReveal : expandPractice} />}
 						{preparationStatus}
 						{/* Include descendant margins (notably practice thinking's

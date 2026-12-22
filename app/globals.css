@@ -850,7 +850,7 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 @keyframes lh-rail-out { to { transform: translateX(-100%); } }
 @keyframes lh-bar-in { from { transform: translateY(100%); } }
 @keyframes lh-bar-out { to { transform: translateY(100%); } }
-@keyframes lh-card-to-page { from { border-radius: 24px; background: var(--color-container-low); } to { border-radius: 0; background: var(--color-background); } }
+@keyframes lh-card-to-page { from { border-radius: 24px; background: var(--color-container-low); } 70% { background: var(--color-background); } to { border-radius: 0; background: transparent; } }
 @keyframes lh-page-to-card { from { border-radius: 0; background: var(--color-background); } to { border-radius: 24px; background: var(--color-container-low); } }
 ::view-transition { pointer-events: none; }
 ::view-transition-old(root) { display: none; }
@@ -859,7 +859,7 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 ::view-transition-old(.lh-page), ::view-transition-new(.lh-page) { animation: none; }
 html[data-turn="across"]::view-transition-old(.lh-page) { animation: lh-fade-out 90ms linear both; }
 html[data-turn="across"]::view-transition-new(.lh-page) { animation: lh-fade-in 210ms linear 90ms both, lh-through-in 320ms var(--lh-enter) 90ms both; }
-html[data-turn="in"]::view-transition-old(.lh-page) { animation: lh-fade-out var(--lh-enter-ms) linear both; }
+html[data-turn="in"]::view-transition-old(.lh-page) { animation: lh-fade-out 240ms linear both; }
 html[data-turn="out"]::view-transition-new(.lh-page) { animation: lh-fade-in 210ms linear 90ms both; }
 html[data-card][data-turn="out"]::view-transition-new(.lh-page) { animation: lh-fade-in var(--lh-exit-ms) linear both; }
 ::view-transition-old(.lh-rail) { animation: lh-rail-out var(--lh-exit-ms) var(--lh-exit) both; }
@@ -880,6 +880,15 @@ html[data-turn="out"]::view-transition-group(lh-open) { animation-duration: var(
 html[data-card][data-turn="out"]::view-transition-image-pair(lh-open) { animation: lh-page-to-card var(--lh-move-ms) var(--lh-move) both; }
 html[data-turn="out"]::view-transition-old(lh-open) { animation: lh-fade-out 120ms linear both; }
 html[data-turn="out"]::view-transition-new(lh-open) { animation: lh-fade-in 150ms linear 100ms both; }
+/* a problem's page covers its session, which is not in the picture then */
+::view-transition-group(lh-under) { display: none; }
+/* One thing becomes another on the same page (page-turn.ts, grow). Under a page that opens, what was there stays: the pen
+   layer of the Android app takes its place at once, and would show around the growing box. */
+html[data-grow="page"][data-turn="in"]::view-transition-old(root) { display: block; animation: none; }
+html[data-grow="page"][data-turn="in"]::view-transition-new(root) { display: none; }
+html[data-grow="part"]::view-transition-image-pair(lh-open) { border-radius: 24px; background: var(--color-container); animation: none; }
+[data-lh-dialog][data-grown] { animation: none; }
+[data-lh-ghost] [data-grown] { visibility: hidden; }
 /* without a card it slides forward, and back */
 html[data-turn="in"]::view-transition-new(lh-open):only-child { animation: lh-forward-in var(--lh-enter-ms) var(--lh-enter) both; }
 html[data-turn="out"]::view-transition-old(lh-open):only-child { animation: lh-back-out var(--lh-exit-ms) var(--lh-exit) both; }

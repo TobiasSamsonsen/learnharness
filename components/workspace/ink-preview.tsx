@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Maximize2Icon, XIcon } from "lucide-react";
 import { HostDialog } from "@/components/host-dialog";
+import { grow } from "@/components/motion/page-turn";
 import { displayInk, SHEET_COLOR, type SheetTone } from "@/components/sketch/sketch-sheet";
 import { cn } from "@/lib/utils";
 import { boundsOf, sketchStrokePath, type SketchStroke } from "@/src/core";
@@ -43,13 +44,18 @@ export function InkPicture({ strokes, sent = [], tone, small = false, className 
 
 export function InkPreview({ strokes, sent, tone, row = false }: { strokes: readonly SketchStroke[]; sent?: readonly SketchStroke[]; tone: SheetTone; /** A row above Check (a phone's width) instead of a card. */ row?: boolean }) {
 	const [large, setLarge] = useState(false);
+	const button = useRef<HTMLButtonElement>(null);
+	const frame = useRef<HTMLDivElement>(null);
+	const open = () => void grow("in", "part", button.current, () => frame.current, () => setLarge(true));
+	const close = () => void grow("out", "part", frame.current, () => button.current, () => setLarge(false));
 	return (
 		<>
 			<button
+				ref={button}
 				type="button"
 				data-testid="ink-preview"
 				aria-label="Show the drawing large"
-				onClick={() => setLarge(true)}
+				onClick={open}
 				className={cn(
 					"lh-press lh-card-enter pointer-events-auto overflow-hidden bg-container text-left",
 					row ? "flex w-full items-center gap-3 rounded-2xl p-1.5 pr-4" : "w-72 shrink-0 self-end rounded-[24px] p-1.5 shadow-2xl",
@@ -64,14 +70,14 @@ export function InkPreview({ strokes, sent, tone, row = false }: { strokes: read
 			{large && (
 				<HostDialog
 					open
-					onClose={() => { setLarge(false); return "closed"; }}
+					onClose={() => { close(); return "closed"; }}
 					aria-label="Drawing from the tablet"
-					frame={<div data-testid="ink-preview-large" className="flex h-[min(52rem,calc(100dvh-2rem))] w-[min(76rem,calc(100vw-2rem))] flex-col p-2" />}
+					frame={<div ref={frame} data-grown="" data-testid="ink-preview-large" className="flex h-[min(52rem,calc(100dvh-2rem))] w-[min(76rem,calc(100vw-2rem))] flex-col p-2" />}
 					backdropProps={{ className: "fixed inset-0 z-50 flex items-center justify-center bg-background/80" }}
 				>
 					<div className="flex items-center justify-between gap-3 py-1 pr-1 pl-4">
 						<h2 className="text-lg font-semibold">From your tablet</h2>
-						<button type="button" aria-label="Close" onClick={() => setLarge(false)} className="m3-icon-button m3-target lh-press inline-flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"><XIcon className="size-5" /></button>
+						<button type="button" aria-label="Close" onClick={close} className="m3-icon-button m3-target lh-press inline-flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"><XIcon className="size-5" /></button>
 					</div>
 					<InkPicture strokes={strokes} sent={sent} tone={tone} className="min-h-0 w-full flex-1 rounded-[22px]" />
 				</HostDialog>

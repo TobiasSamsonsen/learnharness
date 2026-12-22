@@ -4,6 +4,7 @@ import { ArrowRightIcon, CheckIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useInteractionLayer } from "@/components/interaction-layers";
+import { Leave } from "@/components/motion/leave";
 import { RichText } from "@/components/rich-text";
 import { useNotifyHub } from "@/components/server-events";
 import { Button } from "@/components/ui/button";
@@ -199,10 +200,16 @@ export function SessionResultCard({ chatId }: { chatId: string }) {
 }
 
 /** The page. "Look back" closes it; the conversation, with the card, is behind it. */
-export function EndingPage({ chatId, onClose }: { chatId: string; onClose: () => void }) {
-	const result = useSessionResult(chatId);
+export function EndingPage({ chatId, open, onClose }: { chatId: string; open: boolean; onClose: () => void }) {
+	const result = useSessionResult(chatId, open);
 	const actions = useEndingActions(result);
-	return result?.finished ? <EndingPageView result={result} now={Date.now()} {...actions} onClose={onClose} /> : null;
+	return (
+		<Leave>
+			{open && result?.finished && (
+				<div data-motion="up" className="absolute inset-0 z-30"><EndingPageView result={result} now={Date.now()} {...actions} onClose={onClose} /></div>
+			)}
+		</Leave>
+	);
 }
 
 export function EndingPageView({ result, now, busy = false, onNext, onPractice, toCourse, onClose }: EndingViewProps & { onClose: () => void }) {

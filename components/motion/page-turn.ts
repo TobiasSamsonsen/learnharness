@@ -5,6 +5,7 @@
  * shortcut, or Back, which does not say which way it goes. That is why the way is read from the two addresses.
  */
 
+import { flushSync } from "react-dom";
 import { lessMotion } from "./less-motion.ts";
 
 export type Turn = "in" | "out" | "across";
@@ -42,9 +43,9 @@ function onScreen(el: HTMLElement): boolean {
 	return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth;
 }
 
-function name(el: HTMLElement | null | undefined): void {
+function name(el: HTMLElement | null | undefined, as = NAME): void {
 	if (!el) return;
-	el.style.setProperty("view-transition-name", NAME);
+	el.style.setProperty("view-transition-name", as);
 	named.push(el);
 }
 
@@ -64,17 +65,32 @@ function clear(): void {
 	unname();
 	delete document.documentElement.dataset.turn;
 	delete document.documentElement.dataset.card;
+	delete document.documentElement.dataset.grow;
 }
 
 const page = () => document.querySelector<HTMLElement>("[data-page]");
 
+/** The page grows from the card, or goes back into it. A waiting problem stands over its session on a page of its own: then
+ *  that is what grows, and the session under it is kept out of the picture. */
+function namePage(): void {
+	const problem = document.querySelector<HTMLElement>('[data-testid="sketch-view"]');
+	if (problem) name(page(), "lh-under");
+	name(problem ?? page());
+}
+
+let stands = false;
+/** The app has been on screen before: what shows now is not its first picture, so it may already know this device. */
+export const appStands = () => stands;
+export const noteAppStands = () => { stands = true; };
+
 export function leavePage(from: string, to: string): void {
 	clear();
+	growing = null;
 	const turn = turnOf(from, to);
 	document.documentElement.dataset.turn = turn;
 	const card = pressed;
 	pressed = null;
-	if (turn === "out") name(page());
+	if (turn === "out") namePage();
 	if (turn !== "in") return;
 	openedFrom.delete(to);
 	if (!card?.isConnected || !onScreen(card)) return;
@@ -85,13 +101,56 @@ export function leavePage(from: string, to: string): void {
 export function arrivePage(from: string, to: string): void {
 	const turn = turnOf(from, to);
 	unname();
-	if (turn === "in") name(page());
+	if (turn === "in") namePage();
 	if (turn === "out") {
 		const cards = [...(page()?.querySelectorAll<HTMLElement>("[data-opens]") ?? [])].filter(onScreen);
 		const key = openedFrom.get(from);
 		nameCard(cards.find((el) => el.dataset.opens === key) ?? cards.find((el) => el.dataset.opens === from));
 	}
 	timer = setTimeout(clear, DONE_MS);
+}
+
+const seen = (selector: string) => document.querySelector<HTMLElement>(selector);
+
+/** Between the box with the question and the page it is worked on. */
+export function growPage(open: boolean, update: () => void): Promise<void> {
+	const box = () => seen("[data-dock-box]"), sheet = () => seen('[data-testid="sketch-view"]');
+	return open ? grow("in", "page", box(), sheet, update) : grow("out", "page", sheet(), box, update);
+}
+
+/** Counts as one movement until the next begins. */
+let growing: object | null = null;
+
+/**
+ * One thing becomes another without leaving the page (K3, K12): the problem box its page, a small drawing the large one.
+ * `update` makes the change; the promise says that it is made. `kind`: "page" covers everything, "part" stands over what is
+ * there. Where nothing can move, only the change happens.
+ */
+export function grow(way: "in" | "out", kind: "page" | "part", from: HTMLElement | null | undefined, to: () => HTMLElement | null | undefined, update: () => void): Promise<void> {
+	const root = document.documentElement;
+	const pageTurns = root.dataset.turn !== undefined && !growing;
+	if (!from?.isConnected || !onScreen(from) || pageTurns || lessMotion() || !("startViewTransition" in document) || document.visibilityState !== "visible") {
+		update();
+		return Promise.resolve();
+	}
+	clear();
+	const mine = growing = {};
+	root.dataset.turn = way;
+	root.dataset.grow = kind;
+	nameCard(from);
+	const moving = document.startViewTransition(() => {
+		unname();
+		flushSync(update);
+		name(to());
+	});
+	const done = () => {
+		if (growing !== mine) return;
+		growing = null;
+		clear();
+	};
+	moving.finished.then(done, done);
+	moving.ready.catch(() => {}); // another movement took over
+	return moving.updateCallbackDone;
 }
 
 let replaying = false;

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import { arrivePage, goBack, leavePage, notePress } from "./page-turn.ts";
+import { arrivePage, goBack, leavePage, noteAppStands, notePress } from "./page-turn.ts";
 
 interface ViewTransitionProps { enter?: string; exit?: string; default?: string; children: React.ReactNode }
 
@@ -47,6 +47,7 @@ export function PageTurns() {
 		window.addEventListener("popstate", onBack, true);
 		return () => window.removeEventListener("popstate", onBack, true);
 	}, []);
+	React.useEffect(noteAppStands, []);
 	React.useEffect(() => {
 		const onClick = (e: MouseEvent) => notePress(e.target);
 		document.addEventListener("click", onClick, true);
