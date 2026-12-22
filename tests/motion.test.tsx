@@ -1,4 +1,4 @@
-import React, { act } from "react";
+import React, { act, useLayoutEffect, useRef } from "react";
 (globalThis as { React?: typeof React }).React = React;
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { Leave } from "../components/motion/leave.tsx";
 import { arrivePage, goBack, grow, leavePage, notePress, turnOf } from "../components/motion/page-turn.ts";
+import { useSlidingMark } from "../components/motion/slide.ts";
 import { growOrigin } from "../components/ui/grow-origin.ts";
 
 // docs/motion-plan.md: what comes in also goes out, and what is leaving is out of the way at once.
@@ -66,6 +67,17 @@ describe("a panel that goes away", () => {
 		assert.equal(panel()!.hasAttribute("data-still"), false);
 		assert.ok(panel()!.hasAttribute("data-leaving"));
 	});
+	it("hands its element over in time to be measured, also the first time it opens", async () => {
+		const seen: Array<string | undefined> = [];
+		function Panel({ open }: { open: boolean }) {
+			const ref = useRef<HTMLElement>(null);
+			useLayoutEffect(() => { if (open) seen.push(ref.current?.tagName); }, [open]);
+			return <Leave>{open && <aside ref={ref} data-motion="grow" />}</Leave>;
+		}
+		await act(async () => root.render(<Panel open={false} />));
+		await act(async () => root.render(<Panel open />));
+		assert.deepEqual(seen, ["ASIDE"]);
+	});
 	it("is gone at once where nothing animates", async () => {
 		animates(false);
 		await show(true);
@@ -90,7 +102,7 @@ describe("from page to page", () => {
 		for (const el of host.querySelectorAll("[data-opens]")) rect(el, top);
 	};
 	const session = () => { host.innerHTML = '<div data-page="session"></div>'; };
-	const named = () => [...host.querySelectorAll<HTMLElement>("*")].filter((el) => el.style.getPropertyValue("view-transition-name") === "lh-open").map((el) => el.textContent || el.dataset.page);
+	const named = () => [...host.querySelectorAll<HTMLElement>("*")].filter((el) => el.style.getPropertyValue("view-transition-name") === "lh-open").map((el) => el.textContent || el.dataset.page || "");
 	Object.assign(dom.window, { innerHeight: 800, innerWidth: 400 });
 
 	it("grows the page from the pressed card, and shrinks it into the same card on the way back", () => {
@@ -146,13 +158,15 @@ describe("from page to page", () => {
 		small.textContent = "small"; large.textContent = "large";
 		host.append(small, large);
 		for (const el of [small, large]) rect(el, 100);
-		const log: unknown[] = [];
-		await grow("in", "part", small, () => large, () => { log.push("made", named()); });
-		assert.deepEqual(log, ["made", []]);
+		delete document.documentElement.dataset.turn; // the page turn of the test before
+		let made = 0;
+		await grow("in", "part", small, () => large, () => { made++; });
+		assert.equal(made, 1);
+		assert.deepEqual(named(), []);
+		const log: string[][] = [];
 		Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
 		let finish = () => {};
 		Object.assign(document, { startViewTransition: (cb: () => void) => { log.push(named()); cb(); return { finished: new Promise<void>((r) => { finish = r; }), ready: Promise.resolve(), updateCallbackDone: Promise.resolve() }; } });
-		log.length = 0;
 		await grow("in", "part", small, () => large, () => { log.push(named()); });
 		assert.deepEqual(log, [["small"], []]);
 		assert.deepEqual(named(), ["large"]);
@@ -169,6 +183,35 @@ describe("from page to page", () => {
 		assert.equal(document.documentElement.dataset.turn, "across");
 		arrivePage("/", "/courses");
 		assert.deepEqual(named(), []);
+	});
+});
+
+describe("the shape behind the chosen one", () => {
+	it("moves there from the one chosen before, and stays still otherwise", async () => {
+		const moves: Array<Record<string, string>[]> = [];
+		const proto = dom.window.HTMLElement.prototype as unknown as Record<string, unknown>;
+		const rectBefore = proto.getBoundingClientRect;
+		proto.animate = (frames: Record<string, string>[]) => { moves.push(frames); };
+		proto.getBoundingClientRect = function (this: HTMLElement) {
+			const left = Number(this.dataset.left ?? 0);
+			return { left, top: 0, width: 80, height: 32, right: left + 80, bottom: 32 };
+		};
+		function Tabs({ on }: { on: string }) {
+			const ref = useSlidingMark<HTMLDivElement>(on);
+			return <div ref={ref}>{["a", "b"].map((v, i) => <button key={v} data-left={i * 100}>{on === v && <span data-mark="" />}</button>)}</div>;
+		}
+		try {
+			await act(async () => root.render(<Tabs on="a" />));
+			await act(async () => root.render(<Tabs on="a" />));
+			assert.equal(moves.length, 0);
+			await act(async () => root.render(<Tabs on="b" />));
+			assert.equal(moves.length, 1);
+			assert.equal(moves[0]![0]!.left, "-100px");
+			assert.equal(moves[0]![1]!.left, "0px");
+		} finally {
+			delete proto.animate;
+			proto.getBoundingClientRect = rectBefore;
+		}
 	});
 });
 

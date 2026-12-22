@@ -1,6 +1,6 @@
 "use client";
 
-import { cloneElement, isValidElement, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefCallback } from "react";
+import { cloneElement, isValidElement, useInsertionEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefCallback } from "react";
 
 /**
  * What comes in also goes out (docs/motion-plan.md): `<Leave>{open && <aside data-motion="left">…</aside>}</Leave>`.
@@ -43,7 +43,7 @@ export function Leave({ children }: { children: ReactNode }) {
 	const own = shown?.props.ref;
 	const ref = useRef<RefCallback<HTMLElement>>(undefined);
 	const ownRef = useRef(own);
-	useLayoutEffect(() => { ownRef.current = own; });
+	useInsertionEffect(() => { ownRef.current = own; }); // before React hands out refs in the same commit
 	ref.current ??= (el) => {
 		node.current = el;
 		assign(ownRef.current, el);

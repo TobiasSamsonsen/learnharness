@@ -3,6 +3,7 @@
 import { CheckIcon, ChevronRightIcon, PanelLeftCloseIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { Leave } from "@/components/motion/leave";
 import { FigureFirst } from "@/components/workspace/figure-first";
 import { cn } from "@/lib/utils";
 import { repairMathForDisplay } from "@/src/core";
@@ -43,6 +44,8 @@ export interface ProblemPanelProps {
 	open: boolean;
 	/** There is room for both: the panel stands beside the page instead of over it. */
 	beside: boolean;
+	/** The colour of the paper, seen where the panel is about to stand. */
+	paper?: string;
 	onOpen: (open: boolean) => void;
 	/** Hints already taken; they stay listed here. */
 	hints?: readonly { text: string }[];
@@ -54,33 +57,40 @@ export interface ProblemPanelProps {
 	children?: ReactNode;
 }
 
-export function ProblemPanel({ label, tab, statement, lessonText, open, beside, onOpen, hints = [], news = false, answered = false, children }: ProblemPanelProps) {
+export function ProblemPanel({ label, tab, statement, lessonText, open, beside, paper, onOpen, hints = [], news = false, answered = false, children }: ProblemPanelProps) {
 	return (
 		<>
-			{!open && (
-				<button
-					type="button"
-					data-ink-hole=""
-					data-testid="sketch-problem-pill"
-					aria-label={`Show the ${label.toLowerCase()}`}
-					aria-expanded={false}
-					onClick={() => onOpen(true)}
-					className="lh-problem-tab lh-press absolute top-[4.75rem] left-0 z-20 flex h-12 items-center gap-2 rounded-r-full bg-primary-container pr-3 pl-4 text-sm font-semibold text-on-primary-container shadow-lg"
-				>
-					{tab ?? label}
-					{answered && <CheckIcon data-testid="sketch-problem-answered" className="size-4" aria-label="Answer picked" />}
-					{news && <span className="size-2 rounded-full bg-primary" aria-label="New from the tutor" />}
-					<ChevronRightIcon className="size-4" aria-hidden />
-				</button>
-			)}
-			{open && (
+			<Leave>
+				{!open && (
+					<div data-motion="left" className="absolute top-[4.75rem] left-0 z-20">
+						<button
+							type="button"
+							data-ink-hole=""
+							data-testid="sketch-problem-pill"
+							aria-label={`Show the ${label.toLowerCase()}`}
+							aria-expanded={false}
+							onClick={() => onOpen(true)}
+							className="lh-problem-tab lh-press flex h-12 items-center gap-2 rounded-r-full bg-primary-container pr-3 pl-4 text-sm font-semibold text-on-primary-container shadow-lg"
+						>
+							{tab ?? label}
+							{answered && <CheckIcon data-testid="sketch-problem-answered" className="size-4" aria-label="Answer picked" />}
+							{news && <span className="size-2 rounded-full bg-primary" aria-label="New from the tutor" />}
+							<ChevronRightIcon className="size-4" aria-hidden />
+						</button>
+					</div>
+				)}
+			</Leave>
+			{open && beside && paper && <div aria-hidden className="absolute inset-y-0 left-0 w-[23rem]" style={{ backgroundColor: paper }} />}
+			<Leave>{open && (
 				<aside
+					data-motion="left"
 					data-ink-hole=""
 					data-testid="sketch-problem-box"
 					aria-label={label}
 					className={cn(
-						"lh-problem-panel z-20 flex flex-col overflow-hidden bg-container-low",
-						beside ? "relative w-[23rem] shrink-0 pt-[4.25rem]" : "absolute top-[4.5rem] bottom-3 left-0 w-[min(25rem,90%)] rounded-r-xxl shadow-2xl",
+						"z-20 flex flex-col overflow-hidden bg-container-low",
+						// on its way out it lies over the page, which has the whole width again
+						beside ? "relative w-[23rem] shrink-0 pt-[4.25rem] data-leaving:absolute data-leaving:inset-y-0 data-leaving:left-0" : "absolute top-[4.5rem] bottom-3 left-0 w-[min(25rem,90%)] rounded-r-xxl shadow-2xl",
 					)}
 				>
 					<header className="flex shrink-0 items-center gap-1 pt-2 pr-2 pl-5">
@@ -116,7 +126,7 @@ export function ProblemPanel({ label, tab, statement, lessonText, open, beside, 
 						))}
 					</div>
 				</aside>
-			)}
+			)}</Leave>
 		</>
 	);
 }

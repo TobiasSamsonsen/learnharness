@@ -42,7 +42,7 @@ These become variables in `app/globals.css`; the hard-coded copies go. The sprin
 | K5 | Problem panel | Slides in from the left edge, the typed page moves along with it | Slides out; its tab slides in |
 | K6 | Tutor's answer, large and small | Grows out of the small tab | Shrinks into the tab |
 | K7 | "How sure are you?", pen and paper panels, attach menu | Grows from the button that opened it | Shrinks back, faster |
-| K8 | Part a to part b | The finished part folds together, the next unfolds; the typed lines fade through | the same |
+| K8 | Part a to part b | The highlight moves from the finished part to the next one (all parts stay readable, E6, so nothing folds); the typed lines come in anew | the same |
 | K9 | Today / This week, course tabs, Path / Map, another day | Fade through; the pill slides to the chosen tab | the same |
 | K10 | Settings on a phone | A category slides forward over the list | Slides back |
 | K11 | Folders, course units, thinking, details, the problem on a phone | Unfold in height | Fold together |

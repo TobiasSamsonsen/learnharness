@@ -11,6 +11,8 @@ import { BROWSER_NOTICE } from "@/components/file-path-drop-zone";
 import { checkAttachedFileAccess, openFileAccessSettings } from "@/components/file-access-check";
 import { InteractionLayerOwner, useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "./interaction-layers";
 import { INTERACTION_LAYER_Z_BASE } from "./host-dialog";
+import { useExitGhost } from "./ui/exit-ghost";
+import { useGrowOrigin } from "./ui/grow-origin";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { ATTACH_IMAGES_EVENT } from "./learner-image-clipboard";
 
@@ -66,6 +68,7 @@ function AttachmentPopup({ anchorRef, rootRef, open, close, children }: {
 	open: boolean; close(): void; children: ReactElement<{ style?: CSSProperties }>;
 }) {
 	const controller = useInteractionLayers();
+	useExitGhost(rootRef);
 	const owner = controller.ownerOf(anchorRef.current);
 	const layer = useInteractionLayer({ kind: "popup", enabled: open, rootRef, anchorRef, ownerId: owner?.id,
 		onClose: reason => {
@@ -163,6 +166,7 @@ export function AttachFilesButton({ editorRef, edge = false }: { editorRef: Reac
 		window.addEventListener("resize", place);
 		return () => { observer?.disconnect(); window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
 	}, [open, notice]);
+	useGrowOrigin(popupRef, () => buttonRef.current?.getBoundingClientRect() ?? null, placement);
 	useEffect(() => { if (open && positioned && isInteractionScopeEligible(popupRef.current, controller)) popupRef.current?.querySelector<HTMLButtonElement>("button")?.focus(); }, [open, positioned, controller]);
 	useEffect(() => {
 		if (!open && !notice) return;
@@ -229,6 +233,7 @@ export function AttachFilesButton({ editorRef, edge = false }: { editorRef: Reac
 			{(open || notice) && <AttachmentPopup anchorRef={buttonRef} rootRef={popupRef} open={open} close={() => setOpen(false)}><div ref={popupRef} role={open ? "menu" : "status"}
 				aria-label={open ? "Attach files or a folder" : undefined}
 				data-testid="attachment-popup"
+				data-lh-menu-panel=""
 				style={{ position: "fixed", zIndex: 60, ...(placement ?? { left: 0, top: 0, visibility: "hidden" }), overflowY: "auto" }}
 				className={open ? "w-max rounded-lg border bg-card p-1 shadow-lg" : "w-64 rounded-lg border bg-card p-2 text-xs text-muted-foreground shadow-lg"}
 				onKeyDown={(event) => {

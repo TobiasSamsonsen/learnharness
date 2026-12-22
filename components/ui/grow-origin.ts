@@ -17,7 +17,8 @@ export function useGrowOrigin(ref: RefObject<HTMLElement | null>, anchor: () => 
 		const el = ref.current;
 		const from = placed ? anchor() : null;
 		if (!el || !from) return;
-		// offsets, not the painted box: the menu is already growing
-		el.style.transformOrigin = growOrigin(from, { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight });
+		// it is already growing, from its middle: only that point and its full size can be trusted
+		const seen = el.getBoundingClientRect(), width = el.offsetWidth, height = el.offsetHeight;
+		el.style.transformOrigin = growOrigin(from, { left: (seen.left + seen.right - width) / 2, top: (seen.top + seen.bottom - height) / 2, width, height });
 	}, [ref, placed]); // the anchor is read when the menu is placed
 }

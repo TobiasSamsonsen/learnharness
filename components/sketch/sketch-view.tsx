@@ -8,6 +8,8 @@ import { askComputerToCheck } from "@/components/companion-check";
 import { drawOnTablet, isCompanionTablet, subscribeSketchOpen, takeSketchRequest } from "@/components/companion-client";
 import { useCompanion } from "@/components/companion-provider";
 import { isDictationActive } from "@/components/dictation";
+import { Leave } from "@/components/motion/leave";
+import { comeIn, slideFrom, useOnChange } from "@/components/motion/slide";
 import { InkPreview } from "@/components/workspace/ink-preview";
 import { ProblemPanel, loadPanelOpen, savePanelOpen } from "@/components/workspace/problem-panel";
 import { FigureLockContext, FigureStageContext } from "@/components/figures/figure-stage";
@@ -20,7 +22,7 @@ import { SketchCanvas, type SketchTool } from "@/components/sketch/sketch-canvas
 import { LassoLayer } from "@/components/sketch/lasso-layer";
 import { toWorld, type ViewApi } from "@/components/sketch/view-transform";
 import { ZoomIndicator } from "@/components/sketch/zoom-indicator";
-import { loadTone, saveTone, type SheetTone } from "@/components/sketch/sketch-sheet";
+import { loadTone, saveTone, SHEET_COLOR, type SheetTone } from "@/components/sketch/sketch-sheet";
 import { loadBackground, loadPaperSize, nextBackground, PAPER_SIZES, saveBackground, savePaperSize, type SketchBackground } from "@/components/sketch/sketch-background";
 import { NativePaper } from "@/components/sketch/native-paper";
 import { SketchToolbar, usePenDown, type SketchPanel } from "@/components/sketch/sketch-toolbar";
@@ -202,8 +204,12 @@ export function SketchView({
 	const tuck = () => {
 		if (!beside) setPanelOpen(false);
 	};
+	/** The typed lines: they move along with the panel, and come in anew with the next part. */
+	const typedRef = useRef<HTMLDivElement>(null);
+	useOnChange(panelOpen && beside, (open) => slideFrom(typedRef.current, open ? "translate(-23rem, 3.5rem)" : "translate(23rem, -3.5rem)"));
 	// The next part's question comes into view when the tutor has accepted one.
 	const activePart = work?.parts?.active ?? null;
+	useOnChange(activePart, () => comeIn(typedRef.current));
 	const firstPart = useRef(activePart);
 	const shownPart = useRef(activePart);
 	useEffect(() => {
@@ -661,7 +667,7 @@ export function SketchView({
 						: work.reply && replyOpen ? <ReplyCard reply={work.reply} onCollapse={() => setReplyOpen(false)} onFix={fixLine} className="rounded-b-none" /> : undefined}
 					tab={work.reply && !replyOpen ? <ReplyTab reply={work.reply} onOpen={() => setReplyOpen(true)} /> : undefined}
 				>
-					<WorkLines handleRef={linesRef} value={work.text} onChange={work.onText} sent={work.reply?.sent ?? null} marks={work.reply?.marks ?? null} disabled={disabled} onSubmit={() => submit()} />
+					<div ref={typedRef}><WorkLines handleRef={linesRef} value={work.text} onChange={work.onText} sent={work.reply?.sent ?? null} marks={work.reply?.marks ?? null} disabled={disabled} onSubmit={() => submit()} /></div>
 					{work.attachments}
 					{status && <p role={status.kind === "error" ? "alert" : "status"} className={cn("px-1 pt-2 text-sm", status.kind === "error" ? "text-destructive" : "text-muted-foreground")}>{status.text}</p>}
 				</PhonePage>
@@ -730,6 +736,7 @@ export function SketchView({
 						lessonText={lessonText}
 						open={panelOpen}
 						beside={beside}
+						paper={SHEET_COLOR[tone]}
 						onOpen={showPanel}
 						hints={hint?.lines}
 						answered={choices !== undefined && !blocked}
@@ -743,9 +750,9 @@ export function SketchView({
 						data-testid="typed-page"
 						// a click on the empty page goes on writing
 						onClick={(e) => { if (e.target === e.currentTarget) { tuck(); linesRef.current?.focusEnd(); } }}
-						className={cn("lh-dotted-page absolute inset-y-0 right-0 z-10 flex flex-col overflow-y-auto", panelOpen && beside ? "left-[23rem] pt-[5.25rem]" : "left-0 pt-[8.75rem]")}
+						className={cn("lh-dotted-page absolute inset-0 z-10 flex flex-col overflow-y-auto", panelOpen && beside ? "pt-[5.25rem] pl-[23rem]" : "pt-[8.75rem]")}
 					>
-						<div className="w-full max-w-3xl flex-1 px-6 pb-8 sm:pl-10" onFocusCapture={tuck}>
+						<div ref={typedRef} className="w-full max-w-3xl flex-1 px-6 pb-8 sm:pl-10" onFocusCapture={tuck}>
 							<WorkLines handleRef={linesRef} value={work!.text} onChange={work!.onText} sent={work!.reply?.sent ?? null} marks={work!.reply?.marks ?? null} disabled={disabled} autoFocus={layout === "computer"} onSubmit={() => submit()} />
 							{work!.attachments}
 							{layout === "computer" && !work!.hasAttachments && work!.onDropImages && <p className="mt-5 pl-12 text-sm text-muted-foreground">Paste or drop an image anywhere on the page.</p>}
@@ -754,9 +761,12 @@ export function SketchView({
 				)}
 				{((work?.reply && !asking) || tabletDrawing) && !(layout === "phone" && typing) && (
 					<div className="pointer-events-none absolute top-[4.75rem] right-3 bottom-3 z-20 flex w-[min(24rem,calc(100%-1.5rem))] flex-col gap-3">
-						{work?.reply && !asking && (replyOpen
-							? <ReplyCard reply={work.reply} showLines={!typing} onCollapse={() => setReplyOpen(false)} onFix={fixLine} className="min-h-0" />
-							: <ReplyTab reply={work.reply} onOpen={() => setReplyOpen(true)} />)}
+						<Leave>{work?.reply && !asking && replyOpen && (
+							<div data-motion="unroll" className="flex min-h-0 flex-col data-leaving:absolute data-leaving:inset-x-0 data-leaving:top-0 data-leaving:max-h-full">
+								<ReplyCard reply={work.reply} showLines={!typing} onCollapse={() => setReplyOpen(false)} onFix={fixLine} className="min-h-0" />
+							</div>
+						)}</Leave>
+						{work?.reply && !asking && !replyOpen && <ReplyTab reply={work.reply} onOpen={() => setReplyOpen(true)} />}
 						{tabletDrawing && <><span aria-hidden className="min-h-0 flex-1" /><InkPreview strokes={ink.strokes} sent={keptShown} tone={tone} /></>}
 					</div>
 				)}
@@ -812,10 +822,10 @@ export function SketchView({
 				) : (
 					null
 				)}
-				{confirmClear && (
+				<Leave>{confirmClear && (
 					// a touch hole (data-ink-hole): the native layer must not draw under it
-					<div data-ink-hole="" data-testid="sketch-clear-dialog" role="alertdialog" aria-modal="true" aria-labelledby="sketch-clear-title" className="absolute inset-0 z-20 grid place-items-center bg-black/40 p-4">
-						<div className="w-full max-w-sm rounded-xl border bg-background p-4 text-foreground shadow-lg">
+					<div data-motion="fade" data-ink-hole="" data-testid="sketch-clear-dialog" role="alertdialog" aria-modal="true" aria-labelledby="sketch-clear-title" className="absolute inset-0 z-20 grid place-items-center bg-black/40 p-4">
+						<div data-lh-dialog="" className="w-full max-w-sm p-5 text-foreground">
 							<h2 id="sketch-clear-title" className="text-sm font-semibold">
 								Clear the whole sketch?
 							</h2>
@@ -838,7 +848,7 @@ export function SketchView({
 							</div>
 						</div>
 					</div>
-				)}
+				)}</Leave>
 			</div>
 			</div>
 		</div>

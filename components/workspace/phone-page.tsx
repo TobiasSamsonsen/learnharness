@@ -4,6 +4,7 @@ import { CameraIcon, ChevronDownIcon, ChevronUpIcon, LightbulbIcon, PenLineIcon,
 import { useState, type ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import type { HintControl } from "@/components/use-hints";
+import { Leave } from "@/components/motion/leave";
 import { Button } from "@/components/ui/button";
 import { FigureFirst } from "@/components/workspace/figure-first";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,7 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, hint
 	const [open, setOpen] = useState(startOpen);
 	const text = [statement, lessonText?.trim() ? `**Lesson text**\n\n${lessonText}` : ""].filter(Boolean).join("\n\n");
 	return (
-		<div data-ink-hole="" data-testid="phone-page" className="absolute inset-0 z-30 flex flex-col bg-background">
+		<div data-ink-hole="" data-testid="phone-page" className="absolute inset-0 z-30 flex flex-col overflow-clip bg-background">
 			<header className="flex shrink-0 items-center gap-1 px-2 py-1.5">
 				<button type="button" data-testid="phone-page-close" aria-label="Back to the conversation" onClick={onClose} className="m3-icon-button m3-target grid shrink-0 place-items-center text-muted-foreground">
 					<XIcon className="size-[22px]" />
@@ -90,9 +91,8 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, hint
 			</div>
 			{!dock && tab && <div className="flex shrink-0 justify-end px-3 pb-2">{tab}</div>}
 			{!dock && drawing && <div className="shrink-0 px-3 pb-2">{drawing}</div>}
-			{dock ? (
-				<div className="max-h-[70%] shrink-0 overflow-y-auto">{dock}</div>
-			) : (
+			<Leave>{dock && <div data-motion="up" className="z-10 max-h-[70%] shrink-0 overflow-y-auto data-leaving:absolute data-leaving:inset-x-0 data-leaving:bottom-0">{dock}</div>}</Leave>
+			{!dock && (
 				<footer className="shrink-0 rounded-t-[24px] bg-container-low px-3 pt-2.5 pb-3">
 					<div className="flex items-center gap-2">
 						{hint && (

@@ -389,12 +389,6 @@ html[data-nav="keyboard"] :is(a, button, summary, [role="button"], [role="tab"],
 @media (prefers-reduced-motion: reduce) { .lh-path-disc { transition: none; } }
 @keyframes lh-seal-in { from { transform: scale(0.5) rotate(-20deg); border-radius: 50%; } }
 .lh-seal { animation: lh-seal-in 560ms var(--lh-spring-spatial-fast); }
-@keyframes lh-panel-in { from { transform: translateX(-60%); opacity: 0; } }
-.lh-problem-panel { animation: lh-panel-in 320ms var(--lh-enter); }
-.lh-reply-card { animation: lh-grow-in var(--lh-enter-ms) var(--lh-enter); }
-@media (prefers-reduced-motion: reduce) {
-	.lh-problem-panel, .lh-reply-card, .lh-seal { animation: none; }
-}
 .lh-label::first-letter {
 	text-transform: uppercase;
 }
@@ -835,9 +829,17 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 	pointer-events: none;
 	transition: transform var(--lh-out) var(--lh-exit), opacity var(--lh-out) var(--lh-exit);
 }
+/* Out of a small tab at its top right corner, and back into it: the shape opens, what is in it keeps its size. */
+[data-motion="unroll"] {
+	--lh-shut: inset(0 0 calc(100% - 3rem) min(45%, 100% - 9rem) round 1.5rem);
+	clip-path: inset(-4rem round 1.75rem);
+	transition: clip-path var(--lh-in) var(--lh-enter);
+}
+[data-motion="unroll"][data-leaving] { clip-path: var(--lh-shut); transition: clip-path var(--lh-out) var(--lh-exit); }
 [data-motion][data-still] { transition: none; }
 @starting-style {
 	[data-motion] { transform: var(--lh-from); opacity: var(--lh-from-opacity); }
+	[data-motion="unroll"] { clip-path: var(--lh-shut); }
 }
 
 /* From page to page (components/motion/pages.tsx, page-turn.ts). The browser lays a picture of the old page and the new one

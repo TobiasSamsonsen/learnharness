@@ -6,6 +6,8 @@ import { CompanionIcon, CompanionPanel, companionState } from "@/components/comp
 import { useCompanion } from "@/components/companion-provider";
 import { ConfidenceButtons } from "@/components/confidence-buttons";
 import { isDictationActive } from "@/components/dictation";
+import { Leave } from "@/components/motion/leave";
+import { useGrowOrigin } from "@/components/ui/grow-origin";
 import { usePalmGuard } from "@/components/sketch/palm-guard";
 import { SketchHintCard } from "@/components/sketch/sketch-hint-card";
 import type { HintControl } from "@/components/use-hints";
@@ -122,6 +124,8 @@ onClose: () => void;
 
 export function SketchToolbar(p: SketchToolbarProps) {
 	const root = useRef<HTMLDivElement | null>(null);
+	const panelRef = useRef<HTMLDivElement>(null);
+	useGrowOrigin(panelRef, () => root.current?.querySelector('[aria-expanded="true"]')?.getBoundingClientRect() ?? null, p.panel);
 	usePalmGuard(root);
 	const companion = useCompanion();
 	const { panel, onPanel } = p;
@@ -327,8 +331,8 @@ export function SketchToolbar(p: SketchToolbarProps) {
 					)}
 				</div>
 
-				{panel && !hidden && (
-					<div data-ink-hole="" data-testid={`sketch-panel-${panel}`} className={cn(card, "flex flex-col gap-1.5")}>
+				<Leave>{panel && !hidden && (
+					<div ref={panelRef} data-motion="grow" data-ink-hole="" data-testid={`sketch-panel-${panel}`} className={cn(card, "flex flex-col gap-1.5")}>
 						{panel === "hint" && p.hint && <SketchHintCard hint={p.hint} />}
 						{panel === "computer" && companion.tablet && <CompanionPanel />}
 						{panel === "pen" && (
@@ -522,16 +526,16 @@ export function SketchToolbar(p: SketchToolbarProps) {
 							</>
 						)}
 					</div>
-				)}
+				)}</Leave>
 
-				{p.asking && p.work && (
-					<div data-ink-hole="" className="lh-card-enter pointer-events-auto absolute top-full right-0 mt-2.5 w-[min(25rem,calc(100vw-1rem))] rounded-xxl bg-container p-5 shadow-2xl">{p.work.sure}</div>
-				)}
-				{p.asking && !p.work && (
-					<div data-ink-hole="" className={card}>
+				<Leave>{p.asking && p.work && (
+					<div data-motion="grow" data-ink-hole="" className="pointer-events-auto absolute top-full right-0 mt-2.5 w-[min(25rem,calc(100vw-1rem))] origin-[calc(100%-4rem)_0%] rounded-xxl bg-container p-5 shadow-2xl">{p.work.sure}</div>
+				)}</Leave>
+				<Leave>{p.asking && !p.work && (
+					<div data-motion="grow" data-ink-hole="" className={cn(card, "origin-[calc(100%-4rem)_0%]")}>
 						<ConfidenceButtons onPick={p.onConfidence} testidPrefix="sketch-confidence" className="min-w-0" />
 					</div>
-				)}
+				)}</Leave>
 
 				{p.status && !p.asking && !panel && (
 					<div

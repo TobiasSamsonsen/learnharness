@@ -47,7 +47,7 @@ export function ReplyCard({ reply, showLines = false, onCollapse, onFix, classNa
 	const sum = marks ? marksSummary(marks) : null;
 	const slip = marks?.find((m) => m.mark === "slip")?.n ?? null;
 	return (
-		<section data-ink-hole="" data-testid="work-reply" role="status" className={cn("lh-reply-card pointer-events-auto flex max-h-full flex-col rounded-xxl shadow-2xl", toneOf(sum), className)}>
+		<section data-ink-hole="" data-testid="work-reply" role="status" className={cn("pointer-events-auto flex max-h-full flex-col rounded-xxl shadow-2xl", toneOf(sum), className)}>
 			<div className="flex items-start gap-2 pt-4 pr-2 pl-5">
 				<div className="min-w-0 flex-1">
 					{sum ? (
