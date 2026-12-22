@@ -80,7 +80,7 @@ const SECTIONS = [
 	{ id: "appearance", label: "Appearance", icon: PaletteIcon, group: "Everyday", summary: "Theme, reading font, colours" },
 	{ id: "dictation", label: "Dictation", icon: MicIcon, group: "Everyday", summary: "Engine, language, speech models" },
 	{ id: "keys", label: "Accounts", icon: KeyIcon, group: "Everyday", summary: "Subscriptions, API keys, Claude CLI, search keys" },
-	{ id: "sync", label: "Sync", icon: RefreshCwIcon, group: "Everyday", summary: "Keep devices in step through a private GitHub repo" },
+	{ id: "sync", label: "Sync", icon: RefreshCwIcon, group: "Everyday", summary: "Keep devices in step, connect a tablet" },
 	{ id: "updates", label: "Updates", icon: DownloadIcon, group: "Everyday", summary: "Version and release notes" },
 	{ id: "agent", label: "Models and agent", icon: BotIcon, group: "Advanced", summary: "Models, roles, tools, prompts" },
 	{ id: "graph", label: "Graph", icon: WaypointsIcon, group: "Advanced", summary: "Extraction and rendering" },

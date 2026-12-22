@@ -10,7 +10,7 @@
 
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import * as http from "node:http";
-import type { Socket } from "node:net";
+import { connect, type Socket } from "node:net";
 import * as os from "node:os";
 import {
 	buildCompanionDeepLink,
@@ -328,6 +328,13 @@ function handleRelayRequest(req: http.IncomingMessage, res: http.ServerResponse)
 		emit("companion-changed", { active: rt.server !== null, connectedCount: rt.connectedCount });
 	};
 
+	// Counted as soon as it asks, not when the stream answers: its first bytes can be a whole heartbeat (25 s) away.
+	if (isEventsSse) {
+		sseTracked = true;
+		rt.connectedCount++;
+		emit("companion-changed", { active: rt.server !== null, connectedCount: rt.connectedCount });
+	}
+
 	const proxyReq = http.request(
 		{
 			hostname: "127.0.0.1",
@@ -337,11 +344,6 @@ function handleRelayRequest(req: http.IncomingMessage, res: http.ServerResponse)
 			headers,
 		},
 		(proxyRes) => {
-			if (isEventsSse && (proxyRes.statusCode ?? 500) < 400) {
-				sseTracked = true;
-				rt.connectedCount++;
-				emit("companion-changed", { active: rt.server !== null, connectedCount: rt.connectedCount });
-			}
 			const contentType = String(proxyRes.headers["content-type"] ?? "");
 			res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers);
 			if (contentType.includes("text/event-stream")) res.flushHeaders();
@@ -366,6 +368,28 @@ function handleRelayRequest(req: http.IncomingMessage, res: http.ServerResponse)
 	});
 
 	req.pipe(proxyReq);
+}
+
+/**
+ * Development only: `next dev` does not bring a page to life without its own WebSocket (hot reload), so a connected tablet would
+ * show a dead page. The built app has no WebSockets, and there an upgrade is refused.
+ */
+function handleRelayUpgrade(req: http.IncomingMessage, socket: Socket, head: Buffer): void {
+	const rt = runtime();
+	if (process.env.NODE_ENV === "production" || !safeEqual(cookieValue(req.headers.cookie, COMPANION_AUTH_COOKIE), rt.sessionSecret)) {
+		socket.destroy();
+		return;
+	}
+	const host = `127.0.0.1:${rt.upstreamPort}`;
+	const upstream = connect(rt.upstreamPort, "127.0.0.1", () => {
+		const headers = Object.entries({ ...req.headers, host, ...(req.headers.origin ? { origin: `http://${host}` } : {}) });
+		upstream.write(`${req.method} ${req.url} HTTP/1.1\r\n${headers.map(([k, v]) => `${k}: ${String(v)}`).join("\r\n")}\r\n\r\n`);
+		upstream.write(head);
+		upstream.pipe(socket).pipe(upstream);
+	});
+	upstream.on("error", () => socket.destroy());
+	socket.on("error", () => upstream.destroy());
+	socket.on("close", () => upstream.destroy());
 }
 
 function listenOn(server: http.Server, port: number): Promise<number> {
@@ -406,6 +430,7 @@ export async function startCompanion(upstreamPort: number, preferredPort = COMPA
 	if (rt.server !== null) return companionStatus();
 
 	const server = http.createServer(handleRelayRequest);
+	server.on("upgrade", (req, socket, head) => handleRelayUpgrade(req, socket as Socket, head));
 	server.on("connection", (socket) => {
 		rt.sockets.add(socket);
 		socket.setKeepAlive(true, 10_000); // a tablet that left the Wi-Fi says no goodbye: notice it, so the computer stops offering it
