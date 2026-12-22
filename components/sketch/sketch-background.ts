@@ -16,8 +16,8 @@ export type SketchBackground = (typeof SKETCH_BACKGROUNDS)[number];
 export const PAPER_SIZES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 export const DEFAULT_PAPER_SIZE = 2;
 
-/** World spacing at zoom 1 (owner defaults: grid 32, ruled 40). */
-const BASE_STEP: Record<Exclude<SketchBackground, "none">, number> = { grid: 32, ruled: 40, dots: 32 };
+/** World spacing at zoom 1 (owner: 40 for every paper, 2026-12-22; the grid and the dots were 32). */
+const BASE_STEP: Record<Exclude<SketchBackground, "none">, number> = { grid: 40, ruled: 40, dots: 40 };
 /** Lines closer than this on screen are not drawn: the spacing doubles until they are. */
 const MIN_SCREEN_STEP = 10;
 export const BACKGROUND_COLOR = "rgba(100, 116, 139, 0.28)";

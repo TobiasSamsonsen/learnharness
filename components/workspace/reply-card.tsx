@@ -1,6 +1,6 @@
 "use client";
 
-import { XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { RichText } from "@/components/rich-text";
@@ -23,16 +23,31 @@ export interface WorkReply {
 	partDone?: string;
 }
 
+/** The colours of an answer: what its marks add up to. */
+const toneOf = (sum: ReturnType<typeof marksSummary> | null) => !sum ? "bg-container text-foreground" : sum.tone === "slip" ? "bg-error-container text-on-error-container" : sum.tone === "right" ? "bg-success-container text-on-success-container" : "bg-review-container text-on-review-container";
+
+/** The answer made small, so the page is free: one line that says what it was about, and opens it again. */
+export function ReplyTab({ reply, onOpen, className }: { reply: WorkReply; onOpen: () => void; className?: string }) {
+	const sum = reply.marks ? marksSummary(reply.marks) : null;
+	const line = !sum ? "From the tutor" : sum.tone === "slip" ? sum.detail.replace(/\.$/, "") : reply.partDone ? `Part ${reply.partDone} is done` : sum.title;
+	return (
+		<button type="button" data-ink-hole="" data-testid="work-reply-tab" aria-expanded={false} onClick={onOpen} className={cn("lh-press pointer-events-auto flex h-12 items-center gap-2 self-end rounded-full pr-3.5 pl-5 text-base font-semibold shadow-lg", toneOf(sum), className)}>
+			{line}
+			<ChevronDownIcon className="size-5" aria-hidden />
+		</button>
+	);
+}
+
 /** The tutor's answer to a check, in the corner of the page: what the marks add up to, its one or two sentences, and the
  *  way on. For handwriting it also lists the lines as the tutor read them, each with its mark: beside the ink they would
- *  need a position nobody can promise yet (docs/ui-overhaul-plan.md C8). */
-export function ReplyCard({ reply, showLines = false, onClose, onFix, className }: { reply: WorkReply; /** The marked lines are not on the page beside it (the sketch page): list them here. */ showLines?: boolean; onClose: () => void; onFix: (line: number | null) => void; className?: string }) {
+ *  need a position nobody can promise yet (docs/ui-overhaul-plan.md C8). It is never closed for good, only made small
+ *  (ReplyTab), so the check can always be read again (owner, 2026-12-22). */
+export function ReplyCard({ reply, showLines = false, onCollapse, onFix, className }: { reply: WorkReply; /** The marked lines are not on the page beside it (the sketch page): list them here. */ showLines?: boolean; onCollapse: () => void; onFix: (line: number | null) => void; className?: string }) {
 	const { busy, marks, text, sentInk } = reply;
 	const sum = marks ? marksSummary(marks) : null;
-	const tone = !sum ? "bg-container text-foreground" : sum.tone === "slip" ? "bg-error-container text-on-error-container" : sum.tone === "right" ? "bg-success-container text-on-success-container" : "bg-review-container text-on-review-container";
 	const slip = marks?.find((m) => m.mark === "slip")?.n ?? null;
 	return (
-		<section data-ink-hole="" data-testid="work-reply" role="status" className={cn("lh-reply-card pointer-events-auto flex max-h-full flex-col rounded-xxl shadow-2xl", tone, className)}>
+		<section data-ink-hole="" data-testid="work-reply" role="status" className={cn("lh-reply-card pointer-events-auto flex max-h-full flex-col rounded-xxl shadow-2xl", toneOf(sum), className)}>
 			<div className="flex items-start gap-2 pt-4 pr-2 pl-5">
 				<div className="min-w-0 flex-1">
 					{sum ? (
@@ -48,8 +63,8 @@ export function ReplyCard({ reply, showLines = false, onClose, onFix, className 
 					)}
 				</div>
 				{!busy && (
-					<button type="button" aria-label="Close" data-testid="work-reply-close" onClick={onClose} className="m3-icon-button m3-target -mt-1.5 grid shrink-0 place-items-center hover:bg-black/15">
-						<XIcon className="size-5" />
+					<button type="button" aria-label="Make it small" title="Make it small" aria-expanded data-testid="work-reply-collapse" onClick={onCollapse} className="m3-icon-button m3-target -mt-1.5 grid shrink-0 place-items-center hover:bg-black/15">
+						<ChevronUpIcon className="size-5" />
 					</button>
 				)}
 			</div>

@@ -1,7 +1,8 @@
 import { SKETCH_INK, type SketchStroke } from "@/src/core";
 
 /**
- * The pen's look (owner, M13, 2026-10-29): five colours and three widths.
+ * The pen's look (owner, M13, 2026-10-29): five colours, and since 2026-12-22 five
+ * widths: what was the thinnest is now the middle one, and the default.
  * The palette stays clear of the margin bracket's magenta (core/sketch.ts),
  * so ink can never be mistaken for "new or edited". The choice is a
  * per-device convenience, remembered in localStorage.
@@ -16,9 +17,11 @@ export const SKETCH_COLORS = [
 ] as const;
 
 export const SKETCH_WIDTHS = [
-	{ name: "Thin", value: 2 },
-	{ name: "Medium", value: 4 },
-	{ name: "Thick", value: 8 },
+	{ name: "Extra thin", value: 1 },
+	{ name: "Thin", value: 1.5 },
+	{ name: "Medium", value: 2 },
+	{ name: "Thick", value: 4 },
+	{ name: "Extra thick", value: 8 },
 ] as const;
 
 export interface PenSettings {
@@ -28,7 +31,7 @@ export interface PenSettings {
 	size: number;
 }
 
-export const DEFAULT_PEN: PenSettings = { color: SKETCH_INK, size: 4 };
+export const DEFAULT_PEN: PenSettings = { color: SKETCH_INK, size: 2 };
 
 const LS_KEY = "lh:sketch-pen";
 

@@ -370,6 +370,21 @@ describe("the problem page: typing and sketching never mix (owner, 2026-12-22)",
 		assert.deepEqual(sent, [{ mark: { confidence: 70 }, strokes: 1 }]);
 	});
 
+	it("the tutor's answer is never closed for good: Fix it makes it small, and it opens again", async () => {
+		store.clear();
+		store.set("lh:problem-tool", "pen");
+		const marks = [{ n: 1, text: "a", mark: "right" }, { n: 2, text: "b", mark: "slip" }];
+		await mount({ inkKey: "k-reply", onSubmit: async () => true, extra: { work: work({ reply: { busy: false, text: "Look at line 2.", marks, sent: null, sentInk: true } }) } });
+		assert.ok(has("work-reply") && !has("work-reply-close"), "nothing closes it");
+		await click("work-reply-next");
+		assert.ok(!has("work-reply"), "the page is free");
+		assert.match(document.querySelector('[data-testid="work-reply-tab"]')?.textContent ?? "", /^Line 2 has a slip$/);
+		await click("work-reply-tab");
+		assert.ok(has("work-reply") && !has("work-reply-tab"));
+		await click("work-reply-collapse");
+		assert.ok(has("work-reply-tab"));
+	});
+
 	it("a stroke arriving from the tablet does not close the question, and goes along with the check", async () => {
 		store.clear();
 		store.set("lh:problem-tool", "type");
@@ -411,12 +426,13 @@ describe("pen and clear (M13b)", () => {
 
 	it("the palette keeps clear of the margin bracket's magenta", () => {
 		assert.equal(SKETCH_COLORS.length, 5);
-		assert.equal(SKETCH_WIDTHS.length, 3);
+		assert.deepEqual(SKETCH_WIDTHS.map((w) => w.value), [1, 1.5, 2, 4, 8]);
+		assert.equal(DEFAULT_PEN.size, SKETCH_WIDTHS[2].value, "the middle one is the default");
 		for (const c of SKETCH_COLORS) assert.notEqual(c.value, "#d946ef");
 	});
 
 	it("penStroke: default ink carries no colour, any other does", () => {
-		assert.deepEqual(penStroke(DEFAULT_PEN, [1, 2, 0.5]), { size: 4, points: [1, 2, 0.5] });
+		assert.deepEqual(penStroke(DEFAULT_PEN, [1, 2, 0.5]), { size: 2, points: [1, 2, 0.5] });
 		assert.deepEqual(penStroke({ color: "#dc2626", size: 8 }, [1, 2, 0.5]), { size: 8, color: "#dc2626", points: [1, 2, 0.5] });
 	});
 
@@ -437,10 +453,10 @@ describe("pen and clear (M13b)", () => {
 		await click("sketch-tool-pen"); // the active tool again opens its options
 		assert.equal(pressed("sketch-color-black"), "true");
 		await click("sketch-color-red");
-		await click("sketch-width-thick");
+		await click("sketch-width-extra-thick");
 		assert.equal(pressed("sketch-color-red"), "true");
 		assert.equal(pressed("sketch-color-black"), "false");
-		assert.equal(pressed("sketch-width-thick"), "true");
+		assert.equal(pressed("sketch-width-extra-thick"), "true");
 		assert.deepEqual(loadPen(), { color: "#dc2626", size: 8 });
 		localStorage.removeItem("lh:sketch-pen");
 	});
@@ -884,10 +900,10 @@ describe("the paper spacing slider", () => {
 		assert.equal(slider().getAttribute("max"), "5");
 		assert.equal(slider().getAttribute("step"), "1", "it snaps");
 		assert.equal(document.querySelector('[data-testid="sketch-paper-size-label"]')!.textContent, "40 px");
-		// the label follows the paper: a grid is 32 px at the middle step
+		// the label follows the paper: a grid is 40 px at the middle step
 		await click("sketch-paper-grid");
-		assert.equal(document.querySelector('[data-testid="sketch-paper-size-label"]')!.textContent, "32 px");
-		assert.equal(slider().getAttribute("aria-valuetext"), "32 px");
+		assert.equal(document.querySelector('[data-testid="sketch-paper-size-label"]')!.textContent, "40 px");
+		assert.equal(slider().getAttribute("aria-valuetext"), "40 px");
 		localStorage.removeItem("lh:sketch-background");
 		localStorage.removeItem("lh:sketch-paper-size");
 	});

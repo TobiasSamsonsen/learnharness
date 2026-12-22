@@ -8,7 +8,7 @@ import { isDictationActive } from "@/components/dictation";
 import { ProblemPanel, loadPanelOpen, savePanelOpen } from "@/components/workspace/problem-panel";
 import { FigureLockContext, FigureStageContext } from "@/components/figures/figure-stage";
 import { PhonePage } from "@/components/workspace/phone-page";
-import { ReplyCard, SureButtons, type SureMark, type WorkReply } from "@/components/workspace/reply-card";
+import { ReplyCard, ReplyTab, SureButtons, type SureMark, type WorkReply } from "@/components/workspace/reply-card";
 import { WorkLines, type WorkLinesHandle } from "@/components/workspace/work-lines";
 import { ProblemParts, partsLabel, type PartsView } from "@/components/workspace/problem-parts";
 import { loadSurface, saveSurface, useDeviceLayout } from "@/components/workspace/use-device-layout";
@@ -187,7 +187,7 @@ export function SketchView({
 		shownPart.current = activePart;
 	}, [activePart]);
 	const parts = work?.parts ? <ProblemParts {...work.parts} /> : undefined;
-	// The tutor's answer opens by itself when a check goes out, and stays until it is closed.
+	// The tutor's answer opens by itself when a check goes out; after that it is only ever made small.
 	const [replyOpen, setReplyOpen] = useState(true);
 	const replyBusy = work?.reply?.busy ?? false;
 	useEffect(() => {
@@ -533,9 +533,9 @@ export function SketchView({
 	const share = useMemo(() => (note ? 0 : limitShare(ink.strokes, keptShown)), [ink.strokes, keptShown, note]);
 	const empty = useMemo(() => !hasNewInk(ink), [ink]);
 	const canUndo = useMemo(() => ink.undo.length > 0 || ink.strokes.some((s) => s.fresh !== false), [ink]);
-	/** "Fix it" and "Keep going": to the line when it is typed, else back to the page. */
+	/** "Fix it" and "Keep going": the answer makes room for the page, and a typed line is ready to change. */
 	const fixLine = (line: number | null) => {
-		setReplyOpen(line !== null && !typing);
+		setReplyOpen(false);
 		if (!typing) return;
 		if (line !== null) linesRef.current?.focusLine(line);
 		else linesRef.current?.focusEnd();
@@ -612,7 +612,8 @@ export function SketchView({
 					sendBlock={submitBlock}
 					dock={asking
 						? <div className="rounded-t-xxl bg-container px-5 pt-5 pb-6"><SureButtons onPick={sendWork} /></div>
-						: work.reply && replyOpen ? <ReplyCard reply={work.reply} onClose={() => setReplyOpen(false)} onFix={fixLine} className="rounded-b-none" /> : undefined}
+						: work.reply && replyOpen ? <ReplyCard reply={work.reply} onCollapse={() => setReplyOpen(false)} onFix={fixLine} className="rounded-b-none" /> : undefined}
+					tab={work.reply && !replyOpen ? <ReplyTab reply={work.reply} onOpen={() => setReplyOpen(true)} /> : undefined}
 				>
 					<WorkLines handleRef={linesRef} value={work.text} onChange={work.onText} sent={work.reply?.sent ?? null} marks={work.reply?.marks ?? null} disabled={disabled} onSubmit={() => submit()} />
 					{work.attachments}
@@ -704,9 +705,11 @@ export function SketchView({
 						</div>
 					</div>
 				)}
-				{work?.reply && replyOpen && !(layout === "phone" && typing) && !asking && (
+				{work?.reply && !(layout === "phone" && typing) && !asking && (
 					<div className="pointer-events-none absolute top-[4.75rem] right-3 bottom-3 z-20 flex w-[min(24rem,calc(100%-1.5rem))] flex-col">
-						<ReplyCard reply={work.reply} showLines={!typing} onClose={() => setReplyOpen(false)} onFix={fixLine} />
+						{replyOpen
+							? <ReplyCard reply={work.reply} showLines={!typing} onCollapse={() => setReplyOpen(false)} onFix={fixLine} />
+							: <ReplyTab reply={work.reply} onOpen={() => setReplyOpen(true)} />}
 					</div>
 				)}
 			<div

@@ -321,17 +321,17 @@ export function SketchToolbar(p: SketchToolbarProps) {
 									))}
 								</PanelSection>
 								<PanelSection title="Width">
-									{SKETCH_WIDTHS.map((w) => (
+									{SKETCH_WIDTHS.map((w, i) => (
 										<button
 											key={w.value}
 											type="button"
-											data-testid={`sketch-width-${w.name.toLowerCase()}`}
+											data-testid={`sketch-width-${w.name.toLowerCase().replace(" ", "-")}`}
 											aria-label={`${w.name} pen`}
 											aria-pressed={p.tool === "pen" && p.pen.size === w.value}
 											onClick={() => p.onPen({ ...p.pen, size: w.value })}
 											className={cn("lh-touch grid size-8 shrink-0 place-items-center rounded-full", p.tool === "pen" && p.pen.size === w.value && "bg-accent")}
 										>
-											<span aria-hidden style={{ width: w.value + 4, height: w.value + 4 }} className="rounded-full bg-foreground" />
+											<span aria-hidden style={{ width: 4 + 3 * i, height: 4 + 3 * i }} className="rounded-full bg-foreground" />
 										</button>
 									))}
 								</PanelSection>

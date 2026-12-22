@@ -14,7 +14,7 @@ import { repairMathForDisplay } from "@/src/core";
  * screen, the lines under it, and the controls at the bottom by the thumb. Writing by hand is one tap away and uses the
  * ordinary sketch page.
  */
-export function PhonePage({ label, statement, parts, lessonText, startOpen, hint, onClose, onSketch, onPhoto, children, dock, sendLabel, onSend, sendBlock }: {
+export function PhonePage({ label, statement, parts, lessonText, startOpen, hint, onClose, onSketch, onPhoto, children, dock, tab, sendLabel, onSend, sendBlock }: {
 	label: string;
 	statement: string;
 	/** The problem's parts, under the statement. */
@@ -31,6 +31,8 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, hint
 	children: ReactNode;
 	/** Takes the place of the controls: the confidence question, or the tutor's reply. */
 	dock?: ReactNode;
+	/** A small line above the send row, which stays (the tutor's answer, made small). */
+	tab?: ReactNode;
 	sendLabel: string;
 	onSend: () => void;
 	sendBlock: string | null;
@@ -76,6 +78,7 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, hint
 				))}
 				{hint?.error && <p role="alert" className="mt-3 px-1 text-sm text-destructive">{hint.error}</p>}
 			</div>
+			{!dock && tab && <div className="flex shrink-0 justify-end px-3 pb-2">{tab}</div>}
 			{dock ? (
 				<div className="max-h-[70%] shrink-0 overflow-y-auto">{dock}</div>
 			) : (
