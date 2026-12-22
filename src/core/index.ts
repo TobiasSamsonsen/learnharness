@@ -116,6 +116,7 @@ export * from "./skills.ts";
 export * from "./mastery.ts";
 export * from "./placement-frontier.ts";
 export * from "./skill-visual.ts";
+export * from "./course-units.ts";
 export * from "./course-draft.ts";
 export * from "./course-session.ts";
 // Vocabulary coverage (ported 2026-12-03 from YasushikoX/learnharness WP5): the items and the ledger, pure and browser-safe.

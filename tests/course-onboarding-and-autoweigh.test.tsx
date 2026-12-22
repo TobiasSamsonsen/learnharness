@@ -442,7 +442,7 @@ describe("Course UI polish", () => {
 		assert.doesNotMatch(html, /\$\\int x e\^x/);
 	});
 
-	it("CourseBody renders Notes & Sources with Lecture notes above Curriculum sources, and avoids duplicate Not examined pills", () => {
+	it("CourseBody renders Notes and materials with Lecture notes above Curriculum sources, and avoids duplicate Not examined pills", () => {
 		const notExaminedSkill = {
 			id: "sk_ne_1",
 			name: "Optional topic",
@@ -495,7 +495,7 @@ describe("Course UI polish", () => {
 				/>
 			</InteractionLayersProvider>,
 		);
-		assert.match(materialsHtml, /Notes &amp; Sources/);
+		assert.match(materialsHtml, /Notes and materials/);
 		const notesIdx = materialsHtml.indexOf("Lecture notes");
 		const sourcesIdx = materialsHtml.indexOf("Curriculum sources");
 		assert.ok(notesIdx > -1 && sourcesIdx > -1 && notesIdx < sourcesIdx, "Lecture notes should appear before Curriculum sources");
@@ -507,7 +507,7 @@ describe("Course UI polish", () => {
 					busy={false}
 					error={null}
 					materialCount={6}
-					activeTab="skills"
+					initialView="list"
 					onStart={() => {}}
 					onDraft={() => {}}
 					onApprove={() => {}}

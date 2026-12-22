@@ -168,21 +168,22 @@ afterEach(async () => {
 	store.clear();
 });
 
-test("opens on the Overview tab with Progress & Reviews due cards and jumps into Skills when a band or timeline bucket is clicked", async () => {
+test("the Progress tab has the progress and reviews due cards and jumps into the list when a band or timeline bucket is clicked", async () => {
 	await mount();
+	await click("course-tab-progress");
 	assert.ok(has("course-overview"), "overview box is present");
 	assert.ok(has("course-due"), "reviews due box is present");
 	assert.equal(has("course-skills-tab"), false, "skills tab not mounted yet");
 
 	await click("strip-known");
-	assert.ok(has("course-skills-tab"), "clicking a band switches to Skills tab");
+	assert.ok(has("course-skills-tab"), "clicking a band shows the list");
 	assert.deepEqual(listed("course-skills-list"), ["d"], "only the known skill matches");
 	assert.ok(has("clear-band"), "clear chip shown");
 
 	await click("clear-band");
 	assert.deepEqual(listed("course-skills-list").sort(), ["a", "b", "c", "d"]);
 
-	await click("course-tab-overview");
+	await click("course-tab-progress");
 	await click("timeline-now");
 	assert.ok(has("course-skills-tab"));
 	assert.deepEqual(listed("course-skills-list"), ["b"], "only B is due now");
@@ -193,7 +194,7 @@ test("opens on the Overview tab with Progress & Reviews due cards and jumps into
 
 test("Skills tab quick filters, search, and List | Map switch work cleanly", async () => {
 	await mount();
-	await click("course-tab-skills");
+	await click("skills-view-list");
 	assert.ok(has("course-skills-list"));
 	assert.equal(has("course-map"), false, "map hidden until toggled");
 
@@ -206,15 +207,15 @@ test("Skills tab quick filters, search, and List | Map switch work cleanly", asy
 	await click("skill-filter-all");
 	assert.deepEqual(listed("course-skills-list").sort(), ["a", "b", "c", "d"]);
 
-	await click("map-toggle");
+	await click("skills-view-map");
 	assert.ok(has("course-map") && has("skill-map"), "map appears");
-	await click("map-toggle");
+	await click("skills-view-list");
 	assert.equal(has("course-map"), false, "map hides again");
 });
 
 test("clicking a skill card opens the shared Skill Detail Sheet with metrics, prerequisites, plain-English priority, and pace override", async () => {
 	await mount();
-	await click("course-tab-skills");
+	await click("skills-view-list");
 
 	await act(async () => {
 		byTestId("skill-b")!.click();
@@ -287,7 +288,7 @@ test("direct 1-click actions on skill rows and inside the detail sheet", async (
 						calls.push([mode, skillId]);
 					}}
 					materialCount={1}
-					activeTab="skills"
+					initialView="list"
 				/>
 			</InteractionLayersProvider>,
 		);
@@ -336,7 +337,7 @@ test("Select to practice: a tap ticks instead of opening the sheet, skills with 
 						sets.push(ids);
 					}}
 					materialCount={1}
-					activeTab="skills"
+					initialView="list"
 				/>
 			</InteractionLayersProvider>,
 		);
@@ -362,4 +363,16 @@ test("Select to practice: a tap ticks instead of opening the sheet, skills with 
 	await tapRow("c");
 	await click("choose-start");
 	assert.deepEqual(sets.map((s) => [...s].sort()), [["c", "d"]]);
+});
+
+test("the path opens a skill's sheet, and the chosen view is remembered on this device", async () => {
+	await mount();
+	assert.ok(has("course-path-view") && !has("course-skills-list"));
+	assert.equal(byTestId("path-node-b")?.getAttribute("data-state"), "due");
+	assert.equal(byTestId("path-node-d")?.getAttribute("data-state"), "learned");
+	await click("path-node-b");
+	assert.ok(has("course-skill-sheet"));
+	await click("skill-sheet-close");
+	await click("skills-view-list");
+	assert.equal(store.get("lh:course-view"), "list");
 });

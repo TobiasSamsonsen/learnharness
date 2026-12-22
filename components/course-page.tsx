@@ -9,23 +9,19 @@ import {
 	CheckIcon,
 	ChevronDownIcon,
 	ChevronRightIcon,
-	ListIcon,
 	Loader2Icon,
-	MapIcon,
 	NotebookPenIcon,
 	PinIcon,
 	RefreshCwIcon,
 	RouteIcon,
 	SearchIcon,
 	SettingsIcon,
-	SparklesIcon,
 	XIcon,
 } from "lucide-react";
 import {
 	COURSE_MODE_LABEL,
 	DUE_BUCKET_LABEL,
 	SKILL_BAND_LABEL,
-	dueBucket,
 	examDateLabel,
 	examReadiness,
 	forecastLine,
@@ -51,7 +47,10 @@ import {
 import { DistributionStrip, DueTimeline, UnderstandingBar, useNow } from "@/components/skill-visuals";
 import { ReadinessStrip, WeightChip, WeightEditContext, examCountdown, skillsLeftLabel, useExamActions } from "@/components/exam-plan";
 import { SkillMap } from "@/components/skill-map";
+import { CoursePathView } from "@/components/course/course-path-view";
+import { Segmented } from "@/components/ui/segmented";
 import { SidebarToggle } from "@/components/sidebar";
+import { Button } from "@/components/ui/button";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 import { cn } from "@/lib/utils";
 import { HEAD_COUNT, SECTION_HEAD } from "@/components/section-heads";
@@ -69,15 +68,18 @@ import { SKILL_STATUS_TEXT, SKILL_STATUS_TOOLTIP, skillStatusKey } from "@/compo
  * Overhauled Course Page (/course/[id]):
  *   - Unfinished courses open in the 4-step CourseOnboarding wizard (Steps 2–4).
  *   - Active courses re-drafting show CourseDraftReview with Cancel & keep current map.
- *   - Active courses show 4 focused tabs: Overview · Skills · Materials & Notes · Activity,
- *     plus a slide-over CourseSettingsSheet and shared CourseSkillSheet (List + Map).
+ *   - Active courses show 3 tabs (owner, 2026-12-21): Path (the drawn path, or its skills as a list or a map), Progress
+ *     (readiness, reviews, missed problems, sessions) and Materials, plus a slide-over CourseSettingsSheet and shared CourseSkillSheet (List + Map).
  *   - 1-click Learn uses the course default pace (pace override lives in CourseSkillSheet).
  *   - Zero vocabulary/glossary UI.
  */
 
 export type CoursePayload = CourseView & { drafting: boolean; weighing?: boolean };
 
-export type CourseTab = "overview" | "skills" | "materials" | "activity";
+export type CourseTab = "path" | "progress" | "materials";
+/** How the Path tab shows the skills. */
+export type SkillsView = "path" | "list" | "map";
+const VIEW_KEY = "lh:course-view";
 type SkillFilter = "all" | "due" | "ready" | "learning" | "known" | "locked" | "not-examined" | "check";
 
 const BTN =
@@ -319,24 +321,19 @@ function OrderModeSwitch({ mode, busy, onSetMode }: { mode: OrderMode; busy: boo
 	);
 }
 
-function OverviewTab({
+/** What to do now, and the few other things today asks for. It stands over the path on a phone and beside it on a wide screen. */
+function UpNext({
 	data,
-	now,
 	busy,
 	onStart,
 	onRetest,
-	onJumpToSkills,
-	onChanged,
 	onSetMode,
 	onOpenPath,
 }: {
 	data: CoursePayload;
-	now: number;
 	busy: boolean;
 	onStart: (mode: CourseMode, skillId?: string) => void;
 	onRetest: () => void;
-	onJumpToSkills: (opts: { filter?: SkillFilter; band?: SkillBand | null; bucket?: DueBucket | null }) => void;
-	onChanged: () => void;
 	onSetMode: (mode: OrderMode) => void;
 	onOpenPath: () => void;
 }) {
@@ -345,8 +342,6 @@ function OverviewTab({
 	const byId = useMemo(() => new Map(skills.map((s) => [s.id, s])), [skills]);
 	const doneLessons = plan.doneLessons ?? [];
 	const reviewDone = plan.reviewDue === 0 && plan.reviewDoneToday === true;
-	const dueCount = skills.filter((s) => isDue(s, now)).length;
-	const share = skills.length > 0 ? skills.reduce((sum, s) => sum + knownShare(s.understanding), 0) / skills.length : 0;
 
 	// Determine the single clearest primary action for the Hero "Up next" card.
 	const topLessonId = plan.lessons[0] ?? nextUp[0];
@@ -361,122 +356,41 @@ function OverviewTab({
 					: "caught-up";
 
 	const remainingToday = primaryKind === "learn" && topLesson ? plan.lessons.filter((id) => id !== topLesson.id) : plan.lessons;
-	const aheadSkills = nextUp
-		.filter((id) => !plan.lessons.includes(id) && id !== (primaryKind === "learn" ? topLesson?.id : undefined))
-		.slice(0, 3);
-
-	const showComingUpThisWeek = review.length === 0 && plan.lessons.length <= 1;
-	const dueThisWeekSkills = useMemo(
-		() =>
-			skills
-				.filter((s) => {
-					const b = dueBucket(s, now);
-					return b === "today" || b === "week";
-				})
-				.sort((a, b) => Date.parse(a.reviewAt ?? "") - Date.parse(b.reviewAt ?? "")),
-		[skills, now],
-	);
-
 	return (
-		<div className="space-y-4" data-testid="course-overview-tab">
-			{/* Zone 1: Hero "Up next" card */}
-			<section className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.06] via-card to-card p-4 sm:p-5" data-testid="course-next-up">
-				<div className="flex flex-wrap items-start justify-between gap-4">
-					{/* min width: on a narrow phone the CTA wraps below instead of covering the mode switch */}
-					<div className="min-w-[16rem] flex-1 space-y-1.5">
-						<div className="flex flex-wrap items-center gap-2">
-							<span className={cn(SECTION_HEAD, "mb-0")}>Up next</span>
-							<OrderModeSwitch mode={data.order.mode} busy={busy} onSetMode={onSetMode} />
-							{data.order.auto && (
-								<span className="w-full font-prose text-xs text-muted-foreground" data-testid="course-order-auto">
-									Auto: exam in {data.order.auto.daysLeft} {data.order.auto.daysLeft === 1 ? "day" : "days"}, readiness {Math.round(data.order.auto.readiness * 100)}%
-								</span>
-							)}
-							{primaryKind === "review" && (plan.reviewFading ?? 0) > 0 && (
-								<span className="rounded-full border border-[var(--lh-due)]/40 bg-[var(--lh-due)]/10 px-2 py-0.5 text-xs font-medium text-[var(--lh-due)]" data-testid="course-review-fading">
-									{plan.reviewFading} fading before exam
-								</span>
-							)}
-						</div>
-
-						{primaryKind === "review" && (
-							<>
-								<h2 className="line-clamp-2 font-prose text-lg font-semibold text-foreground sm:text-xl">
-									{reviewBatch < review.length ? `Review ${reviewBatch} of ${review.length} due skills` : `${review.length} skill${review.length === 1 ? "" : "s"} due for review`}
-								</h2>
-								<p className="font-prose text-sm text-muted-foreground">
-									A quick review session keeps your recall above 90% before it fades.
-								</p>
-							</>
-						)}
-
-						{primaryKind === "learn" && topLesson && (
-							<>
-								<h2 className="line-clamp-2 font-prose text-lg font-semibold text-foreground sm:text-xl">
-									<RichLine>{topLesson.name}</RichLine>
-								</h2>
-								<p className="font-prose text-sm text-muted-foreground">
-									{data.order.mode === "path" && data.order.activeTrack ? <span data-testid="course-active-track">{data.order.activeTrack} · </span> : null}
-									{topLesson.pinnedIndex !== undefined ? "Pinned by you." : plan.lessons.length > 0 ? "Recommended next lesson for today's pace." : "Ready to learn next."}
-								</p>
-							</>
-						)}
-
-						{primaryKind === "practice" && (
-							<>
-								<h2 className="line-clamp-2 font-prose text-lg font-semibold text-foreground sm:text-xl">
-									Practice {learning.length} learning {learning.length === 1 ? "skill" : "skills"}
-								</h2>
-								<p className="font-prose text-sm text-muted-foreground">
-									Solve targeted problems to move these skills up to Known.
-								</p>
-							</>
-						)}
-
-						{primaryKind === "caught-up" && (
-							<>
-								<h2 className="line-clamp-2 font-prose text-lg font-semibold text-foreground sm:text-xl">You&apos;re all caught up</h2>
-								<p className="font-prose text-sm text-muted-foreground">
-									No reviews due right now. Practice any skill or check what&apos;s coming up this week.
-								</p>
-							</>
-						)}
-					</div>
-
-					<div className="flex shrink-0 flex-wrap items-center gap-2">
-						{primaryKind === "review" && (
-							<button type="button" disabled={busy} data-testid="course-hero-cta" className={BTN_PRIMARY} onClick={() => onStart("review")}>
-								{reviewLabel(data)}
-							</button>
-						)}
-						{primaryKind === "learn" && topLesson && (
-							<button type="button" disabled={busy} data-testid="course-hero-cta" className={BTN_PRIMARY} onClick={() => onStart("learn", topLesson.id)}>
-								<SparklesIcon className="size-4 shrink-0" />
-								Learn now
-							</button>
-						)}
-						{primaryKind === "practice" && (
-							<button type="button" disabled={busy} data-testid="course-hero-cta" className={BTN_PRIMARY} onClick={() => onStart("practice")}>
-								Practice · {learning.length}
-							</button>
-						)}
-						{primaryKind === "caught-up" && (
-							<button type="button" disabled={busy} data-testid="course-hero-cta" className={BTN_MD} onClick={() => onJumpToSkills({ filter: "all" })}>
-								Browse skills
-							</button>
-						)}
-						{/* beside the CTA, not in the header row: on a phone the header stays one line */}
-						<button type="button" className={BTN_MD} onClick={onOpenPath} data-testid="course-path-open" title="Your learning path: pinned skills and predicted tracks">
-							<RouteIcon className="size-4" />
-							Path
-							<PathBadge pinned={pinnedCount} track={data.order.mode === "path" ? data.order.activeTrack : undefined} />
-						</button>
-					</div>
-				</div>
-
+		<section className="rounded-[28px] bg-container-low p-5 sm:p-6" data-testid="course-next-up">
+			<p className="text-sm font-semibold text-muted-foreground">
+				{primaryKind === "learn" && data.order.mode === "path" && data.order.activeTrack ? <>Up next in <span data-testid="course-active-track">{data.order.activeTrack}</span></> : "Up next"}
+			</p>
+			<h2 className="mt-1 line-clamp-3 font-title text-2xl leading-tight font-bold text-balance">
+				{primaryKind === "review" && (reviewBatch < review.length ? `Review ${reviewBatch} of ${review.length} due skills` : `Review ${review.length} ${review.length === 1 ? "skill" : "skills"}`)}
+				{primaryKind === "learn" && topLesson && <RichLine className="whitespace-normal [--font-prose:var(--font-title)]">{topLesson.name}</RichLine>}
+				{primaryKind === "practice" && `Practice ${learning.length} ${learning.length === 1 ? "skill" : "skills"}`}
+				{primaryKind === "caught-up" && "You’re all caught up"}
+			</h2>
+			<p className="mt-1.5 text-base text-muted-foreground">
+				{primaryKind === "review" && "A few quick questions, before they fade."}
+				{primaryKind === "learn" && topLesson && (topLesson.pinnedIndex !== undefined ? "You asked for this one next." : plan.lessons.length > 0 ? "Today’s lesson." : "Ready when you are.")}
+				{primaryKind === "practice" && "A few problems make these stick."}
+				{primaryKind === "caught-up" && "Nothing is due. Practice any skill on the path."}
+			</p>
+			{primaryKind === "review" && (plan.reviewFading ?? 0) > 0 && (
+				<p className="mt-2 text-sm font-medium text-[var(--lh-due)]" data-testid="course-review-fading">{plan.reviewFading} would fade before the exam</p>
+			)}
+			{primaryKind !== "caught-up" && (
+				<Button
+					type="button"
+					size="lg"
+					disabled={busy}
+					data-testid="course-hero-cta"
+					className="mt-4 w-full"
+					onClick={() => (primaryKind === "learn" ? onStart("learn", topLesson!.id) : onStart(primaryKind))}
+				>
+					{primaryKind === "review" ? reviewLabel(data) : primaryKind === "learn" ? "Start the lesson" : "Practice"}
+				</Button>
+			)}
 				{/* Compact secondary queue */}
 				{(remainingToday.length > 0 || (primaryKind !== "practice" && learning.length > 1) || (plan.retestCount ?? 0) > 0 || reviewDone || doneLessons.length > 0) && (
-					<div className="mt-4 space-y-3 border-t border-border/35 pt-4">
+					<div className="mt-5 space-y-4">
 						{remainingToday.length > 0 && (
 							<div className="space-y-1.5">
 								<h3 className={cn(SECTION_HEAD, "mb-0")}>{remainingToday.length === 1 ? "Today's lesson" : "More lessons today"}</h3>
@@ -539,67 +453,47 @@ function OverviewTab({
 						)}
 					</div>
 				)}
-			</section>
+			<div className="mt-5 flex flex-wrap items-center gap-2">
+				<OrderModeSwitch mode={data.order.mode} busy={busy} onSetMode={onSetMode} />
+				<button type="button" className={BTN} onClick={onOpenPath} data-testid="course-path-open" title="Choose what comes next: pinned skills and the units">
+					<RouteIcon className="size-4" />
+					Change the order
+					<PathBadge pinned={pinnedCount} />
+				</button>
+				{data.order.auto && (
+					<p className="w-full text-sm text-muted-foreground" data-testid="course-order-auto">
+						Exam first, because it is in {data.order.auto.daysLeft} {data.order.auto.daysLeft === 1 ? "day" : "days"} and you are {Math.round(data.order.auto.readiness * 100)}% ready.
+					</p>
+				)}
+			</div>
+		</section>
+	);
+}
 
-			{/* Optional "Coming up this week" when today's queue is light or done */}
-			{showComingUpThisWeek && (dueThisWeekSkills.length > 0 || aheadSkills.length > 0) && (
-				<section className="rounded-2xl border border-border/45 bg-card p-4 sm:p-5" data-testid="course-coming-up-week">
-					<div className="mb-3 flex items-center justify-between gap-2">
-						<h2 className={cn(SECTION_HEAD, "mb-0")}>Coming up this week</h2>
-						{dueThisWeekSkills.length > 0 && (
-							<button
-								type="button"
-								onClick={() => onJumpToSkills({ filter: "all", bucket: dueThisWeekSkills.some((s) => dueBucket(s, now) === "week") ? "week" : "today" })}
-								className="m3-target inline-flex items-center justify-center text-xs text-primary underline-offset-2 hover:underline"
-							>
-								View {dueThisWeekSkills.length} due
-							</button>
-						)}
-					</div>
-					<div className={cn("grid gap-4", dueThisWeekSkills.length > 0 && aheadSkills.length > 0 && "md:grid-cols-2")}>
-						{dueThisWeekSkills.length > 0 && (
-							<div className="space-y-1.5">
-								<h3 className="text-xs font-medium text-muted-foreground/80">Upcoming reviews</h3>
-								<ul className="divide-y divide-border/35">
-									{dueThisWeekSkills.slice(0, 4).map((s) => (
-										<li key={s.id} className="flex items-center justify-between gap-2 py-1.5 font-prose text-sm">
-											<span className="truncate text-foreground">
-												<RichLine>{s.name}</RichLine>
-											</span>
-											<span className="shrink-0 tabular-nums text-xs text-muted-foreground">{dueShort(s, now)}</span>
-										</li>
-									))}
-								</ul>
-							</div>
-						)}
-						{aheadSkills.length > 0 && (
-							<div className="space-y-1.5">
-								<h3 className="text-xs font-medium text-muted-foreground/80">Get ahead</h3>
-								<ul className="divide-y divide-border/35">
-									{aheadSkills.map((id) => {
-										const s = byId.get(id);
-										if (!s) return null;
-										return (
-											<li key={id} className="flex items-center justify-between gap-2 py-1.5 font-prose text-sm" data-testid={`course-next-more-${id}`}>
-												<span className="truncate text-foreground">
-													<RichLine>{s.name}</RichLine>
-												</span>
-												<button type="button" className={BTN} disabled={busy} onClick={() => onStart("learn", id)}>
-													Learn
-												</button>
-											</li>
-										);
-									})}
-								</ul>
-							</div>
-						)}
-					</div>
-				</section>
-			)}
+// ─── Progress Tab ────────────────────────────────────────────────────────────
 
-			{/* Zone 2: Progress & Exam summary strip */}
+function ProgressTab({
+	data,
+	now,
+	busy,
+	onJumpToSkills,
+	onChanged,
+	onPracticeSet,
+}: {
+	data: CoursePayload;
+	now: number;
+	busy: boolean;
+	onJumpToSkills: (opts: { band?: SkillBand | null; bucket?: DueBucket | null }) => void;
+	onChanged: () => void;
+	onPracticeSet: (skillIds: string[]) => void;
+}) {
+	const { skills } = data;
+	const dueCount = skills.filter((s) => isDue(s, now)).length;
+	const share = skills.length > 0 ? skills.reduce((sum, s) => sum + knownShare(s.understanding), 0) / skills.length : 0;
+	return (
+		<div className="space-y-6" data-testid="course-progress-tab">
 			<div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-				<section className="space-y-3 rounded-2xl border border-border/45 bg-card p-4 sm:p-5" data-testid="course-overview">
+				<section className="space-y-3 rounded-[24px] bg-container-low p-5" data-testid="course-overview">
 					<div className="flex items-baseline justify-between gap-2">
 						<h2 className={cn(SECTION_HEAD, "mb-0")}>Progress</h2>
 						<div className="flex items-baseline gap-2">
@@ -615,7 +509,7 @@ function OverviewTab({
 						skills={skills}
 						due={dueCount}
 						active={null}
-						onPick={(band) => onJumpToSkills({ filter: "all", band })}
+						onPick={(band) => onJumpToSkills({ band })}
 					/>
 					<div className="border-t border-border/35 pt-4" data-testid="course-due">
 						<div className="mb-2 flex items-baseline justify-between gap-2">
@@ -626,13 +520,14 @@ function OverviewTab({
 							skills={skills}
 							now={now}
 							active={null}
-							onPick={(bucket) => onJumpToSkills({ filter: "all", bucket })}
+							onPick={(bucket) => onJumpToSkills({ bucket })}
 						/>
 					</div>
 				</section>
 
 				<ExamCard data={data} onChanged={onChanged} />
 			</div>
+			<ActivityTab data={data} now={now} busy={busy} onPracticeSet={onPracticeSet} />
 		</div>
 	);
 }
@@ -643,26 +538,25 @@ function SkillsTab({
 	data,
 	now,
 	busy,
+	viewMode,
 	selection,
 	onSelectionChange,
 	onStart,
 	onPracticeSet,
 	onTogglePin,
-	onOpenPath,
 }: {
 	data: CoursePayload;
 	now: number;
 	busy: boolean;
+	viewMode: "list" | "map";
 	selection: SkillSelection;
 	onSelectionChange: (sel: SkillSelection) => void;
 	onStart: (mode: CourseMode, skillId?: string, pace?: Pace) => void;
 	onPracticeSet: (skillIds: string[]) => void;
 	onTogglePin: (skillId: string) => void;
-	onOpenPath: () => void;
 }) {
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState<SkillFilter>("all");
-	const [viewMode, setViewMode] = useState<"list" | "map">("list");
 	const [choosing, setChoosing] = useState(false);
 	const [chosen, setChosen] = useState<Set<string>>(() => new Set());
 	const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
@@ -799,37 +693,6 @@ function SkillsTab({
 						</button>
 					)}
 
-					<button type="button" className={BTN} onClick={onOpenPath} data-testid="skills-path-open" title="Your learning path: pinned skills and predicted tracks">
-						<RouteIcon className="size-3.5" />
-						Path
-						{(() => {
-							const pinned = data.skills.filter((s) => s.pinnedIndex !== undefined && !s.learned).length;
-							return <PathBadge pinned={pinned} track={data.order.mode === "path" ? data.order.activeTrack : undefined} />;
-						})()}
-					</button>
-
-					<div className="inline-flex rounded-xl border border-border/50 bg-card/80 p-1" role="group" aria-label="View mode">
-						<button
-							type="button"
-							aria-pressed={viewMode === "list"}
-							data-testid="skills-view-list"
-							onClick={() => setViewMode("list")}
-							className={cn("m3-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors", viewMode === "list" ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
-						>
-							<ListIcon className="size-3.5 shrink-0" />
-							List
-						</button>
-						<button
-							type="button"
-							aria-pressed={viewMode === "map"}
-							data-testid="map-toggle"
-							onClick={() => setViewMode((v) => (v === "map" ? "list" : "map"))}
-							className={cn("m3-target inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors", viewMode === "map" ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
-						>
-							<MapIcon className="size-3.5 shrink-0" />
-							Map
-						</button>
-					</div>
 				</div>
 
 				{/* Quick filter pills */}
@@ -1285,6 +1148,7 @@ export function CourseBody({
 	onChanged,
 	activeTab: controlledTab,
 	onTabChange,
+	initialView = "path",
 	createNoteSignal = 0,
 }: {
 	data: CoursePayload;
@@ -1301,10 +1165,31 @@ export function CourseBody({
 	onChanged?: () => void;
 	activeTab?: CourseTab;
 	onTabChange?: (tab: CourseTab) => void;
+	/** How the skills show before this device's own choice is read. */
+	initialView?: SkillsView;
 	createNoteSignal?: number;
 }) {
 	const now = useNow();
-	const [ownTab, setOwnTab] = useState<CourseTab>("overview");
+	const [ownTab, setOwnTab] = useState<CourseTab>("path");
+	const [view, setViewState] = useState<SkillsView>(initialView);
+	useEffect(() => {
+		// after mount: the server cannot know how this device last looked at the skills
+		try {
+			const kept = window.localStorage.getItem(VIEW_KEY);
+			if (kept === "list" || kept === "map") setViewState(kept);
+		} catch {
+			// remembering is a convenience
+		}
+	}, []);
+	const setView = (next: SkillsView) => {
+		setViewState(next);
+		try {
+			window.localStorage.setItem(VIEW_KEY, next);
+		} catch {
+			// remembering is a convenience
+		}
+	};
+	const [pathSkillId, setPathSkillId] = useState<string | null>(null);
 	const [selection, setSelection] = useState<SkillSelection>(NO_SELECTION);
 	const tab = controlledTab ?? ownTab;
 	const setTab = (next: CourseTab) => {
@@ -1335,6 +1220,8 @@ export function CourseBody({
 		void patchPath({ pinned: pinned.includes(skillId) ? pinned.filter((id) => id !== skillId) : [...pinned, skillId] });
 	};
 
+	const skillsById = useMemo(() => new Map(data.skills.map((s) => [s.id, s])), [data.skills]);
+	const learnedSet = useMemo(() => new Set(data.skills.filter((s) => s.learned).map((s) => s.id)), [data.skills]);
 	const hasSkills = data.skills.length > 0;
 	const isRedrafting = hasSkills && (data.drafting || data.course.status === "drafting" || Boolean(data.course.draft));
 
@@ -1356,21 +1243,21 @@ export function CourseBody({
 		);
 	}
 
-	const jumpToSkills = ({ filter: _f, band, bucket }: { filter?: SkillFilter; band?: SkillBand | null; bucket?: DueBucket | null }) => {
+	const jumpToSkills = ({ band, bucket }: { band?: SkillBand | null; bucket?: DueBucket | null }) => {
 		setSelection({
 			chip: "all",
 			band: band ?? null,
 			bucket: bucket ?? null,
 		});
-		setTab("skills");
+		setViewState("list"); // for this look only: the remembered view stays
+		setTab("path");
 	};
 
 	const missedCount = data.missed?.length ?? 0;
 	const tabs: Array<{ id: CourseTab; label: string; badge?: number }> = [
-		{ id: "overview", label: "Overview" },
-		{ id: "skills", label: "Skills", badge: data.skills.length },
-		{ id: "materials", label: "Notes & Sources" },
-		{ id: "activity", label: "Activity", ...(missedCount > 0 ? { badge: missedCount } : {}) },
+		{ id: "path", label: "Path" },
+		{ id: "progress", label: "Progress", ...(missedCount > 0 ? { badge: missedCount } : {}) },
+		{ id: "materials", label: "Notes and materials" },
 	];
 
 	return (
@@ -1421,33 +1308,67 @@ export function CourseBody({
 				</div>
 			</nav>
 
-			{tab === "overview" && (
-				<OverviewTab
-					data={data}
-					now={now}
-					busy={busy || pathBusy}
-					onStart={(mode, skillId) => onStart(mode, skillId)}
-					onRetest={() => onRetest?.()}
-					onJumpToSkills={jumpToSkills}
-					onChanged={() => onChanged?.()}
-					onSetMode={onSetMode}
-					onOpenPath={() => setPathOpen(true)}
-				/>
+			{tab === "path" && (
+				<div className="space-y-4" data-testid="course-path-tab">
+					<Segmented
+						label="Show the skills as"
+						testid="skills-view"
+						value={view}
+						onChange={setView}
+						options={[{ value: "path", label: "Path" }, { value: "list", label: "List" }, { value: "map", label: "Map" }]}
+					/>
+					{view === "path" ? (
+						<CoursePathView
+							data={data}
+							now={now}
+							onSelect={setPathSkillId}
+							aside={
+								<UpNext
+									data={data}
+									busy={busy || pathBusy}
+									onStart={(mode, skillId) => onStart(mode, skillId)}
+									onRetest={() => onRetest?.()}
+									onSetMode={onSetMode}
+									onOpenPath={() => setPathOpen(true)}
+								/>
+							}
+						/>
+					) : (
+						<SkillsTab
+							data={data}
+							now={now}
+							busy={busy}
+							viewMode={view}
+							selection={selection}
+							onSelectionChange={setSelection}
+							onStart={onStart}
+							onPracticeSet={(ids) => onPracticeSet?.(ids)}
+							onTogglePin={onTogglePin}
+						/>
+					)}
+				</div>
 			)}
 
-			{tab === "skills" && (
-				<SkillsTab
-					data={data}
-					now={now}
-					busy={busy}
-					selection={selection}
-					onSelectionChange={setSelection}
-					onStart={onStart}
-					onPracticeSet={(ids) => onPracticeSet?.(ids)}
-					onTogglePin={onTogglePin}
-					onOpenPath={() => setPathOpen(true)}
-				/>
+			{tab === "progress" && (
+				<ProgressTab data={data} now={now} busy={busy} onJumpToSkills={jumpToSkills} onChanged={() => onChanged?.()} onPracticeSet={(ids) => onPracticeSet?.(ids)} />
 			)}
+
+			<CourseSkillSheet
+				skill={pathSkillId ? (skillsById.get(pathSkillId) ?? null) : null}
+				allSkills={skillsById}
+				learnedSet={learnedSet}
+				isContextCheck={pathSkillId !== null && data.contextCheck.includes(pathSkillId)}
+				now={now}
+				busy={busy || pathBusy}
+				defaultPace={data.course.pace}
+				onClose={() => setPathSkillId(null)}
+				onSelectSkill={setPathSkillId}
+				onStart={(mode, skillId, pace) => {
+					setPathSkillId(null);
+					onStart(mode, skillId, pace);
+				}}
+				onTogglePin={onTogglePin}
+			/>
 
 			{pathError && (
 				<p role="alert" className="font-prose text-xs text-destructive" data-testid="course-path-error">
@@ -1491,14 +1412,6 @@ export function CourseBody({
 				</div>
 			)}
 
-			{tab === "activity" && (
-				<ActivityTab
-					data={data}
-					now={now}
-					busy={busy}
-					onPracticeSet={(ids) => onPracticeSet?.(ids)}
-				/>
-			)}
 		</div>
 	);
 }
@@ -1524,7 +1437,7 @@ export function CoursePage({
 	const [title, setTitle] = useState(initial.course.title);
 	const [materials, setMaterials] = useState<LessonMaterial[]>([]);
 	const [settingsOpen, setSettingsOpen] = useState(false);
-	const [activeTab, setActiveTab] = useState<CourseTab>("overview");
+	const [activeTab, setActiveTab] = useState<CourseTab>("path");
 	const [createNoteSignal, setCreateNoteSignal] = useState(0);
 	const [legacySkipped, setLegacySkipped] = useState(false);
 	const [localOnboardingDone, setLocalOnboardingDone] = useState(false);
@@ -1847,7 +1760,7 @@ export function CoursePage({
 				onClose={() => setSettingsOpen(false)}
 				onChanged={() => void refresh()}
 				onRedraft={() => {
-					setActiveTab("overview");
+					setActiveTab("path");
 					onDraft();
 				}}
 				onPlacement={() => void onStart("placement")}

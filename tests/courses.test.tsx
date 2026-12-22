@@ -1352,7 +1352,7 @@ describe("the UI", () => {
 		drafting: false,
 		...over,
 	});
-	const body = (data: CoursePayload, activeTab?: "overview" | "skills" | "materials" | "activity") =>
+	const body = (data: CoursePayload, activeTab?: "path" | "progress" | "materials", initialView?: "path" | "list" | "map") =>
 		renderToStaticMarkup(
 			<CourseBody
 				data={data}
@@ -1364,16 +1364,17 @@ describe("the UI", () => {
 				onStart={() => {}}
 				materialCount={1}
 				activeTab={activeTab}
+				initialView={initialView}
 			/>,
 		);
 
-	it("an active course opens on the Overview tab with tabs for Skills, Materials & Notes, and Activity", () => {
-		const html = body(payload());
-		assert.match(html, /data-testid="course-tab-overview"/);
-		assert.match(html, /data-testid="course-tab-skills"/);
-		assert.match(html, /data-testid="course-tab-materials"/);
-		assert.match(html, /data-testid="course-tab-activity"/);
-		assert.match(html, /data-testid="course-next-up"/);
+	it("an active course opens on its path, with Up next beside it; Progress and Materials are the other tabs", () => {
+		const path = body(payload());
+		for (const tab of ["path", "progress", "materials"]) assert.match(path, new RegExp(`data-testid="course-tab-${tab}"`));
+		assert.match(path, /data-testid="course-path-view"/);
+		assert.match(path, /data-testid="course-next-up"/);
+		assert.match(path, /data-testid="path-node-b" data-state="next"/, "what comes next is on the path");
+		const html = body(payload(), "progress");
 		assert.match(html, /data-testid="course-overview"/);
 		assert.match(html, /data-testid="course-due"/);
 		assert.match(html, /data-testid="course-exam-column"/);
@@ -1382,18 +1383,18 @@ describe("the UI", () => {
 		assert.match(html, /50% known/);
 	});
 
-	it("an open miss is listed on the Activity tab with a retry button; a course without misses shows the empty message", () => {
+	it("an open miss is listed on the Progress tab with a retry button; a course without misses shows the empty message", () => {
 		const missed = [{ id: "chat_1:1", at: "2026-11-12T10:00:00.000Z", statement: "Differentiate x^2 sin x", how: "gave up", skills: [{ id: "a", name: "Product rule" }] }];
-		const html = body(payload({ missed }), "activity");
+		const html = body(payload({ missed }), "progress");
 		assert.match(html, /data-testid="course-missed"[\s\S]*Missed problems<span[^>]*>1<[\s\S]*Differentiate x\^2 sin x[\s\S]*Product rule · gave up · 2026-11-12[\s\S]*aria-label="Retry as a new variant"[^>]*>Retry</);
 		assert.doesNotMatch(html, /course-missed-all/, "one miss: no Show all");
-		const empty = body(payload(), "activity");
+		const empty = body(payload(), "progress");
 		assert.match(empty, /No open missed problems/);
 	});
 
 	it("missed problems show the newest three, the rest behind Show all", () => {
 		const missed = [1, 2, 3, 4, 5].map((n) => ({ id: `chat_1:${n}`, at: "2026-11-12T10:00:00.000Z", statement: `Problem ${n}`, how: "gave up", skills: [{ id: "a", name: "A" }] }));
-		const html = body(payload({ missed }), "activity");
+		const html = body(payload({ missed }), "progress");
 		assert.equal(html.match(/data-testid="course-missed-chat_1:\d"/g)?.length, MISSED_SHOWN);
 		assert.match(html, /Problem 1[\s\S]*Problem 3/);
 		assert.doesNotMatch(html, /Problem 4/);
@@ -1406,7 +1407,7 @@ describe("the UI", () => {
 		assert.equal(oneLineStatement("Plain text"), "Plain text");
 	});
 
-	it("the Skills tab shows each skill once with status badges, understanding bar, and direct actions", () => {
+	it("the list shows each skill once with status badges, understanding bar, and direct actions", () => {
 		const data = payload({
 			skills: [
 				skillView("a", { understanding: 2, learned: true }),
@@ -1420,12 +1421,12 @@ describe("the UI", () => {
 			learning: ["a"],
 			known: ["b", "c"],
 		});
-		const html = body(data, "skills");
+		const html = body(data, "path", "list");
 		assert.equal(html.match(/data-testid="skill-a"/g)?.length, 1, "A once");
 		assert.equal(html.match(/data-testid="skill-b"/g)?.length, 1, "B once");
 		assert.match(html, /role="meter"/);
 		assert.match(html, /data-testid="skill-bar"/);
-		assert.match(html, /data-testid="map-toggle"/);
+		assert.match(html, /data-testid="skills-view-map"/);
 		assert.doesNotMatch(html, /data-testid="course-map"/, "map hidden until toggled");
 	});
 
@@ -1445,7 +1446,7 @@ describe("the UI", () => {
 		assert.equal(reviewLabel(payload()), "Review", "nothing to review: no count");
 	});
 
-	it("the Overview strip shows each band's label and count", () => {
+	it("the Progress strip shows each band's label and count", () => {
 		const data = payload({
 			skills: [
 				skillView("a", { understanding: 6, learned: true, known: true, needsReview: false, reviewAt: "2099-01-01T00:00:00Z" }),
@@ -1457,7 +1458,7 @@ describe("the UI", () => {
 			known: ["a"],
 			nextUp: [],
 		});
-		const html = body(data, "overview");
+		const html = body(data, "progress");
 		assert.match(html, /data-testid="skill-strip"/);
 		assert.match(html, />Not learned · 1</);
 		assert.match(html, />Under 3 · 1</);
@@ -1465,17 +1466,17 @@ describe("the UI", () => {
 		assert.match(html, />6 and up · 1</);
 	});
 
-	it("the Activity tab lists open sessions and folds finished sessions away until toggled", () => {
+	it("the Progress tab lists open sessions and folds finished sessions away until toggled", () => {
 		const data = payload({
 			sessions: [
 				{ id: "chat_2", title: "Practice: A", mode: "practice", updatedAt: "t" },
 				{ id: "chat_1", title: "Learn: A", mode: "learn", updatedAt: "t", finished: true },
 			],
 		});
-		const html = body(data, "activity");
+		const html = body(data, "progress");
 		assert.match(html, /data-testid="course-sessions-open"[\s\S]*Practice: A[\s\S]*aria-expanded="false"[^>]*data-testid="course-sessions-finished-toggle"[^>]*>[\s\S]*Finished · 1/);
 		assert.doesNotMatch(html, /data-testid="course-sessions-finished"/);
-		const allDone = body({ ...data, sessions: [data.sessions[1]!] }, "activity");
+		const allDone = body({ ...data, sessions: [data.sessions[1]!] }, "progress");
 		assert.match(allDone, /No session in progress/);
 	});
 

@@ -372,6 +372,11 @@ html[data-nav="keyboard"] :is(a, button, summary, [role="button"], [role="tab"],
 	background-size: 26px 26px;
 	background-attachment: local;
 }
+/* A skill on the course path (components/course/course-path-view.tsx): it softens under the pointer. */
+.lh-path-disc { transition: transform 350ms var(--lh-spring-spatial-fast), border-radius 350ms var(--lh-spring-spatial-fast); }
+.group:hover > .lh-path-disc { transform: scale(1.05); }
+.group:active > .lh-path-disc { transform: scale(0.94); }
+@media (prefers-reduced-motion: reduce) { .lh-path-disc { transition: none; } }
 @keyframes lh-seal-in { from { transform: scale(0.5) rotate(-20deg); border-radius: 50%; } }
 .lh-seal { animation: lh-seal-in 560ms var(--lh-spring-spatial-fast); }
 @keyframes lh-panel-in { from { transform: translateX(-60%); opacity: 0; } }
