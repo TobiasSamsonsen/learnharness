@@ -12,7 +12,6 @@ import {
 	Loader2Icon,
 	NotebookPenIcon,
 	PinIcon,
-	RefreshCwIcon,
 	RouteIcon,
 	SearchIcon,
 	SettingsIcon,
@@ -55,7 +54,7 @@ import { useServerEvent, useServerResync } from "@/components/server-events";
 import { cn } from "@/lib/utils";
 import { HEAD_COUNT, SECTION_HEAD } from "@/components/section-heads";
 import { FitTitleInput } from "@/components/fit-title-input";
-import { RichLine } from "@/components/rich-text";
+import { RichLine, RichTitle } from "@/components/rich-text";
 import { CourseMaterialsPanel } from "@/components/course-materials-panel";
 import { LectureNotesRow } from "@/components/lecture-notes-row";
 import { CourseOnboarding, CourseDraftReview } from "@/components/course-onboarding";
@@ -63,6 +62,7 @@ import { CourseSkillSheet } from "@/components/course-skill-sheet";
 import { CourseSettingsSheet } from "@/components/course-settings-sheet";
 import { CoursePathSheet } from "@/components/course-path-sheet";
 import { SKILL_STATUS_TEXT, SKILL_STATUS_TOOLTIP, skillStatusKey } from "@/components/course-labels";
+import { ACTION, ACTION_MD, ACTION_PRIMARY, filterChip } from "@/components/ui/styles";
 
 /**
  * Overhauled Course Page (/course/[id]):
@@ -82,12 +82,9 @@ export type SkillsView = "path" | "list" | "map";
 const VIEW_KEY = "lh:course-view";
 type SkillFilter = "all" | "due" | "ready" | "learning" | "known" | "locked" | "not-examined" | "check";
 
-const BTN =
-	"lh-press m3-target inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-3 text-xs font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50";
-const BTN_MD =
-	"m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50";
-const BTN_PRIMARY =
-	"m3-button lh-press m3-target inline-flex items-center justify-center gap-2 bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50";
+const BTN = ACTION;
+const BTN_MD = ACTION_MD;
+const BTN_PRIMARY = ACTION_PRIMARY;
 
 /** Missed problems shown before "Show all". */
 export const MISSED_SHOWN = 3;
@@ -150,11 +147,11 @@ function writePlacementSkipped(courseId: string): void {
 }
 
 const MODE_BADGE_STYLE: Record<CourseMode, string> = {
-	learn: "border-primary/40 bg-primary/10 text-primary",
-	practice: "border-border bg-muted/60 text-foreground",
-	review: "border-[var(--lh-due)]/40 bg-[var(--lh-due)]/10 text-[var(--lh-due)]",
-	placement: "border-warning/40 bg-warning/10 text-warning",
-	check: "border-border/70 bg-muted/40 text-muted-foreground",
+	learn: "border-transparent bg-primary-container text-on-primary-container",
+	practice: "border-transparent bg-container-high text-foreground",
+	review: "border-transparent bg-review-container text-on-review-container",
+	placement: "border-transparent bg-container-high text-warning",
+	check: "border-transparent bg-container-high text-muted-foreground",
 };
 
 function relativeTimeLabel(iso: string, now: number): string {
@@ -195,14 +192,14 @@ function ExamCard({
 	const examPassed = Boolean(course.examDate && (plan.daysLeft ?? 0) < 0);
 
 	return (
-		<div className="flex flex-col justify-between gap-3 self-start rounded-2xl border border-border/45 bg-card p-4 sm:p-5" data-testid="course-exam-column">
+		<div className="flex flex-col justify-between gap-3 self-start rounded-[24px] bg-container-low p-5" data-testid="course-exam-column">
 			<div className="space-y-3">
 				<div className="flex items-center justify-between gap-2">
 					<h2 className={cn(SECTION_HEAD, "mb-0")}>Exam</h2>
 					{course.examDate && examPassed && (
 						<span
 							data-testid="course-exam-countdown"
-							className="inline-flex items-center gap-1.5 rounded-full border border-border/50 bg-background/60 px-2.5 py-0.5 text-xs text-muted-foreground"
+							className="inline-flex items-center gap-1.5 rounded-full bg-container px-2.5 py-0.5 text-xs text-muted-foreground"
 						>
 							<CalendarIcon className="size-3 shrink-0" />
 							Exam passed · {examDateLabel(course.examDate)}
@@ -234,7 +231,7 @@ function ExamCard({
 							data-testid="course-exam-date"
 							value=""
 							onChange={(e) => void patch({ examDate: e.target.value === "" ? null : e.target.value })}
-							className="w-full rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+							className="w-full rounded-xl border border-transparent bg-container px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
 						/>
 					</div>
 				) : null}
@@ -296,7 +293,7 @@ function OrderModeSwitch({ mode, busy, onSetMode }: { mode: OrderMode; busy: boo
 		{ id: "exam", label: "Exam priority", title: "The most examined skills first" },
 	];
 	return (
-		<div role="radiogroup" aria-label="Learning order" data-testid="course-order-mode" className="inline-flex rounded-full border border-border/60 bg-background/70 p-0.5">
+		<div role="radiogroup" aria-label="Learning order" data-testid="course-order-mode" className="inline-flex rounded-full bg-container p-1">
 			{options.map((o) => (
 				<button
 					key={o.id}
@@ -310,8 +307,8 @@ function OrderModeSwitch({ mode, busy, onSetMode }: { mode: OrderMode; busy: boo
 						if (mode !== o.id) onSetMode(o.id);
 					}}
 					className={cn(
-						"lh-press m3-target inline-flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors disabled:opacity-50",
-						mode === o.id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+						"lh-press m3-target inline-flex h-8 items-center whitespace-nowrap rounded-full px-3 text-sm font-semibold disabled:opacity-50",
+						mode === o.id ? "bg-primary-container text-on-primary-container" : "text-muted-foreground hover:text-foreground",
 					)}
 				>
 					{o.label}
@@ -362,13 +359,13 @@ function UpNext({
 				{primaryKind === "learn" && data.order.mode === "path" && data.order.activeTrack ? <>Up next in <span data-testid="course-active-track">{data.order.activeTrack}</span></> : "Up next"}
 			</p>
 			<h2 className="mt-1 line-clamp-3 font-title text-2xl leading-tight font-bold text-balance">
-				{primaryKind === "review" && (reviewBatch < review.length ? `Review ${reviewBatch} of ${review.length} due skills` : `Review ${review.length} ${review.length === 1 ? "skill" : "skills"}`)}
-				{primaryKind === "learn" && topLesson && <RichLine className="whitespace-normal [--font-prose:var(--font-title)]">{topLesson.name}</RichLine>}
+				{primaryKind === "review" && (`Review ${reviewBatch} ${reviewBatch === 1 ? "skill" : "skills"}`)}
+				{primaryKind === "learn" && topLesson && <RichTitle>{topLesson.name}</RichTitle>}
 				{primaryKind === "practice" && `Practice ${learning.length} ${learning.length === 1 ? "skill" : "skills"}`}
 				{primaryKind === "caught-up" && "You’re all caught up"}
 			</h2>
 			<p className="mt-1.5 text-base text-muted-foreground">
-				{primaryKind === "review" && "A few quick questions, before they fade."}
+				{primaryKind === "review" && (reviewBatch < review.length ? `${review.length} are due. This round takes ${reviewBatch}.` : "A few quick questions, before they fade.")}
 				{primaryKind === "learn" && topLesson && (topLesson.pinnedIndex !== undefined ? "You asked for this one next." : plan.lessons.length > 0 ? "Today’s lesson." : "Ready when you are.")}
 				{primaryKind === "practice" && "A few problems make these stick."}
 				{primaryKind === "caught-up" && "Nothing is due. Practice any skill on the path."}
@@ -385,7 +382,7 @@ function UpNext({
 					className="mt-4 w-full"
 					onClick={() => (primaryKind === "learn" ? onStart("learn", topLesson!.id) : onStart(primaryKind))}
 				>
-					{primaryKind === "review" ? reviewLabel(data) : primaryKind === "learn" ? "Start the lesson" : "Practice"}
+					{primaryKind === "review" ? "Start review" : primaryKind === "learn" ? "Start lesson" : "Start practice"}
 				</Button>
 			)}
 				{/* Compact secondary queue */}
@@ -420,13 +417,12 @@ function UpNext({
 							<div className="flex flex-wrap items-center gap-2 pt-0.5">
 								{primaryKind !== "practice" && learning.length > 1 && (
 									<button type="button" className={BTN} disabled={busy} data-testid="course-next-practice" onClick={() => onStart("practice")}>
-										Practice · {learning.length} learning
+										Practice {learning.length} skills
 									</button>
 								)}
 								{(plan.retestCount ?? 0) > 0 && (
 									<button type="button" className={BTN} disabled={busy} data-testid="course-next-retest" onClick={onRetest}>
-										<RefreshCwIcon className="size-3.5" />
-										Retest what I know ({plan.retestCount})
+										Retest {plan.retestCount} known
 									</button>
 								)}
 							</div>
@@ -457,7 +453,7 @@ function UpNext({
 				<OrderModeSwitch mode={data.order.mode} busy={busy} onSetMode={onSetMode} />
 				<button type="button" className={BTN} onClick={onOpenPath} data-testid="course-path-open" title="Choose what comes next: pinned skills and the units">
 					<RouteIcon className="size-4" />
-					Change the order
+					Edit
 					<PathBadge pinned={pinnedCount} />
 				</button>
 				{data.order.auto && (
@@ -604,7 +600,7 @@ function SkillsTab({
 		{ id: "ready", label: "Ready to learn", count: counts.ready },
 		{ id: "learning", label: "Learning", count: counts.learning },
 		{ id: "known", label: "Known", count: counts.known },
-		{ id: "locked", label: "Has prereqs", count: counts.locked },
+		{ id: "locked", label: "Builds on others", count: counts.locked },
 		...(counts["not-examined"] > 0 ? [{ id: "not-examined" as const, label: "Not examined", count: counts["not-examined"] }] : []),
 		...(counts.check > 0 ? [{ id: "check" as const, label: "From another course", count: counts.check }] : []),
 	];
@@ -674,7 +670,7 @@ function SkillsTab({
 							placeholder="Search skills…"
 							aria-label="Search skills"
 							data-testid="skills-search"
-							className="lh-input w-full rounded-xl border border-border/50 bg-card/80 py-2 pl-10 pr-3 font-prose text-sm text-foreground outline-none focus:border-primary"
+							className="lh-input w-full rounded-xl border border-transparent bg-container py-2 pl-10 pr-3 font-prose text-sm text-foreground outline-none focus:border-primary"
 						/>
 					</label>
 
@@ -687,7 +683,7 @@ function SkillsTab({
 								setChoosing((v) => !v);
 								setChosen(new Set());
 							}}
-							className={cn(BTN, choosing && "border-primary/50 bg-primary/15")}
+							className={cn(BTN, choosing && "bg-primary-container text-on-primary-container")}
 						>
 							{choosing ? "Cancel selection" : "Select to practice"}
 						</button>
@@ -704,12 +700,7 @@ function SkillsTab({
 							aria-pressed={filter === p.id}
 							data-testid={`skill-filter-${p.id}`}
 							onClick={() => setFilter(p.id)}
-							className={cn(
-								"m3-target inline-flex h-8 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
-								filter === p.id
-									? "border-primary/50 bg-primary/15 text-foreground"
-									: "border-border/40 bg-card/70 text-muted-foreground hover:bg-accent hover:text-foreground",
-							)}
+							className={filterChip(filter === p.id)}
 						>
 							<span>{p.label}</span>
 							<span className="tabular-nums opacity-65">{p.count}</span>
@@ -758,7 +749,7 @@ function SkillsTab({
 									setFilter("all");
 									onSelectionChange(NO_SELECTION);
 								}}
-								className="m3-chip m3-target inline-flex items-center gap-1 border border-border/50 bg-card/70 px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+								className="m3-chip m3-target inline-flex items-center gap-1 bg-container-low px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
 							>
 								<XIcon className="size-3" />
 								Clear
@@ -785,7 +776,7 @@ function SkillsTab({
 			{viewMode === "list" && (
 				<>
 					{filtered.length === 0 ? (
-						<div className="rounded-2xl border border-border/45 bg-card/70 p-6 text-center font-prose text-sm text-muted-foreground">
+						<div className="rounded-2xl bg-container-low p-6 text-center font-prose text-sm text-muted-foreground">
 							No skills match your current filter.
 						</div>
 					) : (
@@ -849,12 +840,12 @@ function SkillsTab({
 															className={cn(
 																"shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium leading-none",
 																statusKey === "due"
-																	? "border-[var(--lh-due)]/50 bg-[var(--lh-due)]/10 text-[var(--lh-due)]"
+																	? "border-transparent bg-review-container text-on-review-container"
 																	: statusKey === "known"
-																		? "border-success/40 bg-success/10 text-success"
+																		? "border-transparent bg-success-container text-on-success-container"
 																		: statusKey === "learning"
-																			? "border-primary/40 bg-primary/10 text-primary"
-																			: "border-border/60 text-muted-foreground",
+																			? "border-transparent bg-primary-container text-on-primary-container"
+																			: "border-transparent bg-container-high text-muted-foreground",
 															)}
 														>
 															{SKILL_STATUS_TEXT[statusKey]}
@@ -888,7 +879,7 @@ function SkillsTab({
 													}}
 													className={cn(
 														"lh-press m3-target inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full border px-2 text-xs font-medium disabled:pointer-events-none disabled:opacity-50",
-														s.pinnedIndex !== undefined ? "border-primary/45 bg-primary/10 text-primary" : "border-border/45 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+														s.pinnedIndex !== undefined ? "border-transparent bg-primary-container text-on-primary-container" : "border-transparent bg-container-high text-muted-foreground hover:bg-container-highest hover:text-foreground",
 													)}
 												>
 													<PinIcon className="size-3.5" />
@@ -906,10 +897,10 @@ function SkillsTab({
 														else onStart("learn", s.id);
 													}}
 													className={cn(
-														"lh-press m3-target inline-flex h-8 shrink-0 items-center justify-center rounded-full border px-3 text-xs font-medium disabled:pointer-events-none disabled:opacity-50",
+														"lh-press m3-target inline-flex h-8 shrink-0 items-center justify-center rounded-full border px-4 text-sm font-semibold disabled:pointer-events-none disabled:opacity-50",
 														!s.learned && !isCtx
-															? "border-primary/45 bg-primary/15 text-foreground hover:bg-primary/25"
-															: "border-border/45 bg-background/60 text-foreground hover:bg-accent",
+															? "border-transparent bg-primary-container text-on-primary-container hover:brightness-110"
+															: "border-transparent bg-container-high text-foreground hover:bg-container-highest",
 													)}
 												>
 													{isCtx ? "Quick check" : s.learned ? "Practice" : "Learn"}
@@ -938,7 +929,7 @@ function SkillsTab({
 			{choosing && (
 				<div
 					data-testid="choose-bar"
-					className="sticky bottom-[calc(0.75rem+var(--lh-safe-bottom))] z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-card/95 px-4 py-3 shadow-lg backdrop-blur"
+					className="sticky bottom-[calc(0.75rem+var(--lh-safe-bottom))] z-20 flex flex-wrap items-center justify-between gap-2 rounded-[24px] bg-container-high px-5 py-3 shadow-lg"
 				>
 					<span className="text-sm font-medium text-foreground" data-testid="choose-count">
 						{chosen.size === 0 ? "Tap skills to practice" : chosen.size === 1 ? "1 skill chosen" : `${chosen.size} skills chosen`}
@@ -1033,7 +1024,7 @@ function ActivityTab({
 							<div
 								key={m.id}
 								data-testid={`course-missed-${m.id}`}
-								className="flex items-center justify-between gap-2.5 rounded-xl border border-border/45 bg-card/90 px-3.5 py-2.5"
+								className="flex items-center justify-between gap-2.5 rounded-2xl bg-container-low px-4 py-3"
 							>
 								<div className="min-w-0 flex-1 space-y-0.5">
 									<div className="line-clamp-2 font-prose text-sm leading-snug text-foreground">
@@ -1079,7 +1070,7 @@ function ActivityTab({
 							<Link
 								key={s.id}
 								href={`/chat/${s.id}`}
-								className="flex items-center justify-between gap-3 rounded-xl border border-border/45 bg-card/90 px-3.5 py-2.5 transition-colors hover:bg-card"
+								className="flex items-center justify-between gap-3 rounded-2xl bg-container-low px-4 py-3 transition-colors hover:bg-container"
 							>
 								<div className="flex min-w-0 items-center gap-2.5">
 									<span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium", MODE_BADGE_STYLE[s.mode])}>
@@ -1100,7 +1091,7 @@ function ActivityTab({
 							aria-expanded={finishedOpen}
 							data-testid="course-sessions-finished-toggle"
 							onClick={() => setFinishedOpen((v) => !v)}
-							className="m3-target inline-flex w-full items-center gap-2 rounded-xl border border-border/40 bg-card/70 px-3.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
+							className="m3-target inline-flex w-full items-center gap-2 rounded-xl bg-container-low px-3.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-container hover:text-foreground"
 						>
 							{finishedOpen ? <ChevronDownIcon className="size-3.5 shrink-0" /> : <ChevronRightIcon className="size-3.5 shrink-0" />}
 							<span>Finished · {finishedSessions.length}</span>
@@ -1111,10 +1102,10 @@ function ActivityTab({
 									<Link
 										key={s.id}
 										href={`/chat/${s.id}`}
-										className="flex items-center justify-between gap-3 rounded-xl border border-border/35 bg-card/40 px-3.5 py-2 text-muted-foreground transition-colors hover:bg-card/80 hover:text-foreground"
+										className="flex items-center justify-between gap-3 rounded-xl bg-container-low px-3.5 py-2 text-muted-foreground transition-colors hover:bg-container hover:text-foreground"
 									>
 										<div className="flex min-w-0 items-center gap-2.5">
-											<span className="shrink-0 rounded-full border border-border/50 px-2 py-0.5 text-xs">
+											<span className="shrink-0 rounded-full bg-container-high px-2 py-0.5 text-xs">
 												{COURSE_MODE_LABEL[s.mode]}
 											</span>
 											<span className="truncate font-prose text-sm">{s.title}</span>
@@ -1271,45 +1262,44 @@ export function CourseBody({
 			{/* Tab bar */}
 			{/* On a phone the tabs scroll sideways: the right edge fades so the cut-off tab reads as "more", and the chosen
 			    tab scrolls into view. */}
-			<nav
-				aria-label="Course sections"
-				className="lh-no-scrollbar -mx-4 overflow-x-auto border-b border-border/45 px-4 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:mx-0 sm:px-0 sm:[mask-image:none]"
-			>
-				<div role="tablist" className="flex min-w-max items-center gap-1 pr-6 sm:pr-0">
-					{tabs.map((t) => {
-						const active = tab === t.id;
-						return (
-							<button
-								key={t.id}
-								type="button"
-								role="tab"
-								aria-selected={active}
-								data-testid={`course-tab-${t.id}`}
-								onClick={(e) => {
-									setTab(t.id);
-									// optional: the test DOM has no scrollIntoView
-									e.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-								}}
-								className={cn(
-									"m3-target relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors sm:px-3.5",
-									active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-								)}
-							>
-								<span>{t.label}</span>
-								{t.badge !== undefined && (
-									<span className={cn("rounded-full px-1.5 py-0.5 text-xs leading-none tabular-nums", active ? "bg-primary/15 text-primary" : "bg-card text-muted-foreground")}>
-										{t.badge}
-									</span>
-								)}
-								{active && <span aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />}
-							</button>
-						);
-					})}
-				</div>
-			</nav>
-
-			{tab === "path" && (
-				<div className="space-y-4" data-testid="course-path-tab">
+			<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+				<nav
+					aria-label="Course sections"
+					className="lh-no-scrollbar -mx-4 min-w-0 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:mx-0 sm:px-0 sm:[mask-image:none]"
+				>
+					<div role="tablist" className="flex min-w-max items-center gap-1 pr-6 sm:pr-0">
+						{tabs.map((t) => {
+							const active = tab === t.id;
+							return (
+								<button
+									key={t.id}
+									type="button"
+									role="tab"
+									aria-selected={active}
+									data-testid={`course-tab-${t.id}`}
+									onClick={(e) => {
+										setTab(t.id);
+										// optional: the test DOM has no scrollIntoView
+										e.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+									}}
+									className={cn(
+										"m3-target relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors sm:px-3.5",
+										active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+									)}
+								>
+									<span>{t.label}</span>
+									{t.badge !== undefined && (
+										<span className={cn("rounded-full px-1.5 py-0.5 text-xs leading-none tabular-nums", active ? "bg-primary/15 text-primary" : "bg-card text-muted-foreground")}>
+											{t.badge}
+										</span>
+									)}
+									{active && <span aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />}
+								</button>
+							);
+						})}
+					</div>
+				</nav>
+				{tab === "path" && (
 					<Segmented
 						label="Show the skills as"
 						testid="skills-view"
@@ -1317,6 +1307,11 @@ export function CourseBody({
 						onChange={setView}
 						options={[{ value: "path", label: "Path" }, { value: "list", label: "List" }, { value: "map", label: "Map" }]}
 					/>
+				)}
+			</div>
+
+			{tab === "path" && (
+				<div className="space-y-4" data-testid="course-path-tab">
 					{view === "path" ? (
 						<CoursePathView
 							data={data}
@@ -1635,7 +1630,7 @@ export function CoursePage({
 					/>
 					{progress && !showOnboarding && (
 						<span
-							className="hidden shrink-0 rounded-full border border-border/40 bg-card/80 px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground sm:inline-flex"
+							className="hidden shrink-0 rounded-full bg-container-low px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground sm:inline-flex"
 							title="Skills at 6/10 understanding or higher"
 							data-testid="course-progress"
 						>
@@ -1649,7 +1644,7 @@ export function CoursePage({
 							title="New lecture note"
 							aria-label="New note"
 							onClick={() => setCreateNoteSignal((n) => n + 1)}
-							className="m3-button lh-press m3-target lh-no-drag inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-card/80 px-3 text-sm font-medium text-foreground hover:bg-accent sm:px-4"
+							className="m3-button lh-press m3-target lh-no-drag inline-flex shrink-0 items-center justify-center gap-1.5 bg-container-high px-3 text-sm font-semibold text-foreground hover:bg-container-highest sm:px-4"
 						>
 							<NotebookPenIcon className="size-4 shrink-0" aria-hidden />
 							<span className="hidden sm:inline">New note</span>
@@ -1657,7 +1652,7 @@ export function CoursePage({
 					)}
 					<button
 						type="button"
-						className="m3-icon-button m3-target lh-press lh-no-drag inline-flex shrink-0 items-center justify-center border border-border/50 bg-card/80 text-foreground hover:bg-accent"
+						className="m3-icon-button m3-target lh-press lh-no-drag inline-flex shrink-0 items-center justify-center bg-container-high text-foreground hover:bg-container-highest"
 						aria-label="Course settings"
 						title="Course settings"
 						data-testid="course-settings-toggle"
@@ -1691,7 +1686,7 @@ export function CoursePage({
 						{data.course.archived && (
 							<div
 								data-testid="course-archived-banner"
-								className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/50 bg-card/80 px-4 py-3"
+								className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-container-low px-4 py-3"
 							>
 								<div className="flex min-w-0 items-center gap-2.5 text-muted-foreground">
 									<ArchiveIcon className="size-4 shrink-0" aria-hidden />

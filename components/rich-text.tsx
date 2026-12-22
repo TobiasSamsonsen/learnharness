@@ -32,6 +32,11 @@ export function RichText({ children, className, prose = false }: { children: str
 	);
 }
 
+/** A heading's own words in the title font, wrapping like any heading (RichLine keeps to one line). */
+export function RichTitle({ children }: { children: string }) {
+	return <RichText prose className="h-auto [--font-prose:var(--font-title)] [--lh-prose-leading:1.2] [--lh-prose-size:1em] [&_p]:my-0">{children}</RichText>;
+}
+
 /** What RichLine renders: the first line that is not blank, after the display repair (a text with encoded line breaks is
  *  several lines once repaired). Exported for tests. */
 export function richLineSource(text: string): string {

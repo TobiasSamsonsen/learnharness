@@ -174,7 +174,7 @@ export function CourseMaterialsPanel({
 								disabled={busy}
 								data-testid="course-materials-add-files"
 								onClick={() => fileRef.current?.click()}
-								className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
+								className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 bg-container-high px-3.5 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 							>
 								<UploadIcon className="size-4 shrink-0" />
 								Add files
@@ -185,7 +185,7 @@ export function CourseMaterialsPanel({
 									disabled={busy}
 									data-testid="course-materials-camera"
 									onClick={() => camera.open()}
-									className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
+									className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 bg-container-high px-3.5 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 								>
 									<CameraIcon className="size-4 shrink-0" />
 									Camera
@@ -205,13 +205,13 @@ export function CourseMaterialsPanel({
 									placeholder="https://… (add a course page or online PDF)"
 									aria-label="Web link URL"
 									data-testid="course-materials-url-input"
-									className="lh-input h-9 min-w-0 flex-1 rounded-full border border-border/60 bg-background/70 px-3.5 font-prose text-xs text-foreground outline-none focus:border-primary"
+									className="lh-input h-9 min-w-0 flex-1 rounded-full border border-transparent bg-container px-3.5 font-prose text-xs text-foreground outline-none focus:border-primary"
 								/>
 								<button
 									type="submit"
 									disabled={busy || url.trim() === ""}
 									data-testid="course-materials-add-link"
-									className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-3.5 text-sm font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+									className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 bg-container-high px-3.5 text-sm font-semibold text-foreground hover:bg-container-highest disabled:pointer-events-none disabled:opacity-50"
 								>
 									<LinkIcon className="size-4 shrink-0" />
 									Add link
@@ -223,7 +223,7 @@ export function CourseMaterialsPanel({
 				) : (
 					<>
 						<div className="flex flex-col items-center gap-2 text-center">
-							<div className="flex size-10 items-center justify-center rounded-full border border-border/50 bg-background/80 text-muted-foreground">
+							<div className="flex size-10 items-center justify-center rounded-full bg-container text-muted-foreground">
 								<UploadIcon className="size-4" />
 							</div>
 							<div>
@@ -238,7 +238,7 @@ export function CourseMaterialsPanel({
 									disabled={busy}
 									data-testid="course-materials-add-files"
 									onClick={() => fileRef.current?.click()}
-									className="m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 border border-border/70 bg-background/80 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
+									className="m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 bg-container-high px-4 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 								>
 									<UploadIcon className="size-4 shrink-0" />
 									Add files
@@ -249,7 +249,7 @@ export function CourseMaterialsPanel({
 										disabled={busy}
 										data-testid="course-materials-camera"
 										onClick={() => camera.open()}
-										className="m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
+										className="m3-button lh-press m3-target inline-flex items-center justify-center gap-1.5 bg-container-high px-4 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 									>
 										<CameraIcon className="size-4 shrink-0" />
 										Camera
@@ -272,13 +272,13 @@ export function CourseMaterialsPanel({
 								placeholder="https://… (add a course page or online PDF)"
 								aria-label="Web link URL"
 								data-testid="course-materials-url-input"
-								className="lh-input min-w-0 flex-1 rounded-xl border border-border/60 bg-background/70 px-3 py-2 font-prose text-sm text-foreground outline-none focus:border-primary"
+								className="lh-input min-w-0 flex-1 rounded-xl border border-transparent bg-container px-3 py-2 font-prose text-sm text-foreground outline-none focus:border-primary"
 							/>
 							<button
 								type="submit"
 								disabled={busy || url.trim() === ""}
 								data-testid="course-materials-add-link"
-								className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+								className="m3-button lh-press m3-target inline-flex shrink-0 items-center justify-center gap-1.5 bg-container-high px-4 text-sm font-semibold text-foreground hover:bg-container-highest disabled:pointer-events-none disabled:opacity-50"
 							>
 								<LinkIcon className="size-4 shrink-0" />
 								Add link
@@ -321,7 +321,7 @@ export function CourseMaterialsPanel({
 								disabled={busy}
 								onClick={() => void handleRetry()}
 								data-testid="course-materials-retry-all"
-								className="lh-touch inline-flex items-center justify-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+								className="lh-touch inline-flex items-center justify-center gap-1 rounded-full bg-container-high px-2 py-1 text-xs text-foreground transition-colors hover:bg-container-highest disabled:opacity-50"
 							>
 								<RotateCcwIcon className="size-3 shrink-0" />
 								Retry failed ({failedCount})
@@ -329,11 +329,11 @@ export function CourseMaterialsPanel({
 						)}
 					</div>
 
-					<div className="overflow-hidden rounded-xl border border-border/45 bg-card/85">
+					<div className="overflow-hidden rounded-xl bg-container-low">
 						<ul className="divide-y divide-border/35">
 							{shownMaterials.map((m) => (
 								<li key={m.id} data-testid={`course-material-${m.id}`} className="flex items-center gap-3 px-3.5 py-2.5">
-									<div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background/60">
+									<div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-container">
 										{m.status === "reading" ? <Loader2Icon className="size-4 animate-spin text-primary" /> : <KindIcon kind={m.kind} />}
 									</div>
 									<div className="min-w-0 flex-1">
@@ -354,7 +354,7 @@ export function CourseMaterialsPanel({
 												disabled={busy}
 												aria-label={`Retry reading ${m.name}`}
 												onClick={() => void handleRetry(m.id)}
-												className="lh-touch inline-flex items-center justify-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+												className="lh-touch inline-flex items-center justify-center gap-1 rounded-full bg-container-high px-2 py-1 text-xs text-foreground transition-colors hover:bg-container-highest disabled:opacity-50"
 											>
 												<RotateCcwIcon className="size-3 shrink-0" />
 												Retry

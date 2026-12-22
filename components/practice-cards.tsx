@@ -33,6 +33,7 @@ import { ChatActionsContext } from "@/components/chat";
 import { INTERACTION_LAYER_Z_BASE } from "@/components/host-dialog";
 import { useInteractionLayers } from "@/components/interaction-layers";
 import { RatingChangeNote } from "@/components/rating-change";
+import { ACTION } from "@/components/ui/styles";
 
 /* TARGET NAMES (owner round 17, 2026-10-06): targets are normalized to
  * opaque node ids at the record seam (owner round 9 — the mastery trace
@@ -249,8 +250,7 @@ function UngradedNote({ chatId, toolCallId, reason }: { chatId: string | undefin
 	);
 }
 
-const LEARN_BTN =
-	"rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
+const LEARN_BTN = ACTION;
 
 /* THE LEARN BUTTONS (owner goal, 2026-11-07): a concluded review or practice
  * problem offers a Learn session on each skill the tutor graded `again`. The

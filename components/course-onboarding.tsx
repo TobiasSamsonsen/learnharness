@@ -146,7 +146,7 @@ export function NewCourseOnboarding({
 			<div className="mx-auto max-w-2xl px-4 pb-[calc(3rem+var(--lh-safe-bottom))] pt-5 sm:px-6">
 				<OnboardingSteps active={1} />
 
-				<div className="rounded-2xl border border-border/45 bg-card p-5 sm:p-6">
+				<div className="rounded-2xl bg-container-low p-5 sm:p-6">
 						<h2 className="font-prose text-xl font-semibold text-foreground">Tell us about your course</h2>
 						<p className="mt-1 font-prose text-sm text-muted-foreground">
 							We&apos;ll use this to build your skill map and schedule reviews. You can change everything later.
@@ -165,7 +165,7 @@ export function NewCourseOnboarding({
 									autoFocus={!isCoarsePointer()}
 									required
 									data-testid="onboarding-title-input"
-									className="lh-input w-full rounded-xl border border-border/60 bg-background/70 px-3 py-2.5 font-prose text-sm text-foreground outline-none focus:border-primary"
+									className="lh-input w-full rounded-xl border border-transparent bg-container px-3 py-2.5 font-prose text-sm text-foreground outline-none focus:border-primary"
 								/>
 							</label>
 
@@ -176,7 +176,7 @@ export function NewCourseOnboarding({
 										value={language}
 										onChange={(e) => setLanguage(e.target.value as LessonLanguage)}
 										data-testid="onboarding-language-select"
-										className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
+										className="w-full rounded-xl border border-transparent bg-container px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
 									>
 										{LESSON_LANGUAGES.map((l) => (
 											<option key={l.id} value={l.id}>
@@ -193,7 +193,7 @@ export function NewCourseOnboarding({
 										value={examDate}
 										onChange={(e) => setExamDate(e.target.value)}
 										data-testid="onboarding-exam-date-input"
-										className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
+										className="w-full rounded-xl border border-transparent bg-container px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
 									/>
 								</label>
 							</div>
@@ -215,7 +215,7 @@ export function NewCourseOnboarding({
 												setFolder(e.target.value);
 											}
 										}}
-										className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
+										className="w-full rounded-xl border border-transparent bg-container px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
 									>
 										<option value="">No folder</option>
 										{folders.map((f) => (
@@ -233,7 +233,7 @@ export function NewCourseOnboarding({
 											placeholder="e.g. 2026 Fall"
 											autoFocus
 											data-testid="onboarding-new-folder-input"
-											className="lh-input min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
+											className="lh-input min-w-0 flex-1 rounded-xl border border-transparent bg-container px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
 										/>
 										<button
 											type="button"
@@ -267,7 +267,7 @@ export function NewCourseOnboarding({
 											value={pace}
 											onChange={(e) => setPace(e.target.value as Pace | "")}
 											data-testid="onboarding-pace-select"
-											className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
+											className="w-full rounded-xl border border-transparent bg-container px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
 										>
 											<option value="">
 												Global default{defaultPace ? ` (${PACES.find((p) => p.id === defaultPace)?.label ?? defaultPace})` : ""}
@@ -346,7 +346,7 @@ export function CourseDraftReview({
 		return (
 			<section
 				data-testid="course-drafting"
-				className="rounded-2xl border border-border/60 bg-card/50 p-5 text-center sm:p-6"
+				className="rounded-2xl bg-container-low p-5 text-center sm:p-6"
 			>
 				<div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-full border border-primary/40 bg-primary/10 text-primary">
 					<Loader2Icon className="size-5 animate-spin" />
@@ -385,7 +385,7 @@ export function CourseDraftReview({
 								type="button"
 								disabled={busy}
 								onClick={onBackToSources}
-								className="lh-touch inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
+								className="lh-touch inline-flex items-center justify-center gap-1.5 rounded-full bg-container-high px-4 py-2 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 							>
 								<ArrowLeftIcon className="size-3.5 shrink-0" />
 								Back to sources
@@ -396,7 +396,7 @@ export function CourseDraftReview({
 								type="button"
 								disabled={busy}
 								onClick={onCancelRedraft}
-								className="lh-touch inline-flex items-center justify-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+								className="lh-touch inline-flex items-center justify-center rounded-lg bg-container px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
 							>
 								Cancel
 							</button>
@@ -418,7 +418,7 @@ export function CourseDraftReview({
 
 	return (
 		<section data-testid="course-draft-review" className="space-y-5">
-			<div className="rounded-2xl border border-border/60 bg-card/50 p-5 sm:p-6">
+			<div className="rounded-2xl bg-container-low p-5 sm:p-6">
 				<div className="flex flex-wrap items-start justify-between gap-3">
 					<div className="min-w-0 flex-1">
 						<h2 className="font-prose text-xl font-semibold text-foreground">
@@ -436,7 +436,7 @@ export function CourseDraftReview({
 							disabled={busy}
 							data-testid="draft-cancel-redraft"
 							onClick={onCancelRedraft}
-							className="lh-touch lh-press inline-flex items-center justify-center rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+							className="lh-touch lh-press inline-flex items-center justify-center rounded-lg bg-container px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
 						>
 							Cancel &amp; keep current map
 						</button>
@@ -464,7 +464,7 @@ export function CourseDraftReview({
 				{draft.skills.map((s: DraftSkill, index) => {
 					const reusedInfo = s.reuse ? reused[s.reuse] : undefined;
 					return (
-						<li key={s.key} data-testid={`draft-skill-${s.key}`} className="rounded-xl border border-border/60 bg-card/40 p-4">
+						<li key={s.key} data-testid={`draft-skill-${s.key}`} className="rounded-xl bg-container-low p-4">
 							<div className="flex flex-wrap items-baseline gap-2">
 								<span className="tabular-nums text-xs text-muted-foreground">{index + 1}.</span>
 								<span className="font-prose text-sm font-semibold text-foreground">
@@ -498,7 +498,7 @@ export function CourseDraftReview({
 				})}
 			</ol>
 
-			<div className="space-y-3 rounded-2xl border border-border/60 bg-card/50 p-5 sm:p-6">
+			<div className="space-y-3 rounded-2xl bg-container-low p-5 sm:p-6">
 				<label className="block space-y-1.5 text-xs font-medium text-muted-foreground">
 					Want any changes? <span className="font-normal text-muted-foreground/70">(optional)</span>
 					<textarea
@@ -507,7 +507,7 @@ export function CourseDraftReview({
 						rows={2}
 						placeholder="e.g. Split integration techniques into two skills, or drop chapter 1"
 						data-testid="draft-feedback"
-						className="lh-input w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+						className="lh-input w-full rounded-xl border border-transparent bg-container px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
 					/>
 				</label>
 
@@ -518,7 +518,7 @@ export function CourseDraftReview({
 								type="button"
 								disabled={busy}
 								onClick={onBackToSources}
-								className="lh-touch inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
+								className="lh-touch inline-flex items-center justify-center gap-1.5 rounded-full bg-container-high px-4 py-2 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 							>
 								<ArrowLeftIcon className="size-3.5 shrink-0" />
 								Back to sources
@@ -534,7 +534,7 @@ export function CourseDraftReview({
 								setFeedback("");
 								onDraft(trimmed);
 							}}
-							className="lh-touch inline-flex items-center justify-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
+							className="lh-touch inline-flex items-center justify-center rounded-full bg-container-high px-4 py-2 text-sm font-semibold text-foreground hover:bg-container-highest disabled:pointer-events-none disabled:opacity-50"
 						>
 							Ask for changes
 						</button>
@@ -616,7 +616,7 @@ export function CourseOnboarding({
 			<OnboardingSteps active={activeStep} />
 
 			{activeStep === 2 && (
-				<div className="space-y-5 rounded-2xl border border-border/60 bg-card/50 p-5 sm:p-6">
+				<div className="space-y-5 rounded-2xl bg-container-low p-5 sm:p-6">
 					<div>
 						<h2 className="font-prose text-xl font-semibold text-foreground">Add your course sources</h2>
 						<p className="mt-1 text-sm text-muted-foreground">
@@ -673,7 +673,7 @@ export function CourseOnboarding({
 			)}
 
 			{activeStep === 4 && (
-				<div className="space-y-5 rounded-2xl border border-border/60 bg-card/50 p-5 sm:p-6" data-testid="placement-offer">
+				<div className="space-y-5 rounded-2xl bg-container-low p-5 sm:p-6" data-testid="placement-offer">
 					<div className="space-y-1.5">
 						<div className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success">
 							<CheckIcon className="size-3" />
@@ -710,7 +710,7 @@ export function CourseOnboarding({
 							disabled={busy}
 							data-testid="placement-skip"
 							onClick={() => onCompleteOnboarding(false)}
-							className="lh-touch lh-press flex flex-col items-start gap-1.5 rounded-xl border border-border bg-background/60 p-4 text-left transition-colors hover:bg-muted disabled:opacity-50"
+							className="lh-touch lh-press flex flex-col items-start gap-1.5 rounded-xl bg-container p-4 text-left transition-colors hover:bg-muted disabled:opacity-50"
 						>
 							<span className="text-sm font-semibold text-foreground">Start from the beginning</span>
 							<span className="text-xs leading-relaxed text-muted-foreground">

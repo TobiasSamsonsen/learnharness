@@ -407,10 +407,10 @@ export function PracticeDock({
 			    Shift+Enter makes a newline — less to decide about. */}
 			<div
 				data-testid="practice-thinking-field"
-				className={cn("m-1.5 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50", wordingOnly && "hidden")}
+				className={cn("m-1.5 rounded-[18px] border border-transparent bg-container transition-colors focus-within:border-primary/50", wordingOnly && "hidden")}
 			>
 				<div className="flex items-center gap-2 px-2.5 pt-2 text-xs font-medium lh-label text-muted-foreground">
-					<span>Your thinking</span>
+					<span>Your work</span>
 					{codeOffered && (
 						<button
 							type="button"
@@ -418,7 +418,7 @@ export function PracticeDock({
 							aria-pressed={codeMode}
 							title={codeMode ? "Write as text" : "Write as code (Enter = new line, Tab indents, Ctrl+Enter submits)"}
 							onClick={() => { setCodeMode(on => !on); setAsking(false); }}
-							className={cn("m3-target ml-auto inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 normal-case tracking-normal transition-colors hover:bg-accent/60 hover:text-foreground", codeMode && "bg-accent text-foreground")}
+							className={cn("m3-target ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 normal-case tracking-normal transition-colors hover:bg-accent/60 hover:text-foreground", codeMode && "bg-accent text-foreground")}
 						>
 							<CodeIcon className="size-3.5" />
 							{codeMode && codeLanguage ? codeLanguage : "Code"}
@@ -538,7 +538,7 @@ export function PracticeDock({
 									disabled={compactionRunning}
 									onClick={() => send({ dontKnow: true })}
 									data-testid="practice-dont-know"
-									className="lh-touch h-10 min-w-0 flex-[1.8] truncate rounded-[6px] border border-dashed border-border/70 bg-transparent px-0 text-xs tracking-tighter text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+									className="lh-touch h-10 min-w-0 flex-[1.8] truncate rounded-full bg-container-high px-0 text-sm font-semibold text-muted-foreground transition-colors hover:bg-container-highest hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
 								>
 									I don't know
 								</button>
@@ -599,9 +599,9 @@ export function PracticeDock({
 							data-testid="practice-send"
 							disabled={(customInput ? !customInput.ready : (!thinking.trim() && !photo && !hasPendingInput && !clipboard.images.length)) || compactionRunning || preparing}
 							onClick={() => submit()}
-							className="ml-auto h-9 shrink-0 rounded-[6px] px-3.5 text-sm font-medium"
+							className="ml-auto h-9 shrink-0 px-4"
 						>
-							{customInput ? "Submit" : "Submit thinking"}
+							{customInput ? "Submit" : "Check my work"}
 						</Button>
 					</div>
 				)}

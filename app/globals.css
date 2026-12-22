@@ -559,6 +559,12 @@ html.lh-native-ink body > *:not([data-testid="sketch-view"]) {
 		padding-right: 3rem;
 	}
 }
+/* wide enough for the bubbles' margin on both sides: the text stands exactly over the dock */
+@media (min-width: 64rem) {
+	.lh-transcript-column {
+		padding-left: 3rem;
+	}
+}
 
 .lh-chat-dock-overlay {
 	inset-inline: var(--lh-dock-scrollbar-inset, 0px);

@@ -8,6 +8,7 @@ import { useInteractionLayer } from "@/components/interaction-layers";
 import { RichLine } from "@/components/rich-text";
 import { Sheet, SheetHeader } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { ACTION } from "@/components/ui/styles";
 
 /**
  * The Path sheet (2026-12-21, docs/learning-order-implementation-plan.md step 6): "Follow my course" (a hint, recent
@@ -19,8 +20,7 @@ import { cn } from "@/lib/utils";
 /** Lecture-note chips shown for "Follow my course". */
 const RECENT_NOTES = 5;
 
-const BTN =
-	"lh-press m3-target inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-3 text-xs font-medium text-foreground hover:bg-accent disabled:pointer-events-none disabled:opacity-50";
+const BTN = ACTION;
 /** An in-row icon action: 32 px like the Learn pill beside it (m3-target still pads the hit area to 48). */
 const ICON_BTN =
 	"m3-target lh-press inline-flex size-8 shrink-0 rounded-full items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
@@ -219,7 +219,7 @@ export function CoursePathSheet({
 
 				<div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pt-1 pb-6">
 					{/* Follow my course */}
-					<section className="space-y-2.5 rounded-xl border border-border/45 bg-background/50 p-3.5" data-testid="path-follow">
+					<section className="space-y-2.5 rounded-xl bg-container p-3.5" data-testid="path-follow">
 						<h3 className="text-sm font-medium text-muted-foreground">Follow my course</h3>
 						<textarea
 							value={hint}
@@ -227,7 +227,7 @@ export function CoursePathSheet({
 							rows={3}
 							placeholder="e.g. 'Week 3: eigenvalues' or paste a semester plan..."
 							data-testid="path-hint"
-							className="w-full resize-y rounded-lg border border-border/60 bg-background px-3 py-2 font-prose text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary/60"
+							className="w-full resize-y rounded-xl border border-transparent bg-container px-3 py-2 font-prose text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary/60"
 						/>
 						{notes.length > 0 && (
 							<div className="flex flex-wrap gap-1.5" role="group" aria-label="Recent lecture notes">

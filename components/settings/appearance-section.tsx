@@ -56,13 +56,13 @@ import { ThemeCards } from "./theme-cards.tsx";
 import { CommitInput, SettingsMenuTrigger, SettingsRow, ThinSelect, Toggle } from "./controls.tsx";
 import { NativeInkRow } from "./native-ink-row.tsx";
 
-/** The slider position past the last width step: Full (no cap). */
-const TRANSCRIPT_FULL_POSITION = TRANSCRIPT_WIDTH_MAX_REM + TRANSCRIPT_WIDTH_STEP_REM;
+/** The slider's last position: Full (no cap). */
+const TRANSCRIPT_FULL_POSITION = TRANSCRIPT_WIDTH_MAX_REM;
 
 /** The transcript width's label: px at the root's 16px rem, or Full.
  *  Exported for tests. */
 export function transcriptWidthLabel(rem: number | null): string {
-	return rem === null ? "Full" : `${rem * 16}px`;
+	return rem === null || rem >= TRANSCRIPT_WIDTH_MAX_REM ? "Full" : `${rem * 16}px`;
 }
 
 /**
@@ -82,12 +82,12 @@ function TranscriptWidthSlider({ value, onCommit }: { value: number | null; onCo
 		if (!input) return;
 		const onChange = () => {
 			const next = Number(input.value);
-			commitRef.current(next >= TRANSCRIPT_FULL_POSITION ? null : next);
+			commitRef.current(next);
 		};
 		input.addEventListener("change", onChange);
 		return () => input.removeEventListener("change", onChange);
 	}, []);
-	const draftRem = draft >= TRANSCRIPT_FULL_POSITION ? null : draft;
+	const draftRem = draft;
 	return (
 		<span className="flex items-center gap-2">
 			<input

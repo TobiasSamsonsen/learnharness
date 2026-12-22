@@ -6,6 +6,7 @@ import { ArrowRightIcon, CheckCircle2Icon } from "lucide-react";
 import { MAX_UNDERSTANDING, understandingColor, type LessonResult } from "@/src/core";
 import { RichText } from "@/components/rich-text";
 import { useNotifyHub } from "@/components/server-events";
+import { ACTION, ACTION_PRIMARY } from "@/components/ui/styles";
 
 /**
  * The card under a finished course lesson: refreshed visual language with
@@ -14,10 +15,8 @@ import { useNotifyHub } from "@/components/server-events";
  * Vocabulary coverage UI is intentionally removed.
  */
 
-const BTN =
-	"lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
-const BTN_PRIMARY =
-	"lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-primary/50 bg-primary/15 px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-primary/25 disabled:pointer-events-none disabled:opacity-50";
+const BTN = ACTION;
+const BTN_PRIMARY = ACTION_PRIMARY;
 
 /** "review in 5 days", "review tomorrow", "due for review now". Pure. */
 export function reviewInLabel(reviewAt: string | null, now: number): string | null {
@@ -48,13 +47,13 @@ export function LessonResultView({
 	const pct = Math.min(100, Math.max(0, (result.understanding / MAX_UNDERSTANDING) * 100));
 
 	return (
-		<div data-testid="lesson-result" className="my-4 space-y-3 rounded-2xl border border-border/70 bg-card/70 p-4 sm:p-5">
+		<div data-testid="lesson-result" className="my-4 space-y-3 rounded-2xl bg-container-low p-4 sm:p-5">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<span className="inline-flex items-center gap-1.5 text-xs font-semibold lh-label text-muted-foreground">
 					{result.learned && <CheckCircle2Icon className="size-3.5 text-success" />}
 					Lesson complete
 				</span>
-				<span className="rounded-full border border-border/70 bg-background/60 px-2 py-0.5 text-xs font-medium text-muted-foreground">
+				<span className="rounded-full bg-container px-2 py-0.5 text-xs font-medium text-muted-foreground">
 					{result.learned ? "Learned" : "In progress"}
 				</span>
 			</div>
@@ -78,7 +77,7 @@ export function LessonResultView({
 			</div>
 
 			{result.summary && (
-				<div className="rounded-xl border border-border/50 bg-background/40 px-3.5 py-2.5 text-sm text-foreground/85" data-testid="lesson-result-summary">
+				<div className="rounded-xl bg-container px-3.5 py-2.5 text-sm text-foreground/85" data-testid="lesson-result-summary">
 					<RichText prose>{result.summary}</RichText>
 				</div>
 			)}

@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpenIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, DumbbellIcon, SearchIcon, XIcon } from "lucide-react";
+import { BookOpenIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, DumbbellIcon, RotateCcwIcon, SearchIcon, XIcon } from "lucide-react";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { DeleteSessionDialog } from "@/components/delete-session-dialog";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
@@ -17,6 +17,7 @@ import { useAppearance } from "@/components/settings/appearance";
 import { sidebarNameFont } from "@/components/sidebar-folders";
 import { SwipeRow } from "@/components/swipe-row";
 import { Input } from "@/components/ui/input";
+import { filterChip } from "@/components/ui/styles";
 import { cn } from "@/lib/utils";
 import { courseMatches, fuzzyScore, type ChatDeleteMode, type ChatListItem } from "@/src/core";
 
@@ -91,7 +92,10 @@ export function SessionRow({
 	onContextMenu,
 	courseTitle,
 	compact = false,
+	page = false,
 }: {
+	/** On the Sessions page: a card with an icon, like a row of Today. */
+	page?: boolean;
 	/** Appearance → Compact session list (upstream v0.7.0): no meta line, a tighter row on non-touch screens (touch keeps its 40px floor). */
 	compact?: boolean;
 	chat: ChatListItem;
@@ -107,6 +111,12 @@ export function SessionRow({
 	/** Right-click opens the context menu (wave 6: Rename / Delete). */
 	onContextMenu?: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
+	const practice = (chat.kind ?? "teach") === "practice";
+	const tile = !page || compact ? null
+		: chat.finished ? { tone: "bg-success-container text-on-success-container", icon: <CheckIcon aria-label="Finished" data-testid="session-finished" /> }
+		: chat.course?.mode === "review" ? { tone: "bg-review-container text-on-review-container", icon: <RotateCcwIcon aria-label="Review" /> }
+		: practice ? { tone: "bg-container-high text-foreground", icon: <DumbbellIcon aria-label="Practice session" /> }
+		: { tone: "bg-primary-container text-on-primary-container", icon: <BookOpenIcon aria-label="Lesson" /> };
 	return (
 		<button
 			type="button"
@@ -118,10 +128,12 @@ export function SessionRow({
 				"relative mb-0.5 flex w-full items-center gap-3 rounded-2xl px-4 text-left hover:bg-accent [@media(pointer:coarse)]:min-h-11",
 				// Compact rows change on hover at once (upstream, "remove the hover fade"); the others keep the fade.
 				compact ? "h-9 touch:h-auto touch:py-2.5" : "min-h-14 py-2 transition-colors",
+				page && !compact && "mb-1.5 min-h-[72px] gap-4 bg-container-low py-3 hover:bg-container",
 				active && "bg-accent",
 				kbdSelected && !active && "bg-accent/60 ring-1 ring-border",
 			)}
 		>
+			{tile && <span className={cn("grid size-11 shrink-0 place-items-center rounded-[14px] [&_svg]:size-[22px]", tile.tone)}>{tile.icon}</span>}
 			<SessionStatus busy={chat.busy || chat.compacting} />
 			<span className="min-w-0 flex-1">
 				{/* Titles are the learner's/teacher's WORDS — Source Sans 3, the
@@ -129,9 +141,9 @@ export function SessionRow({
 				    the meta line below stays JetBrains Mono (machine data). One
 				    rule, finally applied to the picker too (owner, typography
 				    round): mono = chrome, Source Sans = human words. */}
-				<span className={cn("block truncate", sidebarNameFont(compact))}>{chat.title}</span>
+				<span className={cn("block truncate", tile ? "text-[17px] leading-snug font-semibold" : sidebarNameFont(compact))}>{chat.title}</span>
 				{!compact && (
-					<span className="block truncate text-xs text-muted-foreground">
+					<span className={cn("block truncate text-muted-foreground", tile ? "text-sm" : "text-xs")}>
 						{courseTitle ? `${courseTitle} · ${sessionMeta(chat)}` : sessionMeta(chat)}
 					</span>
 				)}
@@ -139,10 +151,10 @@ export function SessionRow({
 			{/* The dumbbell rides the FAR RIGHT (owner round 6, 2026-10-05) —
 			    was left of the name; right-aligned keeps the titles flush with
 			    the teaching rows and reads cleaner. */}
-			{(chat.kind ?? "teach") === "practice" && (
+			{!tile && practice && (
 				<DumbbellIcon className="size-4 shrink-0 text-muted-foreground/70" aria-label="Practice session" />
 			)}
-			{chat.finished && <CheckIcon className="size-4 shrink-0 text-success" aria-label="Finished" data-testid="session-finished" />}
+			{!tile && chat.finished && <CheckIcon className="size-4 shrink-0 text-success" aria-label="Finished" data-testid="session-finished" />}
 		</button>
 	);
 }
@@ -582,10 +594,7 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 							data-testid={`kind-filter-${f}`}
 							aria-pressed={kindFilter === f}
 							onClick={() => setFilter(f)}
-							className={cn(
-								"m3-chip m3-label m3-target lh-press px-4",
-								kindFilter === f ? "bg-primary-container text-on-primary-container" : "bg-container text-muted-foreground hover:bg-container-high hover:text-foreground",
-							)}
+							className={filterChip(kindFilter === f)}
 						>
 							{f === "teach" ? "Lessons" : f === "all" ? "All" : "Practice"}
 						</button>
@@ -634,6 +643,7 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 								>
 									<SessionRow
 										compact={compactSessionList}
+										page={page}
 										chat={c}
 										active={pathname === `/chat/${c.id}`}
 										kbdSelected={i === kbdIndex}

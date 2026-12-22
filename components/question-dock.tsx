@@ -1246,7 +1246,7 @@ function QuestionDockForm({
 								disabled={compactionRunning || preparing}
 								onClick={pressDontKnow}
 								data-testid="dont-know-button"
-								className="lh-touch h-10 min-w-0 flex-[1.8] truncate rounded-[6px] border border-dashed border-border/70 bg-transparent px-0 text-xs tracking-tighter text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+								className="lh-touch h-10 min-w-0 flex-[1.8] truncate rounded-full bg-container-high px-0 text-sm font-semibold text-muted-foreground transition-colors hover:bg-container-highest hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
 							>
 								I don't know
 							</button>
@@ -1286,7 +1286,7 @@ function QuestionDockForm({
 						disabled={compactionRunning || preparing}
 						onClick={pressDontKnow}
 						data-testid="dont-know-button"
-						className="lh-touch h-9 shrink-0 rounded-[6px] border border-dashed border-border/70 bg-transparent px-3 text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+						className="lh-touch h-9 shrink-0 rounded-full bg-container-high px-3 text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						I don't know
 					</button>
@@ -1302,7 +1302,7 @@ function QuestionDockForm({
 			>
 				<div
 					data-testid={qd.mode === "text" ? "answer-field" : "thinking-field"}
-					className="rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
+					className="rounded-[18px] border border-transparent bg-container transition-colors focus-within:border-primary/50"
 				>
 					<div className="flex items-center gap-2 px-2.5 pt-2 text-xs font-medium lh-label text-muted-foreground">
 						<span>{qd.mode === "text" ? "Your answer" : "Your thinking"}</span>
@@ -1313,7 +1313,7 @@ function QuestionDockForm({
 								aria-pressed={codeMode}
 								title={codeMode ? "Write the answer as text" : "Write the answer as code (Enter = new line, Tab indents, Ctrl+Enter submits)"}
 								onClick={() => setCodeMode(on => !on)}
-								className={cn("ml-auto inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 normal-case tracking-normal transition-colors hover:bg-accent/60 hover:text-foreground", codeMode && "bg-accent text-foreground")}
+								className={cn("ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 normal-case tracking-normal transition-colors hover:bg-accent/60 hover:text-foreground", codeMode && "bg-accent text-foreground")}
 							>
 								<CodeIcon className="size-3.5" />
 								{codeMode && codeLanguage ? codeLanguage : "Code"}
@@ -1561,7 +1561,7 @@ function QuestionDockForm({
 								type="submit"
 								aria-label="Submit answer"
 								disabled={!canSubmit || compactionRunning || preparing}
-								className="ml-auto h-9 shrink-0 rounded-[6px] px-3.5 text-sm font-medium"
+								className="ml-auto h-9 shrink-0 px-4"
 							>
 								<span className="@xl/dock:hidden">Submit</span>
 								<span className="hidden @xl/dock:inline">Submit answer</span>

@@ -171,7 +171,7 @@ export function CourseRow({
 									meta.days === "passed" ? "text-muted-foreground/55" : meta.days === "today" ? "font-medium text-primary" : "",
 								)}
 							>
-								· {meta.days}
+								{meta.days === "passed" ? "Exam passed" : meta.days === "today" ? "Exam today" : `Exam in ${meta.days}`}
 							</span>
 						)}
 					</span>
@@ -586,7 +586,7 @@ export function CoursesSection({
 							dropTarget === "section" && "bg-accent text-foreground ring-1 ring-primary/50",
 						)}
 					>
-						{searching ? `${activeMatchCount + archivedMatchCount} matching` : activeCourses.length > 0 ? "Active" : "Courses"}
+						{searching ? `${activeMatchCount + archivedMatchCount} matching` : page ? null : activeCourses.length > 0 ? "Active" : "Courses"}
 					</span>
 				)}
 				{!page && (
@@ -595,7 +595,7 @@ export function CoursesSection({
 					data-testid="new-course"
 					title="New course"
 					onClick={() => void newCourse()}
-					className="m3-target lh-press inline-flex items-center gap-1 rounded-full border border-border/50 bg-card/70 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					className="m3-target lh-press inline-flex items-center gap-1 rounded-full bg-container-high px-2.5 py-1 text-sm font-semibold text-muted-foreground transition-colors hover:bg-container-highest hover:text-foreground"
 				>
 					<PlusIcon className="size-3.5 shrink-0" />
 					New

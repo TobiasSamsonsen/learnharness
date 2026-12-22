@@ -31,7 +31,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import {
+import {TRANSCRIPT_WIDTH_MAX_REM, 
 	BUILTIN_THEMES,
 	DISCLOSURE_KINDS,
 	effectiveColors,
@@ -103,7 +103,7 @@ export function appearanceVars(
 	if (!a.sessionNameSerif) vars["--font-title"] = "var(--font-prose)";
 	// The session transcript's maximum width (rem). Absent = Full: the
 	// stylesheet's `none` returns, exactly today's full-width column.
-	if (a.transcriptMaxWidth !== null) vars["--lh-transcript-max"] = `${a.transcriptMaxWidth}rem`;
+	if (a.transcriptMaxWidth !== null && a.transcriptMaxWidth < TRANSCRIPT_WIDTH_MAX_REM) vars["--lh-transcript-max"] = `${a.transcriptMaxWidth}rem`;
 	// Markdown heading weight (the emphasis inks ride the theme colors).
 	vars["--lh-heading-weight"] = String(a.mdRendering.headingWeight);
 	return vars;

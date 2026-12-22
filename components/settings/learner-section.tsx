@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { LEARNER_CLAIM_TEXT_MAX, LEARNER_NOTE_MAX, OVERCONFIDENT_AT, type LearnerClaim, type LearnerSettings, type LearnerStats } from "@/src/core";
 import { SettingsGroup } from "@/components/settings/controls";
+import { ACTION } from "@/components/ui/styles";
 
 /**
  * Settings → Learner (fork addition, 2026-11-11, core/learner.ts): the one
@@ -13,7 +14,7 @@ import { SettingsGroup } from "@/components/settings/controls";
  * sessions. Sessions already open keep the profile they were born with.
  */
 
-const BTN = "rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
+const BTN = ACTION;
 const FIELD =
 	"lh-prose w-full rounded-lg border border-border bg-background px-3 py-2 text-(length:--lh-prose-size) outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50";
 

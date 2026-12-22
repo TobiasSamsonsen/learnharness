@@ -537,7 +537,7 @@ export interface AppearanceSettings {
 	/** Single-line monospace rows in the session sidebar. Default false. */
 	compactSessionList?: boolean;
 	/** Session transcript maximum width in rem (TRANSCRIPT_WIDTH_MIN_REM–
-	 *  TRANSCRIPT_WIDTH_MAX_REM, even steps). Absent = Full (no cap). Caps
+	 *  TRANSCRIPT_WIDTH_MAX_REM, even steps). Absent = TRANSCRIPT_WIDTH_DEFAULT_REM; the largest = Full (no cap). Caps
 	 *  everything in the transcript, centered; narrow windows keep the
 	 *  column's own margins. It is also the adapted question card's limit. */
 	transcriptMaxWidth?: number;
@@ -557,6 +557,8 @@ export interface AppearanceSettings {
 export const TRANSCRIPT_WIDTH_MIN_REM = 46;
 export const TRANSCRIPT_WIDTH_MAX_REM = 120;
 export const TRANSCRIPT_WIDTH_STEP_REM = 2;
+/** A readable line, in the same column as the dock (UI plan phase 5, 2026-12-22). TRANSCRIPT_WIDTH_MAX_REM means Full. */
+export const TRANSCRIPT_WIDTH_DEFAULT_REM = 48;
 
 /** A valid stored transcript width: an even integer rem inside the bounds. */
 export function isTranscriptMaxWidth(value: unknown): value is number {
@@ -718,7 +720,7 @@ export const FACTORY_SETTINGS: FactorySettings = {
 		codeLigatures: false,
 		sessionNameSerif: true,
 		compactSessionList: false,
-		transcriptMaxWidth: null, // Full
+		transcriptMaxWidth: TRANSCRIPT_WIDTH_DEFAULT_REM,
 		adaptiveQuestions: false, // fork (owner, 2026-11-25): the fork's own dock layout until the learner turns the adaptive one on
 		confidenceControl: DEFAULT_CONFIDENCE_CONTROL,
 		mdRendering: { headingWeight: 900, boldColor: null, italicColor: null },

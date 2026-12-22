@@ -645,7 +645,8 @@ function continueOf(today: readonly TodayCourse[], active: readonly CourseRecord
 		statuses: tree ? derivePlanStatusesLh(tree, chat.messages) : null,
 		finished: false,
 	});
-	return progress > 0 ? { ...item, progress } : item;
+	// something is still waiting in it: a full bar would say it is done
+	return progress > 0 && progress < 1 ? { ...item, progress } : item;
 }
 
 /** Daily study overview (GET /api/today): today's actionable courses plus active upcoming-week summaries. */

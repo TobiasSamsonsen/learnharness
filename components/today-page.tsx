@@ -8,7 +8,7 @@ import type { ContinueItem, TodayCourse, TodayOverview } from "@/src/core";
 import { AskBox } from "@/components/ask-box";
 import { priorityShort } from "@/components/course-labels";
 import { SurfaceRegion, usePageSurfaceBoundary } from "@/components/plugin-surfaces";
-import { RichLine } from "@/components/rich-text";
+import { RichLine, RichTitle } from "@/components/rich-text";
 import { RightPanelRegion } from "@/components/right-panel";
 import { todayDoneCount, todayItemCount, useStartLearn, useStartReview, useTodayOverview } from "@/components/today-section";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
  * step when nothing is open. Then the rest of the day, the ask box for anything else, and what is coming.
  */
 
-const CTA = "lh-press inline-flex h-14 shrink-0 items-center justify-center rounded-xxl bg-primary px-8 text-lg font-semibold text-primary-foreground hover:brightness-110 active:rounded-2xl disabled:pointer-events-none disabled:opacity-50";
+const CTA = "w-full sm:w-auto lh-press inline-flex h-14 shrink-0 items-center justify-center rounded-xxl bg-primary px-8 text-lg font-semibold text-primary-foreground hover:brightness-110 active:rounded-2xl disabled:pointer-events-none disabled:opacity-50";
 
 /** "15 days to the exam", "exam today", "exam passed", or nothing without a date. Pure. */
 export function examDaysLine(daysLeft: number | undefined): string | null {
@@ -45,7 +45,7 @@ function ContinueCard({ item, busy, onReview, onLearn }: { item: ContinueItem; b
 		<section data-testid="today-continue" data-kind={item.kind} className="grid gap-5 rounded-xxl bg-primary-container p-6 text-on-primary-container sm:p-7">
 			<div className="min-w-0">
 				<p className="truncate text-base font-medium">{kicker}</p>
-				<h2 className="mt-1 line-clamp-3 font-title text-[28px] leading-tight font-bold text-balance sm:text-3xl"><RichLine className="[--font-prose:var(--font-title)]">{title}</RichLine></h2>
+				<h2 className="mt-1 line-clamp-3 font-title text-[28px] leading-tight font-bold text-balance sm:text-3xl"><RichTitle>{title}</RichTitle></h2>
 			</div>
 			{item.kind === "session" && item.progress !== undefined && item.progress > 0 && (
 				<div role="progressbar" aria-label="How far you got" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(item.progress * 100)} className="h-2.5 overflow-hidden rounded-full bg-black/25">

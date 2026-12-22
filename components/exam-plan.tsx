@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { PAGE_HEAD, SECTION_HEAD } from "@/components/section-heads";
 import { LectureNotesRow } from "@/components/lecture-notes-row";
 import { priorityHint, priorityLabel, priorityShort } from "@/components/course-labels";
+import { ACTION } from "@/components/ui/styles";
 
 /**
  * The exam plan on the course page (owner, 2026-11-13 — core/exam-plan.ts): today's list and the exam card (the
@@ -14,7 +15,7 @@ import { priorityHint, priorityLabel, priorityShort } from "@/components/course-
  * skill row shows.
  */
 
-const BTN = "rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
+const BTN = ACTION;
 
 /** A skill's plain-English exam priority chip, shown when someone set it or it is not the default (Low). Pure. */
 export function weightChip(skill: Pick<CourseSkillView, "weight" | "weightBy">): string | null {
@@ -37,10 +38,10 @@ export function WeightChip({ skill, hideModelLow = false }: { skill: Pick<Course
 			className={cn(
 				"rounded-full border px-2 py-0.5 text-xs font-medium leading-none",
 				skill.weight === 3
-					? "border-primary/40 bg-primary/10 text-primary"
+					? "border-transparent bg-primary-container text-on-primary-container"
 					: skill.weight === 2
-						? "border-border/70 bg-background/60 text-foreground/85"
-						: "border-border/50 text-muted-foreground",
+						? "border-transparent bg-container-high text-foreground"
+						: "border-transparent bg-container-high text-muted-foreground",
 			)}
 		>
 			{text === "High" ? "High priority" : text}
@@ -122,7 +123,7 @@ export function WeightNote({
 
 // ─── the section ────────────────────────────────────────────────────────────
 
-const CARD = "min-w-0 space-y-2.5 rounded-xl border border-border/60 bg-card/50 p-4";
+const CARD = "min-w-0 space-y-2.5 rounded-xl bg-container-low p-4";
 /** A part inside the Next up box ("Learn today", "More to learn"): below the box heading, above its rows. */
 const BOX_HEAD = "mb-0.5 text-xs font-medium text-muted-foreground";
 /** How many more next-up skills the box lists after today's lessons. */

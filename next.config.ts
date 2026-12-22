@@ -20,6 +20,8 @@ function buildCommit(): string {
 }
 
 const nextConfig: NextConfig = {
+	// The dev badge sits on the rail's Settings and the phone's Today. Compile and runtime errors still show without it.
+	devIndicators: false,
 	// `next dev` only: lets the phone check (the Android debug build over `adb reverse`, docs/development.md) load the client chunks from
 	// 127.0.0.1. Without it that page renders but never hydrates. It has no effect on a production build.
 	allowedDevOrigins: ["127.0.0.1"],

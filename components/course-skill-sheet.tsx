@@ -91,14 +91,14 @@ export function CourseSkillSheet({
 								className={cn(
 									"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
 									statusKey === "due"
-										? "border-[var(--lh-due)]/50 bg-[var(--lh-due)]/10 text-[var(--lh-due)]"
+										? "border-transparent bg-review-container text-on-review-container"
 										: statusKey === "known"
-											? "border-success/40 bg-success/10 text-success"
+											? "border-transparent bg-success-container text-on-success-container"
 											: statusKey === "learning"
-												? "border-primary/40 bg-primary/10 text-primary"
+												? "border-transparent bg-primary-container text-on-primary-container"
 												: statusKey === "locked"
-													? "border-border/70 bg-muted/40 text-muted-foreground"
-													: "border-border/80 bg-muted/60 text-foreground",
+													? "border-transparent bg-container-high text-muted-foreground"
+													: "border-transparent bg-container-high text-foreground",
 								)}
 							>
 								{SKILL_STATUS_TEXT[statusKey]}
@@ -128,7 +128,7 @@ export function CourseSkillSheet({
 											disabled={busy}
 											data-testid={`sheet-practice-${skill.id}`}
 											onClick={() => onStart("practice", skill.id)}
-											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
+											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 bg-container-high px-4 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 										>
 											Practice
 										</button>
@@ -159,7 +159,7 @@ export function CourseSkillSheet({
 											disabled={busy}
 											data-testid={`sheet-learn-${skill.id}`}
 											onClick={() => onStart("learn", skill.id, chosenPace)}
-											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
+											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 bg-container-high px-4 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 										>
 											Learn again
 										</button>
@@ -180,7 +180,7 @@ export function CourseSkillSheet({
 											disabled={busy}
 											data-testid={`sheet-practice-${skill.id}`}
 											onClick={() => onStart("practice", skill.id)}
-											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
+											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 bg-container-high px-4 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 										>
 											Practice
 										</button>
@@ -195,7 +195,7 @@ export function CourseSkillSheet({
 									data-testid={`sheet-pin-${skill.id}`}
 									aria-pressed={skill.pinnedIndex !== undefined}
 									onClick={() => onTogglePin(skill.id)}
-									className="m3-button lh-press m3-target inline-flex w-full items-center justify-center gap-1.5 border border-border/60 bg-background/70 px-4 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
+									className="m3-button lh-press m3-target inline-flex w-full items-center justify-center gap-1.5 bg-container-high px-4 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 								>
 									<PinIcon className="size-4" />
 									{skill.pinnedIndex !== undefined ? `Pinned #${skill.pinnedIndex + 1} · Unpin` : "Queue next"}
@@ -203,13 +203,13 @@ export function CourseSkillSheet({
 							)}
 
 							{!skill.known && !isContextCheck && (
-								<label className="flex items-center justify-between gap-3 rounded-xl border border-border/40 bg-background/50 px-3 py-2 font-prose text-xs text-muted-foreground">
+								<label className="flex items-center justify-between gap-3 rounded-xl bg-container px-3 py-2 font-prose text-xs text-muted-foreground">
 									<span className="shrink-0 whitespace-nowrap">Pace for this lesson</span>
 									<select
 										value={paceOverride}
 										onChange={(e) => setPaceOverride(e.target.value as Pace | "")}
 										data-testid={`sheet-pace-${skill.id}`}
-										className="min-w-0 truncate rounded-lg border border-border/60 bg-background px-2.5 py-1 text-xs text-foreground outline-none"
+										className="min-w-0 truncate rounded-xl border border-transparent bg-container px-2.5 py-1 text-xs text-foreground outline-none"
 									>
 										<option value="">{defaultPace ? `Course default (${PACES.find((p) => p.id === defaultPace)?.label ?? defaultPace})` : "Course default"}</option>
 										{PACES.map((p) => (
@@ -224,7 +224,7 @@ export function CourseSkillSheet({
 
 					{/* Metrics */}
 					{skill.learned && (
-						<div className="rounded-xl border border-border/45 bg-background/50 p-3.5" data-testid={`skill-figures-${skill.id}`}>
+						<div className="rounded-xl bg-container p-3.5" data-testid={`skill-figures-${skill.id}`}>
 							<div className="grid grid-cols-3 gap-3">
 								<div>
 									<div className="text-lg leading-none tabular-nums text-foreground">
@@ -312,14 +312,14 @@ export function CourseSkillSheet({
 					)}
 
 					{/* Exam priority */}
-					<div className="space-y-2 rounded-xl border border-border/45 bg-background/50 p-3.5">
+					<div className="space-y-2 rounded-xl bg-container p-3.5">
 						<WeightEditor skill={skill} />
 						<WeightNote skill={skill} compact />
 					</div>
 
 					{/* Last lesson */}
 					{skill.lessonNote && (
-						<div className="space-y-1.5 rounded-xl border border-border/45 bg-background/50 p-3.5">
+						<div className="space-y-1.5 rounded-xl bg-container p-3.5">
 							<div className="flex items-center justify-between gap-2">
 								<h3 className="text-sm font-medium text-muted-foreground">Last lesson</h3>
 								<Link
@@ -344,7 +344,7 @@ export function CourseSkillSheet({
 							</h3>
 							<ul className="space-y-2">
 								{skill.propositions.map((prop) => (
-									<li key={prop.id} className="rounded-xl border border-border/40 bg-background/40 px-3.5 py-2 text-xs">
+									<li key={prop.id} className="rounded-xl bg-container px-3.5 py-2 text-xs">
 										<div className="font-prose font-medium text-foreground">
 											<RichLine>{prop.name}</RichLine>
 										</div>

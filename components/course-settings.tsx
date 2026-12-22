@@ -9,8 +9,9 @@ import { ExamSettings, type ExamPlanSectionProps } from "@/components/exam-plan"
 import { LanguageControl } from "@/components/language-control";
 import { MaterialsControl } from "@/components/materials-control";
 import { SECTION_HEAD } from "@/components/section-heads";
+import { ACTION } from "@/components/ui/styles";
 
-const BTN = "rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
+const BTN = ACTION;
 
 /**
  * Everything about a course that is set up rarely, behind one closed line under the page header (owner, 2026-11-14):

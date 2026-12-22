@@ -9,6 +9,7 @@ import { CoursePace } from "@/components/course-pace";
 import { DeleteCourseDialog } from "@/components/course-row-actions";
 import { useExamActions } from "@/components/exam-plan";
 import { Sheet, SheetHeader } from "@/components/ui/sheet";
+import { ACTION } from "@/components/ui/styles";
 
 /**
  * Slide-over Course Settings sheet (bottom sheet on phone):
@@ -17,8 +18,7 @@ import { Sheet, SheetHeader } from "@/components/ui/sheet";
  * and Danger zone (styled DeleteCourseDialog).
  */
 
-const BTN =
-	"lh-touch lh-press inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50";
+const BTN = ACTION;
 
 export function CourseSettingsSheet({
 	open,
@@ -156,7 +156,7 @@ export function CourseSettingsSheet({
 										if (e.key === "Enter") e.currentTarget.blur();
 									}}
 									data-testid="settings-course-title"
-									className="lh-input w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+									className="lh-input w-full rounded-xl border border-transparent bg-container px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
 								/>
 							</label>
 
@@ -176,7 +176,7 @@ export function CourseSettingsSheet({
 												}
 												void patchCourse({ folder: e.target.value === "" ? null : e.target.value });
 											}}
-											className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+											className="min-w-0 flex-1 rounded-xl border border-transparent bg-container px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
 										>
 											<option value="">No folder</option>
 											{folders.map((f) => (
@@ -205,7 +205,7 @@ export function CourseSettingsSheet({
 													setNewFolder("");
 												}
 											}}
-											className="lh-input min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+											className="lh-input min-w-0 flex-1 rounded-xl border border-transparent bg-container px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
 										/>
 										<button type="button" className={BTN} disabled={saving} onClick={() => void commitNewFolder()}>
 											<PlusIcon className="size-3.5" />
@@ -222,7 +222,7 @@ export function CourseSettingsSheet({
 									disabled={saving}
 									data-testid="settings-course-language"
 									onChange={(e) => void patchCourse({ language: e.target.value as LessonLanguage })}
-									className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+									className="w-full rounded-xl border border-transparent bg-container px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
 								>
 									{LESSON_LANGUAGES.map((l) => (
 										<option key={l.id} value={l.id}>
@@ -245,7 +245,7 @@ export function CourseSettingsSheet({
 									data-testid="course-exam-date"
 									value={course.examDate ?? ""}
 									onChange={(e) => void patchExam({ examDate: e.target.value === "" ? null : e.target.value })}
-									className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+									className="min-w-0 flex-1 rounded-xl border border-transparent bg-container px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
 								/>
 								{course.examDate && (
 									<button type="button" className={BTN} data-testid="course-exam-date-clear" onClick={() => void patchExam({ examDate: null })}>
@@ -254,7 +254,7 @@ export function CourseSettingsSheet({
 								)}
 							</div>
 
-							<div className="space-y-2.5 rounded-xl border border-border/45 bg-background/50 p-3.5">
+							<div className="space-y-2.5 rounded-xl bg-container p-3.5">
 								<div className="flex items-center justify-between gap-3">
 									<div className="min-w-0 font-prose text-xs text-muted-foreground">
 										{weighing || weighingStarting ? (
@@ -277,7 +277,7 @@ export function CourseSettingsSheet({
 									</div>
 									<button
 										type="button"
-										className="lh-press m3-target inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/60 bg-background/70 px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+										className="lh-press m3-target inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-container-high px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-container-highest disabled:pointer-events-none disabled:opacity-50"
 										disabled={!canWeigh || weighing || weighingStarting || busy}
 										data-testid="course-weigh-button"
 										onClick={() => void weigh()}
