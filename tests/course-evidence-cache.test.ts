@@ -205,7 +205,7 @@ describe("course evidence cache", () => {
 				today: JSON.stringify(courses.todayCourses()),
 				view: JSON.stringify(courses.courseView(courseId)),
 				ratings: JSON.stringify(courses.ratingChanges(practice.id)),
-				lesson: JSON.stringify(courses.lessonResult(learn.id)),
+				lesson: JSON.stringify(courses.sessionResult(learn.id)),
 			};
 
 			// Spy on chatStore.getChat: a warm pass must not call getChat at all.
@@ -222,11 +222,11 @@ describe("course evidence cache", () => {
 					view: JSON.stringify(courses.courseView(courseId)),
 				};
 				assert.equal(getChatCalls, 0, "warm reads must not re-parse unchanged chat files");
-				// ratingChanges and lessonResult read their own session's messages, not the evidence cache
+				// ratingChanges and sessionResult read their own session's messages, not the evidence cache
 				stores.chatStore.getChat = origGetChat;
 				const cachedSessions = {
 					ratings: JSON.stringify(courses.ratingChanges(practice.id)),
-					lesson: JSON.stringify(courses.lessonResult(learn.id)),
+					lesson: JSON.stringify(courses.sessionResult(learn.id)),
 				};
 				assert.deepEqual({ ...cached, ...cachedSessions }, uncached, "cached reads must be byte-for-byte identical to uncached reads");
 			} finally {
@@ -250,11 +250,12 @@ describe("course evidence cache", () => {
 
 		// 2. Chat created mid-session + 3. Finished lesson
 		const learn = stores.chatStore.createChat("Learn Derivatives", undefined, { courseId, mode: "learn", skillIds: [skills[1]!] });
-		assert.equal(courses.lessonResult(learn.id)!.summary, null);
+		assert.equal(courses.sessionResult(learn.id)!.summary, null);
 		stores.chatStore.saveMessages(learn.id, finishLessonMessages("fin1", skills[1]!, "Solid grasp of derivatives.", "good"));
-		const finished = courses.lessonResult(learn.id)!;
+		const finished = courses.sessionResult(learn.id)!;
 		assert.equal(finished.summary, "Solid grasp of derivatives.");
-		assert.equal(finished.learned, true);
+		assert.equal(finished.finished, true);
+		assert.ok(finished.skills[0]!.after > finished.skills[0]!.before);
 		assert.equal(courses.courseView(courseId)!.skills.find((s) => s.id === skills[1])!.lessonNote?.summary, "Solid grasp of derivatives.");
 
 		// 4a. External / sync rewrite via atomic rename with IDENTICAL byte size and IDENTICAL mtime (inode changes)
@@ -268,7 +269,7 @@ describe("course evidence cache", () => {
 		fs.utimesSync(tmpFile, beforeStat.atime, beforeStat.mtime);
 		fs.renameSync(tmpFile, learnFile);
 		assert.equal(
-			courses.lessonResult(learn.id)!.summary,
+			courses.sessionResult(learn.id)!.summary,
 			"Sharp grasp of derivatives.",
 			"atomic rename rewrite (sync / another process) must invalidate even with identical size & mtime",
 		);
@@ -278,7 +279,7 @@ describe("course evidence cache", () => {
 		fs.writeFileSync(learnFile, longer, "utf-8");
 		fs.utimesSync(learnFile, new Date(beforeStat.atimeMs + 5000), new Date(beforeStat.mtimeMs + 5000));
 		assert.equal(
-			courses.lessonResult(learn.id)!.summary,
+			courses.sessionResult(learn.id)!.summary,
 			"Very thorough mastery of derivatives!",
 			"in-place external write must invalidate cache",
 		);
@@ -286,7 +287,7 @@ describe("course evidence cache", () => {
 		// 5. Deleted chat disappears immediately and is pruned from cache
 		const sizeBeforeDelete = courses.courseEvidenceCacheSize();
 		stores.chatStore.deleteChat(learn.id);
-		assert.equal(courses.lessonResult(learn.id), null, "deleted chat must return null");
+		assert.equal(courses.sessionResult(learn.id), null, "deleted chat must return null");
 		assert.equal(
 			courses.courseView(courseId)!.skills.find((s) => s.id === skills[1])!.lessonNote,
 			undefined,
@@ -344,7 +345,7 @@ describe("course evidence cache", () => {
 		g[oldVersionKey] = { entries: poisoned, floor: 1000, ceiling: 20000, maxEntries: 1000 };
 		try {
 			courses.clearCourseEvidenceCache();
-			const res = courses.lessonResult(learn.id);
+			const res = courses.sessionResult(learn.id);
 			assert.ok(res);
 			assert.equal(res.summary, "Fresh extraction summary.", "must ignore cache entries from unversioned or older version keys");
 		} finally {

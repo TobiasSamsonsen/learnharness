@@ -27,7 +27,7 @@ import * as path from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import { PATHS } from "../../config.ts";
-import type { CourseCoverage, CourseCoverageView, CourseDraft, CourseMode, CourseRecord, CoverageLinkEdit, CoverageEntryView, CoverageSuggestions, CoverageTermView, DraftCoverage, LessonResult } from "../core/contracts.ts";
+import type { CourseCoverage, CourseCoverageView, CourseDraft, CourseMode, CourseRecord, CoverageLinkEdit, CoverageEntryView, CoverageSuggestions, CoverageTermView, DraftCoverage, SessionResult } from "../core/contracts.ts";
 import {
 	applyCoverageEdit,
 	carryForward,
@@ -560,7 +560,7 @@ function sessionVocabularyOf(course: CourseRecord, chatId: string, skill: { id: 
 /** The lesson result's coverage line, as recorded by the lesson's clean finish (fixed as of the end of that lesson;
  *  later lessons never change it). Undefined when the finish recorded none (no coverage, no listed core term, or a
  *  lesson finished before this was recorded). */
-export function lessonCoverage(messages: readonly LhMessage[], language: LessonLanguage): LessonResult["coverage"] | undefined {
+export function lessonCoverage(messages: readonly LhMessage[], language: LessonLanguage): SessionResult["coverage"] | undefined {
 	try {
 		return lessonCoverageOf(messages, language);
 	} catch {
@@ -568,7 +568,7 @@ export function lessonCoverage(messages: readonly LhMessage[], language: LessonL
 	}
 }
 
-function lessonCoverageOf(messages: readonly LhMessage[], language: LessonLanguage): LessonResult["coverage"] | undefined {
+function lessonCoverageOf(messages: readonly LhMessage[], language: LessonLanguage): SessionResult["coverage"] | undefined {
 	const finish = sessionFinishOf(messages);
 	if (!finish?.callId) return undefined;
 	const result = messages.find((m) => (m as { role?: string }).role === "toolResult" && (m as ToolResultMessage).toolCallId === finish.callId && !(m as ToolResultMessage).isError) as ToolResultMessage | undefined;

@@ -30,7 +30,7 @@ const { mergeFile } = await import("../src/core/sync-merge.ts");
 const { draftCourse } = await import("../src/agent/subagents/course-planner.ts");
 const { createTeacherAgent } = await import("../src/agent/teacher-agent.ts");
 const { CourseBody } = await import("../components/course-page.tsx");
-const { LessonResultView } = await import("../components/lesson-result-card.tsx");
+const { EndingCardView } = await import("../components/session-ending.tsx");
 const { VOCABULARY_REFUSAL_HEAD } = await import("../src/core/vocabulary-ledger.ts");
 const { settingsStore } = await import("../src/store/settings.ts");
 /** Settings → General → Lessons: the vocabulary finish refusal (review 3: off by default). */
@@ -682,11 +682,11 @@ describe("the finish refusal through the teacher agent (scripted model)", () => 
 		assert.equal(by("f1").isError, false);
 		assert.deepEqual((by("f1").details as { coverage?: unknown }).coverage, { total: 3, covered: 2, left: ["unit"] });
 		chatStore.saveMessages(chatId, [...chatStore.getChat(chatId)!.messages, ...messages.filter((m) => (m as { role?: string }).role !== "user")]);
-		const r = courses.lessonResult(chatId)!;
+		const r = courses.sessionResult(chatId)!;
 		assert.deepEqual(r.coverage, { total: 3, covered: 2, left: ["unit"], language: "en" });
 		// a later lesson introduces "unit": the earlier lesson's line stays as it was
 		session(c.id, "learn", ["sk_rings"], [say("A unit has an inverse.")]);
-		assert.deepEqual(courses.lessonResult(chatId)!.coverage, { total: 3, covered: 2, left: ["unit"], language: "en" });
+		assert.deepEqual(courses.sessionResult(chatId)!.coverage, { total: 3, covered: 2, left: ["unit"], language: "en" });
 	});
 });
 
@@ -700,17 +700,17 @@ describe("the lesson result", () => {
 			callMsg("f1", "finish_lesson", { summary: "Showed rings.", deferred: [{ id: "t_unit", why: "later" }] }),
 			result("f1", "finish_lesson", { grades: [], coverage: { total: 3, covered: 1, left: ["ideal", "unit"] } }),
 		]);
-		const r = courses.lessonResult(learn)!;
+		const r = courses.sessionResult(learn)!;
 		assert.deepEqual(r.coverage, { total: 3, covered: 1, left: ["ideal", "unit"], language: "en" });
-		const html = renderToStaticMarkup(<LessonResultView result={r} now={Date.now()} onPractice={() => {}} onNext={() => {}} onCourse={() => {}} />);
-		assert.doesNotMatch(html, /lesson-result-terms|Covered 1 of 3 terms/, "vocabulary UI is intentionally hidden on LessonResultView");
+		const html = renderToStaticMarkup(<EndingCardView result={r} now={Date.now()} onNext={() => {}} toCourse={() => {}} />);
+		assert.doesNotMatch(html, /Covered 1 of 3 terms|ideal/, "the ending shows no vocabulary, on purpose");
 	});
 	it("a class without coverage shows no line (old data unchanged)", () => {
 		const c = courses.createCourse("Plain 2");
 		skillStore.appendSkillLines([skillLine("sk_p2", "P2")]);
 		courseStore.updateCourse(c.id, { status: "active", skills: ["sk_p2"] });
 		const learn = session(c.id, "learn", ["sk_p2"], [callMsg("f1", "finish_lesson", { summary: "s" }), result("f1", "finish_lesson", { grades: [] })]);
-		assert.equal(courses.lessonResult(learn)!.coverage, undefined);
+		assert.equal(courses.sessionResult(learn)!.coverage, undefined);
 	});
 });
 

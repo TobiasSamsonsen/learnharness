@@ -418,18 +418,37 @@ export interface RatingChange {
 	skills: Array<{ id: string; name: string; before: number; after: number; reviewAt: string | null }>;
 }
 
-/** GET /api/chats/[id]/lesson-result: the card under a finished lesson (owner, 2026-11-13). */
-export interface LessonResult {
-	courseId: string;
-	skill: { id: string; name: string };
-	understanding: number;
-	learned: boolean;
-	/** ISO — when recall reaches the review target. */
+/** What a session did to one skill: understanding (0-10) before and after it. */
+export interface SessionSkillChange {
+	id: string;
+	name: string;
+	before: number;
+	after: number;
+	/** ISO: when recall reaches the review target. */
 	reviewAt: string | null;
+}
+
+/** Where a finished session leads (owner, 2026-12-22, F4): after a lesson the next lesson; after anything else the reviews
+ *  still due in the course, then the next lesson; the course page when neither is left. */
+export type SessionNext = { kind: "lesson"; skill: { id: string; name: string } } | { kind: "review"; due: number } | { kind: "course" };
+
+/** GET /api/chats/[id]/session-result: the ending of a course session (owner, 2026-12-22, E4), as a page when it finishes
+ *  in front of the learner and as a card at the end of the conversation. */
+export interface SessionResult {
+	courseId: string;
+	courseTitle: string;
+	mode: "learn" | "practice" | "review" | "placement" | "check";
+	finished: boolean;
+	/** What the tutor said the session showed. */
 	summary: string | null;
-	/** The next skill in the course's order, when one is ready (not this skill). */
-	next: { id: string; name: string } | null;
-	/** The skill's core terms (WP5): how many it owes, how many were introduced, and the names of those left for next
+	/** Every skill the session gave evidence on, in the order it came up. Empty for a placement test. */
+	skills: SessionSkillChange[];
+	/** Practice, review and check: how the problems ended (dismissed ones left out). */
+	problems?: { total: number; solved: number; hinted: number; unsolved: number };
+	/** Placement: what it found, as skill names in the course's order. */
+	placement?: { solid: string[]; notYet: string[]; untested: string[] };
+	next: SessionNext;
+	/** Lessons: the skill's core terms (WP5): how many it owes, how many were introduced, and the names of those left for next
 	 *  time. Absent when the class has no coverage or the skill owes no core term. */
 	coverage?: { total: number; covered: number; left: string[]; language: LessonLanguage };
 }

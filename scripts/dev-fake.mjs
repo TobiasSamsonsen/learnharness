@@ -7,7 +7,8 @@
 // - Seeds settings (all three model slots on "Fake (dev)") and fixture sessions.
 // - Binds 127.0.0.1 so `adb reverse tcp:3000 tcp:3000` reaches it (the Android app's dev mode).
 //
-// Keywords to send in a session: /long /tools /error /slow /question /quiz /problem /plan /research
+// Keywords to send in a session: /long /tools /error /slow /question /quiz /problem /plan /research /finish
+// PORT=3100 puts it beside another dev server (a second one needs its own checkout: Next allows one per folder).
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -118,6 +119,39 @@ writeChat("chat_fake_long_problem", "Linear independence", T - 3_600_000, {
 	messages: [user("lp1", "Give me a problem on linear independence."), ...step("problem", { statement: LONG_PROBLEM, mode: "composition", modelSolution: "**a)** Row reduction gives a last row $(0,0,k-4)$, so $k=4$.\n\n**b)** $v_3=3v_1-v_2$.", skills: [sk(6)] }, T - 3_600_000)],
 });
 
+// finished sessions, for their endings (a practice run also finishes live: open it and press Finish session)
+writeChat("chat_fake_finished_lesson", "Matrix inverse", T - 14 * DAY, {
+	course: { courseId: "course_fake_linalg", mode: "learn", skillIds: [sk(4)] },
+	messages: [user("fl1", "Teach me the matrix inverse."), assistant("fl2", [{ type: "text", text: "We built the inverse from elementary matrices." }]),
+		...step("finish_lesson", { summary: "Inverted two matrices and spotted the singular one. **Practice:** signs in the last row." }, T - 14 * DAY + 5000)],
+});
+writeChat("chat_fake_placement", "Placement test", T - 40 * DAY, {
+	course: { courseId: "course_fake_linalg", mode: "placement", skillIds: SKILLS.map((_, i) => sk(i)) },
+	messages: [user("pt1", "Place me in this course."), ...[[2, true], [6, false]].flatMap(([i, right]) => {
+		const [ask, answer] = step("probe", { question: `Something on ${SKILLS[i][0].toLowerCase()}?`, skill: sk(i) }, T - 40 * DAY);
+		return [ask, { ...answer, details: { kind: "quiz", correct: right, confidence: 90, answers: [], questionText: `Something on ${SKILLS[i][0].toLowerCase()}?`, placementGrade: { skill: sk(i), grade: right ? "easy" : "again" } } }];
+	}), ...step("finish_session", { summary: "Row reduction is solid. Independence is where to start." }, T - 40 * DAY + 5000)],
+});
+
+// a large course for the map: 60 skills in 8 units, each unit a small tree that leans on the one before
+const AREAS = ["Numbers and algebra", "Functions", "Limits", "Derivatives", "Using derivatives", "Integrals", "Series", "Differential equations"];
+const big = (i) => `sk_big${String(i).padStart(2, "0")}`;
+const bigUnits = AREAS.map((label, u) => ({ label, skillIds: Array.from({ length: u % 2 ? 7 : 8 }, (_, i) => big(AREAS.slice(0, u).reduce((n, _a, k) => n + (k % 2 ? 7 : 8), 0) + i)) }));
+fs.appendFileSync(path.join(dataDir, "graph", "skills.jsonl"), bigUnits.flatMap((unit, u) => unit.skillIds.map((id, i) =>
+	JSON.stringify({ id, name: `${["Idea of", "Basic rules for", "Computing with", "Graphs and", "Special cases of", "Proving facts on", "Applying", "Mixed problems on"][i]} ${unit.label.toLowerCase()}`, statement: `Work with ${unit.label.toLowerCase()}, part ${i + 1}`,
+		requires: i === 0 ? (u ? [bigUnits[u - 1].skillIds[1]] : []) : [unit.skillIds[Math.floor((i - 1) / 2)], ...(i === 6 && u > 1 ? [bigUnits[u - 2].skillIds[2]] : [])], restsOn: [], createdAt: iso(T - 30 * DAY) }))).join("\n") + "\n");
+writeCourse("course_fake_calc", "Calculus, the whole year", bigUnits.flatMap((u) => u.skillIds), { learningPath: { mode: "path", pinned: [], updatedAt: iso(T), tracks: bigUnits } });
+for (const [i, ago, rounds, gap] of [[0, 28, 4, 7], [1, 25, 3, 6], [2, 20, 1, 1], [3, 12, 2, 5], [8, 6, 1, 1]]) {
+	const at = T - ago * DAY;
+	writeChat(`chat_fake_big_${i}`, `Calculus practice ${i + 1}`, at + (rounds - 1) * gap * DAY, {
+		profile: "practice", kind: "practice", course: { courseId: "course_fake_calc", mode: "practice", skillIds: [big(i)] },
+		messages: Array.from({ length: rounds }).flatMap((_, r) => [
+			...step("problem", { statement: "Work it through.", mode: "recall", modelSolution: "See the notes.", skills: [big(i)] }, at + r * gap * DAY),
+			...step("conclude", { outcome: "solved", verdict: "Clean work.", rung: null, missClass: null, retest: false }, at + r * gap * DAY + 1),
+		]),
+	});
+}
+
 const env = {
 	...process.env,
 	LH_FAKE_MODEL: "1",
@@ -130,6 +164,6 @@ const env = {
 delete env.NODE_ENV;
 
 console.log(`dev:fake data folder: ${dataDir}`);
-console.log("Keywords: /long /tools /error /slow /question /quiz /problem /plan /research");
+console.log("Keywords: /long /tools /error /slow /question /quiz /problem /plan /research /finish");
 const child = spawn("npx", ["next", "dev", "-H", "127.0.0.1"], { cwd: root, env, stdio: "inherit", shell: process.platform === "win32" });
 child.on("exit", (code) => process.exit(code ?? 0));

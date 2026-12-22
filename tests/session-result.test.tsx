@@ -18,11 +18,17 @@ const session = await import("../src/core/course-session.ts");
 const courses = await import("../src/server/courses.ts");
 const { courseStore } = await import("../src/store/courses.ts");
 const { chatStore } = await import("../src/store/chats.ts");
-const { GET } = await import("../app/api/chats/[id]/lesson-result/route.ts");
-const card = await import("../components/lesson-result-card.tsx");
+const { GET } = await import("../app/api/chats/[id]/session-result/route.ts");
+const card = await import("../components/session-ending.tsx");
 
 import type { LhMessage } from "../src/core/native-messages.ts";
-import type { LessonResult } from "../src/core";
+import type { SessionResult } from "../src/core";
+
+const read = async (id: string): Promise<SessionResult> => {
+	const res = await GET(new Request("http://x"), { params: Promise.resolve({ id }) });
+	assert.equal(res.status, 200);
+	return (await res.json()) as SessionResult;
+};
 
 after(() => fs.rmSync(TMP_DATA, { recursive: true, force: true }));
 
@@ -86,30 +92,73 @@ describe("the lesson note and result", () => {
 		assert.ok(!(chatStore.getChat(again.value.id)!.messages[0] as { content: string }).content.includes("note from its last lesson"));
 	});
 
-	it("the result route answers the skill, its understanding, the summary and the next skill", async () => {
+	it("a lesson: the skill from before to after, the summary and the next lesson", async () => {
 		const { courseId, a, b, chatId } = lessonCourse();
+		assert.equal((await read(chatId)).finished, false, "still open");
 		chatStore.saveMessages(chatId, [...chatStore.getChat(chatId)!.messages, ...finish("f1", "Solved the final problem unaided.")]);
-		const res = await GET(new Request("http://x"), { params: Promise.resolve({ id: chatId }) });
-		assert.equal(res.status, 200);
-		const body = (await res.json()) as LessonResult;
+		const body = await read(chatId);
+		assert.equal(body.finished, true);
 		assert.equal(body.courseId, courseId);
-		assert.deepEqual(body.skill, { id: a, name: "Product rule" });
-		assert.equal(body.learned, true);
-		assert.ok(body.understanding > 0);
-		assert.ok(body.reviewAt);
+		assert.equal(body.courseTitle, "Calc");
+		assert.equal(body.skills.length, 1);
+		assert.deepEqual([body.skills[0]!.id, body.skills[0]!.name, body.skills[0]!.before], [a, "Product rule", 0]);
+		assert.ok(body.skills[0]!.after > 0);
+		assert.ok(body.skills[0]!.reviewAt);
 		assert.equal(body.summary, "Solved the final problem unaided.");
-		assert.deepEqual(body.next, { id: b, name: "Chain rule" });
+		assert.deepEqual(body.next, { kind: "lesson", skill: { id: b, name: "Chain rule" } });
 		assert.equal((await GET(new Request("http://x"), { params: Promise.resolve({ id: "chat_nope" }) })).status, 404);
+	});
+
+	it("practice: how the problems ended and each skill once, from its first value to its last; then the next step", async () => {
+		const { courseId, a, b, chatId } = lessonCourse();
+		t = Date.now() - 20 * 86_400_000;
+		chatStore.saveMessages(chatId, [...chatStore.getChat(chatId)!.messages, ...finish("f1", "Done.")]);
+		t = Date.now() - 1000;
 		const practice = courses.createCourseSession(courseId, "practice", a);
 		assert.ok(practice.ok);
-		assert.equal((await GET(new Request("http://x"), { params: Promise.resolve({ id: practice.value.id }) })).status, 404, "only a Learn session has a result");
+		const problem = (n: number, outcome: string): LhMessage[] => [
+			assistant([{ type: "toolCall", id: `p${n}`, name: "problem", arguments: { statement: "x", mode: "recall", modelSolution: "y", skills: [a] } }]), result(`p${n}`, "problem"),
+			assistant([{ type: "toolCall", id: `c${n}`, name: "conclude", arguments: { outcome, verdict: "v", rung: null, missClass: null, retest: false } }]), result(`c${n}`, "conclude"),
+		];
+		chatStore.saveMessages(practice.value.id, [...chatStore.getChat(practice.value.id)!.messages, ...problem(1, "solved"), ...problem(2, "solvedWithHints"), ...problem(3, "dismissed"),
+			assistant([{ type: "toolCall", id: "f2", name: "finish_session", arguments: { summary: "Steady work." } }]), result("f2", "finish_session")]);
+		const body = await read(practice.value.id);
+		assert.deepEqual(body.problems, { total: 2, solved: 1, hinted: 1, unsolved: 0 }, "a dismissed problem does not count");
+		assert.equal(body.skills.length, 1);
+		assert.notEqual(body.skills[0]!.before, body.skills[0]!.after);
+		assert.equal(body.summary, "Steady work.");
+		assert.ok(body.next.kind === "lesson" && body.next.skill.id === b, "nothing is due, so the next lesson");
+	});
+
+	it("a placement: solid with what it rests on, not yet, and not tested", async () => {
+		const { courseId, a, b } = lessonCourse();
+		const test = courses.createCourseSession(courseId, "placement");
+		assert.ok(test.ok, JSON.stringify(test));
+		const answered = (id: string, skill: string, grade: string): LhMessage[] => [
+			assistant([{ type: "toolCall", id, name: "probe", arguments: { skill, question: "q" } }]),
+			result(id, "probe", { kind: "quiz", correct: grade !== "again", confidence: 90, placementGrade: { skill, grade } }),
+		];
+		const start = chatStore.getChat(test.value.id)!.messages;
+		chatStore.saveMessages(test.value.id, [...start, ...answered("q1", a, "easy"), assistant([{ type: "toolCall", id: "f3", name: "finish_session", arguments: { summary: "s" } }]), result("f3", "finish_session")]);
+		assert.deepEqual((await read(test.value.id)).placement, { solid: ["Product rule"], notYet: [], untested: ["Chain rule"] });
+		chatStore.saveMessages(test.value.id, [...start, ...answered("q1", a, "easy"), ...answered("q2", b, "again")]);
+		assert.deepEqual((await read(test.value.id)).placement, { solid: ["Product rule"], notYet: ["Chain rule"], untested: [] });
 	});
 });
 
 describe("the result card", () => {
-	const base: LessonResult = { courseId: "course_1", skill: { id: "sk_a", name: "Product rule" }, understanding: 3.1, learned: true, reviewAt: "2026-11-18T12:00:00Z", summary: "Solved it alone. Practice: signs.", next: { id: "sk_b", name: "Chain rule" } };
+	const base: SessionResult = { courseId: "course_1", courseTitle: "Calc", mode: "learn", finished: true, skills: [{ id: "sk_a", name: "Product rule", before: 1.2, after: 3.1, reviewAt: "2026-11-18T12:00:00Z" }], summary: "Solved it alone. Practice: signs.", next: { kind: "lesson", skill: { id: "sk_b", name: "Chain rule" } } };
 	const now = Date.parse("2026-11-13T12:00:00Z");
-	const html = (over: Partial<LessonResult> = {}) => renderToStaticMarkup(<card.LessonResultView result={{ ...base, ...over }} now={now} onPractice={() => {}} onNext={() => {}} onCourse={() => {}} />);
+	const html = (over: Partial<SessionResult> = {}) => renderToStaticMarkup(<card.EndingCardView result={{ ...base, ...over }} now={now} onPractice={() => {}} onNext={() => {}} toCourse={() => {}} />);
+
+	it("says how the problems went, and where it leads", () => {
+		assert.equal(card.problemsLine({ total: 3, solved: 2, hinted: 1, unsolved: 0 }), "3 problems: 2 solved, 1 solved with a hint");
+		assert.equal(card.problemsLine({ total: 1, solved: 0, hinted: 0, unsolved: 1 }), "1 problem: 1 not solved yet");
+		assert.equal(card.problemsLine({ total: 0, solved: 0, hinted: 0, unsolved: 0 }), null);
+		assert.equal(card.nextLabel({ kind: "review", due: 1 }), "Review 1 skill");
+		assert.equal(card.nextLabel({ kind: "course" }), "Back to course");
+		assert.match(html({ mode: "placement", skills: [], placement: { solid: ["Limits"], notYet: [], untested: ["Series"] } }), /Placement finished.*Solid.*Limits.*Not tested.*Series/s);
+	});
 
 	it("labels when the review comes", () => {
 		assert.equal(card.reviewInLabel("2026-11-18T12:00:00Z", now), "review in 5 days");
@@ -121,7 +170,8 @@ describe("the result card", () => {
 	it("shows the skill, its understanding and review date, the summary and the three next steps", () => {
 		const out = html();
 		assert.match(out, /Product rule/);
-		assert.match(out, /Understanding 3\.1\/10 · review in 5 days/);
+		assert.match(out, /1\.2.*3\.1/s);
+		assert.match(out, /review in 5 days/);
 		assert.match(out, /Solved it alone\./);
 		assert.match(out, />Practice this skill</);
 		assert.match(out, />Next: Chain rule</);
@@ -129,10 +179,10 @@ describe("the result card", () => {
 	});
 
 	it("leaves out what it does not have", () => {
-		const out = html({ next: null, summary: null, reviewAt: null });
-		assert.ok(!out.includes("lesson-result-next"));
-		assert.ok(!out.includes("lesson-result-summary"));
-		assert.match(out, /Understanding 3\.1\/10</);
+		const out = html({ next: { kind: "course" }, summary: null, skills: [{ ...base.skills[0]!, after: 1.2, reviewAt: null }] });
+		assert.ok(!out.includes("session-result-course"), "the main button is Back to course already");
+		assert.ok(!out.includes("ending-summary"));
+		assert.match(out, /stays 1\.2/);
 		assert.ok(!out.includes("review in"));
 	});
 });

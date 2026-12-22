@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { Value } from "typebox/value";
 import type { AssistantMessage, Message, Tool } from "@earendil-works/pi-ai";
 import { FAKE_PLAN_NODE, FAKE_PROBE_DONE, FAKE_TOOL_ARGS, fakeConclude, fakeModelEnabled, fakeReply } from "../src/agent/fake-model/index.ts";
-import { askInputSchema, quizInputObject } from "../src/core/question-core.ts";
+import { askInputSchema, explainInputObject, quizInputObject } from "../src/core/question-core.ts";
 import { concludeInputObject, problemInputObject } from "../src/agent/tools/practice.ts";
 import { researchInputSchema } from "../src/agent/tools/jobs.ts";
 import { probeDoneInputSchema } from "../src/core/contracts/probe.ts";
@@ -39,6 +39,7 @@ test("gate: on only with LH_FAKE_MODEL=1 outside production", () => {
 test("scripted tool arguments pass the live schemas", () => {
 	assert.ok(Value.Check(askInputSchema, FAKE_TOOL_ARGS.ask_user_question));
 	assert.ok(Value.Check(quizInputObject, { ...FAKE_TOOL_ARGS.quiz, nodeId: FAKE_PLAN_NODE }));
+	assert.ok(Value.Check(explainInputObject, { ...FAKE_TOOL_ARGS.explain, nodeId: FAKE_PLAN_NODE }));
 	assert.ok(Value.Check(problemInputObject, FAKE_TOOL_ARGS.problem));
 	assert.ok(Value.Check(researchInputSchema, FAKE_TOOL_ARGS.research));
 	assert.ok(Value.Check(probeDoneInputSchema, FAKE_PROBE_DONE));
@@ -64,6 +65,15 @@ test("phase chain: probing concludes the probe, the handoff wake replays the key
 	const quiz = toolCall(fakeReply(planned).message);
 	assert.equal(quiz?.name, "quiz");
 	assert.equal(quiz?.type === "toolCall" ? quiz.arguments.nodeId : undefined, FAKE_PLAN_NODE);
+});
+
+test("/finish: a practice session at once, a lesson through its final problem", () => {
+	assert.equal(toolCall(fakeReply([system([...PRACTICE, "finish_session"]), user("/finish")]).message)?.name, "finish_session");
+	const lesson = [system([...TEACHER, "explain", "finish_lesson"]), user("/finish"), assistantCall("plan_init"), result("plan_init", "ok")];
+	const final = toolCall(fakeReply(lesson).message);
+	assert.equal(final?.type === "toolCall" ? final.arguments.type : undefined, "final");
+	assert.equal(toolCall(fakeReply([...lesson, assistantCall("explain"), result("explain", "eight times")]).message)?.name, "finish_lesson");
+	assert.equal(toolCall(fakeReply([...lesson, assistantCall("finish_lesson"), result("finish_lesson", "ok")]).message), undefined);
 });
 
 test("a tool the session never offers is named, not called", () => {

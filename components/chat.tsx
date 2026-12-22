@@ -172,7 +172,7 @@ import {
 } from "@/src/core";
 import { ReadingThinkingField } from "@/components/reading-thinking";
 import { FinishLessonButton, LessonFinishedLine, courseOfView } from "@/components/lesson-finish";
-import { LessonResultCard } from "@/components/lesson-result-card";
+import { EndingPage, SessionResultCard } from "@/components/session-ending";
 import { RetryOnFallback, TurnErrorText } from "@/components/turn-error";
 import { ComposerEdge } from "@/components/composer-edge";
 import { AttachImagesButton } from "@/components/attach-files-button";
@@ -1504,6 +1504,16 @@ export function Chat({
 	const [pageProblem, setPageProblem] = useState<string | null>(null);
 	const workReply = useMemo(() => (activeProblem ? workReplyOf(messages, activeProblem.toolCallId, busy) : null), [messages, activeProblem, busy]);
 	const solved = useMemo(() => (pageProblem !== null && activeProblem === null ? solvedProblemOf(messages, pageProblem) : null), [messages, activeProblem, pageProblem]);
+	/* THE ENDING (owner, 2026-12-22, E4): a session that finishes while it is open here ends on a page of its own, once the
+	 * tutor's last turn is done and nothing else is still on show. A session that was already finished opens on its
+	 * conversation (F5); the card at the end holds the same. */
+	const [ending, setEnding] = useState<"no" | "owed" | "seen">("no");
+	const wasFinished = useRef(sessionFinished);
+	useEffect(() => {
+		if (sessionFinished && !wasFinished.current) setEnding("owed");
+		wasFinished.current = sessionFinished;
+	}, [sessionFinished]);
+	const endingOpen = ending === "owed" && !turnRunning && !held && !solved && !pending;
 	// The read-back card's dispute (Android plan M2): the newest reading of
 	// each sketch, and whether a dispute can go out now — idle, no question
 	// waiting (the dock owns that moment), no compaction running.
@@ -2229,7 +2239,7 @@ export function Chat({
 				if (part.state !== "output-available") return [];
 				return entry(<div>
 					<LessonFinishedLine skill={lessonSkill} lesson={isLesson} />
-					{isLesson && part.type === "tool-finish_lesson" && <LessonResultCard chatId={chatId} />}
+					{course && <SessionResultCard chatId={chatId} />}
 				</div>, "block", "notice");
 			case "tool-quiz":
 			case "tool-probe":
@@ -2416,7 +2426,10 @@ export function Chat({
 					</div>; actionKind = "notice"; break;
 					case "data-sketch-dispute": node = <SketchDisputeLine data={part.data as { sketchId?: unknown; text?: unknown }} />; flowKind = "work"; actionKind = "notice"; break;
 					case "data-lesson-finished":
-						node = <LessonFinishedLine skill={lessonSkill} lesson={isLesson} request={(part.data as { request?: boolean } | null)?.request === true} />;
+						node = <div>
+							<LessonFinishedLine skill={lessonSkill} lesson={isLesson} request={(part.data as { request?: boolean } | null)?.request === true} />
+							{course && (part.data as { request?: boolean } | null)?.request !== true && <SessionResultCard chatId={chatId} />}
+						</div>;
 						actionKind = "notice"; break;
 					default: return [];
 				}
@@ -2521,6 +2534,7 @@ export function Chat({
 					onClose={() => setPageProblem(null)}
 				/>
 			)}
+			{endingOpen && <EndingPage chatId={chatId} onClose={() => setEnding("seen")} />}
 			<div className="flex min-w-0 flex-1 flex-col">
 				{/* The top bar is its own block (owner, top-fade round 4): in flow
 				    above the scroller on the plain page background — no gradient. Its

@@ -51,6 +51,6 @@ export function AnsweredOptionRow({ selected, correct, letter, children, classNa
 			className={cn("flex shrink-0 items-center", correct && "text-success", selected && !correct && "text-error")}>
 			{(correct || selected) && <GlyphMark kind={correct ? "check" : "x"} className="size-3.5" />}
 		</span>}
-		<span data-answered-option-label="" className={cn(QC_OPTION_LABEL, !selected && "text-muted-foreground")}>{children}</span>
+		<span data-answered-option-label="" className={cn(QC_OPTION_LABEL, !selected && correct !== true && "text-muted-foreground")}>{children}</span>
 	</div>;
 }

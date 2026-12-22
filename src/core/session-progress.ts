@@ -37,20 +37,26 @@ export function learnProgress(tree: PlanTree | null, statuses: DerivedPlanStatus
 	return deepest < 0 ? 0 : clamp01((deepest + 1) / total);
 }
 
-/** Problems concluded in a practice-style session: every clean conclude except the synthesized `dismissed`. */
-export function concludedProblemCount(messages: readonly LhMessage[]): number {
+/** How each concluded problem ended, in order: every clean conclude except the synthesized `dismissed`. */
+export function concludedOutcomes(messages: readonly LhMessage[]): string[] {
 	const clean = new Set<string>();
 	for (const m of messages) {
 		if ((m as { role?: string }).role === "toolResult" && !(m as { isError?: boolean }).isError) clean.add((m as { toolCallId: string }).toolCallId);
 	}
-	let n = 0;
+	const out: string[] = [];
 	for (const m of messages) {
 		if ((m as { role?: string }).role !== "assistant") continue;
 		for (const block of (m as { content: Array<{ type: string; id?: string; name?: string; arguments?: { outcome?: unknown } }> }).content) {
-			if (block.type === "toolCall" && block.name === PRACTICE_CONCLUDE_TOOL && block.id && clean.has(block.id) && block.arguments?.outcome !== "dismissed") n++;
+			if (block.type !== "toolCall" || block.name !== PRACTICE_CONCLUDE_TOOL || !block.id || !clean.has(block.id) || block.arguments?.outcome === "dismissed") continue;
+			out.push(typeof block.arguments?.outcome === "string" ? block.arguments.outcome : "");
 		}
 	}
-	return n;
+	return out;
+}
+
+/** Problems concluded in a practice-style session. */
+export function concludedProblemCount(messages: readonly LhMessage[]): number {
+	return concludedOutcomes(messages).length;
 }
 
 /** Placement: answered probe questions (right, wrong or "don't know"; not dismissed) — quiz answer results, as the learner fold reads them. */

@@ -6,8 +6,9 @@ import { PATHS } from "../../config.ts";
 import type {
 	ChatCourseLink,
 	ChatRecord,
-	LessonResult,
 	RatingChange,
+	SessionResult,
+	SessionSkillChange,
 	CourseDraft,
 	CourseMode,
 	CourseRecord,
@@ -50,10 +51,11 @@ import {
 import { approveDraft, draftProblems, type DraftCheckContext } from "../core/course-draft.ts";
 import { pickContinue, type ContinueItem } from "../core/continue.ts";
 import { derivePlanStatusesLh } from "../core/contracts/plan.ts";
-import { sessionProgress } from "../core/session-progress.ts";
+import { concludedOutcomes, sessionProgress } from "../core/session-progress.ts";
 import { MAX_PATH_TEXT, autoOrderMode, resolveLearningOrder, sanitizeLearningPath, wantsUnits } from "../core/learning-path.ts";
 import {
 	finishSummaryOf,
+	sessionFinishOf,
 	courseFirstMessage,
 	coursePromptSection,
 	courseSessionTitle,
@@ -86,7 +88,7 @@ import {
 import { DEFAULT_LESSON_LANGUAGE, type LessonLanguage } from "../core/language.ts";
 import { materialBlock } from "../core/materials.ts";
 import { concludedProblemsOf, missesForSession, openMisses, recentSolvedForSession, skippedLessonPartsOf, type ConcludedProblem, type MissedProblem } from "../core/missed-problems.ts";
-import type { PlacementSkillInfo } from "../core/placement-frontier.ts";
+import { placementProgressOf, type PlacementSkillInfo } from "../core/placement-frontier.ts";
 import { type Pace } from "../core/pace.ts";
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
 import { mergeSkillLines } from "../core/skills.ts";
@@ -1613,34 +1615,73 @@ export function ratingChanges(chatId: string): RatingChange[] | null {
 	return out;
 }
 
-/** The card under a finished lesson (GET /api/chats/[id]/lesson-result, owner 2026-11-13): the skill, its new
- *  understanding and review date, the teacher's summary, and the next skill in the course's order. Null when the chat is
- *  not a course Learn session. */
-export function lessonResult(chatId: string): LessonResult | null {
+/** The ending of a course session (GET /api/chats/[id]/session-result; owner, 2026-12-22, E4): what it did to its skills,
+ *  how its problems went, what a placement found, and the one next step (F4). Null when the chat has no course. */
+export function sessionResult(chatId: string): SessionResult | null {
 	const record = stores.chatStore.getChat(chatId);
 	const link = record?.course;
-	if (!record || !link || link.mode !== "learn") return null;
-	const course = stores.courseStore.getCourse(link.courseId);
-	const skillId = link.skillIds[0];
-	if (!course || !skillId) return null;
+	const course = link && stores.courseStore.getCourse(link.courseId);
+	if (!record || !link || !course) return null;
 	const ctx = readContext();
-	const skill = ctx.skills.get(skillId);
-	if (!skill) return null;
-	const state = ctx.skillStates.get(skillId);
+	const finish = sessionFinishOf(record.messages);
 	const p = partitionOf(course, ctx);
-	const { nextUp } = examPlanOf(course, p, ctx);
-	const next = nextUp.find((id) => id !== skillId);
-	return {
+	const own = new Set(link.skillIds);
+	const lesson = examPlanOf(course, p, ctx).nextUp.find((id) => link.mode !== "learn" || !own.has(id));
+	const toLesson = lesson ? { kind: "lesson" as const, skill: { id: lesson, name: ctx.skills.get(lesson)?.name ?? lesson } } : null;
+	const toReview = p.review.length > 0 ? { kind: "review" as const, due: p.review.length } : null;
+	const base = {
 		courseId: course.id,
-		skill: { id: skillId, name: skill.name },
-		understanding: state ? understandingOf(state) : 0,
-		learned: state !== undefined,
-		reviewAt: state ? new Date(reviewAt(state)).toISOString() : null,
+		courseTitle: course.title,
+		mode: link.mode,
+		finished: finish !== null,
 		summary: finishSummaryOf(record.messages)?.summary ?? null,
-		next: next ? { id: next, name: ctx.skills.get(next)?.name ?? next } : null,
-		// what the lesson covered of the skill's core terms (WP5)
-		// (read from the clean finish's record; only a class with a vocabulary mapping has one, so others never read the chat)
-		...((c) => (c ? { coverage: c } : {}))(course.coverage ? lessonCoverage(stores.chatStore.getChat(chatId)?.messages ?? [], courseLanguage(course)) : undefined),
+		next: (link.mode === "learn" ? (toLesson ?? toReview) : (toReview ?? toLesson)) ?? { kind: "course" as const },
+	};
+	const nameOf = (id: string) => ctx.skills.get(id)?.name ?? id;
+	if (link.mode === "learn") {
+		const requiresOf = (id: string) => ctx.skills.get(id)?.requires ?? [];
+		const before = finish ? foldSkills([...ctx.byCourse.values()].flat().filter((e) => e.at < finish.at), requiresOf) : ctx.skillStates;
+		return {
+			...base,
+			skills: link.skillIds.filter((id) => ctx.skills.has(id)).map((id) => {
+				const was = before.get(id);
+				const is = ctx.skillStates.get(id);
+				return { id, name: nameOf(id), before: was ? understandingOf(was) : 0, after: is ? understandingOf(is) : 0, reviewAt: is ? new Date(reviewAt(is)).toISOString() : null };
+			}),
+			// what the lesson covered of the skill's core terms (WP5), as its clean finish recorded it; only a class with a
+			// vocabulary mapping has one
+			...((c) => (c ? { coverage: c } : {}))(course.coverage ? lessonCoverage(record.messages, courseLanguage(course)) : undefined),
+		};
+	}
+	if (link.mode === "placement") {
+		const skills = link.skillIds.filter((id) => ctx.skills.has(id));
+		// the priority only orders what is asked next, which is over
+		const found = placementProgressOf(record.messages, skills.map((id) => ({ id, name: nameOf(id), requires: ctx.skills.get(id)?.requires ?? [], priority: 1 })));
+		const solid = (id: string) => found.credited.has(id) || ["easy", "good"].includes(found.directGrades.get(id) ?? "");
+		return {
+			...base,
+			skills: [],
+			placement: {
+				solid: skills.filter(solid).map(nameOf),
+				notYet: skills.filter((id) => found.directGrades.has(id) && !solid(id)).map(nameOf),
+				untested: skills.filter((id) => !found.covered.has(id)).map(nameOf),
+			},
+		};
+	}
+	const changes = new Map<string, SessionSkillChange>();
+	for (const change of ratingChanges(chatId) ?? []) {
+		for (const s of change.skills) changes.set(s.id, { ...s, before: changes.get(s.id)?.before ?? s.before });
+	}
+	const outcomes = concludedOutcomes(record.messages);
+	return {
+		...base,
+		skills: [...changes.values()],
+		problems: {
+			total: outcomes.length,
+			solved: outcomes.filter((o) => o === "solved").length,
+			hinted: outcomes.filter((o) => o === "solvedWithHints").length,
+			unsolved: outcomes.filter((o) => o !== "solved" && o !== "solvedWithHints").length,
+		},
 	};
 }
 

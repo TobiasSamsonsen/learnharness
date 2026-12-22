@@ -100,7 +100,7 @@ export {
 	courseDrafting,
 	courseWeighing,
 	courseView,
-	lessonResult,
+	sessionResult,
 	ratingChanges,
 	createCourse,
 	createCourseSession,

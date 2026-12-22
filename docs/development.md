@@ -123,7 +123,7 @@ The dev server and the installed app share the origin `http://127.0.0.1:3000`, s
 
 `npm run dev:fake` runs the dev server with a scripted fake model ([`src/agent/fake-model/`](../src/agent/fake-model/index.ts)), so any session state can be reached with no provider key and no tokens. It is meant for people and for AI agents checking UI changes.
 
-- **What it does.** `scripts/dev-fake.mjs` wipes and re-seeds a scratch data root (`<os tmpdir>/learnharness-dev-fake`) on every launch: `settings.json` with all three model slots on "Fake (dev)" (`openrouter:fake-dev`), and two fixture sessions (wide content, a failed turn). It sets `LH_FAKE_MODEL=1`, a dummy `OPENROUTER_API_KEY` (only to pass the "configured" gate; nothing sends it) and `LH_SYNC=0`, then starts `next dev -H 127.0.0.1` on port 3000.
+- **What it does.** `scripts/dev-fake.mjs` wipes and re-seeds a scratch data root (`<os tmpdir>/learnharness-dev-fake`) on every launch: `settings.json` with all three model slots on "Fake (dev)" (`openrouter:fake-dev`), two fixture sessions (wide content, a failed turn), a 12-skill course with practice history, an open long problem, a finished lesson and a finished placement, and a 60-skill course in 8 units for the map. It sets `LH_FAKE_MODEL=1`, a dummy `OPENROUTER_API_KEY` (only to pass the "configured" gate; nothing sends it) and `LH_SYNC=0`, then starts `next dev -H 127.0.0.1` on port 3000.
 - **The gate.** `LH_FAKE_MODEL=1` and `NODE_ENV !== "production"`. While on, every model call in the server (teacher, graders, researcher, compaction, side chats) is the fake model; nothing reaches a provider.
 - **Keywords.** A session's message picks the scenario by its first word:
 
@@ -138,6 +138,7 @@ The dev server and the installed app share the origin `http://127.0.0.1:3000`, s
   | `/problem` | A practice problem with the YOUR THINKING dock (Practice sessions only: start one at `/chat/new?mode=practice`) |
   | `/plan` | `plan_init` (the plan graph) |
   | `/research` | A background research job and its brief |
+  | `/finish` | The end of a course session: at once in practice, review and placement; in a lesson through a final problem |
   | anything else | A short reply listing the keywords |
 
 - **Phases are handled for you.** New teaching sessions start in PROBING, where `quiz` and `plan_init` don't exist. A keyword whose tool is missing first calls `probe_done`; its handoff turn replays the keyword, makes a plan if the card needs a plan node, then shows the card. A tool the session never offers (`/problem` in a teaching session) is named in a reply together with the tools available.

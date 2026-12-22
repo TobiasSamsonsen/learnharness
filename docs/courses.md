@@ -333,10 +333,15 @@ be read by nothing. It is now the skill's **lesson note**, derived from the tran
 stored): the skill's detail on the course page shows it with a link to the lesson
 (`CourseSkillView.lessonNote`, the newest finished lesson wins), and the context marker of a later Practice,
 Review or Check session lists it under the skill ("note from its last lesson: …") as the tutor's opening
-reminder. Under the finish divider a **result card** (`GET /api/chats/[id]/lesson-result`,
-`components/lesson-result-card.tsx`) shows the skill, its new understanding and when it comes up for review,
-the summary, and three buttons: Practice this skill (starts a practice session on it), Next: <skill> (the next
-in the exam-ordered Next up; opens the course page on its pace dialog) and Back to the course.
+reminder.
+
+**Endings (owner, 2026-12-22).** Every finished course session has an ending (`GET /api/chats/[id]/session-result`,
+`sessionResult` in `server/courses.ts`, `components/session-ending.tsx`): a page that opens when the session finishes in
+front of the learner, once the tutor's last turn has settled and no result or solution is still on show, and the same
+content as a card under the finish divider. It shows the tutor's summary, each skill's understanding before and after,
+when it comes up for review, how the problems ended, and for a placement test what is solid, not yet and not tested. One
+main button leads on: after a lesson the next lesson, after anything else the reviews still due in the course, then the
+next lesson, then the course page. Opening an old finished session shows the conversation. Free sessions have no ending.
 
 **Sources before the plan (owner, 2026-11-13, `core/sources-gate.ts`).** In 22 tablet chats the tutor
 searched the course's sources once, and only after the learner asked for the full syllabus. In a course

@@ -4,7 +4,9 @@
  * scripted turns through the real turn pipeline (pi-ai's faux stream, timed
  * chunks, honours Stop), picked by a keyword in the learner's message:
  *
- *   /long /tools /error /slow /question /quiz /problem /plan /research
+ *   /long /tools /error /slow /question /quiz /problem /plan /research /finish
+ *
+ * /finish ends a course session: practice, review and placement at once, a lesson through its final problem.
  *
  * Any other message gets a default reply. It also plays the background calls
  * a turn can trigger (the answer checker, graders, the researcher, the
@@ -47,7 +49,7 @@ export function fakeCatalogModel<T extends { id: string; name: string }>(templat
 
 // ─── Scripts ─────────────────────────────────────────────────────────────────
 
-export const FAKE_KEYWORDS = ["/long", "/tools", "/error", "/slow", "/question", "/quiz", "/problem", "/plan", "/research"] as const;
+export const FAKE_KEYWORDS = ["/long", "/tools", "/error", "/slow", "/question", "/quiz", "/problem", "/plan", "/research", "/finish"] as const;
 export type FakeKeyword = (typeof FAKE_KEYWORDS)[number];
 
 /** Tool arguments the scripts send; tests validate each against the live tool schema. */
@@ -66,6 +68,14 @@ export const FAKE_TOOL_ARGS = {
 		mermaid: "graph TD\n  basics[Basics] --> apply[Applying it]\n  apply --> practice[Practice]",
 		visual: { use: "none", reason: "Fake plan for UI inspection." },
 	},
+	explain: {
+		question: "Final problem: a planet is $4$ times as far from its star as another. How many times longer is its year, and why?",
+		correctAnswer: "$4^{3/2} = 8$ times longer, because the square of the period grows with the cube of the distance.",
+		type: "final",
+		lead: "One last problem, on your own.",
+	},
+	finish_lesson: { summary: "Solved the final problem unaided. **Practice:** stating the law before using it." },
+	finish_session: { summary: "Fake summary: steady work, one method still slow." },
 	research: { question: "What is the latest stable sigma.js version?", context: "Fake research job for UI inspection." },
 	list_sessions: {},
 } as const;
@@ -119,6 +129,7 @@ export function teacherScript(keyword: string): { message: AssistantMessage; tok
 		case "/quiz": return { message: toolUse("quiz", "Let's check one thing."), tokensPerSecond: 30 };
 		case "/problem": return { message: toolUse("problem", "Try this problem."), tokensPerSecond: 30 };
 		case "/plan": return { message: toolUse("plan_init", "Here is the plan for this session."), tokensPerSecond: 30 };
+		case "/finish": return { message: toolUse("explain", "Time to finish."), tokensPerSecond: 30 };
 		case "/research": return { message: toolUse("research", "I'll start a background research job."), tokensPerSecond: 30 };
 		default: return null;
 	}
@@ -242,6 +253,10 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 		const result = textOf(last.content);
 		if (last.toolName === "mark_work" && !last.isError) return quick(fauxAssistantMessage([fauxText("")]));
 		if (last.isError) return { message: fauxAssistantMessage([fauxText(`The ${last.toolName} tool returned an error: ${result}`)]), tokensPerSecond: 60 };
+		if (last.toolName === "explain" && tools.has("finish_lesson")) {
+			return { message: fauxAssistantMessage([fauxText("That settles it."), fauxToolCall("finish_lesson", structuredClone(FAKE_TOOL_ARGS.finish_lesson))], { stopReason: "toolUse" }), tokensPerSecond: 60 };
+		}
+		if (last.toolName === "finish_lesson" || last.toolName === "finish_session") return { message: fauxAssistantMessage([fauxText("Good work today. That was the last of it.")]), tokensPerSecond: 30 };
 		// a multiple-choice result says itself whether it was right; its instructions mention "wrong" either way
 		const wrong = last.toolName === "quiz" || last.toolName === "probe" ? /"correct"\s*:\s*false|"dontKnow"\s*:\s*true/.test(result) : mentionsWrong(result);
 		const reply = (wrong ? "Not quite: that answer is graded incorrect (fake grading: it contained \"wrong\")." : "Correct (fake grading). Send another keyword to continue.") + imagesNote(last);
@@ -278,14 +293,15 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	const wanted = scripted?.message.content.find((part) => part.type === "toolCall");
 	const call = (name: string, args: unknown, lead: string) =>
 		({ message: fauxAssistantMessage([fauxText(lead), fauxToolCall(name, structuredClone(args) as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }), tokensPerSecond: 60 });
+	if (keyword === "/finish" && tools.has("finish_session")) return call("finish_session", FAKE_TOOL_ARGS.finish_session, "Closing the session.");
 	// Still probing: conclude the probe first; probe_done's handoff wake starts a teacher turn that has the tool.
 	if (wanted?.type === "toolCall" && !tools.has(wanted.name) && tools.has("probe_done")) {
 		return call("probe_done", FAKE_PROBE_DONE, "Concluding the probe first, so this tool becomes available.");
 	}
 	// Teaching-phase quizzes and problems hang on a plan node: make the plan first, then use its first node.
-	if (wanted?.type === "toolCall" && (wanted.name === "quiz" || wanted.name === "problem") && tools.has(wanted.name)) {
+	if (wanted?.type === "toolCall" && (wanted.name === "quiz" || wanted.name === "problem" || wanted.name === "explain") && tools.has(wanted.name)) {
 		if (!hasPlan && tools.has("plan_init")) return call("plan_init", FAKE_TOOL_ARGS.plan_init, "Making a plan first, so the card has a node to hang on.");
-		if (hasPlan) return call(wanted.name, { ...FAKE_TOOL_ARGS[wanted.name], nodeId: FAKE_PLAN_NODE }, wanted.name === "quiz" ? "Let's check one thing." : "Try this problem.");
+		if (hasPlan) return call(wanted.name, { ...FAKE_TOOL_ARGS[wanted.name], nodeId: FAKE_PLAN_NODE }, wanted.name === "quiz" ? "Let's check one thing." : wanted.name === "explain" ? "Time to finish." : "Try this problem.");
 	}
 	// A tool the teacher doesn't have in this phase: say so instead of calling it (the app would answer "not found").
 	if (wanted?.type === "toolCall" && !tools.has(wanted.name)) {
