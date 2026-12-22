@@ -116,6 +116,9 @@ import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-th
 import { useNativeFloatingSideThread } from "./native-floating-side-thread";
 import { useRouter } from "next/navigation";
 import { PracticeDock, type ThinkingMark } from "@/components/practice-dock";
+import { SolutionScreen } from "@/components/workspace/solution-screen";
+import { solvedProblemOf, workReplyOf } from "@/components/workspace/work-reply";
+import type { WorkReply } from "@/components/workspace/reply-card";
 import { DockHandle } from "@/components/dock-handle";
 import { PluginProblemDockContent, type PluginProblemDockProps } from "./plugin-problem-dock";
 import { practiceProblemForCall } from "@/src/core";
@@ -973,7 +976,7 @@ export function Chat({
 			let restoreText: RestoreClearedThinking | void;
 			return send({ ...input,
 				// The confidence button pressed with it (fork): the practice dock asks for it before the capture step runs.
-				...(mark?.confidence !== undefined ? { confidence: mark.confidence } : {}), ...(mark?.dontKnow ? { dontKnow: true as const } : {}) }, () => {
+				...(mark?.confidence !== undefined ? { confidence: mark.confidence } : {}), ...(mark?.dontKnow ? { dontKnow: true as const } : {}), ...(mark?.unfinished ? { unfinished: true as const } : {}) }, () => {
 				accepted = true;
 				clipboard?.accepted();
 				attempt.accepted();
@@ -1476,6 +1479,11 @@ export function Chat({
 					(b, contentIndex) => b.type === "toolCall" && !!practiceProblemForCall(nativeMessages, { messageId: m.id, contentIndex, toolCallId: b.id, toolName: b.name }),
 				),
 		);
+	/* THE PROBLEM PAGE (2026-12-22): what the tutor has answered since the newest check, and, once the problem is concluded,
+	 * the solution where the page was. `pageProblem` is the problem whose page is (or was last) open. */
+	const [pageProblem, setPageProblem] = useState<string | null>(null);
+	const workReply = useMemo(() => (activeProblem ? workReplyOf(messages, activeProblem.toolCallId, busy) : null), [messages, activeProblem, busy]);
+	const solved = useMemo(() => (pageProblem !== null && activeProblem === null ? solvedProblemOf(messages, pageProblem) : null), [messages, activeProblem, pageProblem]);
 	// The read-back card's dispute (Android plan M2): the newest reading of
 	// each sketch, and whether a dispute can go out now — idle, no question
 	// waiting (the dock owns that moment), no compaction running.
@@ -2480,7 +2488,18 @@ export function Chat({
 		    dock overlays the column bottom (outside the scroller); a spacer in
 		    the transcript reserves its height. data-session-surface scopes the
 		    session's reading rules (keep inline code/math whole when they fit, globals.css). */}
-		<div ref={pageFrameRef} data-page-frame="" data-session-surface="" className="flex h-full min-w-0">
+		<div ref={pageFrameRef} data-page-frame="" data-session-surface="" className="relative flex h-full min-w-0">
+			{solved && (
+				<SolutionScreen
+					chatId={chatId}
+					part={solved.part}
+					work={solved.work}
+					busy={busy}
+					continueLabel={nextReady || busy ? "Next problem" : "Continue"}
+					onContinue={() => { setPageProblem(null); if (nextReady) void send({ type: "next" }); }}
+					onClose={() => setPageProblem(null)}
+				/>
+			)}
 			<div className="flex min-w-0 flex-1 flex-col">
 				{/* The top bar is its own block (owner, top-fade round 4): in flow
 				    above the scroller on the plain page background — no gradient. Its
@@ -2807,6 +2826,8 @@ export function Chat({
 					compactionRunning={compacting}
 					onSubmitThinking={submitThinking}
 					keptSketch={keptSketch}
+					workReply={workReply}
+					onProblemPage={(open) => setPageProblem(open ? (activeProblemRef.current?.toolCallId ?? null) : null)}
 					sketchAvailable={sketchAvailable}
 					onModelChange={(model) => {
 						setSessionModel(model);
@@ -3158,7 +3179,7 @@ export function DockOverlay({
 	compactionRunning,
 	onSubmitThinking,
 	keptSketch,
-	sketchAvailable,
+	sketchAvailable, workReply, onProblemPage,
 	onModelChange,
 	requiresReveal,
 	readingThinking,
@@ -3224,6 +3245,9 @@ export function DockOverlay({
 	onSubmitThinking: (text: string, sketch?: SketchPayload, sketchRef?: string, mark?: ThinkingMark, onAccepted?: () => void) => Promise<boolean>;
 	/** The active problem's newest sketch (its kept page). */
 	keptSketch: SketchRef | null;
+	/** The tutor's answer to the newest check on the active problem, for its page. */
+	workReply: WorkReply | null;
+	onProblemPage: (open: boolean) => void;
 	/** The session's model reads images — the docks offer "Open in sketch". */
 	sketchAvailable: boolean;
 	/** The stats bar's model control reports the session's effective model. */
@@ -3847,6 +3871,8 @@ export function DockOverlay({
 									onEscape={dictationCancel}
 									compactionRunning={compactionRunning}
 									sketchAvailable={sketchAvailable}
+									reply={workReply}
+									onPage={onProblemPage}
 								/>
 							) : (
 								composer

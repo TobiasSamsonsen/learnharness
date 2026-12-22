@@ -365,6 +365,21 @@ html[data-nav="keyboard"] :is(a, button, summary, [role="button"], [role="tab"],
 	letter-spacing: 0;
 }
 /* A small heading over a block ("Problem", "Hint 2"): sentence case. The words come from many places, some in lower case. */
+/* The page typed work is written on: dotted paper in the theme's own colors. */
+.lh-dotted-page {
+	background-color: var(--m3-surface);
+	background-image: radial-gradient(circle, color-mix(in srgb, var(--m3-on-surface) 13%, transparent) 1.2px, transparent 1.4px);
+	background-size: 26px 26px;
+	background-attachment: local;
+}
+@keyframes lh-seal-in { from { transform: scale(0.5) rotate(-20deg); border-radius: 50%; } }
+.lh-seal { animation: lh-seal-in 560ms var(--lh-spring-spatial-fast); }
+@keyframes lh-panel-in { from { transform: translateX(-60%); opacity: 0; } }
+.lh-problem-panel { animation: lh-panel-in 320ms cubic-bezier(0.05, 0.7, 0.1, 1); }
+.lh-reply-card { animation: lh-menu-in var(--lh-spring-spatial-duration) var(--lh-spring-spatial); }
+@media (prefers-reduced-motion: reduce) {
+	.lh-problem-panel, .lh-reply-card, .lh-seal { animation: none; }
+}
 .lh-label::first-letter {
 	text-transform: uppercase;
 }

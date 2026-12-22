@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRightIcon, PinIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, PanelLeftCloseIcon, PinIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
@@ -48,11 +48,13 @@ export interface ProblemPanelProps {
 	hints?: readonly { text: string }[];
 	/** Something new from the tutor is on the page (a dot on the tab). */
 	news?: boolean;
+	/** An option is picked (multiple choice): the tab says so while the panel is away. */
+	answered?: boolean;
 	/** The question's answer controls (multiple choice), under the statement. */
 	children?: ReactNode;
 }
 
-export function ProblemPanel({ label, statement, lessonText, open, pinned, canPin, onOpen, onPin, hints = [], news = false, children }: ProblemPanelProps) {
+export function ProblemPanel({ label, statement, lessonText, open, pinned, canPin, onOpen, onPin, hints = [], news = false, answered = false, children }: ProblemPanelProps) {
 	const beside = open && pinned && canPin;
 	return (
 		<>
@@ -67,6 +69,7 @@ export function ProblemPanel({ label, statement, lessonText, open, pinned, canPi
 					className="lh-problem-tab lh-press absolute top-[4.75rem] left-0 z-20 flex h-12 items-center gap-2 rounded-r-full bg-primary-container pr-3 pl-4 text-sm font-semibold text-on-primary-container shadow-lg"
 				>
 					{label}
+					{answered && <CheckIcon data-testid="sketch-problem-answered" className="size-4" aria-label="Answer picked" />}
 					{news && <span className="size-2 rounded-full bg-primary" aria-label="New from the tutor" />}
 					<ChevronRightIcon className="size-4" aria-hidden />
 				</button>
@@ -99,21 +102,22 @@ export function ProblemPanel({ label, statement, lessonText, open, pinned, canPi
 						<button
 							type="button"
 							data-testid="sketch-problem-collapse"
-							aria-label={`Collapse the ${label.toLowerCase()}`}
+							aria-label={`Hide the ${label.toLowerCase()}`}
 							aria-expanded
 							onClick={() => onOpen(false)}
-							className="m3-icon-button m3-target lh-press grid place-items-center text-muted-foreground hover:bg-accent"
+							className="lh-press flex h-11 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-semibold text-muted-foreground hover:bg-accent"
 						>
-							<XIcon className="size-5" />
+							<PanelLeftCloseIcon className="size-[18px]" aria-hidden />
+							Hide
 						</button>
 					</header>
 					<div className="lh-prose min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pt-2 pb-6">
-						<MessageResponse>{repairMathForDisplay(statement)}</MessageResponse>
+						<MessageResponse className="h-auto">{repairMathForDisplay(statement)}</MessageResponse>
 						{lessonText && lessonText.trim() !== "" && (
 							<details data-testid="sketch-lesson-text" className="rounded-2xl bg-container px-4 py-2 text-sm text-muted-foreground">
 								<summary className="lh-touch flex cursor-pointer items-center font-semibold">Lesson text</summary>
 								<div className="mt-2 pb-2">
-									<MessageResponse>{repairMathForDisplay(lessonText)}</MessageResponse>
+									<MessageResponse className="h-auto">{repairMathForDisplay(lessonText)}</MessageResponse>
 								</div>
 							</details>
 						)}
@@ -121,7 +125,7 @@ export function ProblemPanel({ label, statement, lessonText, open, pinned, canPi
 						{hints.map((h, i) => (
 							<div key={i} data-testid="problem-panel-hint" className="rounded-2xl bg-review-container px-4 py-3 text-base text-on-review-container">
 								<p className="mb-0.5 text-sm font-semibold">Hint {i + 1}</p>
-								<MessageResponse>{repairMathForDisplay(h.text)}</MessageResponse>
+								<MessageResponse className="h-auto">{repairMathForDisplay(h.text)}</MessageResponse>
 							</div>
 						))}
 					</div>

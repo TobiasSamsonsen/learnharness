@@ -99,7 +99,7 @@ export function marksSummary(lines: readonly LineMark[]): { tone: "slip" | "righ
 	const slip = lines.find((l) => l.mark === "slip");
 	if (slip) {
 		const before = lines.filter((l) => l.n < slip.n && l.mark === "right").length;
-		const title = before === 0 ? "Almost" : before === slip.n - 1 ? (before === 1 ? "Line 1 is right" : `Lines 1 to ${before} are right`) : `${before} line${before === 1 ? " is" : "s are"} right`;
+		const title = before === 0 ? "Almost" : before === slip.n - 1 ? (before === 1 ? "Line 1 is right" : before === 2 ? "Lines 1 and 2 are right" : `Lines 1 to ${before} are right`) : `${before} line${before === 1 ? " is" : "s are"} right`;
 		return { tone: "slip", title, detail: `Line ${slip.n} has a slip.` };
 	}
 	const unclear = lines.filter((l) => l.mark === "unclear");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEventHandler, type ReactNode } from "react";
 import type { ViewReaderRef } from "./session-view-readers";
 import { CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, PenLineIcon, XIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
@@ -21,7 +21,10 @@ import { pagePayload, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { useKeptPage } from "@/components/sketch/kept-page";
 import { hintLabel, useHints } from "@/components/use-hints";
 import { SketchView } from "@/components/sketch/sketch-view";
-import { LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
+import { ATTACH_IMAGES_EVENT, LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
+import { useDeviceLayout } from "@/components/workspace/use-device-layout";
+import { readWorkDraft, writeWorkDraft } from "@/components/workspace/work-draft";
+import type { SureMark, WorkReply } from "@/components/workspace/reply-card";
 import { cn } from "@/lib/utils";
 import { CONFIDENCE_STOPS, repairMathForDisplay, SketchPayloadError, type SketchPayload, type SketchRef } from "@/src/core";
 
@@ -97,6 +100,10 @@ export interface PracticeDockProps {
 	 *  and say so in the hint row. The server registry is the real gate;
 	 *  this is the affordance. */
 	compactionRunning?: boolean;
+	/** The tutor's answer to the newest submission, for the problem page (2026-12-22). */
+	reply?: WorkReply | null;
+	/** The page opened or was closed by the learner: the chat shows the solution where the page was. */
+	onPage?: (open: boolean) => void;
 }
 
 export function PracticeDock({
@@ -117,15 +124,42 @@ export function PracticeDock({
 	onEscape,
 	compactionRunning = false,
 	sketchAvailable = false,
+	reply = null,
+	onPage,
 }: PracticeDockProps) {
 	const controller = useOptionalInteractionLayers();
 	const clipboard = useLearnerImageClipboard(Boolean(expanded && onPrepareSubmission && !customInput), undefined, undefined, true);
 	const rootRef = useRef<HTMLElement>(null);
+	// typed work is kept on this device per problem, like ink: a reload or a closed tab loses nothing (2026-12-22)
 	const [nativeThinking, setNativeThinking] = useState("");
+	useEffect(() => {
+		// after mount: the server cannot know this device's drafts
+		if (custom.current) return;
+		const kept = readWorkDraft(problemCallId);
+		if (kept !== "" && thinkingRef.current === "") { thinkingRef.current = kept; setNativeThinking(kept); }
+	}, [problemCallId]);
 	const custom = useRef(customInput); custom.current = customInput;
 	const thinking = customInput ? customInput.thinking : nativeThinking;
-	const setThinking = (value: string) => { if (custom.current) custom.current.onThinkingChange(value); else setNativeThinking(value); };
-	const [sketching, setSketching] = useState(false);
+	const setThinking = (value: string) => { if (custom.current) custom.current.onThinkingChange(value); else { setNativeThinking(value); writeWorkDraft(problemCallId, value); } };
+	const [sketching, setSketchingState] = useState(false);
+	const onPageRef = useRef(onPage); onPageRef.current = onPage;
+	const setSketching = (open: boolean) => {
+		setSketchingState(open);
+		if (open !== sketching) onPageRef.current?.(open);
+	};
+	// THE PROBLEM PAGE opens by itself (owner, 2026-12-22, D12): every problem is worked on a page of its own, whatever its
+	// length. Closed by the learner, it stays closed for that problem; the dock's button opens it again.
+	const layout = useDeviceLayout();
+	const closedFor = useRef<string | null>(null);
+	useEffect(() => {
+		if (customInput || !expanded || input.code?.trim() || closedFor.current === problemCallId) return;
+		setSketchingState(true);
+		onPageRef.current?.(true);
+	}, [problemCallId, expanded, customInput, input.code]);
+	const closePage = () => {
+		closedFor.current = problemCallId;
+		setSketching(false);
+	};
 	// Submit has been pressed: the confidence buttons stand in for it until one is pressed (owner, 2026-10-28)
 	const [asking, setAsking] = useState(false);
 	// The kept page (M3): the problem's earlier sketch plus unsent ink. A
@@ -146,10 +180,6 @@ export function PracticeDock({
 		preparePhoto(file).then(setPhoto, (err: unknown) => setSketchError(err instanceof PhotoError ? err.message : "The photo could not be used."));
 	});
 	const attach = sketchAvailable && !detached && (ink.strokes.length > 0 || keptSketch !== null);
-	// A switch to a text-only model closes an open sketch (its ink stays).
-	useEffect(() => {
-		if (!sketchAvailable) setSketching(false);
-	}, [sketchAvailable]);
 	// Ref MIRRORS the field ("nothing gets lost", the question-dock
 	// discipline): a submit resuming after `await finishDictation()` reads
 	// the tail, never a stale closure.
@@ -278,6 +308,31 @@ export function PracticeDock({
 	/* The sketch submit: the thinking's dictated tail lands first (the
 	 * question dock's finish-dictation discipline), then text + sketch go
 	 * out as one submission. */
+	/** The problem page's send. The page and the typed lines stay: the next check carries them again, corrected. */
+	const sendWork = async (mark: SureMark, sketch?: SketchPayload, onAccepted?: () => void): Promise<boolean> => {
+		if (compactionRunning || preparing) return false;
+		if (isDictationActive()) await finishDictation();
+		setSketchError(null);
+		const text = outgoing(thinkingRef.current);
+		if (clipboard.images.length > 0) {
+			if (photo || sketch) {
+				setSketchError("Handwriting and attached images can't go in one check yet. Remove the images, or send them first.");
+				return false;
+			}
+			if (onPrepareSubmission) {
+				onPrepareSubmission(() => outgoing(thinkingRef.current), () => {}, clipboard.capture, mark);
+				return true;
+			}
+		}
+		if (photo) {
+			const sent = photo.payload;
+			setPhoto(null);
+			return (await onSubmit(text, sent, undefined, mark)) ?? true;
+		}
+		return (await onSubmit(text, sketch, undefined, mark, onAccepted)) ?? true;
+	};
+	const imageInput = useRef<HTMLInputElement>(null);
+	const addImages = (files: File[]) => window.dispatchEvent(new CustomEvent(ATTACH_IMAGES_EVENT, { detail: files }));
 	const submitSketch = async (sketch: SketchPayload, confidenceIndex?: number, onAccepted?: () => void): Promise<boolean> => {
 		if (compactionRunning) return false;
 		setSketching(false);
@@ -505,12 +560,12 @@ export function PracticeDock({
 								<span className="hidden @xl/dock:inline">Camera</span>
 							</Button>
 						)}
-						{!customInput && sketchAvailable && (
+						{!customInput && (
 							<Button
 								type="button"
 								variant="secondary"
 								data-testid="practice-open-sketch"
-								aria-label="Open in sketch"
+								aria-label="Open the problem page"
 								onClick={() => {
 									setDetached(false);
 									setSketching(true);
@@ -518,7 +573,7 @@ export function PracticeDock({
 								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
 							>
 								<PenLineIcon className="size-4" />
-								<span className="hidden @xl/dock:inline">Open in sketch</span>
+								<span className="hidden @xl/dock:inline">Open the page</span>
 							</Button>
 						)}
 						{hintCtl.offered && (
@@ -552,18 +607,46 @@ export function PracticeDock({
 				)}
 			</div>
 			{camera.node}
-			{sketching && sketchAvailable && !customInput && (
+			<input ref={imageInput} type="file" accept="image/*" multiple hidden data-testid="problem-image-input" onChange={(e) => { addImages(Array.from(e.currentTarget.files ?? [])); e.currentTarget.value = ""; }} />
+			{sketching && !customInput && (
 				<SketchView
+					key={problemCallId}
 					label="Problem"
 					statement={typeof input.statement === "string" ? input.statement : ""}
 					inkKey={problemCallId}
 					hint={hintCtl.offered ? hintCtl : undefined}
 					onSubmit={submitSketch}
-					onClose={() => setSketching(false)}
+					onClose={closePage}
 					onCancelDictation={onEscape}
 					disabled={compactionRunning}
 					keptStatus={keptStatus}
-					confidenceLevels
+					work={{
+						text: thinking,
+						onText: (value) => { thinkingRef.current = value; editRevision.current++; setThinking(value); },
+						onSend: sendWork,
+						reply,
+						canDraw: sketchAvailable,
+						askSure: true,
+						sendLabel: "Check my work",
+						onImage: onPrepareSubmission && sketchAvailable ? () => imageInput.current?.click() : undefined,
+						onPhoto: sketchAvailable && camera.available ? camera.open : undefined,
+						onPasteImages: clipboard.onPasteImages as unknown as ClipboardEventHandler<HTMLElement>,
+						onDropImages: onPrepareSubmission && sketchAvailable && layout !== "phone" ? addImages : undefined,
+						hasAttachments: clipboard.images.length > 0 || photo !== null,
+						attachments: (clipboard.images.length > 0 || photo) ? (
+							<div className="mt-4 pl-11">
+								<LearnerImageStrip clipboard={clipboard} />
+								{photo && (
+									<span className="relative inline-block">
+										{/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL of the photo just taken */}
+										<img src={photo.previewUrl} alt="Your photo" className="max-h-56 rounded-2xl" />
+										<button type="button" aria-label="Remove the photo" onClick={() => setPhoto(null)} className="m3-target absolute top-2 right-2 grid size-9 place-items-center rounded-full bg-black/65 text-white"><XIcon className="size-4" /></button>
+									</span>
+								)}
+							</div>
+						) : undefined,
+						note: sketchError,
+					}}
 				/>
 			)}
 			</div>

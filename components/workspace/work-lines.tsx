@@ -2,7 +2,7 @@
 
 import { CheckIcon } from "lucide-react";
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEventHandler, type Ref } from "react";
-import { RichLine } from "@/components/rich-text";
+import { RichText } from "@/components/rich-text";
 import { cn } from "@/lib/utils";
 import { workLines, type LineMark } from "@/src/core";
 
@@ -17,7 +17,6 @@ export interface WorkLinesHandle {
 	focusLine: (n: number) => void;
 	/** Put the cursor at the end of the work, on a new line when the last one is taken. */
 	focusEnd: () => void;
-	insert: (text: string) => void;
 }
 
 /** The marks that still hold: by index into the lines on screen. Pure. */
@@ -84,7 +83,6 @@ export function WorkLines({ value, onChange, sent, marks, disabled = false, auto
 	const root = useRef<HTMLDivElement>(null);
 	/** Where the cursor goes after the next render: a new or merged line exists only then. */
 	const next = useRef<{ row: number; at: number } | null>(null);
-	const last = useRef(0);
 	const held = marksByRow(rows, sent, marks);
 
 	const field = (row: number) => root.current?.querySelector<HTMLTextAreaElement>(`[data-row="${row}"]`) ?? null;
@@ -117,14 +115,6 @@ export function WorkLines({ value, onChange, sent, marks, disabled = false, auto
 			goTo(row < 0 ? rows.length - 1 : row);
 		},
 		focusEnd: () => (rows.at(-1)?.trim() ? put([...rows, ""], rows.length, 0) : goTo(rows.length - 1)),
-		insert: (text) => {
-			const row = Math.min(last.current, rows.length - 1);
-			const el = field(row);
-			const line = rows[row] ?? "";
-			const from = el && document.activeElement === el ? el.selectionStart : line.length;
-			const to = el && document.activeElement === el ? el.selectionEnd : from;
-			put(rows.map((r, i) => (i === row ? line.slice(0, from) + text + line.slice(to) : r)), row, from + text.length);
-		},
 	}));
 
 	let n = 0;
@@ -141,7 +131,7 @@ export function WorkLines({ value, onChange, sent, marks, disabled = false, auto
 						<span className="pt-2.5"><LineNumber n={number ?? i + 1} mark={mark} /></span>
 						{pretty ? (
 							<button type="button" disabled={disabled} onClick={() => goTo(i)} aria-label={`Edit line ${number}`} className="min-h-[52px] py-3 text-left text-[19px] leading-7 [--lh-prose-size:1em]">
-								<RichLine className="whitespace-normal">{row}</RichLine>
+								<RichText className="[--lh-prose-size:1em] [&_p]:my-0">{row}</RichText>
 							</button>
 						) : (
 							<textarea
@@ -154,7 +144,6 @@ export function WorkLines({ value, onChange, sent, marks, disabled = false, auto
 								aria-label={`Line ${i + 1}`}
 								placeholder={rows.length === 1 ? "Start with the first step" : undefined}
 								onFocus={() => {
-									last.current = i;
 									setEditing(i);
 								}}
 								onBlur={() => setEditing((now) => (now === i ? null : now))}
@@ -193,36 +182,13 @@ export function WorkLines({ value, onChange, sent, marks, disabled = false, auto
 							/>
 						)}
 						{note && (
-							<p data-testid="line-note" className={cn("lh-card-enter col-start-2 mb-2.5 justify-self-start rounded-2xl rounded-tl-md px-3.5 py-2 text-[15px] leading-snug", NOTE_TONE[mark!.mark])}>
-								<RichLine className="whitespace-normal [--lh-prose-size:1em]">{note}</RichLine>
-							</p>
+							<div data-testid="line-note" className={cn("lh-card-enter col-start-2 mb-2.5 justify-self-start rounded-2xl rounded-tl-md px-3.5 py-2 text-[15px] leading-snug", NOTE_TONE[mark!.mark])}>
+								<RichText className="[--lh-prose-size:1em] [&_p]:my-0">{note}</RichText>
+							</div>
 						)}
 					</div>
 				);
 			})}
-		</div>
-	);
-}
-
-const SYMBOLS = ["²", "√", "/", "·", "−", "±", "π", "=", "≤", "∫", "₁", "₂", "₃"];
-
-/** The characters a keyboard hides. */
-export function SymbolRow({ onInsert, className }: { onInsert: (text: string) => void; className?: string }) {
-	return (
-		<div role="group" aria-label="Symbols" className={cn("flex gap-1.5 overflow-x-auto [scrollbar-width:none]", className)}>
-			{SYMBOLS.map((s) => (
-				<button
-					key={s}
-					type="button"
-					aria-label={`Insert ${s}`}
-					// the field keeps the cursor
-					onPointerDown={(e) => e.preventDefault()}
-					onClick={() => onInsert(s)}
-					className="lh-press h-11 min-w-11 shrink-0 rounded-xl bg-container text-center text-lg hover:bg-container-high active:rounded-lg"
-				>
-					{s}
-				</button>
-			))}
 		</div>
 	);
 }

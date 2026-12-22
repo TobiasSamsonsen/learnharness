@@ -259,10 +259,10 @@ describe("composeInstructions: override honoring + the byte-identical source pat
 		// fragments + the shared/ appendix (the 2026-09-27 reorder),
 		// trimmed, empties dropped, joined with the separator.
 		const oldLoader = (kind: "prober" | "teacher") => {
-			const fragmentsOf = (dir: string) =>
+			const fragmentsOf = (dir: string, skip?: string) =>
 				fs
 					.readdirSync(dir)
-					.filter((f) => /^\d+-[\w.-]+\.md$/.test(f))
+					.filter((f) => /^\d+-[\w.-]+\.md$/.test(f) && f !== skip)
 					.sort()
 					.map((f) => fs.readFileSync(path.join(dir, f), "utf-8").trim())
 					.filter(Boolean);
@@ -270,7 +270,8 @@ describe("composeInstructions: override honoring + the byte-identical source pat
 			return [
 				base,
 				...fragmentsOf(`src/agent/prompts/${kind}`),
-				...fragmentsOf("src/agent/prompts/shared"),
+				// the prober has no mark_work tool, so it does not read about it (2026-12-22)
+				...fragmentsOf("src/agent/prompts/shared", kind === "prober" ? "19-mark-work.md" : undefined),
 			].join("\n\n---\n\n");
 		};
 		assert.equal(composeInstructions("teacher", undefined, true), oldLoader("teacher"));

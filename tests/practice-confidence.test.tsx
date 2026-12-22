@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
+import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
 import { PracticeDock, type ThinkingMark } from "../components/practice-dock.tsx";
 
 // Confidence in Practice (owner, 2026-10-28): Submit thinking expands into the five confidence buttons, and the pressed one
@@ -26,8 +27,14 @@ beforeEach(async () => {
 	document.body.append(host);
 	root = createRoot(host);
 	sent = [];
-	await act(async () => root.render(<PracticeDock problemCallId="p1" chatId="c1" input={{ statement: "Find the order." }} expanded
-		onExpand={() => {}} onSubmit={(text, _sketch, _ref, mark) => { sent.push({ text, mark }); }} />));
+	await act(async () => root.render(<InteractionLayersProvider><PracticeDock problemCallId="p1" chatId="c1" input={{ statement: "Find the order." }} expanded
+		onExpand={() => {}} onSubmit={(text, _sketch, _ref, mark) => { sent.push({ text, mark }); }} /></InteractionLayersProvider>));
+	// every problem opens on its own page (2026-12-22); these are about the dock behind it
+	await act(async () => document.querySelector<HTMLElement>('[data-testid="sketch-close"]')!.click());
+});
+test("a problem opens on its page, and stays closed once the learner closes it", () => {
+	assert.equal(document.querySelector('[data-testid="sketch-view"]'), null);
+	assert.ok(el("practice-open-sketch"), "the dock opens it again");
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 

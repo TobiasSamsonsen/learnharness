@@ -24,6 +24,7 @@ import { SketchChoices } from "@/components/sketch/sketch-choices";
 import { SketchView } from "@/components/sketch/sketch-view";
 import { hasNewInk, pagePayload, readInk, readKept, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { nativeInkBridge, nativeInkEnabled } from "@/components/sketch/use-native-ink";
+import { useDeviceLayout } from "@/components/workspace/use-device-layout";
 import { cn } from "@/lib/utils";
 import { ChatActionsContext } from "@/components/chat";
 import { hintEligible } from "@/src/core";
@@ -534,6 +535,16 @@ function QuestionDockForm({
 	// unconfirmed submission restores what was chosen).
 	const [confIdx, setConfIdx] = useState<number | null>(initialDraft?.confidenceIndex ?? null);
 	const [sketching, setSketching] = useState(false);
+	// A question answered in the learner's own words opens on the page on a tablet (owner, 2026-12-22, D12), once it is shown:
+	// never over the text a check still waits behind. Closed by the learner, it stays closed.
+	const device = useDeviceLayout();
+	const pageOffered = kind === "explain" && qd.mode === "text" && device !== "phone";
+	const autoOpened = useRef(false);
+	useEffect(() => {
+		if (autoOpened.current || device !== "tablet" || !pageOffered || qd.code || !sketchAvailable || !active) return;
+		autoOpened.current = true;
+		setSketching(true);
+	}, [device, pageOffered, qd.code, sketchAvailable, active]);
 	// A photo of the work (M17): the same read-first sketch answer, as one raster page; sent through the sketch path below
 	const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
 	const [photoError, setPhotoError] = useState<string | null>(null);
@@ -1574,6 +1585,21 @@ function QuestionDockForm({
 					disabled={compactionRunning}
 					blocked={qd.mode === "text" ? undefined : sketchBlocked}
 					confidenceLevels={(placementRecall || (kind === "quiz" && qd.mode !== "text")) && !sel.dontKnow}
+					work={pageOffered ? {
+						text,
+						onText: (value) => { answerTextRef.current = value; setText(value); },
+						onSend: async (mark, sketch, onAccepted) => {
+							const level = mark.confidence === undefined ? undefined : (CONFIDENCE_STOPS as readonly number[]).indexOf(mark.confidence);
+							if (sketch) return submitSketch(sketch, level, mark.dontKnow, onAccepted);
+							setSketching(false);
+							submitWith(mark.dontKnow ? { dontKnow: true } : level !== undefined ? { confIdx: level } : undefined);
+							return true;
+						},
+						reply: null,
+						canDraw: true,
+						askSure: placementRecall,
+						sendLabel: "Submit",
+					} : undefined}
 					choices={
 						qd.mode === "text" ? undefined : (
 							<SketchChoices

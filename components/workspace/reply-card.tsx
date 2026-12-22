@@ -3,7 +3,7 @@
 import { XIcon } from "lucide-react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { BrailleSpinner } from "@/components/braille-spinner";
-import { RichLine } from "@/components/rich-text";
+import { RichText } from "@/components/rich-text";
 import { Button } from "@/components/ui/button";
 import { LineNumber, NOTE_TONE, noteOf } from "@/components/workspace/work-lines";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,7 @@ export interface WorkReply {
 /** The tutor's answer to a check, in the corner of the page: what the marks add up to, its one or two sentences, and the
  *  way on. For handwriting it also lists the lines as the tutor read them, each with its mark: beside the ink they would
  *  need a position nobody can promise yet (docs/ui-overhaul-plan.md C8). */
-export function ReplyCard({ reply, onClose, onFix, className }: { reply: WorkReply; onClose: () => void; onFix: (line: number | null) => void; className?: string }) {
+export function ReplyCard({ reply, showLines = false, onClose, onFix, className }: { reply: WorkReply; /** The marked lines are not on the page beside it (the sketch page): list them here. */ showLines?: boolean; onClose: () => void; onFix: (line: number | null) => void; className?: string }) {
 	const { busy, marks, text, sentInk } = reply;
 	const sum = marks ? marksSummary(marks) : null;
 	const tone = !sum ? "bg-container text-foreground" : sum.tone === "slip" ? "bg-error-container text-on-error-container" : sum.tone === "right" ? "bg-success-container text-on-success-container" : "bg-review-container text-on-review-container";
@@ -52,7 +52,7 @@ export function ReplyCard({ reply, onClose, onFix, className }: { reply: WorkRep
 				)}
 			</div>
 			<div className="min-h-0 overflow-y-auto px-5 pb-4 text-base">
-				{marks && sentInk && (
+				{marks && (sentInk || showLines) && (
 					<ol data-testid="marked-copy" className="mt-3 grid gap-1 rounded-2xl bg-container-low p-2 text-foreground">
 						{marks.map((m) => {
 							const note = noteOf(m);
@@ -60,8 +60,8 @@ export function ReplyCard({ reply, onClose, onFix, className }: { reply: WorkRep
 								<li key={m.n} className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-2.5 py-1">
 									<LineNumber n={m.n} mark={m} />
 									<div className="min-w-0 pt-1 [--lh-prose-size:1em]">
-										<RichLine className="whitespace-normal">{m.text}</RichLine>
-										{note && <p className={cn("mt-1 inline-block rounded-xl px-3 py-1.5 text-sm", NOTE_TONE[m.mark])}>{note}</p>}
+										<RichText className="[--lh-prose-size:1em] [&_p]:my-0">{m.text}</RichText>
+										{note && <div className={cn("mt-1 inline-block rounded-xl px-3 py-1.5 text-sm", NOTE_TONE[m.mark])}>{note}</div>}
 									</div>
 								</li>
 							);

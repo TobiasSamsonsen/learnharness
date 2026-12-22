@@ -40,10 +40,13 @@ export function displayInk(color: string | undefined, tone: SheetTone): string {
 const LS_KEY = "lh:sketch-sheet";
 
 export function loadTone(): SheetTone {
+	// no choice made on this device yet: the sheet goes with the theme (2026-12-22), so a dark app does not open a white page
+	const byTheme = (): SheetTone => (typeof document !== "undefined" && document.documentElement?.classList?.contains("dark") ? "dark" : "light");
 	try {
-		return (typeof localStorage === "undefined" ? null : localStorage.getItem(LS_KEY)) === "dark" ? "dark" : "light";
+		const stored = typeof localStorage === "undefined" ? null : localStorage.getItem(LS_KEY);
+		return stored === "dark" || stored === "light" ? stored : byTheme();
 	} catch {
-		return "light";
+		return byTheme();
 	}
 }
 

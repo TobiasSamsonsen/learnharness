@@ -13,7 +13,7 @@ import { repairMathForDisplay } from "@/src/core";
  * screen, the lines under it, and the controls at the bottom by the thumb. Writing by hand is one tap away and uses the
  * ordinary sketch page.
  */
-export function PhonePage({ label, statement, lessonText, startOpen, hint, onClose, onSketch, onPhoto, children, dock, sendLabel, onSend, sendBlock, symbols }: {
+export function PhonePage({ label, statement, lessonText, startOpen, hint, onClose, onSketch, onPhoto, children, dock, sendLabel, onSend, sendBlock }: {
 	label: string;
 	statement: string;
 	lessonText?: string;
@@ -31,7 +31,6 @@ export function PhonePage({ label, statement, lessonText, startOpen, hint, onClo
 	sendLabel: string;
 	onSend: () => void;
 	sendBlock: string | null;
-	symbols: ReactNode;
 }) {
 	const [open, setOpen] = useState(startOpen);
 	const text = [statement, lessonText?.trim() ? `**Lesson text**\n\n${lessonText}` : ""].filter(Boolean).join("\n\n");
@@ -77,8 +76,7 @@ export function PhonePage({ label, statement, lessonText, startOpen, hint, onClo
 				<div className="max-h-[70%] shrink-0 overflow-y-auto">{dock}</div>
 			) : (
 				<footer className="shrink-0 rounded-t-[24px] bg-container-low px-3 pt-2.5 pb-3">
-					{symbols}
-					<div className="mt-2.5 flex items-center gap-2">
+					<div className="flex items-center gap-2">
 						{hint && (
 							<Button type="button" variant="secondary" size="lg" data-testid="phone-hint-button" disabled={hint.disabled || hint.busy} onClick={hint.ask} className="px-4">
 								<LightbulbIcon className={cn(hint.busy && "animate-pulse")} />

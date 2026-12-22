@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDownIcon, ChevronUpIcon, EllipsisIcon, EraserIcon, LassoSelectIcon, LightbulbIcon, MessageSquareIcon, MicIcon, MoonIcon, PenLineIcon, Redo2Icon, SendIcon, SunIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, EllipsisIcon, EraserIcon, ImagePlusIcon, LassoSelectIcon, KeyboardIcon, LightbulbIcon, MessageSquareIcon, MicIcon, MoonIcon, PenLineIcon, Redo2Icon, SunIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
 import { ConfidenceButtons } from "@/components/confidence-buttons";
 import { isDictationActive } from "@/components/dictation";
 import { usePalmGuard } from "@/components/sketch/palm-guard";
@@ -46,9 +46,9 @@ export function usePenDown(): boolean {
 	return down;
 }
 
-const barButton = "lh-touch relative grid size-9 shrink-0 place-items-center rounded-full text-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40";
+const barButton = "lh-touch relative grid size-11 max-[480px]:size-9 shrink-0 place-items-center rounded-full text-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40";
 /** The cards under the pill: rounded, floating, as wide as a phone allows and no wider than a comfortable palette. */
-const card = "pointer-events-auto absolute top-full left-1/2 mt-2 w-[min(28rem,calc(100vw-1rem))] -translate-x-1/2 rounded-2xl border bg-background/95 p-3 shadow-lg backdrop-blur";
+const card = "pointer-events-auto absolute top-full left-1/2 mt-2 w-[min(28rem,calc(100vw-1rem))] -translate-x-1/2 rounded-[24px] bg-container p-4 shadow-2xl";
 
 function PanelSection({ title, children }: { title: string; children: React.ReactNode }) {
 	return (
@@ -100,6 +100,18 @@ onClose: () => void;
 	/** The Steer button (owner, 2026-11-18): set the question aside and write to the tutor instead; the dock opens its message box. Absent
 	 *  where the question cannot be steered. It lives in the More menu because the bar has no room beside Submit. */
 	onSteer?: () => void;
+	/** The problem page (2026-12-22): which of its two pages this is. The sketch page has only drawing tools, the typing page has none. */
+	work?: {
+		surface: "pen" | "type";
+		onSurface: (surface: "pen" | "type") => void;
+		canDraw: boolean;
+		onImage?: () => void;
+		sendLabel: string;
+		/** There is unsent work on the page that is not showing; it goes with the check. */
+		otherPage: boolean;
+		/** Asked at Submit, in place of the plain confidence row. */
+		sure: React.ReactNode;
+	};
 	/** A lecture note (2026-11-19): nothing is submitted and nothing is cleared in one go (a note is deleted from its card). */
 	noteMode?: boolean;
 }
@@ -118,6 +130,7 @@ export function SketchToolbar(p: SketchToolbarProps) {
 		return () => document.removeEventListener("pointerdown", onDown, true);
 	}, [panel, onPanel]);
 
+	const typing = p.work?.surface === "type";
 	const toolButton = (which: "pen" | "eraser" | "lasso") => {
 		const active = p.tool === which;
 		const name = which === "pen" ? "Pen" : which === "eraser" ? "Eraser" : "Lasso";
@@ -135,7 +148,7 @@ export function SketchToolbar(p: SketchToolbarProps) {
 						onPanel(null);
 					} else if (which !== "lasso") onPanel(panel === which ? null : which);
 				}}
-				className={cn(barButton, active && "bg-accent")}
+				className={cn(barButton, which === "lasso" && "max-[480px]:hidden", active && "bg-primary-container text-on-primary-container hover:bg-primary-container")}
 			>
 				{which === "pen" ? <PenLineIcon className="size-4" /> : which === "eraser" ? <EraserIcon className="size-4" /> : <LassoSelectIcon className="size-4" />}
 				{which === "pen" && (
@@ -149,11 +162,11 @@ export function SketchToolbar(p: SketchToolbarProps) {
 		);
 	};
 
-	const hidden = p.prefs.autoHide && p.drawing;
+	const hidden = !typing && p.prefs.autoHide && p.drawing;
 	// the layer that places the bar: it takes no touches itself, only the pill and the cards do
 	const place = cn("pointer-events-none absolute right-[calc(0.5rem+var(--lh-safe-right))] left-[calc(0.5rem+var(--lh-safe-left))] z-30 flex justify-center", BAR_TOP);
 
-	if (p.prefs.collapsed) {
+	if (p.prefs.collapsed && !typing) {
 		return (
 			<div data-testid="sketch-toolbar" className={place}>
 				<div ref={root} className="relative">
@@ -175,27 +188,50 @@ export function SketchToolbar(p: SketchToolbarProps) {
 
 	return (
 		<div data-testid="sketch-toolbar" className={cn(place, "transition-opacity duration-150", hidden && "opacity-0")}>
-			<div ref={root} className="relative">
+			<div ref={root} className="relative min-[900px]:w-full">
 				<div
 					data-ink-hole=""
 					className={cn(
-						"flex items-center gap-0.5 rounded-full border bg-background/95 px-1.5 py-1 shadow-lg backdrop-blur",
+						"flex items-center gap-0.5 rounded-[32px] bg-container p-1.5 shadow-[0_6px_20px_rgb(0_0_0/0.4)]",
 						hidden ? "pointer-events-none" : "pointer-events-auto",
 					)}
 				>
 					<button type="button" data-testid="sketch-close" aria-label="Close sketch" onClick={p.onClose} className={barButton}>
 						<XIcon className="size-4" />
 					</button>
-					<button type="button" data-testid="sketch-undo" aria-label="Undo" disabled={!p.canUndo} onClick={p.onUndo} className={barButton}>
+					{!typing && (
+					<>
+					<button type="button" data-testid="sketch-undo" aria-label="Undo" disabled={!p.canUndo} onClick={p.onUndo} className={cn(barButton, "max-[400px]:hidden")}>
 						<Undo2Icon className="size-4" />
 					</button>
-					<button type="button" data-testid="sketch-redo" aria-label="Redo" disabled={!p.canRedo} onClick={p.onRedo} className={barButton}>
+					<button type="button" data-testid="sketch-redo" aria-label="Redo" disabled={!p.canRedo} onClick={p.onRedo} className={cn(barButton, "max-[480px]:hidden")}>
 						<Redo2Icon className="size-4" />
 					</button>
-					<span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
-					{toolButton("pen")}
-					{toolButton("eraser")}
-					{toolButton("lasso")}
+					<span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border max-[480px]:hidden" />
+					</>
+					)}
+					{!typing && toolButton("pen")}
+					{!typing && toolButton("eraser")}
+					{!typing && toolButton("lasso")}
+					{/* the first inks are one tap on a wide screen; the rest stay in the pen's options */}
+					{!typing && p.work && (
+						<span className="hidden items-center min-[1000px]:flex">
+							{SKETCH_COLORS.slice(0, 3).map((c) => {
+								const on = p.tool === "pen" && p.pen.color === c.value;
+								return (
+									<button key={c.value} type="button" aria-label={`${c.name} ink, quick pick`} aria-pressed={on} onClick={() => { p.onPen({ ...p.pen, color: c.value }); }} className="grid h-11 w-9 place-items-center">
+										<span aria-hidden style={{ backgroundColor: displayInk(c.value, p.tone) }} className={cn("size-[22px] rounded-full", on && "ring-2 ring-foreground ring-offset-[3px] ring-offset-container")} />
+									</button>
+								);
+							})}
+						</span>
+					)}
+					{typing && p.work?.onImage && (
+						<button type="button" data-testid="sketch-image" aria-label="Add an image" title="Add an image" onClick={p.work.onImage} className={cn(barButton, "max-[480px]:hidden")}>
+							<ImagePlusIcon className="size-[18px]" />
+						</button>
+					)}
+					{(!typing || p.onSteer) && (
 					<button
 						type="button"
 						data-testid="sketch-more"
@@ -206,6 +242,22 @@ export function SketchToolbar(p: SketchToolbarProps) {
 					>
 						<EllipsisIcon className="size-4" />
 					</button>
+					)}
+					<span aria-hidden className="hidden flex-1 min-[900px]:block" />
+					{p.work && (typing ? p.work.canDraw : true) && (
+						<button
+							type="button"
+							data-testid={typing ? "sketch-to-pen" : "sketch-type"}
+							aria-label={typing ? "Sketch instead" : "Type instead"}
+							title={p.work.otherPage ? (typing ? "Your sketch goes with the check too" : "Your typed work goes with the check too") : typing ? "Sketch instead" : "Type instead"}
+							onClick={() => { onPanel(null); p.work!.onSurface(typing ? "pen" : "type"); }}
+							className={cn(barButton, "min-[900px]:flex min-[900px]:w-auto min-[900px]:items-center min-[900px]:gap-2 min-[900px]:px-4 min-[900px]:text-[15px] min-[900px]:font-semibold")}
+						>
+							{typing ? <PenLineIcon className="size-[18px]" /> : <KeyboardIcon className="size-[18px]" />}
+							<span aria-hidden className="hidden min-[900px]:inline">{typing ? "Sketch" : "Type"}</span>
+							{p.work.otherPage && <span aria-hidden data-testid="sketch-other-page" className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary" />}
+						</button>
+					)}
 					{p.hint && (
 						<button
 							type="button"
@@ -216,9 +268,10 @@ export function SketchToolbar(p: SketchToolbarProps) {
 							title={p.hint.busy ? "Reading your sketch…" : p.hint.lines.length > 0 ? `Hints (${p.hint.lines.length} of ${p.hint.max} used)` : "Get a hint"}
 							// only opens the card (owner, 2026-11-18): the learner reassesses there, and the card's own button asks
 							onClick={() => onPanel(panel === "hint" ? null : "hint")}
-							className={cn(barButton, panel === "hint" && "bg-accent", p.hint.nudge && p.hint.lines.length === 0 && "ring-2 ring-primary/50")}
+							className={cn(barButton, p.work && "min-[900px]:flex min-[900px]:w-auto min-[900px]:items-center min-[900px]:gap-2 min-[900px]:bg-container-high min-[900px]:px-5 min-[900px]:text-[15px] min-[900px]:font-semibold", panel === "hint" && "bg-accent", p.hint.nudge && p.hint.lines.length === 0 && "ring-2 ring-primary/50")}
 						>
-							<LightbulbIcon className={cn("size-4", p.hint.busy && "animate-pulse")} />
+							<LightbulbIcon className={cn("size-[18px]", p.hint.busy && "animate-pulse")} />
+							{p.work && <span aria-hidden className="hidden min-[900px]:inline">Hint</span>}
 							{p.hint.lines.length > 0 && (
 								<span aria-hidden className="absolute right-0.5 bottom-0.5 text-xs leading-none font-semibold text-muted-foreground">
 									{p.hint.lines.length}
@@ -230,17 +283,16 @@ export function SketchToolbar(p: SketchToolbarProps) {
 						<button
 							type="button"
 							data-testid="sketch-submit"
-							aria-label="Submit sketch"
+							aria-label={p.work?.sendLabel ?? "Submit sketch"}
 							aria-disabled={p.submitBlock !== null}
-							title={p.submitBlock ?? "Submit sketch (⌘↵)"}
+							title={p.submitBlock ?? `${p.work?.sendLabel ?? "Submit sketch"} (${"Ctrl"}+Enter)`}
 							onClick={() => (p.submitBlock ? p.onSubmitBlocked(p.submitBlock) : p.onSubmit())}
 							className={cn(
-								"lh-touch ml-1 inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-opacity hover:bg-primary/90",
+								"lh-touch lh-press ml-1 inline-flex h-11 shrink-0 items-center justify-center rounded-pill bg-primary px-5 max-[480px]:ml-0 max-[480px]:px-3.5 text-[15px] font-semibold text-primary-foreground hover:brightness-110 active:rounded-xl",
 								p.submitBlock !== null && "opacity-50",
 							)}
 						>
-							<SendIcon className="size-4" />
-							<span className="max-[480px]:hidden">Submit</span>
+							{p.work ? <><span className="min-[600px]:hidden">Check</span><span className="max-[599px]:hidden">{p.work.sendLabel}</span></> : "Submit"}
 						</button>
 					)}
 				</div>
@@ -322,6 +374,8 @@ export function SketchToolbar(p: SketchToolbarProps) {
 						)}
 						{panel === "more" && (
 							<>
+								{!typing && (
+								<>
 								<PanelSection title="Paper">
 									{SKETCH_BACKGROUNDS.map((b) => (
 										<button
@@ -414,6 +468,8 @@ export function SketchToolbar(p: SketchToolbarProps) {
 									)}
 									<SketchMic />
 								</PanelSection>
+								</>
+								)}
 								{p.onSteer && (
 									<PanelSection title="Tutor">
 										<button
@@ -437,7 +493,10 @@ export function SketchToolbar(p: SketchToolbarProps) {
 					</div>
 				)}
 
-				{p.asking && (
+				{p.asking && p.work && (
+					<div data-ink-hole="" className="lh-card-enter pointer-events-auto absolute top-full right-0 mt-2.5 w-[min(25rem,calc(100vw-1rem))] rounded-xxl bg-container p-5 shadow-2xl">{p.work.sure}</div>
+				)}
+				{p.asking && !p.work && (
 					<div data-ink-hole="" className={card}>
 						<ConfidenceButtons onPick={p.onConfidence} testidPrefix="sketch-confidence" className="min-w-0" />
 					</div>
@@ -448,7 +507,7 @@ export function SketchToolbar(p: SketchToolbarProps) {
 						role={p.status.kind === "error" ? "alert" : "status"}
 						data-testid="sketch-status"
 						className={cn(
-							"pointer-events-none absolute top-full left-1/2 mt-2 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-full border bg-background/95 px-3.5 py-1 text-xs shadow-md backdrop-blur",
+							"pointer-events-none absolute top-full left-1/2 mt-2 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 rounded-full bg-container px-4 py-1.5 text-sm shadow-lg",
 							p.status.kind === "error" ? "text-destructive" : p.status.kind === "warn" ? "text-warning" : "text-muted-foreground",
 						)}
 					>

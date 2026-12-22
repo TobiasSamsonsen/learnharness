@@ -38,8 +38,8 @@ export function SketchChoices({
 	onOtherText,
 }: SketchChoicesProps) {
 	return (
-		<div data-testid="sketch-choices" className="mt-3 flex flex-col gap-2 border-t pt-3">
-			<div role={multi ? "group" : "radiogroup"} className="flex flex-col gap-1.5">
+		<div data-testid="sketch-choices" className="flex flex-col gap-2">
+			<div role={multi ? "group" : "radiogroup"} className="flex flex-col gap-2">
 				{options.map((opt, i) => {
 					const isSel = sel.selected.has(i);
 					return (
@@ -51,13 +51,13 @@ export function SketchChoices({
 							data-testid={`sketch-choice-${i}`}
 							onClick={() => onToggle(i)}
 							className={cn(
-								"flex items-start gap-2.5 rounded-lg border px-2.5 py-1.5 text-left text-sm transition-colors",
-								isSel ? "border-primary bg-accent" : "hover:bg-accent/50",
+								"flex min-h-12 items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-base transition-colors",
+								isSel ? "bg-primary-container text-on-primary-container" : "bg-container hover:bg-container-high",
 							)}
 						>
 							<span
 								className={cn(
-									"mt-0.5 flex size-4 shrink-0 items-center justify-center border text-xs leading-none",
+									"flex size-5 shrink-0 items-center justify-center border text-xs leading-none",
 									multi ? "rounded-sm" : "rounded-full",
 									isSel ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40",
 								)}
@@ -65,7 +65,7 @@ export function SketchChoices({
 								{isSel && (multi ? "✓" : <span className="size-1.5 rounded-full bg-current" />)}
 							</span>
 							<span className="min-w-0">
-								<MessageResponse>{opt.label}</MessageResponse>
+								<MessageResponse className="h-auto">{opt.label}</MessageResponse>
 								{/* Quiz options never show a description (it telegraphed correctness). */}
 								{kind !== "quiz" && opt.description && (
 									<MessageResponse className="lh-prose block text-xs text-muted-foreground">{opt.description}</MessageResponse>
@@ -81,8 +81,8 @@ export function SketchChoices({
 						data-testid="sketch-choice-dontknow"
 						onClick={onDontKnow}
 						className={cn(
-							"rounded-lg border border-dashed px-2.5 py-1.5 text-left text-sm transition-colors",
-							sel.dontKnow ? "border-primary text-foreground" : "text-muted-foreground hover:bg-accent/50",
+							"min-h-12 rounded-2xl px-4 py-2.5 text-left text-base transition-colors",
+							sel.dontKnow ? "bg-primary-container text-on-primary-container" : "text-muted-foreground hover:bg-accent",
 						)}
 					>
 						I don't know
@@ -91,8 +91,8 @@ export function SketchChoices({
 				{kind === "ask" && (
 					<div
 						className={cn(
-							"flex items-center gap-2 rounded-lg border border-dashed px-2.5 py-1.5 text-sm",
-							sel.otherSelected ? "border-primary bg-accent" : "text-muted-foreground",
+							"flex min-h-12 items-center gap-3 rounded-2xl px-4 text-base",
+							sel.otherSelected ? "bg-primary-container text-on-primary-container" : "text-muted-foreground hover:bg-accent",
 						)}
 					>
 						<button
@@ -101,7 +101,7 @@ export function SketchChoices({
 							aria-checked={sel.otherSelected}
 							data-testid="sketch-choice-other"
 							onClick={onOther}
-							className="shrink-0"
+							className="lh-touch shrink-0 self-stretch"
 						>
 							Other…
 						</button>

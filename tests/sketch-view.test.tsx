@@ -44,7 +44,6 @@ Object.assign(globalThis, {
 
 const { SketchView } = await import("../components/sketch/sketch-view.tsx");
 const { readInk, writeInk, inkFromStrokes, readKept, writeKept, applyOp, revertOp, pagePayload } = await import("../components/sketch/ink-memory.ts");
-const { clampBoxPosition } = await import("../components/sketch/floating-problem.tsx");
 const pen = await import("../components/sketch/pen-settings.ts");
 const { InteractionLayersProvider, useInteractionLayers } = await import("../components/interaction-layers.tsx");
 // The layers need their provider (AppShell mounts it); the probe hands the test the controller, the Android back included.
@@ -259,7 +258,7 @@ describe("MC answer controls in the box (Android plan M3)", () => {
 	});
 });
 
-describe("the floating problem box", () => {
+describe("the problem panel (2026-12-22)", () => {
 	const store = (globalThis as unknown as { localStorage: { store: Map<string, string> } }).localStorage.store;
 	const click = (testid: string) =>
 		act(async () => {
@@ -267,23 +266,34 @@ describe("the floating problem box", () => {
 		});
 	const has = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) !== null;
 
-	it("collapses to a pill and expands again; the state is remembered", async () => {
+	it("hides behind a tab and comes back; the pin is what is remembered", async () => {
 		store.clear();
 		await mount({ inkKey: "k-box", onSubmit: async () => true });
-		assert.ok(has("sketch-problem-box"), "starts expanded");
+		assert.ok(has("sketch-problem-box"), "starts open");
 		assert.match(document.body.textContent ?? "", /Draw it\./);
 		await click("sketch-problem-collapse");
-		assert.ok(has("sketch-problem-pill") && !has("sketch-problem-box"), "a pill, not a bar");
+		assert.ok(has("sketch-problem-pill") && !has("sketch-problem-box"), "only the tab is left");
 		assert.ok(!(document.body.textContent ?? "").includes("Draw it."), "the statement is hidden");
-		assert.equal((JSON.parse(store.get("lh:sketch-box")!) as { collapsed: boolean }).collapsed, true);
-
-		// A fresh opening (a new mount) comes back collapsed.
-		await act(async () => root!.unmount());
-		await mount({ inkKey: "k-box", onSubmit: async () => true });
-		assert.ok(has("sketch-problem-pill"), "remembered collapsed");
 		await click("sketch-problem-pill");
-		assert.ok(has("sketch-problem-box"), "a click on the pill expands it");
-		assert.equal((JSON.parse(store.get("lh:sketch-box")!) as { collapsed: boolean }).collapsed, false);
+		assert.ok(has("sketch-problem-box"), "the tab brings it back");
+		await click("sketch-problem-pin");
+		assert.equal(store.get("lh:problem-panel-pin"), "0", "unpinned: writing puts it away");
+	});
+
+	it("the options hide with the question; a tick says one is picked; Submit without a pick brings them back", async () => {
+		store.clear();
+		const choices = <p data-testid="options">Alpha</p>;
+		writeInk("k-mc", inkFromStrokes([STROKE]));
+		await mount({ inkKey: "k-mc", onSubmit: async () => true, extra: { choices, blocked: "Pick an answer first" } });
+		await click("sketch-problem-collapse");
+		assert.ok(!has("options"), "the whole page is for writing");
+		assert.ok(!has("sketch-problem-answered"));
+		await click("sketch-submit");
+		assert.ok(has("options"), "the missing answer is shown");
+		await act(async () => root!.unmount());
+		await mount({ inkKey: "k-mc", onSubmit: async () => true, extra: { choices } });
+		await click("sketch-problem-collapse");
+		assert.ok(has("sketch-problem-answered"));
 	});
 
 	it("offers the lesson text folded under the statement, never open by itself (2026-11-14)", async () => {
@@ -306,15 +316,56 @@ describe("the floating problem box", () => {
 		await mount({ inkKey: "k-blank", onSubmit: async () => true, extra: { lessonText: "   " } });
 		assert.equal(document.querySelector('[data-testid="sketch-lesson-text"]'), null, "a blank lead is not offered");
 	});
+});
 
-	it("keeps the box inside its parent, edges included", () => {
-		const size = { width: 300, height: 120 };
-		const bounds = { width: 1000, height: 600 };
-		assert.deepEqual(clampBoxPosition(100, 50, size, bounds), { x: 100, y: 50 });
-		assert.deepEqual(clampBoxPosition(-40, -9, size, bounds), { x: 4, y: 4 });
-		assert.deepEqual(clampBoxPosition(900, 590, size, bounds), { x: 696, y: 476 });
-		// Larger than its parent: pinned top-left, never negative.
-		assert.deepEqual(clampBoxPosition(50, 50, { width: 2000, height: 900 }, bounds), { x: 4, y: 4 });
+describe("the problem page: typing and sketching never mix (owner, 2026-12-22)", () => {
+	const store = (globalThis as unknown as { localStorage: { store: Map<string, string> } }).localStorage.store;
+	const has = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) !== null;
+	const click = (testid: string) => act(async () => (document.querySelector(`[data-testid="${testid}"]`) as HTMLElement).click());
+	const work = (over: Record<string, unknown> = {}) => ({ text: "", onText: () => {}, onSend: async () => true, reply: null, canDraw: true, askSure: true, sendLabel: "Check my work", ...over });
+	const TOOLS = ["sketch-tool-pen", "sketch-eraser", "sketch-lasso", "sketch-undo", "sketch-redo"];
+
+	it("the sketch page has the drawing tools and no typed lines; the typing page has the lines and no drawing tools", async () => {
+		store.clear();
+		store.set("lh:problem-tool", "pen");
+		await mount({ inkKey: "k-modes", onSubmit: async () => true, extra: { work: work({ onImage: () => {} }) } });
+		for (const id of TOOLS) assert.ok(has(id), `${id} on the sketch page`);
+		assert.ok(!has("typed-page") && !has("work-lines") && !has("sketch-image"));
+		await click("sketch-type");
+		assert.ok(has("work-lines") && has("sketch-image"));
+		for (const id of TOOLS) assert.ok(!has(id), `no ${id} on the typing page`);
+		assert.equal(document.querySelector('[aria-label="Symbols"]'), null, "no bar of operators");
+		await click("sketch-to-pen");
+		assert.ok(has("sketch-tool-pen") && !has("work-lines"));
+	});
+
+	it("says when the other page has work that goes along, and sends both", async () => {
+		store.clear();
+		store.set("lh:problem-tool", "pen");
+		writeInk("k-both", inkFromStrokes([STROKE]));
+		const sent: Array<{ mark: unknown; strokes: number }> = [];
+		await mount({ inkKey: "k-both", onSubmit: async () => true, extra: { work: work({ text: "k = 4", onSend: async (mark: unknown, sketch?: SketchPayload) => { sent.push({ mark, strokes: sketch?.strokes.length ?? 0 }); return true; } }) } });
+		assert.ok(has("sketch-other-page"), "a dot on Type");
+		await key({ key: "Enter", ctrlKey: true });
+		await click("sure-70");
+		await settle();
+		assert.deepEqual(sent, [{ mark: { confidence: 70 }, strokes: 1 }]);
+	});
+
+	it("the drawing keys do nothing on the typing page", async () => {
+		store.clear();
+		writeInk("k-typekeys", inkFromStrokes([STROKE]));
+		await mount({ inkKey: "k-typekeys", onSubmit: async () => true, extra: { work: work() } });
+		assert.ok(has("work-lines"), "a computer opens on typing");
+		await key({ key: "z", ctrlKey: true });
+		assert.equal(readInk("k-typekeys").strokes.length, 1, "undo does not touch ink nobody sees");
+	});
+
+	it("a model that cannot see has no way to the sketch page", async () => {
+		store.clear();
+		store.set("lh:problem-tool", "pen");
+		await mount({ inkKey: "k-blind", onSubmit: async () => true, extra: { work: work({ canDraw: false }) } });
+		assert.ok(has("work-lines") && !has("sketch-to-pen"));
 	});
 });
 

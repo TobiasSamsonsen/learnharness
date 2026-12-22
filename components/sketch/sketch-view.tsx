@@ -5,7 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { isDictationActive } from "@/components/dictation";
-import { FloatingProblem } from "@/components/sketch/floating-problem";
+import { ProblemPanel, loadPin, savePin } from "@/components/workspace/problem-panel";
+import { PhonePage } from "@/components/workspace/phone-page";
+import { ReplyCard, SureButtons, type SureMark, type WorkReply } from "@/components/workspace/reply-card";
+import { WorkLines, type WorkLinesHandle } from "@/components/workspace/work-lines";
+import { loadSurface, saveSurface, useDeviceLayout } from "@/components/workspace/use-device-layout";
 import { SketchCanvas, type SketchTool } from "@/components/sketch/sketch-canvas";
 import { LassoLayer } from "@/components/sketch/lasso-layer";
 import { toWorld, type ViewApi } from "@/components/sketch/view-transform";
@@ -17,7 +21,7 @@ import { SketchToolbar, usePenDown, type SketchPanel } from "@/components/sketch
 import { limitShare, sketchStatus, submitBlockReason } from "@/components/sketch/sketch-status";
 import { useNativeInk } from "@/components/sketch/use-native-ink";
 import { loadEraser, loadPen, loadToolbar, saveEraser, savePen, saveToolbar, SKETCH_COLORS, SKETCH_WIDTHS, type EraserSettings, type PenSettings, type ToolbarPrefs } from "@/components/sketch/pen-settings";
-import { afterHydrate, applyOp, hasNewInk, pagePayload, readInk, revertOp, sendPage, thawInk, useInk, useInkSaveFailed, useKept, writeInk, type InkOp, type InkState } from "@/components/sketch/ink-memory";
+import { afterHydrate, applyOp, hasNewInk, pagePayload, readInk, readKept, revertOp, sendPage, thawInk, useInk, useInkSaveFailed, useKept, writeInk, type InkOp, type InkState } from "@/components/sketch/ink-memory";
 import { cn } from "@/lib/utils";
 import { boundsOf, pasteCopies, restyleStroke, SketchPayloadError, sketchStrokeCut, titleShowsDate, transformStroke, translation, type Affine, type SketchPayload, type SketchStroke } from "@/src/core";
 import { useInteractionLayer } from "../interaction-layers";
@@ -25,8 +29,7 @@ import { useInteractionLayer } from "../interaction-layers";
 /**
  * The sketch view (Android plan M1): a full-screen plain canvas opened
  * from the practice dock or a text-mode question. The question or problem
- * floats in a draggable, collapsible box above the page (floating-problem
- * .tsx); the learner submits from here, and the dock's
+ * stands in a panel that hides behind a tab (workspace/problem-panel.tsx); the learner submits from here, and the dock's
  * own text (typed or dictated — the dock keeps its dictation claim) rides
  * along with the sketch.
  *
@@ -39,12 +42,39 @@ import { useInteractionLayer } from "../interaction-layers";
  * One top bar holds every control (M16, owner: a resting palm hits nothing at the bottom edge): sketch-toolbar.tsx.
  */
 
+/** What makes the sketch view a PROBLEM PAGE (owner, 2026-12-22): a typing page and a sketch page that never mix (one button
+ *  switches; one check sends both), checks that keep the page open, and the tutor's answer on it. Without it the view is the plain sketch it always was (quiz thinking, lecture notes). */
+export interface SketchWork {
+	text: string;
+	onText: (text: string) => void;
+	/** Send the page: the typed lines and, when there is new ink, the sketch. Resolves to whether the server took it. */
+	onSend: (mark: SureMark, sketch?: SketchPayload, onAccepted?: () => void) => Promise<boolean>;
+	/** The tutor's answer to the newest submission; null = nothing sent yet. */
+	reply: WorkReply | null;
+	/** The model reads images; else the page is for typing only. */
+	canDraw: boolean;
+	/** Ask how sure the learner is before sending (practice); a lesson answer just goes. */
+	askSure: boolean;
+	sendLabel: string;
+	/** Choose or take a picture; pasted and dropped pictures. */
+	onImage?: () => void;
+	onPhoto?: () => void;
+	onPasteImages?: React.ClipboardEventHandler<HTMLElement>;
+	onDropImages?: (files: File[]) => void;
+	/** The pictures waiting to go with the work. */
+	attachments?: React.ReactNode;
+	hasAttachments?: boolean;
+	/** Something the dock has to say about the last send. */
+	note?: string | null;
+}
+
 export interface SketchViewProps {
+	work?: SketchWork;
 	/** The box's eyebrow — "Problem" or "Question". */
 	label: string;
 	/** The statement (markdown + LaTeX). */
 	statement: string;
-	/** The teaching text the question came with, offered folded in the problem box (floating-problem.tsx). */
+	/** The teaching text the question came with, offered folded in the problem panel (workspace/problem-panel.tsx). */
 	lessonText?: string;
 	/** The question's or problem's tool-call id: unsent ink is kept per key. */
 	inkKey: string;
@@ -113,7 +143,44 @@ export function SketchView({
 	hint,
 	onSteer,
 	note,
+	work,
 }: SketchViewProps) {
+	const layout = useDeviceLayout();
+	const [surface, setSurfaceState] = useState<"pen" | "type">(() => (!work ? "pen" : work.canDraw ? loadSurface(layout) : "type"));
+	const typing = work !== undefined && surface === "type";
+	// Whether the model reads images is known a moment after the page opens: until the learner picks a surface, theirs is used
+	// as soon as it can be (a tablet must open on the pen).
+	const picked = useRef(false);
+	const canDraw = work?.canDraw ?? true;
+	useEffect(() => {
+		if (work && !picked.current) setSurfaceState(canDraw ? loadSurface(layout) : "type");
+	}, [canDraw, layout]);
+	const setSurface = (next: "pen" | "type") => {
+		picked.current = true;
+		setPanel(null);
+		setError(null);
+		setSurfaceState(next);
+		saveSurface(next);
+	};
+	const linesRef = useRef<WorkLinesHandle | null>(null);
+	// The panel: open when the problem is new, tucked away once there is work, beside the page when pinned.
+	const canPin = layout !== "phone";
+	const [pinned, setPinnedState] = useState(() => loadPin(layout === "computer"));
+	const [fresh] = useState(() => !work || (work.text.trim() === "" && readInk(inkKey).strokes.length === 0 && !readKept(inkKey)?.strokes.length && work.reply === null));
+	const [panelOpen, setPanelOpen] = useState(() => fresh || (canPin && loadPin(layout === "computer")));
+	const setPinned = (next: boolean) => {
+		setPinnedState(next);
+		savePin(next);
+	};
+	const tuck = () => {
+		if (!(pinned && canPin)) setPanelOpen(false);
+	};
+	// The tutor's answer opens by itself when a check goes out, and stays until it is closed.
+	const [replyOpen, setReplyOpen] = useState(true);
+	const replyBusy = work?.reply?.busy ?? false;
+	useEffect(() => {
+		if (replyBusy) setReplyOpen(true);
+	}, [replyBusy]);
 	const ink = useInk(inkKey);
 	const kept = useKept(inkKey);
 	const [tool, setTool] = useState<SketchTool>("pen");
@@ -248,6 +315,7 @@ export function SketchView({
 	const addStroke = (stroke: InkState["strokes"][number]) =>
 		afterHydrate(inkKey, () => {
 			setSelection(NO_SELECTION);
+			tuck(); // writing puts the problem away (on the shell, once its first stroke is reported)
 			note?.stamp(stroke); // in place: the native layer recognises the stroke it reported by its identity
 			addStrokeNow(stroke);
 		});
@@ -313,9 +381,38 @@ export function SketchView({
 			record(state, applyOp(state.strokes, op), op);
 			setSelection(new Set(added));
 		});
+	/** Why Submit waits right now, for the callbacks above its computation. */
+	const submitBlockRef = useRef<string | null>(null);
 	// Submit has been pressed on a quiz answer: the confidence buttons stand in for it until one is pressed
 	const [asking, setAsking] = useState(false);
+	/** The problem page's send: the typed lines, and the ink when there is new ink. The page stays open. */
+	const sendWork = (mark: SureMark) => {
+		if (!work) return;
+		const state = readInk(inkKey);
+		setAsking(false);
+		tuck();
+		if (!hasNewInk(state) || !work.canDraw) {
+			void work.onSend(mark);
+			return;
+		}
+		try {
+			const payload = pagePayload(kept, state.strokes, native.active ? "android-ink" : "web-canvas", state.thawed !== undefined);
+			void sendPage(inkKey, payload, state.strokes, (accepted) => work.onSend(mark, payload, accepted));
+		} catch (err) {
+			if (!(err instanceof SketchPayloadError)) throw err;
+			setError(err.message);
+		}
+	};
 	const submit = (confidenceIndex?: number) => {
+		if (work) {
+			if (submitBlockRef.current !== null) {
+				setNoted(submitBlockRef.current);
+				return;
+			}
+			if (work.askSure) setAsking(true);
+			else sendWork({});
+			return;
+		}
 		const state = readInk(inkKey);
 		const unsent = state.strokes;
 		if (disabled || blocked || keptStatus === "loading" || !hasNewInk(state)) return;
@@ -350,24 +447,29 @@ export function SketchView({
 		const c = SKETCH_COLORS[i];
 		if (c) setPen({ ...pen, color: c.value });
 	};
-	const handlers = useRef({ undo, redo, submit, onClose, onCancelDictation, toggleEraser, pickColor, stepWidth, cycleBackground, confirmOpen: confirmClear, cancelConfirm: () => setConfirmClear(false), panelOpen: panel !== null, closePanel: () => setPanel(null), selectionOpen: selection.size > 0, clearSelection: () => setSelection(NO_SELECTION), lasso: lassoOn, selectLasso: () => setTool("lasso"), copy: copySelection, paste: pasteClipboard, del: deleteSelection });
-	handlers.current = { undo, redo, submit, onClose, onCancelDictation, toggleEraser, pickColor, stepWidth, cycleBackground, confirmOpen: confirmClear, cancelConfirm: () => setConfirmClear(false), panelOpen: panel !== null, closePanel: () => setPanel(null), selectionOpen: selection.size > 0, clearSelection: () => setSelection(NO_SELECTION), lasso: lassoOn, selectLasso: () => setTool("lasso"), copy: copySelection, paste: pasteClipboard, del: deleteSelection };
+	const handlers = useRef({ typing, undo, redo, submit, onClose, onCancelDictation, toggleEraser, pickColor, stepWidth, cycleBackground, confirmOpen: confirmClear, cancelConfirm: () => setConfirmClear(false), panelOpen: panel !== null, closePanel: () => setPanel(null), asking: work !== undefined && asking, stopAsking: () => setAsking(false), problemOver: work !== undefined && layout !== "phone" && panelOpen && !pinned, closeProblem: () => setPanelOpen(false), selectionOpen: selection.size > 0, clearSelection: () => setSelection(NO_SELECTION), lasso: lassoOn, selectLasso: () => setTool("lasso"), copy: copySelection, paste: pasteClipboard, del: deleteSelection });
+	handlers.current = { typing, undo, redo, submit, onClose, onCancelDictation, toggleEraser, pickColor, stepWidth, cycleBackground, confirmOpen: confirmClear, cancelConfirm: () => setConfirmClear(false), panelOpen: panel !== null, closePanel: () => setPanel(null), asking: work !== undefined && asking, stopAsking: () => setAsking(false), problemOver: work !== undefined && layout !== "phone" && panelOpen && !pinned, closeProblem: () => setPanelOpen(false), selectionOpen: selection.size > 0, clearSelection: () => setSelection(NO_SELECTION), lasso: lassoOn, selectLasso: () => setTool("lasso"), copy: copySelection, paste: pasteClipboard, del: deleteSelection };
 	// drawing on, or the answer changing under the page, puts Submit back
 	const strokeCount = ink.strokes.length;
-	useEffect(() => setAsking(false), [strokeCount, blocked, disabled, confidenceLevels]);
+	const workText = work?.text;
+	useEffect(() => setAsking(false), [strokeCount, blocked, disabled, confidenceLevels, workText]);
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			const mod = e.metaKey || e.ctrlKey;
 			const h = handlers.current;
 			if (e.key === "Escape") {
 				return; // the view layer owns Esc (below), with the Android back: confirm, panel, dictation, then close
+			} else if (e.key === "Enter" && !mod && isEditable(e.target)) {
+				return; // a typed line: Enter is the next line
 			} else if (e.key === "Enter") {
 				// A KEYBOARD-focused button activates natively (a pointer-clicked
 				// one doesn't: plain Enter does nothing in the sketch view).
 				const t = e.target as HTMLElement | null;
 				if (!mod && t?.tagName === "BUTTON" && focusVisible(t)) return;
 				if (mod) h.submit();
-			} else if (mod && e.key.toLowerCase() === "z") {
+			} else if (h.typing) {
+				return; // the drawing keys belong to the sketch page
+			} else if (mod && e.key.toLowerCase() === "z" && !isEditable(e.target)) {
 				if (e.shiftKey) h.redo();
 				else h.undo();
 			} else if (h.lasso && !isEditable(e.target) && ((mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "v")) || (!mod && (e.key === "Delete" || e.key === "Backspace") && h.selectionOpen))) {
@@ -402,6 +504,8 @@ export function SketchView({
 			if (h.confirmOpen) { h.cancelConfirm(); return "handled-without-close"; }
 			if (h.selectionOpen) { h.clearSelection(); return "handled-without-close"; }
 			if (h.panelOpen) { h.closePanel(); return "handled-without-close"; }
+			if (h.asking) { h.stopAsking(); return "handled-without-close"; }
+			if (h.problemOver) { h.closeProblem(); return "handled-without-close"; }
 			if (isDictationActive() && h.onCancelDictation) { h.onCancelDictation(); return "handled-without-close"; }
 			h.onClose();
 			return "closed";
@@ -416,10 +520,20 @@ export function SketchView({
 	const share = useMemo(() => (note ? 0 : limitShare(ink.strokes, keptShown)), [ink.strokes, keptShown, note]);
 	const empty = useMemo(() => !hasNewInk(ink), [ink]);
 	const canUndo = useMemo(() => ink.undo.length > 0 || ink.strokes.some((s) => s.fresh !== false), [ink]);
+	/** "Fix it" and "Keep going": to the line when it is typed, else back to the page. */
+	const fixLine = (line: number | null) => {
+		setReplyOpen(line !== null && !typing);
+		if (!typing) return;
+		if (line !== null) linesRef.current?.focusLine(line);
+		else linesRef.current?.focusEnd();
+	};
 	if (typeof document === "undefined") return null;
-	const submitBlock = submitBlockReason({ empty, disabled, blocked, keptStatus });
+	const submitBlock = work
+		? submitBlockReason({ empty: empty && work.text.trim() === "" && !work.hasAttachments, disabled, blocked, keptStatus: empty ? "ready" : keptStatus }) ?? (work.reply?.busy ? "The tutor is reading your work." : null)
+		: submitBlockReason({ empty, disabled, blocked, keptStatus });
+	submitBlockRef.current = submitBlock;
 	const status = sketchStatus({
-		error,
+		error: error ?? work?.note ?? null,
 		note: noted !== null && noted === submitBlock ? noted : null,
 		nativeFallback: native.fallback,
 		disabled,
@@ -433,8 +547,20 @@ export function SketchView({
 		<div
 			ref={viewRootRef}
 			data-testid="sketch-view"
+			data-ink-scope=""
+			data-surface={work ? surface : undefined}
 			role="dialog"
-			aria-label="Sketch"
+			aria-label={work ? label : "Sketch"}
+			onDragOver={work?.onDropImages ? (e) => e.preventDefault() : undefined}
+			onDrop={work?.onDropImages ? (e) => {
+				const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
+				if (files.length === 0) return;
+				e.preventDefault();
+				e.stopPropagation();
+				if (typing) work.onDropImages!(files);
+				else setError("Images go on the typing page. Press Type to switch.");
+			} : undefined}
+			onPaste={typing ? work?.onPasteImages : undefined}
 			className={cn(
 				"lh-no-drag fixed inset-0 z-50 flex flex-col pb-[var(--lh-safe-bottom)] pl-[var(--lh-safe-left)] pr-[var(--lh-safe-right)] pt-[var(--lh-safe-top)]",
 				// native ink draws UNDER the page: the page must let it through (the safe-area strips below keep the edges opaque)
@@ -449,7 +575,39 @@ export function SketchView({
 					<div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[var(--lh-safe-bottom)] bg-background" />
 				</>
 			)}
+			{work && layout === "phone" && typing && (
+				<PhonePage
+					label={label}
+					statement={statement}
+					lessonText={lessonText}
+					startOpen={fresh}
+					hint={hint}
+					onClose={onClose}
+					onSketch={work.canDraw ? () => setSurface("pen") : undefined}
+					onPhoto={work.onPhoto}
+					sendLabel={work.sendLabel}
+					onSend={() => submit()}
+					sendBlock={submitBlock}
+					dock={asking
+						? <div className="rounded-t-xxl bg-container px-5 pt-5 pb-6"><SureButtons onPick={sendWork} /></div>
+						: work.reply && replyOpen ? <ReplyCard reply={work.reply} onClose={() => setReplyOpen(false)} onFix={fixLine} className="rounded-b-none" /> : undefined}
+				>
+					<WorkLines handleRef={linesRef} value={work.text} onChange={work.onText} sent={work.reply?.sent ?? null} marks={work.reply?.marks ?? null} disabled={disabled} onSubmit={() => submit()} />
+					{work.attachments}
+					{status && <p role={status.kind === "error" ? "alert" : "status"} className={cn("px-1 pt-2 text-sm", status.kind === "error" ? "text-destructive" : "text-muted-foreground")}>{status.text}</p>}
+				</PhonePage>
+			)}
+			{!(typing && layout === "phone") && (
 			<SketchToolbar
+				work={work && {
+					surface,
+					onSurface: setSurface,
+					canDraw: work.canDraw,
+					onImage: work.onImage,
+					sendLabel: work.sendLabel,
+					otherPage: typing ? !empty : work.text.trim() !== "" || work.hasAttachments === true,
+					sure: <SureButtons onPick={sendWork} />,
+				}}
 				tool={tool}
 				pen={pen}
 				eraser={eraser}
@@ -481,15 +639,61 @@ export function SketchView({
 				onRedo={redo}
 				onClear={() => setConfirmClear(true)}
 				onSubmit={() => submit()}
-				onSubmitBlocked={setNoted}
+				onSubmitBlocked={(reason) => {
+					setNoted(reason);
+					if (choices && blocked) setPanelOpen(true); // the options were put away and one is still to be picked
+				}}
 				onConfidence={(index) => submit(index)}
 				hint={hint}
 				onSteer={onSteer}
 				noteMode={note !== undefined}
 			/>
-			{/* The whole page is canvas; the problem floats above it (owner,
-			    2026-10-26) — draggable, collapsible to a pill. */}
-			<div ref={canvasRef} className={cn("relative min-h-0 flex-1", !native.active && "bg-white")}>
+			)}
+			{/* The whole page is canvas; the problem waits behind a tab at its left edge, or stands beside it when pinned
+			    (owner, 2026-12-22; components/workspace/problem-panel.tsx). */}
+			<div className="relative flex min-h-0 flex-1">
+				{!note && (
+					<ProblemPanel
+						label={label}
+						statement={statement}
+						lessonText={lessonText}
+						open={panelOpen}
+						pinned={pinned}
+						canPin={canPin}
+						onOpen={setPanelOpen}
+						onPin={setPinned}
+						hints={hint?.lines}
+						answered={choices !== undefined && !blocked}
+					>
+						{choices}
+					</ProblemPanel>
+				)}
+				{typing && layout !== "phone" && (
+					<div
+						data-ink-hole=""
+						data-testid="typed-page"
+						// a click on the empty page goes on writing
+						onClick={(e) => { if (e.target === e.currentTarget) { tuck(); linesRef.current?.focusEnd(); } }}
+						className={cn("lh-dotted-page absolute inset-y-0 right-0 z-10 flex flex-col overflow-y-auto", panelOpen && pinned && canPin ? "left-[23rem] pt-[5.25rem]" : "left-0 pt-[8.75rem]")}
+					>
+						<div className="w-full max-w-3xl flex-1 px-6 pb-8 sm:pl-10" onFocusCapture={tuck}>
+							<WorkLines handleRef={linesRef} value={work!.text} onChange={work!.onText} sent={work!.reply?.sent ?? null} marks={work!.reply?.marks ?? null} disabled={disabled} autoFocus={layout === "computer"} onSubmit={() => submit()} />
+							{work!.attachments}
+							{layout === "computer" && !work!.hasAttachments && work!.onDropImages && <p className="mt-5 pl-12 text-sm text-muted-foreground">Paste or drop an image anywhere on the page.</p>}
+						</div>
+					</div>
+				)}
+				{work?.reply && replyOpen && !(layout === "phone" && typing) && !asking && (
+					<div className="pointer-events-none absolute top-[4.75rem] right-3 bottom-3 z-20 flex w-[min(24rem,calc(100%-1.5rem))] flex-col">
+						<ReplyCard reply={work.reply} showLines={!typing} onClose={() => setReplyOpen(false)} onFix={fixLine} />
+					</div>
+				)}
+			<div
+				ref={canvasRef}
+				className={cn("relative min-h-0 min-w-0 flex-1", !native.active && "bg-white")}
+				// the web canvas knows the pen is down at once; the shell reports a stroke when it ends
+				onPointerDownCapture={!note && !typing ? (e) => { if (!(e.target as Element).closest("[data-ink-hole]")) tuck(); } : undefined}
+			>
 				{native.active ? (
 					<>
 						<NativePaper kind={background} tone={tone} size={PAPER_SIZES[paperSize] ?? 1} viewRef={native.viewRef} onView={native.onView} />
@@ -514,7 +718,7 @@ export function SketchView({
 						viewApi={viewApi}
 					/>
 				)}
-{empty && ink.strokes.length === 0 && (
+{empty && ink.strokes.length === 0 && !keptShown?.length && (
 					<p aria-hidden data-testid="sketch-empty-hint" className="pointer-events-none absolute inset-x-0 bottom-[20%] text-center text-sm text-muted-foreground/70">
 						Write or draw here
 					</p>
@@ -534,9 +738,7 @@ export function SketchView({
 						{note.panel}
 					</>
 				) : (
-					<FloatingProblem label={label} statement={statement} lessonText={lessonText}>
-						{choices}
-					</FloatingProblem>
+					null
 				)}
 				{confirmClear && (
 					// a touch hole (data-ink-hole): the native layer must not draw under it
@@ -565,6 +767,7 @@ export function SketchView({
 						</div>
 					</div>
 				)}
+			</div>
 			</div>
 		</div>,
 		document.body,

@@ -28,6 +28,7 @@ Make the app much easier to use, more flowing and better looking, on Material 3,
 | D15 | Continue card | Free sessions appear only with an unanswered question or an unsolved problem |
 | D16 | Plugins | In the rail on tablet and computer; under a fifth item, More, on phones |
 | D17 | Visuals | Pictures have a fixed place in problems and solutions on every device |
+| D18 | Sketch mode is only sketching (owner, 2026-12-22, after seeing it) | Typing is a page of its own; one button switches, one check sends both. Images live on the typing page. No bar of operators anywhere. The question and its options hide completely (Hide, or by writing while unpinned); the tab shows a tick once an option is picked, and Submit without one brings them back. |
 
 ## 3. Choices this plan makes: approve or change
 
@@ -181,7 +182,7 @@ New folder `components/workspace/`. The existing sketch canvas, native ink, undo
 | `use-device-layout.ts` | Phone, tablet or computer (C9) |
 | `workspace-bar.tsx` | Progress, tools, Hint, Ask the tutor, Check my work. All at the top on tablet and computer. |
 | `problem-panel.tsx` | The pull-out panel: statement, picture, hints, tutor's replies. Closed shows a small tab with what is being asked. |
-| `work-lines.tsx` | Typed lines and the symbol row |
+| `work-lines.tsx` | Typed lines (the symbol row was dropped, D18) |
 | `line-marks.tsx` | Marks and notes beside lines |
 
 Behaviour:

@@ -222,6 +222,16 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	const hasPlan = conversation.some((message) => message.role === "toolResult" && message.toolName === "plan_init" && !message.isError);
 	// A clean prerequisite step (probe_done, or plan_init for a keyword other than /plan) continues with the keyword.
 	const prerequisite = last?.role === "toolResult" && !last.isError && (last.toolName === "probe_done" || (last.toolName === "plan_init" && keyword !== "/plan"));
+	// A handwritten page: read it, then mark the lines that were "read" (2026-12-22).
+	const sketch = /sketch (sk_\w+) attached/.exec(textOf(conversation[lastUserIndex]?.content))?.[1];
+	if (last?.role === "toolResult" && last.toolName === "read_sketch" && !last.isError && tools.has("mark_work")) {
+		return { message: fauxAssistantMessage([fauxText("Your method is sound. Look at line 3 once more."), fauxToolCall("mark_work", { lines: [
+			{ n: 1, text: "$R_2-R_1$ gives $(0,-1,1)$", mark: "right" },
+			{ n: 2, text: "$R_3-R_1$ gives $(0,-3,k-1)$", mark: "right" },
+			{ n: 3, text: "$R_3-3R_2$ gives $(0,0,k+2)$", mark: "slip", note: "The slip is in the last entry of this row." },
+			{ n: 4, text: "Last row zero, so $k=-2$", mark: "follows", from: 3 },
+		] } as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }), tokensPerSecond: 60 };
+	}
 	if (last?.role === "toolResult" && !prerequisite) {
 		const result = textOf(last.content);
 		if (last.toolName === "mark_work" && !last.isError) return quick(fauxAssistantMessage([fauxText("")]));
@@ -233,6 +243,7 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	// Work of several lines on an open problem: mark each line first (2026-12-22), so the problem page's marks can be seen.
 	// The first line that holds "wrong" or "k + 2" is the slip; with none, and no "still working", the problem is concluded.
 	if (!scripted && tools.has("mark_work") && problemOpen(conversation)) {
+		if (sketch) return { message: fauxAssistantMessage([fauxToolCall("read_sketch", { sketchId: sketch, reading: "$R_2-R_1=(0,-1,1)$, $R_3-R_1=(0,-3,k-1)$, $R_3-3R_2=(0,0,k+2)$, so $k=-2$", uncertain: [] } as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }), tokensPerSecond: 60 };
 		const sent = textOf(conversation[lastUserIndex]?.content);
 		const lines = sent.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("[") && !/^\*?your thinking\*?:?$/i.test(l));
 		const slip = lines.findIndex((l) => /wrong|k \+ 2/i.test(l));
