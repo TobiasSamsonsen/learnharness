@@ -1,5 +1,5 @@
 /**
- * Settings → Learner render test (fork addition, 2026-11-11). Fetches do not
+ * Settings → Learning render test (fork addition, 2026-11-11). Fetches do not
  * run under renderToStaticMarkup (effects never fire), so the SSR state is the
  * loading state, asserted as such; the stored note and applied claims render
  * from props. Same tsx classic-JSX shim as render-settings.test.tsx.
@@ -11,7 +11,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LearnerSection } from "../components/settings/learner-section.tsx";
-import { SettingsDialogBody } from "../components/settings/settings-dialog.tsx";
+import { QuestionsSection } from "../components/settings/questions-section.tsx";
+import { SettingsDialogBody, settingsSection } from "../components/settings/settings-dialog.tsx";
+import type { AgentSettings, AppearanceSettings } from "../src/core/index.ts";
 
 describe("LearnerSection (SSR)", () => {
 	it("an empty profile: the note field, the loading stats, Adapt, nothing applied", () => {
@@ -47,10 +49,28 @@ describe("LearnerSection (SSR)", () => {
 	});
 });
 
-describe("the Learner nav entry", () => {
-	it("is in the settings nav, before General (which stays last)", () => {
+describe("the settings nav", () => {
+	it("starts with Learning, which holds how you learn best", () => {
 		const html = renderToStaticMarkup(<SettingsDialogBody onClose={() => {}} />);
-		assert.ok(html.includes('data-testid="settings-nav-learner"'));
-		assert.ok(html.indexOf('data-testid="settings-nav-learner"') < html.indexOf('data-testid="settings-nav-general"'));
+		assert.equal(/data-testid="settings-nav-([^"]+)"/.exec(html)?.[1], "learning");
+		assert.match(html, /data-testid="settings-nav-learning" aria-current="true"/, "and opens on it");
+	});
+	it("links to the old section names still arrive", () => {
+		assert.equal(settingsSection("general"), "updates", "the desktop app's update check");
+		assert.equal(settingsSection("learner"), "learning");
+		assert.equal(settingsSection("dictation"), "dictation");
+		assert.equal(settingsSection("plugin:flashcards"), "plugin:flashcards");
+	});
+});
+
+describe("how the tutor asks", () => {
+	const show = (props: { agent?: AgentSettings; appearance?: AppearanceSettings }) => {
+		return renderToStaticMarkup(<QuestionsSection agent={props.agent} appearance={props.appearance} onAgentChange={() => {}} onAppearanceChange={() => {}} />);
+	};
+	it("shows the stored choices, whichever section they are stored in", () => {
+		const checked = (html: string) => /aria-checked="true" data-testid="quiz-mechanics-(\w+)"/.exec(html)?.[1];
+		assert.equal(checked(show({})), "mixed");
+		assert.equal(checked(show({ agent: { tools: { explain: true } } as AgentSettings })), "free");
+		assert.match(show({ appearance: { confidenceControl: "slider" } as AppearanceSettings }), /Slider/);
 	});
 });

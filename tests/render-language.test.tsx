@@ -10,8 +10,8 @@ import { Composer } from "../components/composer.tsx";
 import { DictationEngineRows, LanguageSection } from "../components/settings/language-section.tsx";
 
 // The lesson-language surfaces (fork addition, 2026-10-24): the language
-// control (on the composer shell's edge since 2026-10-25), and Settings → General's language group
-// and the dictation engine rows under Providers → Dictation. Server render = the first paint, before any fetch.
+// control (on the composer shell's edge since 2026-10-25), and Settings → Learning's language group
+// and the dictation engine rows under Settings → Dictation. Server render = the first paint, before any fetch.
 
 describe("lesson language — render", () => {
 	it("the declutter (2026-10-25): language and sources ride the composer's edge; the stats bar keeps the model", () => {

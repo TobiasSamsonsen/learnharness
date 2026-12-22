@@ -14,11 +14,11 @@ import { SettingsGroup, SettingsRow, ThinSelect, Toggle } from "@/components/set
 import { nativeSpeechReady } from "@/components/dictation-native";
 
 /**
- * Settings → General: the default lesson language (fork addition, 2026-10-24):
+ * Settings → Learning: the default lesson language (fork addition, 2026-10-24):
  *   Default lesson language  stamped onto every new lesson (each lesson
  *                            then owns its own — the stats-bar pill).
  *
- * The dictation rows live under Settings → Providers → Dictation, next to the
+ * The dictation rows live under Settings → Dictation, next to the
  * Deepgram key and the dictation language (owner, 2026-10-28; keys-section.tsx
  * renders DictationEngineRows):
  *   Dictation engine         local (on-device Whisper, default) or

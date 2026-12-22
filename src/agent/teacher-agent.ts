@@ -295,7 +295,7 @@ function emptyLengthErrorMessage(model: Model<Api>): string {
 	// The engine's model metadata is not necessarily the limit used by the
 	// provider for this call (custom endpoint pins can change mid-run).
 	const customGuidance = model.provider === CUSTOM_PROVIDER.id
-		? " Check the model's maximum output in Settings → Providers → Custom endpoint."
+		? " Check the model's maximum output in Settings → Accounts → Custom endpoint."
 		: "";
 	return `The model hit an output limit before this response produced a reply. Lower the thinking level if supported.${customGuidance} If Retry isn't available, send a new message to continue.`;
 }

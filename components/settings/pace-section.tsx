@@ -4,7 +4,7 @@ import { DEFAULT_PACE, PACES, isPace, paceInfo, type GeneralSettings } from "@/s
 import { SettingsGroup, SettingsRow, ThinSelect } from "@/components/settings/controls";
 
 /**
- * Settings → General: the default lesson pace (fork addition, 2026-11-09,
+ * Settings → Learning: the default lesson pace (fork addition, 2026-11-09,
  * core/pace.ts): stamped onto every new session. A course can set its own
  * (course page), and a course Learn start asks per lesson. The new-session
  * screen's setup panel edits the same value.

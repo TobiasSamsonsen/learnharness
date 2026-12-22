@@ -33,7 +33,7 @@ const { CourseBody } = await import("../components/course-page.tsx");
 const { EndingCardView } = await import("../components/session-ending.tsx");
 const { VOCABULARY_REFUSAL_HEAD } = await import("../src/core/vocabulary-ledger.ts");
 const { settingsStore } = await import("../src/store/settings.ts");
-/** Settings → General → Lessons: the vocabulary finish refusal (review 3: off by default). */
+/** Settings → Models and agent → Lessons: the vocabulary finish refusal (review 3: off by default). */
 const setRefuseFinish = (on: boolean) => settingsStore.writeSettings({ version: 1, general: on ? { refuseFinishWithUnintroducedTerms: true } : {} });
 import type { CourseRecord, SkillLine } from "../src/core/contracts.ts";
 import type { CoverageGlossary } from "../src/core/vocabulary-items.ts";

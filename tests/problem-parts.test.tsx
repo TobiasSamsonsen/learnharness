@@ -109,7 +109,7 @@ describe("the check says its part", () => {
 	const record = (input: unknown) => ({ id: "c", kind: "practice", messages: call("p1", "problem", input) }) as unknown as ChatRecord;
 	it("travels, is told to the tutor and kept in the record; an unknown part is refused", () => {
 		const input = parseChatInput({ type: "thinking", problemCallId: "p1", text: "k=4", confidence: 70, part: "b" });
-		const [marker] = inputAppends(record(pose), input).slice(-1) as [{ content: string; details: { part?: string } }];
+		const marker = inputAppends(record(pose), input).at(-1) as unknown as { content: string; details: { part?: string } };
 		assert.match(marker.content, /\[For part b\.\]/);
 		assert.equal(marker.details.part, "b");
 		assert.throws(() => inputAppends(record(pose), parseChatInput({ type: "thinking", problemCallId: "p1", text: "x", part: "c" })), /not a part/);

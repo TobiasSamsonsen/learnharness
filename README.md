@@ -84,7 +84,7 @@ This fork does not publish desktop builds. Use the Android app, build the Window
 
 Choose your models, then start a session with what you want to understand. You can use provider API keys, supported subscription connections in the desktop app, an installed [Claude Code CLI](docs/claude-code.md), or a [custom OpenAI-compatible endpoint](docs/custom-providers.md), including a local model server. Dictation runs locally on your machine with Whisper by default (see below); it also supports cloud services, a custom transcription server, and on-device Parakeet with an explicitly downloaded speech model.
 
-For optional web search, add a key under Settings → Providers → Search for Tavily, Brave, Exa, Firecrawl, hosted Ollama, or DeepSeek Search. DeepSeek Search sends queries to DeepSeek and uses your account balance. Adding a DeepSeek model key alone does not activate search.
+For optional web search, add a key under Settings → Accounts → Search for Tavily, Brave, Exa, Firecrawl, hosted Ollama, or DeepSeek Search. DeepSeek Search sends queries to DeepSeek and uses your account balance. Adding a DeepSeek model key alone does not activate search.
 
 See [Getting started](docs/getting-started.md) for model setup, dictation, files, and notes imports, and [context, caching, and costs](docs/compaction-accounting.md) for advanced cache preferences.
 
@@ -121,7 +121,7 @@ This fork can run every agent on your Claude Pro/Max subscription instead of an 
 
 1. Install Claude Code and run `claude` once to sign in with your Claude account.
 2. Start LearnHarness and switch **Claude Code** on in Settings (an explicit opt-in; nothing runs through the CLI until you do). The Android app switches it on for you after its in-app Claude sign-in succeeds. No key is needed.
-3. Choose **Use recommended** in the setup dialog, or later **Settings → Agent → Claude subscription preset → Apply**. You can also pick the Claude Code models (Opus, Sonnet, Haiku) yourself. Settings from before the 0.4.0 merge that pin the old model ids are migrated to these aliases, but the opt-in has to be switched on once.
+3. Choose **Use recommended** in the setup dialog, or later **Settings → Models and agent → Claude subscription preset → Apply**. You can also pick the Claude Code models (Opus, Sonnet, Haiku) yourself. Settings from before the 0.4.0 merge that pin the old model ids are migrated to these aliases, but the opt-in has to be switched on once.
 
 How it works: each conversation keeps one live `claude -p` process with Claude Code's own prompt, built-in tools, settings and MCP servers switched off. The app's tools are declared through a small MCP bridge. When the model calls one, the bridge hands the call to LearnHarness, which runs the real tool and passes the result back, so Claude Code keeps the true conversation and its own prompt caching. New learner messages go in on the open stdin. If the app's history no longer continues what the process has seen (compaction, a changed system prompt, a restart), a fresh process starts from the replayed transcript. Claude Code owns the sign-in. LearnHarness never sees or stores a credential, and `ANTHROPIC_API_KEY` is stripped from the CLI's environment so turns bill the subscription, not a key. With `LH_CLAUDE_IDLE_REUSE=1` (the Android app sets it) the process is kept idle after a plain final answer, and the learner's next message goes straight into it instead of replaying the transcript.
 
@@ -143,7 +143,7 @@ Options: the `claude` executable is looked up on `PATH` and in the usual install
 
 Every lesson has a language, **English** or **Norsk (bokmål)**. The prober, teacher, and practice agents teach in it: messages, questions, options, plan labels, demos, and figures. The knowledge graph's propositions from that lesson are written in it, and dictation transcribes it.
 
-- **Default:** Settings → General → *Default lesson language*. New lessons start in it; the language pill on the new-lesson screen sets the same default.
+- **Default:** Settings → Learning → *Default lesson language*. New lessons start in it; the language pill on the new-lesson screen sets the same default.
 - **Per lesson:** the **EN / NO** pill next to the model picker, under the composer. Switching takes effect from the next turn; the agent continues in the new language even if earlier messages were in the other one.
 
 Lessons created before this feature are treated as English.
@@ -165,7 +165,7 @@ On a question or a practice problem, **Open in sketch** gives you a full-screen 
 
 - **Pace** sets how far a lesson goes before moving on: *Thorough* (the original), *Efficient* (fewer questions, trust a correct answer) or *Crash course* (key idea and procedure, one check each). Set a default in Settings, a pace per course, or change it for a session.
 - **Problem difficulty** sets the size of practice problems, from short single-skill ones up to exam level that combine four to six skills.
-- **Learner profile** (Settings → Learner): a note about you that every lesson reads, plus a record of the mistakes you tend to make. **Adapt** updates it from your recent sessions when you ask.
+- **Learner profile** (Settings → Learning): a note about you that every lesson reads, plus a record of the mistakes you tend to make. **Adapt** updates it from your recent sessions when you ask.
 
 ### Sync between devices
 
@@ -183,7 +183,7 @@ A **course** turns a curriculum into a map of skills and tracks how much of it y
 
 The skills you know show in the **knowledge graph** beside the ideas you have learned: each one a gold square (solid when known, faint while still being learned), linked to its prerequisite skills and to the propositions it rests on, grouped by course. When a lesson finishes, whatever it taught goes into the graph, however short the lesson.
 
-**Answer keys are checked before you see a question.** A question with Python code is run, and its real output must match the answer key. Anything that can't be run (math, concepts) is solved independently by a second model that never sees the key; set which model under Settings → Agent → **Answer checker** (a different, stronger model catches more). A question that fails goes back to the teacher to fix. The check needs Python 3 on your machine for code questions (`LH_PYTHON` picks a specific interpreter; `LH_ANSWER_CHECK=0` turns the whole check off).
+**Answer keys are checked before you see a question.** A question with Python code is run, and its real output must match the answer key. Anything that can't be run (math, concepts) is solved independently by a second model that never sees the key; set which model under Settings → Models and agent → **Answer checker** (a different, stronger model catches more). A question that fails goes back to the teacher to fix. The check needs Python 3 on your machine for code questions (`LH_PYTHON` picks a specific interpreter; `LH_ANSWER_CHECK=0` turns the whole check off).
 
 **Known** is measured by spaced practice with an FSRS memory model: every skill has an understanding from 0 to 10 (how long it lasts; 10 is a year) and counts as known from 6, about a month of memory. A lesson ends with one unaided final problem, and the grade it earns is the skill's first rating (learned). In course practice sessions every problem is tagged with the skills it tests, and a separate grader model rates each skill from the whole problem: a clean solve on a later day grows the understanding, a hinted one grows it less (a hint that only pointed at a slip costs nothing, a nudge caps the grade at Good, a hint that carried you forward at Hard), and giving up sets it back. A skill that needs review (recall below 90%) comes back in a Review session. A course can carry an exam date and per-skill exam weights (press **Weigh by exams** once; it reads your past exams), so Next up is ordered by what the exams use and a Today list shows the reviews and lessons for today. The **exam readiness** score weighs each skill by how likely the exams are to use it (a prerequisite counts like the skills built on it) and by how many past exams the weighing found: with few exams the rarely tested skills keep real weight, so 100% needs every skill. A tick on its bar marks where the foundation and the most tested skills end. In the placement test, a correct answer at confidence 70 or more marks the skill and all its prerequisites as known; a less sure correct answer marks it learned; a wrong answer changes nothing, except that a skill you got wrong is never marked known just because it is a prerequisite of one you got right.
 
@@ -200,7 +200,7 @@ Dictation is transcribed **on your machine** with Whisper (transformers.js + onn
 
 Dictation is **live**: the recording is cut at natural pauses (after at least 8 s of speech, never past 25 s), and each piece is transcribed while you keep talking, so its text appears in the field a few seconds behind your voice. At stop only the last piece is left: on a 3.6-minute recording the text was complete 1.2 s after stop, against 44 s when the whole recording was transcribed at the end, with fewer word errors too (6.8% vs 12.8%). Esc throws a dictation away, including the pieces it already added.
 
-If the GPU path can't run (no WebGPU adapter, a driver error), dictation falls back to the small models on the CPU (`whisper-small` and `nb-whisper-small-ONNX`, q8, ~6× real time), and Settings → General shows that it did. A transcription that fails on the GPU is retried on the CPU, so a recording is never lost; a failed transcription keeps the recording, and **Retry** sends it again.
+If the GPU path can't run (no WebGPU adapter, a driver error), dictation falls back to the small models on the CPU (`whisper-small` and `nb-whisper-small-ONNX`, q8, ~6× real time), and Settings → Dictation shows that it did. A transcription that fails on the GPU is retried on the CPU, so a recording is never lost; a failed transcription keeps the recording, and **Retry** sends it again.
 
 The model for a lesson's language downloads the first time you dictate in that language. The dictation bar shows the progress, or you can download in advance under Settings → Dictation. Models are stored in the app's data folder under `models/stt`. Transcription runs in a separate worker process that exits after 10 idle minutes to free its memory (~1 GB).
 

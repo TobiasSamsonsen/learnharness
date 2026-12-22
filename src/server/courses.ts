@@ -1120,7 +1120,7 @@ async function runWeigh(courseId: string, controller: AbortController): Promise<
 		if (!course || controller.signal.aborted) return;
 		const spec = resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings());
 		if (!spec) {
-			settle({ weightsError: "No model is configured for the course planner (Settings → Agent: the strong slot or a Course planner override)" });
+			settle({ weightsError: "No model is configured for the course planner (Settings → Models and agent: the strong slot or a Course planner override)" });
 			return;
 		}
 		const materials = listMaterials(courseId);
@@ -1229,7 +1229,7 @@ export async function planCoursePath(
 	if (course.skills.length === 0) return { ok: false, status: 400, error: "Approve the skill map first" };
 	if (pathRuns().has(courseId)) return { ok: false, status: 409, error: "The learning path is already being planned" };
 	const spec = resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings());
-	if (!spec) return { ok: false, status: 400, error: "No model is configured for the course planner (Settings → Agent: the strong slot or a Course planner override)" };
+	if (!spec) return { ok: false, status: 400, error: "No model is configured for the course planner (Settings → Models and agent: the strong slot or a Course planner override)" };
 	const controller = new AbortController();
 	pathRuns().set(courseId, controller);
 	stores.courseStore.updateCourse(courseId, {});
@@ -1353,7 +1353,7 @@ async function runDraft(courseId: string, feedback: string | undefined, controll
 		if (!course || controller.signal.aborted) return;
 		const spec = resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings());
 		if (!spec) {
-			settle({ status: course.skills.length > 0 ? "active" : "error", error: "No model is configured for the course planner (Settings → Agent: the strong slot or a Course planner override)" });
+			settle({ status: course.skills.length > 0 ? "active" : "error", error: "No model is configured for the course planner (Settings → Models and agent: the strong slot or a Course planner override)" });
 			return;
 		}
 		const materials = listMaterials(courseId);
@@ -1818,7 +1818,7 @@ export function courseSessionSkillNames(chatId: string): { courseId: string; ski
 	return { courseId: link.courseId, skills };
 }
 
-/** Is the vocabulary finish refusal on (Settings → General → Lessons; off by default, and off when the settings cannot
+/** Is the vocabulary finish refusal on (Settings → Models and agent → Lessons; off by default, and off when the settings cannot
  *  be read)? */
 function refuseFinishSetting(): boolean {
 	try {

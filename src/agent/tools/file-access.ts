@@ -24,10 +24,10 @@ export function setFileAccessPolicy(provider: () => FileAccessPolicy): void { cu
 export function fileAccessPolicy(): FileAccessPolicy {
 	let policy: FileAccessPolicy;
 	try { policy = currentPolicy(); }
-	catch { throw new Error("File-access configuration error: preferences cannot be read. Repair File access in Settings → Agent → Tools."); }
+	catch { throw new Error("File-access configuration error: preferences cannot be read. Repair File access in Settings → Models and agent → Tools."); }
 	if (policy?.error) throw new Error(policy.error);
 	if (!policy || typeof policy.restricted !== "boolean" || !Array.isArray(policy.folders) || policy.folders.some((folder) => typeof folder !== "string" || !path.isAbsolute(folder) || folder.includes("\0"))) {
-		throw new Error("File-access configuration error: invalid policy. Repair File access in Settings → Agent → Tools.");
+		throw new Error("File-access configuration error: invalid policy. Repair File access in Settings → Models and agent → Tools.");
 	}
 	return policy;
 }
@@ -96,7 +96,7 @@ export function guardSourcePath(absolute: string, policy: ResolvedFileAccessPoli
 	if (policy.restricted && !policy.folders.some((folder) => isWithin(real, folder))) {
 		throw new Error(
 			`Access denied: ${absolute} is outside the allowed folders, or no allowed folders are available. ` +
-			"Use ls without a path to list allowed folders, or ask the learner to adjust File access in Settings → Agent → Tools.",
+			"Use ls without a path to list allowed folders, or ask the learner to adjust File access in Settings → Models and agent → Tools.",
 		);
 	}
 	return real;

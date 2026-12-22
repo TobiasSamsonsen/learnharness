@@ -4,7 +4,7 @@ import type { GeneralSettings } from "@/src/core";
 import { SettingsGroup, SettingsRow, Toggle } from "@/components/settings/controls";
 
 /**
- * Settings → General: course lesson behaviour (WP5, 2026-11-25). One switch: the vocabulary finish refusal
+ * Settings → Models and agent: course lesson behaviour (WP5, 2026-11-25). One switch: the vocabulary finish refusal
  * (general.refuseFinishWithUnintroducedTerms, core/vocabulary-ledger.ts), off by default while it is experimental. The
  * class term lists, the lesson-result line and the course page's counts work without it. A change applies from the
  * lesson's next turn.

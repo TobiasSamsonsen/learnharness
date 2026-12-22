@@ -310,7 +310,7 @@ above.
 
 **Difficulty (2026-11-07, core/difficulty.ts).** Every practice-kind session carries
 `ChatSettings.difficulty` (default Short; the general default `GeneralSettings.difficulty`
-(Settings → General → Practice) stamps new sessions; the pill in the composer edge changes it): Short 1 skill ~3 min, Medium 2
+(Settings → Learning → Practice) stamps new sessions; the pill in the composer edge changes it): Short 1 skill ~3 min, Medium 2
 skills ~6, Long 3-4 ~12, Exam 4-6 ~20 and exam-level (calibrated to past exams in the course
 sources when there are any). The level's skill cap is enforced by the `problem` tool; minutes
 and "size by the work, not only the skill count" are prompt-only (`<difficulty>` section,

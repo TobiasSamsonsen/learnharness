@@ -24,7 +24,7 @@ Output is excluded; one-hour writes are a subset of writes and are not counted t
 
 ## Prompt-cache retention
 
-Under **Settings → Agent → Models → Show advanced settings**, each Strong/Cheap/Vision slot has a **Cache** dropdown. Hiding advanced settings does not reset it.
+Under **Settings → Models and agent → Models → Show advanced settings**, each Strong/Cheap/Vision slot has a **Cache** dropdown. Hiding advanced settings does not reset it.
 
 | Choice | Request behavior |
 | --- | --- |
@@ -65,7 +65,7 @@ LearnHarness retains its own educational summary prompt, plan continuity, schedu
 
 ### Optional reasoning-aware estimates (OpenAI Responses only)
 
-Under **Settings → Agent → Context**, immediately below the compaction threshold,
+Under **Settings → Models and agent → Context**, immediately below the compaction threshold,
 **Include reasoning in token estimates (OpenAI Responses only)** enables a
 reasoning-aware extension to the native heuristic. It defaults **off**, including
 for existing settings without `compaction.includeReasoning`. Changes apply to

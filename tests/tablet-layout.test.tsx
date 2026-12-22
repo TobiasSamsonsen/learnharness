@@ -39,9 +39,11 @@ describe("settings dialog below 1024px", () => {
 		const list = html.match(/<nav[^>]*data-testid="settings-list"[^>]*>/)?.[0] ?? "";
 		assert.ok(list.includes("lg:hidden"), "the category list is for phones and tablets");
 		const rows = [...html.matchAll(/data-testid="settings-list-([^"]+)"/g)].map((m) => m[1]);
-		assert.deepEqual(rows, ["keys", "agent", "dictation", "appearance", "graph", "keyboard", "sync", "learner", "general", "core-plugins", "plugins"]);
+		// everyday choices first, the rest under its own heading (owner, 2026-12-22)
+		assert.deepEqual(rows, ["learning", "appearance", "dictation", "keys", "sync", "updates", "agent", "graph", "keyboard", "core-plugins", "plugins"]);
+		assert.deepEqual([...html.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map((m) => m[1]).slice(0, 3), ["Everyday", "Advanced", "Plugins"]);
 		assert.match(html, /min-h-0 flex-1 max-lg:flex-col/, "the body stacks the list over the page");
-		assert.ok(html.includes("Updates and default lesson language"), "each row says what is behind it");
+		assert.ok(html.includes("Language, pace, difficulty, questions, how you learn best"), "each row says what is behind it");
 	});
 });
 

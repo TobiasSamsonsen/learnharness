@@ -802,7 +802,7 @@ export function formatExtractionError(err: unknown): string {
 	if (err instanceof ExtractionStageUnavailableError) return err.message;
 	const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
 	if (/background use (?:is off|disabled)/i.test(raw)) {
-		return "Extraction requires background use. Enable it for the selected connection in Providers.";
+		return "Extraction requires background use. Enable it for the selected connection in Accounts.";
 	}
 	if (/never submitted findings/i.test(raw)) {
 		return "The extractor did not submit findings. Try running extraction again.";

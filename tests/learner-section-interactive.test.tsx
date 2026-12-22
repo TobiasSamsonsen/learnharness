@@ -1,5 +1,5 @@
 /**
- * Settings → Learner, interactive (fork addition, 2026-11-11): a DOM render
+ * Settings → Learning, interactive (fork addition, 2026-11-11): a DOM render
  * (linkedom, the chatgpt-connection UI test's setup) with fetch stubbed,
  * driving the note field, Adapt, draft editing and deleting, Apply and Remove.
  * Stands in for a browser check: it asserts what the section writes through

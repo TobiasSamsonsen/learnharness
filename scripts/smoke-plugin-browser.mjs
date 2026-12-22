@@ -979,7 +979,7 @@ export async function verifyPluginBrowser(url, options = {}) {
 		await assertPickerOrigin("custom input is retained until intentional section navigation", settingsOrigin, settingsIds, 1, true);
 		await chord(",");
 		await page.waitForSelector(KNOWLEDGE_OVERLAY, { hidden: true });
-		await page.waitForSelector('[data-testid="section-keys"]', { visible: true });
+		await page.waitForSelector('[data-testid="section-learning"]', { visible: true });
 		assert.equal(await retainedSettings.evaluate(dialog => dialog.isConnected && document.querySelector('[data-testid="settings-dialog"]') === dialog), true, "Mod+, must reuse the same Settings frame while retargeting Providers");
 		assert.equal(await page.$$eval('[data-testid="settings-dialog"]', nodes => nodes.length), 1);
 		assert.equal(await settingsOrigin.input.evaluate(input => input.isConnected), false, "Existing Mod+, default intentionally leaves the custom Settings section");

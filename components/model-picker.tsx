@@ -395,7 +395,7 @@ export function ModelControl({ chatId, onModelChange, seed, onFit }: {
 						onPick={pickModel}
 						footer={
 							catalog && catalog.models.length === 0
-								? "No models — add a provider key in Providers"
+								? "No models — add a provider key in Accounts"
 								: undefined
 						}
 					/>

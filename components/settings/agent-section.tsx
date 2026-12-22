@@ -85,7 +85,6 @@ import {
 	isBuiltinProfile,
 	profileList,
 	profileMissingProviders,
-	quizMechanicsSetting,
 	type BackgroundModelRole,
 	type QuizMechanicsSetting,
 	type RoleModelOverride,
@@ -877,7 +876,7 @@ export function AgentSection({
 											}}
 											footer={
 												catalog && catalog.length === 0
-													? "No models — add a provider key in Providers"
+													? "No models — add a provider key in Accounts"
 													: undefined
 											}
 										/>
@@ -1075,47 +1074,8 @@ export function AgentSection({
 						onChange={(on) => onSectionChange(composeTool(agent, QUERY_SESSIONS_TOOL, on))}
 					/>
 				</SettingsRow>
-				{/* The quizzing mechanic (owner 2026-09-27): segmented — exactly one
-				    of Multiple choice / Free recall is active; the choice swaps which
-				    quizzing tool BOTH agents carry (prober checks + teach checks).
-				    Three choices since 2026-11-13: Tutor decides (the default; the lesson tutor has both and picks per
-				    question), Multiple choice, Free recall. Persisted as agent.tools.explain + agent.tools.quizMix. */}
-				{(() => {
-					const current = quizMechanicsSetting(agent?.tools as { explain?: boolean; quizMix?: boolean } | undefined);
-					return (
-						<SettingsRow
-							label="Quizzing"
-							hint="How both tutors check your understanding"
-							testid="quiz-mechanics-row"
-						>
-							<div
-								role="radiogroup"
-								aria-label="Quizzing mechanics"
-								className="flex rounded-lg border border-border/60 bg-muted/30 p-0.5"
-								>
-								{(["mixed", "choice", "free"] as const).map((m) => {
-									const active = m === current;
-									return (
-										<button
-											key={m}
-											type="button"
-											role="radio"
-											aria-checked={active}
-											data-testid={`quiz-mechanics-${m}`}
-											onClick={() => onSectionChange(composeQuizMechanics(agent, m))}
-											className={cn(
-												"h-8 rounded-md px-3 text-sm font-medium transition-colors",
-												active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-											)}
-										>
-											{m === "mixed" ? "Tutor decides" : m === "choice" ? "Multiple choice" : "Free recall"}
-										</button>
-									);
-								})}
-							</div>
-						</SettingsRow>
-					);
-				})()}
+				{/* Quizzing, the other half of this section's stored tools, is an everyday choice: Settings → Learning
+				    (questions-section.tsx). */}
 				{TOGGLE_TOOLS.map((id) => (
 					<SettingsRow
 						key={id}

@@ -35,7 +35,6 @@ import { useEffect, useRef, useState } from "react";
 import {
 	DISCLOSURE_KINDS,
 	DISCLOSURES,
-	isConfidenceControl,
 	EXTRACTION_CHUNK_TOKENS_FLOOR,
 	TRANSCRIPT_WIDTH_MAX_REM,
 	TRANSCRIPT_WIDTH_MIN_REM,
@@ -519,17 +518,6 @@ export function AppearanceSection({
 					checked={resolved.adaptiveQuestions}
 					label="Adapt question layout"
 					onChange={(on) => onSectionChange({ ...appearance, adaptiveQuestions: on })}
-				/>
-			</SettingsRow>
-			<SettingsRow label="Confidence input" hint="Lesson checks: buttons, or a slider that sends when you let go" testid="row-confidence-control">
-				<ThinSelect
-					value={resolved.confidenceControl}
-					ariaLabel="confidence input"
-					testid="select-confidence-control"
-					onChange={(v) => {
-						if (isConfidenceControl(v)) void onSectionChange({ ...appearance, confidenceControl: v });
-					}}
-					options={[{ value: "buttons", label: "Buttons" }, { value: "slider", label: "Slider" }]}
 				/>
 			</SettingsRow>
 		</>

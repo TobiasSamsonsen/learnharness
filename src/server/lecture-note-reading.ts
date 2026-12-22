@@ -22,7 +22,7 @@ const key = (courseId: string, noteId: string) => `${courseId}/${noteId}`;
 const reading = new Map<string, Promise<void>>();
 const lastError = new Map<string, string>();
 
-export const NO_VISION_MODEL = "no vision model is configured (Settings → Agent: the vision slot reads handwriting)";
+export const NO_VISION_MODEL = "no vision model is configured (Settings → Models and agent: the vision slot reads handwriting)";
 
 /** How far a note has been read, for the course page's card. */
 export function noteReadStatus(courseId: string, noteId: string): NoteReadStatus {

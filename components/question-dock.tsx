@@ -729,7 +729,7 @@ function QuestionDockForm({
 		submitWith({ confIdx: stopIndex });
 	};
 	const pressDontKnow = () => submitWith({ dontKnow: true });
-	// The slider mode (Settings → Appearance → Confidence input): moving sets the value, letting go sends it.
+	// The slider mode (Settings → Learning → Confidence input): moving sets the value, letting go sends it.
 	const confidenceControl = useAppearance().appearance.confidenceControl;
 	const [sliderValue, setSliderValue] = useState<number | null>(null);
 	const releaseSlider = (value: number) => {

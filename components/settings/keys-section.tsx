@@ -694,7 +694,8 @@ export function KeysSection({
 				</>}
 			</SettingsGroup>}
 			{scope === "providers" && <SettingsGroup label="Search" testid="group-search">
-				{toolRows.filter(status => status.id !== "DEEPGRAM_API_KEY").map((status) => (
+				{/* the sync token has its row in Sync, Deepgram's key in Dictation */}
+				{toolRows.filter(status => status.id !== "DEEPGRAM_API_KEY" && status.id !== "LH_GITHUB_SYNC_TOKEN").map((status) => (
 					<KeyTableRow
 						key={status.id}
 						hint={status.id === "DEEPSEEK_SEARCH_API_KEY" ? status.info?.description : undefined}

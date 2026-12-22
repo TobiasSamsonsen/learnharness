@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PACES } from "../src/core/index.ts";
 import { PaceSection } from "../components/settings/pace-section.tsx";
 
-describe("Settings → General → Pace: the default lesson pace", () => {
+describe("Settings → Learning → Pace: the default lesson pace", () => {
 	const html = (general?: Parameters<typeof PaceSection>[0]["general"]) => renderToStaticMarkup(<PaceSection general={general} onChange={() => {}} />);
 
 	it("offers the three levels, Thorough first, and defaults to Thorough", () => {

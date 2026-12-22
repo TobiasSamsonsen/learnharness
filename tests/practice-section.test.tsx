@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DIFFICULTIES } from "../src/core/index.ts";
 import { PracticeSection } from "../components/settings/practice-section.tsx";
 
-describe("Settings → General → Practice: the default problem difficulty", () => {
+describe("Settings → Learning → Practice: the default problem difficulty", () => {
 	const html = (general?: Parameters<typeof PracticeSection>[0]["general"]) => renderToStaticMarkup(<PracticeSection general={general} onChange={() => {}} />);
 
 	it("offers the four levels, Short first, and defaults to Short", () => {

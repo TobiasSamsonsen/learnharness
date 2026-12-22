@@ -26,6 +26,7 @@ import { PracticeSection } from "@/components/settings/practice-section";
 import { PaceSection } from "@/components/settings/pace-section";
 import { LessonSection } from "@/components/settings/lesson-section";
 import { LearnerSection } from "@/components/settings/learner-section";
+import { QuestionsSection } from "@/components/settings/questions-section";
 import {
 	createContext,
 	useCallback,
@@ -38,7 +39,7 @@ import {
 	type ReactNode,
 	type RefObject,
 } from "react";
-import { BotIcon, GraduationCapIcon, KeyIcon, KeyboardIcon, MicIcon, PaletteIcon, PlugIcon, PuzzleIcon, RefreshCwIcon, SettingsIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
+import { BotIcon, DownloadIcon, GraduationCapIcon, KeyIcon, KeyboardIcon, MicIcon, PaletteIcon, PlugIcon, PuzzleIcon, RefreshCwIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
 import { HostDialog } from "@/components/host-dialog";
 import { PluginIdentityIcon } from "@/components/plugin-icon";
 import { useInteractionLayers, type CloseOutcome, type CloseReason } from "@/components/interaction-layers";
@@ -74,17 +75,22 @@ import { NativeSubscriptionUIProvider } from "./subscription-connections.tsx";
  *  prose is out; only the keyboard note stays (storage location is a
  *  real question users ask). */
 const SECTIONS = [
-	{ id: "keys", label: "Providers", icon: KeyIcon, summary: "API keys, subscriptions, Claude CLI, search keys" },
-	{ id: "agent", label: "Agent", icon: BotIcon, summary: "Models, roles, tools, prompts" },
-	{ id: "dictation", label: "Dictation", icon: MicIcon, summary: "Engine, language, speech models" },
-	{ id: "appearance", label: "Appearance", icon: PaletteIcon, summary: "Background, reading font, colours" },
-	{ id: "graph", label: "Graph", icon: WaypointsIcon, summary: "Extraction and rendering" },
-	{ id: "keyboard", label: "Keyboard", icon: KeyboardIcon, hint: "Stored on this device", summary: "Shortcuts, stored on this device" },
-	{ id: "sync", label: "Sync", icon: RefreshCwIcon, summary: "Keep devices in step through a private GitHub repo" },
-	{ id: "learner", label: "Learner", icon: GraduationCapIcon, summary: "How you learn best and your mistake patterns" },
-	{ id: "general", label: "General", icon: SettingsIcon, summary: "Updates and default lesson language" },
+	// everyday choices first, the rest under its own heading (owner, 2026-12-22, E3)
+	{ id: "learning", label: "Learning", icon: GraduationCapIcon, group: "Everyday", summary: "Language, pace, difficulty, questions, how you learn best" },
+	{ id: "appearance", label: "Appearance", icon: PaletteIcon, group: "Everyday", summary: "Theme, reading font, colours" },
+	{ id: "dictation", label: "Dictation", icon: MicIcon, group: "Everyday", summary: "Engine, language, speech models" },
+	{ id: "keys", label: "Accounts", icon: KeyIcon, group: "Everyday", summary: "Subscriptions, API keys, Claude CLI, search keys" },
+	{ id: "sync", label: "Sync", icon: RefreshCwIcon, group: "Everyday", summary: "Keep devices in step through a private GitHub repo" },
+	{ id: "updates", label: "Updates", icon: DownloadIcon, group: "Everyday", summary: "Version and release notes" },
+	{ id: "agent", label: "Models and agent", icon: BotIcon, group: "Advanced", summary: "Models, roles, tools, prompts" },
+	{ id: "graph", label: "Graph", icon: WaypointsIcon, group: "Advanced", summary: "Extraction and rendering" },
+	{ id: "keyboard", label: "Keyboard", icon: KeyboardIcon, group: "Advanced", summary: "Shortcuts, stored on this device" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"] | "plugins" | "core-plugins" | `plugin:${string}`;
+const FIRST_SECTION: SectionId = "learning";
+/** Names from before the regrouping that links may still use: the desktop app's update check opens "general". */
+const OLD_SECTIONS: Record<string, SectionId> = { general: "updates", learner: "learning" };
+export const settingsSection = (name: string): SectionId => OLD_SECTIONS[name] ?? (name as SectionId);
 
 /** `open(section?, row?)` — the optional ROW deep-links into the Keys
  *  section with that row unfolded (zero-keys wave: the dictation error's
@@ -125,7 +131,7 @@ export function SettingsDialogProvider({
 	const layerId = useId();
 	const writeOrder = useRef(newWriteOrder());
 	const [show, setShow] = useState(false);
-	const [landOn, setLandOn] = useState<SectionId>("keys");
+	const [landOn, setLandOn] = useState<SectionId>(FIRST_SECTION);
 	/** Below 1024px the dialog opens on the category list; a deep link (a section was named) lands on its page. */
 	const [landOnPage, setLandOnPage] = useState(false);
 	const [landOnRow, setLandOnRow] = useState<string | null>(null);
@@ -136,7 +142,7 @@ export function SettingsDialogProvider({
 		if (interactions.getLayer(layerId) && interactions.popTo(layerId) !== "closed") return;
 		interactions.invalidateOpening();
 		setNavigationRequest(request => request + 1);
-		setLandOn(section ? section as SectionId : "keys");
+		setLandOn(section ? settingsSection(section) : FIRST_SECTION);
 		setLandOnRow(row ?? null);
 		setLandOnPage(section !== undefined);
 		setShow(true);
@@ -198,7 +204,7 @@ function SettingsDialog({
  *  (portals render nothing under renderToStaticMarkup). */
 export function SettingsDialogBody({
 	onClose,
-	initialSection = "keys",
+	initialSection = FIRST_SECTION,
 	initialRow = null,
 	initialPage = false,
 	navigationRequest = 0,
@@ -285,12 +291,13 @@ export function SettingsDialogBody({
 		if (missingPlugin) setActive(management);
 	}, [missingPlugin, management]);
 	const selected = missingPlugin ? management : active;
-	const navSections: ({ id: SectionId; label: string; summary?: string } & ({ icon: LucideIcon } | { plugin: PluginInfo }))[] = [
+	const navSections: ({ id: SectionId; label: string; group: string; summary?: string } & ({ icon: LucideIcon } | { plugin: PluginInfo }))[] = [
 		...SECTIONS,
-		{ id: "core-plugins", label: "Core plugins", icon: PlugIcon },
-		{ id: "plugins", label: "Community plugins", icon: PuzzleIcon },
-		...enabledPlugins.map(({ info }) => ({ id: `plugin:${info.id}` as const, label: info.manifest?.name ?? info.id, plugin: info })),
+		{ id: "core-plugins", label: "Core plugins", icon: PlugIcon, group: "Plugins", summary: "Flashcards, drawing pad and the rest that comes along" },
+		{ id: "plugins", label: "Community plugins", icon: PuzzleIcon, group: "Plugins", summary: "Plugins from others" },
+		...enabledPlugins.map(({ info }) => ({ id: `plugin:${info.id}` as const, label: info.manifest?.name ?? info.id, group: "Plugins", plugin: info })),
 	];
+	const navGroups = [...new Set(navSections.map((s) => s.group))].map((name) => ({ name, sections: navSections.filter((s) => s.group === name) }));
 
 	// A save may finish after its original dialog closes. Publish its
 	// acknowledged snapshot to whichever Settings instance is mounted now.
@@ -549,10 +556,12 @@ export function SettingsDialogBody({
 					// Below 1024px the left nav gives way to the category list (settings-list) and one category's page.
 					className="flex min-h-0 w-48 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border p-2 max-lg:hidden"
 				>
-					{navSections.map((s, index) => (
-						<div key={s.id} className="shrink-0">
-							{index === SECTIONS.length && <hr className="my-2 border-border" />}
+					{navGroups.map((group) => (
+						<div key={group.name} role="group" aria-label={group.name} className="flex shrink-0 flex-col gap-1 pb-2">
+							<p aria-hidden className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground/80">{group.name}</p>
+							{group.sections.map((s) => (
 							<button
+								key={s.id}
 								type="button"
 								data-testid={`settings-nav-${s.id}`}
 								aria-current={selected === s.id}
@@ -567,7 +576,7 @@ export function SettingsDialogBody({
 									: <PluginIdentityIcon info={s.plugin} className="size-3.5 shrink-0" />}
 								<span className="min-w-0">{s.label}</span>
 							</button>
-							{s.id === "plugins" && <hr className="my-2 border-border" />}
+							))}
 						</div>
 					))}
 				</nav>
@@ -576,8 +585,11 @@ export function SettingsDialogBody({
 				    one-line description; a tap opens that category's page, the back arrow returns. */}
 				{view === "list" && (
 					<nav aria-label="Settings categories" data-testid="settings-list" className="min-h-0 flex-1 overflow-y-auto p-3 lg:hidden">
+						{navGroups.map((group) => (
+						<section key={group.name} aria-label={group.name} className="mb-5">
+						<h3 className="px-2 pb-2 text-sm font-semibold text-muted-foreground">{group.name}</h3>
 						<ul className="flex flex-col gap-2">
-							{navSections.map((s) => (
+							{group.sections.map((s) => (
 								<li key={s.id}>
 									<button
 										type="button"
@@ -599,6 +611,8 @@ export function SettingsDialogBody({
 								</li>
 							))}
 						</ul>
+						</section>
+						))}
 					</nav>
 				)}
 
@@ -635,17 +649,18 @@ export function SettingsDialogBody({
 						</p>
 					) : (
 						<div>
-							{active === "general" && (
-								<SettingsSection
-									title="General"
-									testid="section-general"
-								>
+							{active === "updates" && (
+								<SettingsSection title="Updates" testid="section-updates">
 									<UpdateSettings
 										autoUpdate={record.general?.autoUpdate ?? true}
 										onAutoUpdateChange={(on) =>
 											void write("general", { ...record.general, autoUpdate: on })
 										}
 									/>
+								</SettingsSection>
+							)}
+							{active === "learning" && (
+								<SettingsSection title="Learning" testid="section-learning">
 									<LanguageSection
 										general={record.general}
 										onChange={(next) => void write("general", next)}
@@ -658,14 +673,12 @@ export function SettingsDialogBody({
 										general={record.general}
 										onChange={(next) => void write("general", next)}
 									/>
-									<LessonSection
-										general={record.general}
-										onChange={(next) => void write("general", next)}
+									<QuestionsSection
+										agent={record.agent}
+										appearance={record.appearance}
+										onAgentChange={(next) => void write("agent", next)}
+										onAppearanceChange={(next) => void write("appearance", next)}
 									/>
-								</SettingsSection>
-							)}
-							{active === "learner" && (
-								<SettingsSection title="Learner" testid="section-learner">
 									<LearnerSection learner={record.learner} onChange={(next) => void write("learner", next)} />
 								</SettingsSection>
 							)}
@@ -675,7 +688,7 @@ export function SettingsDialogBody({
 								</SettingsSection>
 							)}
 							{active === "keys" && (
-								<SettingsSection title="Providers" testid="section-keys">
+								<SettingsSection title="Accounts" testid="section-keys">
 									<KeysSection
 										initialRow={initialRow ?? undefined}
 										general={record.general}
@@ -695,7 +708,7 @@ export function SettingsDialogBody({
 							)}
 							{active === "agent" && (
 								<SettingsSection
-									title="Agent"
+									title="Models and agent"
 									testid="section-agent"
 								>
 									<AgentSection
@@ -716,6 +729,10 @@ export function SettingsDialogBody({
 											write("compaction", next)
 										}
 										onProfileAction={profileAction}
+									/>
+									<LessonSection
+										general={record.general}
+										onChange={(next) => void write("general", next)}
 									/>
 								</SettingsSection>
 							)}

@@ -4,7 +4,7 @@ import { DEFAULT_DIFFICULTY, DIFFICULTIES, difficultyInfo, isDifficulty, type Ge
 import { SettingsGroup, SettingsRow, ThinSelect } from "@/components/settings/controls";
 
 /**
- * Settings → General: the default problem difficulty (fork addition,
+ * Settings → Learning: the default problem difficulty (fork addition,
  * 2026-11-07, core/difficulty.ts): stamped onto every new practice session
  * (practice, review, context check); each session then owns its own, changed
  * from the pill under the composer.

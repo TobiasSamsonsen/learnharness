@@ -6,7 +6,7 @@ import { SettingsGroup } from "@/components/settings/controls";
 import { ACTION } from "@/components/ui/styles";
 
 /**
- * Settings → Learner (fork addition, 2026-11-11, core/learner.ts): the one
+ * Settings → Learning, the lower half (fork addition, 2026-11-11, core/learner.ts): the one
  * global learner profile in three layers. The note is the learner's own words.
  * The mistake stats are folded from the chats on the spot (never stored). Adapt
  * drafts claims on demand; the draft lives only here, the learner edits or

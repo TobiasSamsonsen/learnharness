@@ -1354,7 +1354,7 @@ compact header is status icon + label, with status accessible/in a tooltip. Opti
 `content` is an HTMLElement or signal-scoped mount; terminal status is succeeded,
 failed, cancelled or interrupted. This does not redesign native Research/PDF cards.
 
-**Shared admission.** Settings → Agent → Models → Concurrent worker requests
+**Shared admission.** Settings → Models and agent → Models → Concurrent worker requests
 (`agent.workerRequestConcurrency`, default **8**) controls one process-global FIFO pool
 for background model request streams, not whole tasks. Positive safe integers only;
 invalid values reject, increases admit queued requests, decreases let active ones finish.

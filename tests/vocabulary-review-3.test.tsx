@@ -127,7 +127,7 @@ const namesIn = (text: string, matcher = MATCHER) => namesOf([say(text)], matche
 // ─── A: the finish refusal is a setting ─────────────────────────────────────
 
 describe("A: the refusal's setting row", () => {
-	it("one switch in Settings → General, off unless the setting is on, with its help line", () => {
+	it("one switch in Settings → Models and agent → Lessons, off unless the setting is on, with its help line", () => {
 		const off = renderToStaticMarkup(<LessonSection general={{}} onChange={() => {}} />);
 		assert.match(off, /Refuse finishing a lesson while listed class terms were not introduced/);
 		assert.match(off, /Experimental\. Term tracking and the term lists work without it/);

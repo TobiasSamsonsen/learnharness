@@ -193,7 +193,7 @@ function startProfile(chatId: string, material: LessonMaterial): Promise<void> {
 					} else {
 						const spec = resolveRoleSpec("pdfReader", stores.settingsStore.readSettings());
 						if (!spec) {
-							const msg = "no vision model is configured (Settings → Agent: the vision slot reads source material)";
+							const msg = "no vision model is configured (Settings → Models and agent: the vision slot reads source material)";
 							materialStore.update(chatId, material.id, { status: "error", error: msg });
 							failQueuedForOwner(chatId, msg);
 							return;

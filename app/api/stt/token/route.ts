@@ -22,7 +22,7 @@ function formatTokenGrantError(status: number, detail: string): string {
 		return "Deepgram rejected token minting (403 Forbidden): check that your API key has the Member role (or higher) in the Deepgram console, as required to mint temporary dictation tokens.";
 	}
 	if (status === 401) {
-		return "Deepgram rejected authentication (401): check your Deepgram API key in Settings → Providers → Dictation and replace it if invalid or revoked.";
+		return "Deepgram rejected authentication (401): check your Deepgram API key in Settings → Dictation and replace it if invalid or revoked.";
 	}
 	return `Deepgram token grant failed (${status}): ${detail.slice(0, 200)}`;
 }
