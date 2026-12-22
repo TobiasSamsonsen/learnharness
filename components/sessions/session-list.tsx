@@ -123,6 +123,7 @@ export function SessionRow({
 			onClick={onOpen}
 			onContextMenu={onContextMenu}
 			data-drawer-close
+			data-opens={page ? `/chat/${chat.id}` : undefined}
 			data-testid={kbdSelected ? "session-row-kbd" : "session-row"}
 			className={cn(
 				"relative mb-0.5 flex w-full items-center gap-3 rounded-2xl px-4 text-left hover:bg-accent [@media(pointer:coarse)]:min-h-11",
@@ -217,6 +218,13 @@ export function RenameRow({ chat, onCommit, onCancel, compact = false }: { chat:
  *  snapshot, persisted in localStorage, defaulting to All. */
 export type SessionKindFilter = "teach" | "all" | "practice";
 const KIND_FILTER_KEY = "lh:session-kind-filter";
+function readKindFilter(): SessionKindFilter {
+	const stored = window.localStorage.getItem(KIND_FILTER_KEY);
+	return stored === "teach" || stored === "practice" ? stored : "all";
+}
+
+/** The last list read, so coming back to the page shows it at once, where it was. */
+let lastChats: ChatListItem[] | null = null;
 
 /**
  * The sessions, live: search, kind filter, the finished group, rename, delete and the row menu. The Sessions page shows it
@@ -233,15 +241,13 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 }) {
 	const { appearance: { compactSessionList } } = useAppearance();
 	const interactions = useInteractionLayers();
-	const [chats, setChats] = useState<ChatListItem[] | null>(null);
+	const [chats, setChats] = useState(lastChats);
 	// The course list (fork addition): titles for the session rows' labels.
 	const courses = useCourseList();
 	const [query, setQuery] = useState("");
-	const [kindFilter, setKindFilter] = useState<SessionKindFilter>("all");
-	useEffect(() => {
-		const stored = window.localStorage.getItem(KIND_FILTER_KEY);
-		if (stored === "teach" || stored === "all" || stored === "practice") setKindFilter(stored);
-	}, []);
+	// with the last list at hand this is no first render, and the page must stand as it was at once
+	const [kindFilter, setKindFilter] = useState<SessionKindFilter>(() => lastChats ? readKindFilter() : "all");
+	useEffect(() => setKindFilter(readKindFilter()), []);
 	const setFilter = useCallback((f: SessionKindFilter) => {
 		setKindFilter(f);
 		window.localStorage.setItem(KIND_FILTER_KEY, f);
@@ -328,6 +334,7 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 		try {
 			const res = await fetch("/api/chats", { cache: "no-store" });
 			const d = (await res.json()) as { chats: ChatListItem[] };
+			lastChats = d.chats;
 			setChats(d.chats);
 		} catch {
 			// a transient failure keeps the last snapshot

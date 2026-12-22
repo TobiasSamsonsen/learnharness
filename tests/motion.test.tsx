@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { Leave } from "../components/motion/leave.tsx";
+import { arrivePage, goBack, leavePage, notePress, turnOf } from "../components/motion/page-turn.ts";
 import { growOrigin } from "../components/ui/grow-origin.ts";
 
 // docs/motion-plan.md: what comes in also goes out, and what is leaving is out of the way at once.
@@ -70,6 +71,82 @@ describe("a panel that goes away", () => {
 		await show(true);
 		await show(false);
 		assert.equal(panel(), null);
+	});
+});
+
+describe("from page to page", () => {
+	it("reads the way from the two addresses", () => {
+		assert.equal(turnOf("/", "/courses"), "across");
+		assert.equal(turnOf("/courses", "/course/c1"), "in");
+		assert.equal(turnOf("/course/c1", "/chat/s1"), "in");
+		assert.equal(turnOf("/chat/s1", "/"), "out");
+		assert.equal(turnOf("/chat/s1", "/chat/s2"), "across");
+		assert.equal(turnOf("/chat/new", "/chat/s1"), "in");
+	});
+
+	const rect = (el: Element, top: number) => { (el as unknown as { getBoundingClientRect: () => object }).getBoundingClientRect = () => ({ top, bottom: top + 80, left: 0, right: 300, width: 300, height: 80 }); };
+	const list = (top = 100) => {
+		host.innerHTML = '<div data-page="list"><a data-opens="learn:x">Lesson</a><a data-opens="/chat/s2">Session</a><button>Other</button></div>';
+		for (const el of host.querySelectorAll("[data-opens]")) rect(el, top);
+	};
+	const session = () => { host.innerHTML = '<div data-page="session"></div>'; };
+	const named = () => [...host.querySelectorAll<HTMLElement>("*")].filter((el) => el.style.getPropertyValue("view-transition-name") === "lh-open").map((el) => el.textContent || el.dataset.page);
+	Object.assign(dom.window, { innerHeight: 800, innerWidth: 400 });
+
+	it("grows the page from the pressed card, and shrinks it into the same card on the way back", () => {
+		list();
+		notePress(host.querySelector('[data-opens="learn:x"]'));
+		leavePage("/", "/chat/s1");
+		assert.deepEqual(named(), ["Lesson"]);
+		session();
+		arrivePage("/", "/chat/s1");
+		assert.deepEqual(named(), ["session"]);
+		leavePage("/chat/s1", "/");
+		assert.deepEqual(named(), ["session"]);
+		list();
+		arrivePage("/chat/s1", "/");
+		assert.deepEqual(named(), ["Lesson"]);
+	});
+	it("slides when no card was pressed, and when the card is not on screen any more", () => {
+		list();
+		notePress(host.querySelector("button"));
+		leavePage("/", "/chat/s2");
+		assert.deepEqual(named(), []);
+		session();
+		arrivePage("/", "/chat/s2");
+		leavePage("/chat/s2", "/");
+		list(900);
+		arrivePage("/chat/s2", "/");
+		assert.deepEqual(named(), []);
+		assert.equal(document.documentElement.dataset.card, undefined);
+	});
+	it("tells Next about Back a moment later, once, with the newest place", async () => {
+		const g = globalThis as Record<string, unknown>;
+		const heard: unknown[] = [];
+		const target = new EventTarget();
+		const old = { window: g.window, PopStateEvent: g.PopStateEvent };
+		const history = { state: { __NA: true, at: "list" } };
+		g.window = Object.assign(target, { location: { pathname: "/" }, history, matchMedia: () => ({ matches: false }) });
+		g.PopStateEvent = class extends Event { state: unknown; constructor(type: string, init: { state: unknown }) { super(type); this.state = init.state; } };
+		target.addEventListener("popstate", (e) => goBack(e, "/chat/s2"), true);
+		target.addEventListener("popstate", (e) => { heard.push((e as unknown as { state: { at: string } }).state.at); });
+		try {
+			target.dispatchEvent(new Event("popstate"));
+			history.state = { __NA: true, at: "further" };
+			target.dispatchEvent(new Event("popstate"));
+			assert.deepEqual(heard, []);
+			await new Promise((r) => setTimeout(r, 20));
+			assert.deepEqual(heard, ["further"]);
+		} finally {
+			Object.assign(g, old);
+		}
+	});
+	it("names nothing between the main places", () => {
+		list();
+		leavePage("/", "/courses");
+		assert.equal(document.documentElement.dataset.turn, "across");
+		arrivePage("/", "/courses");
+		assert.deepEqual(named(), []);
 	});
 });
 

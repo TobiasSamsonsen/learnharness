@@ -26,7 +26,7 @@ const TONE: Record<Tone, string> = {
 };
 
 /** One line of the day: an icon, what it is, where it belongs. The whole row is the control. */
-export function DayRow({ tone, icon, title, sub, testid, onClick, href, disabled, struck }: { tone: Tone; icon: ReactNode; title: ReactNode; sub: ReactNode; testid?: string; onClick?: () => void; href?: string; disabled?: boolean; struck?: boolean }) {
+export function DayRow({ tone, icon, title, sub, testid, onClick, href, opens = href, disabled, struck }: { tone: Tone; icon: ReactNode; title: ReactNode; sub: ReactNode; testid?: string; onClick?: () => void; href?: string; /** What it opens, so the page grows from this row and goes back into it (motion/page-turn.ts). */ opens?: string; disabled?: boolean; struck?: boolean }) {
 	const inner = (
 		<>
 			<span className={cn("grid size-11 shrink-0 place-items-center rounded-[14px] [&_svg]:size-[22px]", TONE[tone])}>{icon}</span>
@@ -38,8 +38,8 @@ export function DayRow({ tone, icon, title, sub, testid, onClick, href, disabled
 		</>
 	);
 	const cls = "flex min-h-[72px] w-full items-center gap-4 rounded-md bg-container-low px-4 py-3 text-left";
-	if (href) return <Link href={href} data-testid={testid} className={cn(cls, "transition-colors hover:bg-container")}>{inner}</Link>;
-	if (onClick) return <button type="button" disabled={disabled} onClick={onClick} data-testid={testid} className={cn(cls, "transition-colors hover:bg-container disabled:opacity-60")}>{inner}</button>;
+	if (href) return <Link href={href} data-opens={opens} data-testid={testid} className={cn(cls, "transition-colors hover:bg-container")}>{inner}</Link>;
+	if (onClick) return <button type="button" disabled={disabled} onClick={onClick} data-opens={opens} data-testid={testid} className={cn(cls, "transition-colors hover:bg-container disabled:opacity-60")}>{inner}</button>;
 	return <div data-testid={testid} className={cls}>{inner}</div>;
 }
 

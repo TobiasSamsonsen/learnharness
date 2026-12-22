@@ -29,7 +29,7 @@ function ContinueCard({ item, busy, onReview, onLearn }: { item: ContinueItem; b
 		? (item.batch < item.due ? `${item.batch} in this round. A short review keeps them from fading.` : "A short review keeps them from fading.")
 		: "Your next lesson.";
 	return (
-		<section data-testid="today-continue" data-kind={item.kind} className="grid gap-5 rounded-xxl bg-primary-container p-6 text-on-primary-container sm:p-7">
+		<section data-testid="today-continue" data-opens={item.kind === "session" ? `/chat/${item.chatId}` : item.kind === "review" ? `review:${item.courseId}` : `learn:${item.skillId}`} data-kind={item.kind} className="grid gap-5 rounded-xxl bg-primary-container p-6 text-on-primary-container sm:p-7">
 			<div className="min-w-0">
 				<p className="truncate text-base font-medium">{kicker}</p>
 				<h2 className="mt-1 line-clamp-3 font-title text-[28px] leading-tight font-bold text-balance sm:text-3xl"><RichTitle>{title}</RichTitle></h2>
@@ -67,10 +67,10 @@ export function TodayTab({ overview, busy, onReview, onLearn, initialConfigured,
 
 	const open = courses.flatMap((c) => [
 		...(c.reviewDue > 0 && !onCard(item, c)
-			? [<DayRow key={`r-${c.courseId}`} testid="today-review" tone="review" icon={<RotateCcwIcon />} title={`Review ${plural(c.reviewDue, "skill")}`} sub={c.title} disabled={busy} onClick={() => onReview(c.courseId)} />]
+			? [<DayRow key={`r-${c.courseId}`} testid="today-review" tone="review" icon={<RotateCcwIcon />} title={`Review ${plural(c.reviewDue, "skill")}`} sub={c.title} disabled={busy} opens={`review:${c.courseId}`} onClick={() => onReview(c.courseId)} />]
 			: []),
 		...c.lessons.filter((l) => !onCard(item, c, l.skillId)).map((l) => (
-			<DayRow key={`l-${c.courseId}-${l.skillId}`} testid="today-learn" tone="lesson" icon={<BookOpenIcon />} title={<RichLine>{l.name}</RichLine>} sub={["Lesson", c.title, c.activeTrack, l.weight !== 1 ? priorityShort(l.weight) : null].filter(Boolean).join(" · ")} disabled={busy} onClick={() => onLearn(c.courseId, l.skillId)} />
+			<DayRow key={`l-${c.courseId}-${l.skillId}`} testid="today-learn" tone="lesson" icon={<BookOpenIcon />} title={<RichLine>{l.name}</RichLine>} sub={["Lesson", c.title, c.activeTrack, l.weight !== 1 ? priorityShort(l.weight) : null].filter(Boolean).join(" · ")} disabled={busy} opens={`learn:${l.skillId}`} onClick={() => onLearn(c.courseId, l.skillId)} />
 		)),
 	]);
 	const finished = courses.flatMap((c) => [
@@ -105,7 +105,7 @@ export function TodayTab({ overview, busy, onReview, onLearn, initialConfigured,
 						<DayRow key={`e-${c.courseId}`} tone="plain" icon={<CalendarIcon />} title={`${c.title} exam`} sub={c.daysLeft === 0 ? "Today" : c.daysLeft === 1 ? "Tomorrow" : `In ${c.daysLeft} days${c.total ? `, ${c.known ?? 0} of ${c.total} skills known` : ""}`} href={`/course/${c.courseId}`} />
 					))}
 					{later.map((c) => c.nextSkill ? (
-						<DayRow key={`a-${c.courseId}`} testid={`today-ahead-${c.courseId}`} tone="plain" icon={<BookOpenIcon />} title={<RichLine>{c.nextSkill.name}</RichLine>} sub={`Get ahead · ${c.title}${c.dueThisWeek > 0 ? ` · ${c.dueThisWeek} due this week` : ""}`} disabled={busy} onClick={() => onLearn(c.courseId, c.nextSkill!.skillId)} />
+						<DayRow key={`a-${c.courseId}`} testid={`today-ahead-${c.courseId}`} tone="plain" icon={<BookOpenIcon />} title={<RichLine>{c.nextSkill.name}</RichLine>} sub={`Get ahead · ${c.title}${c.dueThisWeek > 0 ? ` · ${c.dueThisWeek} due this week` : ""}`} disabled={busy} opens={`learn:${c.nextSkill.skillId}`} onClick={() => onLearn(c.courseId, c.nextSkill!.skillId)} />
 					) : (
 						<DayRow key={`u-${c.courseId}`} testid={`today-upcoming-${c.courseId}`} tone="plain" icon={<BookOpenIcon />} title={c.title} sub={c.dueThisWeek > 0 ? `${c.dueThisWeek} due this week` : `${c.known} of ${c.total} skills known`} href={`/course/${c.courseId}`} />
 					))}

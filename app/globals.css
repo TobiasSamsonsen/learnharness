@@ -840,10 +840,54 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 	[data-motion] { transform: var(--lh-from); opacity: var(--lh-from-opacity); }
 }
 
+/* From page to page (components/motion/pages.tsx, page-turn.ts). The browser lays a picture of the old page and the new one
+   over the app, by name; only what is named moves. `html[data-turn]` says which way (in, out or across), and `html[data-card]`
+   that there is a card to grow from or go back into. */
+@keyframes lh-through-in { from { transform: scale(0.94); } }
+@keyframes lh-forward-in { from { opacity: 0; transform: translateX(min(40%, 12rem)); } }
+@keyframes lh-back-out { 60% { opacity: 0; } to { opacity: 0; transform: translateX(min(40%, 12rem)); } }
+@keyframes lh-rail-in { from { transform: translateX(-100%); } }
+@keyframes lh-rail-out { to { transform: translateX(-100%); } }
+@keyframes lh-bar-in { from { transform: translateY(100%); } }
+@keyframes lh-bar-out { to { transform: translateY(100%); } }
+@keyframes lh-card-to-page { from { border-radius: 24px; background: var(--color-container-low); } to { border-radius: 0; background: var(--color-background); } }
+@keyframes lh-page-to-card { from { border-radius: 0; background: var(--color-background); } to { border-radius: 24px; background: var(--color-container-low); } }
+::view-transition { pointer-events: none; }
+::view-transition-old(root) { display: none; }
+::view-transition-new(root) { animation: none; }
+::view-transition-old(*), ::view-transition-new(*) { mix-blend-mode: normal; }
+::view-transition-old(.lh-page), ::view-transition-new(.lh-page) { animation: none; }
+html[data-turn="across"]::view-transition-old(.lh-page) { animation: lh-fade-out 90ms linear both; }
+html[data-turn="across"]::view-transition-new(.lh-page) { animation: lh-fade-in 210ms linear 90ms both, lh-through-in 320ms var(--lh-enter) 90ms both; }
+html[data-turn="in"]::view-transition-old(.lh-page) { animation: lh-fade-out var(--lh-enter-ms) linear both; }
+html[data-turn="out"]::view-transition-new(.lh-page) { animation: lh-fade-in 210ms linear 90ms both; }
+html[data-card][data-turn="out"]::view-transition-new(.lh-page) { animation: lh-fade-in var(--lh-exit-ms) linear both; }
+::view-transition-old(.lh-rail) { animation: lh-rail-out var(--lh-exit-ms) var(--lh-exit) both; }
+::view-transition-new(.lh-rail) { animation: lh-rail-in var(--lh-enter-small-ms) var(--lh-enter) both; }
+::view-transition-old(.lh-bar) { animation: lh-bar-out var(--lh-exit-ms) var(--lh-exit) both; }
+::view-transition-new(.lh-bar) { animation: lh-bar-in var(--lh-enter-small-ms) var(--lh-enter) both; }
+/* the notices lie over every page, also while pages move */
+.lh-notices { view-transition-name: lh-notices; }
+::view-transition-group(lh-notices) { z-index: 2; animation: none; }
+::view-transition-old(lh-notices) { display: none; }
+::view-transition-new(lh-notices) { animation: none; }
+/* The card and its page are one thing: a solid box changes shape while the one fades out in it and the other in. */
+::view-transition-group(lh-open) { z-index: 1; animation-duration: var(--lh-enter-ms); animation-timing-function: var(--lh-enter); }
+html[data-card]::view-transition-image-pair(lh-open) { overflow: clip; animation: lh-card-to-page var(--lh-enter-ms) var(--lh-enter) both; }
+::view-transition-old(lh-open) { animation: lh-fade-out 90ms linear both; }
+::view-transition-new(lh-open) { animation: lh-fade-in 210ms linear 60ms both; }
+html[data-turn="out"]::view-transition-group(lh-open) { animation-duration: var(--lh-move-ms); animation-timing-function: var(--lh-move); }
+html[data-card][data-turn="out"]::view-transition-image-pair(lh-open) { animation: lh-page-to-card var(--lh-move-ms) var(--lh-move) both; }
+html[data-turn="out"]::view-transition-old(lh-open) { animation: lh-fade-out 120ms linear both; }
+html[data-turn="out"]::view-transition-new(lh-open) { animation: lh-fade-in 150ms linear 100ms both; }
+/* without a card it slides forward, and back */
+html[data-turn="in"]::view-transition-new(lh-open):only-child { animation: lh-forward-in var(--lh-enter-ms) var(--lh-enter) both; }
+html[data-turn="out"]::view-transition-old(lh-open):only-child { animation: lh-back-out var(--lh-exit-ms) var(--lh-exit) both; }
+
 /* The device asks for less motion: everything is where it goes at once, and nothing turns or pulses. One rule for the whole
    app; what moves in script asks components/motion/less-motion.ts. */
 @media (prefers-reduced-motion: reduce) {
-	*, ::before, ::after, ::backdrop {
+	*, ::before, ::after, ::backdrop, ::view-transition-group(*), ::view-transition-image-pair(*), ::view-transition-old(*), ::view-transition-new(*) {
 		animation-duration: 0.01ms !important;
 		animation-delay: 0ms !important;
 		animation-iteration-count: 1 !important;

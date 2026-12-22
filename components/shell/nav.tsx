@@ -47,8 +47,9 @@ export function isFocusRoute(path: string): boolean {
 	return path.startsWith("/chat/") && path !== "/chat/new";
 }
 
-/** The pill behind an icon: the Material 3 active indicator. */
-const PILL = "relative grid h-8 place-items-center rounded-full transition-[background-color,color] duration-200";
+/** The pill behind an icon: the Material 3 active indicator. It grows from the icon when its place opens (K1). */
+const PILL = "relative isolate grid h-8 place-items-center rounded-full transition-[background-color,color] duration-200";
+const INDICATOR = "before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-primary-container before:transition-[scale,opacity]";
 
 function NavLink({ item, from, active, badge, className, pill }: { item: NavItem; from: string; active: boolean; badge?: number; className?: string; pill: string }) {
 	const Icon = item.icon;
@@ -61,7 +62,7 @@ function NavLink({ item, from, active, badge, className, pill }: { item: NavItem
 			data-testid={`nav-${item.label.toLowerCase()}`}
 			className={cn("lh-no-drag group grid justify-items-center gap-1 text-xs font-semibold", active ? "text-foreground" : "text-muted-foreground hover:text-foreground", className)}
 		>
-			<span className={cn(PILL, pill, active ? "bg-primary-container text-on-primary-container" : "group-hover:bg-container-high")}>
+			<span className={cn(PILL, INDICATOR, pill, active ? "text-on-primary-container before:duration-(--lh-enter-small-ms) before:ease-(--lh-enter)" : "group-hover:bg-container-high before:scale-x-[0.4] before:opacity-0 before:duration-(--lh-exit-small-ms) before:ease-(--lh-exit)")}>
 				<Icon className="size-[22px]" strokeWidth={active ? 2.3 : 2} aria-hidden />
 				{badge ? (
 					<span className="absolute -top-1 right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-review px-1 text-[11px] leading-none font-bold tabular-nums text-on-review" aria-label={`${badge} to do`}>

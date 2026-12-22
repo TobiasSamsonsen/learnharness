@@ -78,10 +78,10 @@ function dayRows(day: ScheduleDay, { busy, onReview, onLearn }: DayActions) {
 	const exams = day.exams.map((e) => <DayRow key={`e-${e.courseId}`} testid="week-day-exam" tone="plain" icon={<FlagIcon />} title={`${e.title} exam`} sub={day.relation === "today" ? "Today" : "Exam day"} href={`/course/${e.courseId}`} />);
 	const open = day.courses.flatMap((c) => [
 		...(c.reviewsDue > 0 ? [day.relation === "today"
-			? <DayRow key={`r-${c.courseId}`} testid="week-day-review" tone="review" icon={<RotateCcwIcon />} title={`Review ${plural(c.reviewsDue, "skill")}`} sub={c.title} disabled={busy} onClick={() => onReview(c.courseId)} />
+			? <DayRow key={`r-${c.courseId}`} testid="week-day-review" tone="review" icon={<RotateCcwIcon />} title={`Review ${plural(c.reviewsDue, "skill")}`} sub={c.title} disabled={busy} opens={`review:${c.courseId}`} onClick={() => onReview(c.courseId)} />
 			: <DayRow key={`r-${c.courseId}`} testid="week-day-review" tone="review" icon={<RotateCcwIcon />} title={`${plural(c.reviewsDue, "review")} due`} sub={c.title} />] : []),
 		...c.lessons.map((l) => (
-			<DayRow key={`l-${c.courseId}-${l.skillId}`} testid={day.relation === "future" ? `week-day-ahead-${c.courseId}-${l.skillId}` : "week-day-learn"} tone="lesson" icon={<BookOpenIcon />} title={<RichLine>{l.name}</RichLine>} sub={[day.relation === "future" ? "Get ahead" : "Lesson", c.title, l.weight !== 1 ? priorityShort(l.weight) : null].filter(Boolean).join(" · ")} disabled={busy} onClick={() => onLearn(c.courseId, l.skillId)} />
+			<DayRow key={`l-${c.courseId}-${l.skillId}`} testid={day.relation === "future" ? `week-day-ahead-${c.courseId}-${l.skillId}` : "week-day-learn"} tone="lesson" icon={<BookOpenIcon />} title={<RichLine>{l.name}</RichLine>} sub={[day.relation === "future" ? "Get ahead" : "Lesson", c.title, l.weight !== 1 ? priorityShort(l.weight) : null].filter(Boolean).join(" · ")} disabled={busy} opens={`learn:${l.skillId}`} onClick={() => onLearn(c.courseId, l.skillId)} />
 		)),
 	]);
 	const today = day.relation === "today";

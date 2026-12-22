@@ -1,5 +1,6 @@
 import { CoursesPage } from "@/components/courses-page";
+import { PageMotion } from "@/components/motion/pages";
 
 export default function CoursesRoute() {
-	return <CoursesPage />;
+	return <PageMotion><CoursesPage /></PageMotion>;
 }

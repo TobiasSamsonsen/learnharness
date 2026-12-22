@@ -1,5 +1,6 @@
 import { NewSession } from "@/components/new-session";
 import { ComposerModelDisplay } from "@/components/model-picker";
+import { PageMotion } from "@/components/motion/pages";
 import { firstComposerModel, readSettingsRecord } from "@/src/server";
 import { slotsConfigured } from "@/src/core";
 
@@ -24,8 +25,8 @@ export default async function NewSessionPage({
 	const { mode } = await searchParams;
 	const record = readSettingsRecord();
 	return (
-		<ComposerModelDisplay seed={firstComposerModel(record?.models)}>
+		<PageMotion><ComposerModelDisplay seed={firstComposerModel(record?.models)}>
 			<NewSession initialConfigured={slotsConfigured(record?.models)} mode={mode === "practice" ? "practice" : "teach"} />
-		</ComposerModelDisplay>
+		</ComposerModelDisplay></PageMotion>
 	);
 }

@@ -1,5 +1,6 @@
 import { Home } from "@/components/home";
 import { ComposerModelDisplay } from "@/components/model-picker";
+import { PageMotion } from "@/components/motion/pages";
 import { firstComposerModel, readSettingsRecord } from "@/src/server";
 import { resolveSettings, slotsConfigured } from "@/src/core";
 
@@ -19,8 +20,8 @@ export default function GraphPage() {
 	// section / absent key → factory default on); re-read per navigation.
 	const rendering = resolveSettings(record ?? null).graph.rendering;
 	return (
-		<ComposerModelDisplay seed={firstComposerModel(record?.models)}>
+		<PageMotion><ComposerModelDisplay seed={firstComposerModel(record?.models)}>
 			<Home initialConfigured={slotsConfigured(record?.models)} rendering={rendering} />
-		</ComposerModelDisplay>
+		</ComposerModelDisplay></PageMotion>
 	);
 }

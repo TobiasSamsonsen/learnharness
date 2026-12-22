@@ -4,13 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CourseSummary } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 
+let last: CourseSummary[] = [];
+
 /** The courses, fresh on the server's own events: titles for the session rows and course hits in the search. */
 export function useCourseList(): CourseSummary[] {
-	const [courses, setCourses] = useState<CourseSummary[]>([]);
+	const [courses, setCourses] = useState(last);
 	const refresh = useCallback(async () => {
 		try {
 			const res = await fetch("/api/courses", { cache: "no-store" });
-			if (res.ok) setCourses(((await res.json()) as { courses: CourseSummary[] }).courses);
+			if (res.ok) setCourses(last = ((await res.json()) as { courses: CourseSummary[] }).courses);
 		} catch {
 			// a transient failure keeps the last list
 		}

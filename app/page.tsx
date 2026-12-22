@@ -1,4 +1,5 @@
 import { ComposerModelDisplay } from "@/components/model-picker";
+import { PageMotion } from "@/components/motion/pages";
 import { ScheduleScreen } from "@/components/schedule-page";
 import { slotsConfigured } from "@/src/core";
 import { firstComposerModel, readSettingsRecord, todayOverview } from "@/src/server";
@@ -10,8 +11,8 @@ export const dynamic = "force-dynamic";
 export default function HomePage() {
 	const record = readSettingsRecord();
 	return (
-		<ComposerModelDisplay seed={firstComposerModel(record?.models)}>
+		<PageMotion><ComposerModelDisplay seed={firstComposerModel(record?.models)}>
 			<ScheduleScreen initial={todayOverview()} initialConfigured={slotsConfigured(record?.models)} />
-		</ComposerModelDisplay>
+		</ComposerModelDisplay></PageMotion>
 	);
 }

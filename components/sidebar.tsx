@@ -11,6 +11,7 @@ import { KeyboardShortcuts } from "@/components/keyboard-shortcuts";
 import { SettingsDialogProvider } from "@/components/settings/settings-dialog.tsx";
 import { Hint } from "@/components/ui/hint";
 import { Leave } from "@/components/motion/leave";
+import { NavMotion, PageTurns } from "@/components/motion/pages";
 import { cn } from "@/lib/utils";
 import type { StartupMessageOffer } from "@/components/startup-message";
 import { kbdEventForAction } from "@/src/core";
@@ -271,10 +272,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 		<HostRouteLifetimeProvider pathname={pathname}>
 		<HostContentRootContext.Provider value={contentRoot}>
 			<InteractionLayersProvider><CompanionProvider><SettingsDialogProvider>
-				{!focus && <NavRail />}
+				<PageTurns />
+				{!focus && <NavMotion kind="rail"><NavRail /></NavMotion>}
 				{/* the rail takes the left inset and the bar the bottom one, so the page between them pads for neither twice */}
 				<FilePathDropZone className={cn("relative isolate min-h-0 min-w-0 flex-1", !focus && "lh-nav-inset")} onContentRoot={setContentRoot}>{children}</FilePathDropZone>
-				{!focus && <NavBar />}
+				{!focus && <NavMotion kind="bar"><NavBar /></NavMotion>}
 				<SessionsPanel />
 				{/* The single document-level keydown listener (keyboard wave A) —
 				    after the content in the tree, but it's window-level so order only

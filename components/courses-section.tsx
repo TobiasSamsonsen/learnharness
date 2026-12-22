@@ -125,6 +125,7 @@ export function CourseRow({
 	return (
 		<div
 			data-course-id={course.id}
+			data-opens={`/course/${course.id}`}
 			className={cn(
 				"group relative mb-2 flex w-full items-center rounded-[24px] bg-container-low transition-colors hover:bg-container",
 				active && "bg-container",
@@ -200,6 +201,9 @@ type MenuState =
 	| { kind: "course"; id: string; view: CourseMenuView }
 	| { kind: "folder"; name: string; archived: boolean };
 
+/** The last list read, so coming back to the page shows it at once, where it was. */
+let lastCourses: CourseSummary[] | null = null;
+
 export function CoursesSection({
 	onCourses,
 	query = "",
@@ -214,7 +218,7 @@ export function CoursesSection({
 }) {
 	const router = useRouter();
 	const pathname = usePathname();
-	const [courses, setCourses] = useState<CourseSummary[] | null>(null);
+	const [courses, setCourses] = useState(lastCourses);
 	const onCoursesRef = useRef(onCourses);
 	onCoursesRef.current = onCourses;
 	const [swipedId, setSwipedId] = useState<string | null>(null);
@@ -226,9 +230,10 @@ export function CoursesSection({
 	const menuOpenedAtRef = useRef(0);
 
 	// Collapse state: per device, read after mount so server render and first client render agree.
-	const [hasSavedClosedPref, setHasSavedClosedPref] = useState(true);
-	const [closedFolders, setClosedFolders] = useState<Set<string>>(() => new Set());
-	const [archivedOpen, setArchivedOpen] = useState(false);
+	// With the last list at hand (below) this is no first render, and the page must stand as it was at once.
+	const [hasSavedClosedPref, setHasSavedClosedPref] = useState(() => !lastCourses || readClosedFoldersState().saved);
+	const [closedFolders, setClosedFolders] = useState<Set<string>>(() => lastCourses ? readClosedFoldersState().set : new Set());
+	const [archivedOpen, setArchivedOpen] = useState(() => lastCourses !== null && readArchivedOpen());
 	useEffect(() => {
 		const state = readClosedFoldersState();
 		setHasSavedClosedPref(state.saved);
@@ -257,6 +262,7 @@ export function CoursesSection({
 		try {
 			const res = await fetch("/api/courses", { cache: "no-store" });
 			const d = (await res.json()) as { courses: CourseSummary[] };
+			lastCourses = d.courses;
 			setCourses(d.courses);
 			onCoursesRef.current?.(d.courses);
 		} catch {

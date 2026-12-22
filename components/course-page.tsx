@@ -343,7 +343,7 @@ function UpNext({
 
 	const remainingToday = primaryKind === "learn" && topLesson ? plan.lessons.filter((id) => id !== topLesson.id) : plan.lessons;
 	return (
-		<section className="rounded-[28px] bg-container-low p-5 sm:p-6" data-testid="course-next-up">
+		<section className="rounded-[28px] bg-container-low p-5 sm:p-6" data-opens="next-up" data-testid="course-next-up">
 			<p className="text-sm font-semibold text-muted-foreground">
 				{primaryKind === "learn" && data.order.mode === "path" && data.order.activeTrack ? <>Up next in <span data-testid="course-active-track">{data.order.activeTrack}</span></> : "Up next"}
 			</p>
@@ -1041,6 +1041,7 @@ function ActivityTab({
 							<Link
 								key={s.id}
 								href={`/chat/${s.id}`}
+								data-opens={`/chat/${s.id}`}
 								className="flex items-center justify-between gap-3 rounded-2xl bg-container-low px-4 py-3 transition-colors hover:bg-container"
 							>
 								<div className="flex min-w-0 items-center gap-2.5">
@@ -1073,6 +1074,7 @@ function ActivityTab({
 									<Link
 										key={s.id}
 										href={`/chat/${s.id}`}
+										data-opens={`/chat/${s.id}`}
 										className="flex items-center justify-between gap-3 rounded-xl bg-container-low px-3.5 py-2 text-muted-foreground transition-colors hover:bg-container hover:text-foreground"
 									>
 										<div className="flex min-w-0 items-center gap-2.5">
