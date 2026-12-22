@@ -53,6 +53,8 @@ import {
 	type PluginInfo,
 	type UserSettings,
 } from "@/src/core";
+import { Leave } from "@/components/motion/leave";
+import { comeIn, useOnChange } from "@/components/motion/slide";
 import { useAppearance } from "./appearance.tsx";
 import { SettingsSection } from "./controls.tsx";
 import { UpdateSettings } from "./update-settings.tsx";
@@ -268,6 +270,8 @@ export function SettingsDialogBody({
 	const [active, setActive] = useState<SectionId>(initialSection);
 	/** Below 1024px: the category list, or one category's page (the left nav and the tab strip are gone there). */
 	const [view, setView] = useState<"list" | "page">(initialPage ? "page" : "list");
+	const titleRef = useRef<HTMLHeadingElement>(null);
+	useOnChange(view, () => comeIn(titleRef.current));
 	// A deep-link fired while the dialog is ALREADY open (first exercised by
 	// the wave-6 embedding picker's "Add a provider key first…" link — the
 	// picker itself died with wave 7, the mechanism is general) changes
@@ -511,7 +515,7 @@ export function SettingsDialogBody({
 						</svg>
 					</button>
 				)}
-				<h2 className="font-title text-2xl tracking-tight">
+				<h2 ref={titleRef} className="font-title text-2xl tracking-tight">
 					{view === "page" ? (
 						<>
 							<span className="lg:hidden">{navSections.find((s) => s.id === selected)?.label}</span>
@@ -547,7 +551,7 @@ export function SettingsDialogBody({
 					</Hint>
 			</header>
 
-			<div className="flex min-h-0 flex-1 max-lg:flex-col">
+			<div className="flex min-h-0 flex-1 max-lg:relative max-lg:flex-col max-lg:overflow-hidden">
 				{/* Left nav — mono labels and theme-inherited decorative icons,
 					    active = bg-accent. */}
 				<nav
@@ -583,8 +587,8 @@ export function SettingsDialogBody({
 
 				{/* The phone's category list (Material 3 Expressive, owner 2026-10-29): every category is one large row with a
 				    one-line description; a tap opens that category's page, the back arrow returns. */}
-				{view === "list" && (
-					<nav aria-label="Settings categories" data-testid="settings-list" className="min-h-0 flex-1 overflow-y-auto p-3 lg:hidden">
+				<Leave>{view === "list" && (
+					<nav data-motion="under" aria-label="Settings categories" data-testid="settings-list" className="min-h-0 flex-1 overflow-y-auto p-3 lg:hidden">
 						{navGroups.map((group) => (
 						<section key={group.name} aria-label={group.name} className="mb-5">
 						<h3 className="px-2 pb-2 text-sm font-semibold text-muted-foreground">{group.name}</h3>
@@ -614,7 +618,7 @@ export function SettingsDialogBody({
 						</section>
 						))}
 					</nav>
-				)}
+				)}</Leave>
 
 				{/* Content column — one section at a time, this scrolls — and
 				    LOCKS while any MenuShell is open (owner ruling: no
@@ -624,7 +628,9 @@ export function SettingsDialogBody({
 				    nothing may shift when the lock engages. */}
 				<div
 					ref={contentRef}
-					className={`min-h-0 min-w-0 flex-1 overflow-y-auto${view === "list" ? " max-lg:hidden" : ""}`}
+					// on a phone it lies over the list, or waits beside the screen
+					className={`lh-settings-page min-h-0 min-w-0 flex-1 overflow-y-auto max-lg:absolute max-lg:inset-0 max-lg:bg-card ${view === "list" ? "max-lg:invisible max-lg:translate-x-full" : ""}`}
+					data-away={view === "list" ? "" : undefined}
 					data-testid="settings-content"
 				>
 					{error && !activePluginId && selected !== "plugins" && selected !== "core-plugins" && (

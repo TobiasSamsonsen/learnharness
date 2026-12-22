@@ -7,6 +7,7 @@ import { dayOfMonth, examDateLabel, formatScheduleDayHeading, WEEKDAY_SHORT, typ
 import { priorityShort } from "@/components/course-labels";
 import { DayGroup, DayRow, examDaysLine, plural } from "@/components/day-rows";
 import { RichLine } from "@/components/rich-text";
+import { useFadeThrough } from "@/components/motion/slide";
 import { cn } from "@/lib/utils";
 
 /**
@@ -144,16 +145,20 @@ export function WeekTab({ week, initialDate, ...actions }: DayActions & { week: 
 	// null follows today, also past midnight
 	const [picked, setPicked] = useState<string | null>(initialDate ?? null);
 	const day = week.days.find((d) => d.date === picked) ?? week.days.find((d) => d.date === week.todayDate) ?? week.days[0];
-	const rows = day ? dayRows(day, actions) : [];
+	const [shownDate, box] = useFadeThrough(day?.date);
+	const shown = week.days.find((d) => d.date === shownDate) ?? day;
+	const rows = shown ? dayRows(shown, actions) : [];
 	return (
 		<div className="space-y-8" data-testid="schedule-week">
 			<div role="group" aria-label="Days" className="grid grid-cols-7 gap-1 sm:gap-2" data-testid="week-strip">
 				{week.days.map((d) => <DayButton key={d.date} day={d} picked={d === day} todayDate={week.todayDate} onPick={() => setPicked(d.date)} />)}
 			</div>
-			{day && (
-				<DayGroup title={formatScheduleDayHeading(day.date, day.relation, week.todayDate)} note={dayLine(day)} testid="week-day-detail">
-					{rows.length > 0 ? rows : <p className="bg-container-low px-5 py-6 text-base text-muted-foreground" data-testid="week-day-empty">{EMPTY[day.relation]}</p>}
-				</DayGroup>
+			{shown && (
+				<div ref={box}>
+					<DayGroup title={formatScheduleDayHeading(shown.date, shown.relation, week.todayDate)} note={dayLine(shown)} testid="week-day-detail">
+						{rows.length > 0 ? rows : <p className="bg-container-low px-5 py-6 text-base text-muted-foreground" data-testid="week-day-empty">{EMPTY[shown.relation]}</p>}
+					</DayGroup>
+				</div>
 			)}
 			{week.courses.length > 0 && (
 				<section data-testid="week-courses">

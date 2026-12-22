@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { Leave } from "../components/motion/leave.tsx";
 import { arrivePage, goBack, grow, leavePage, notePress, turnOf } from "../components/motion/page-turn.ts";
-import { useSlidingMark } from "../components/motion/slide.ts";
+import { useFadeThrough, useSlidingMark } from "../components/motion/slide.ts";
 import { growOrigin } from "../components/ui/grow-origin.ts";
 
 // docs/motion-plan.md: what comes in also goes out, and what is leaving is out of the way at once.
@@ -186,6 +186,39 @@ describe("from page to page", () => {
 	});
 });
 
+describe("tabs fade through", () => {
+	function Tabs({ on }: { on: string }) {
+		const [shown, box] = useFadeThrough(on);
+		return <div ref={box}>{shown}</div>;
+	}
+	const proto = dom.window.HTMLElement.prototype as unknown as Record<string, unknown>;
+	it("show the new choice at once where nothing can move", async () => {
+		await act(async () => root.render(<Tabs on="a" />));
+		await act(async () => root.render(<Tabs on="b" />));
+		assert.equal(host.textContent, "b");
+	});
+	it("keep the old one while it fades, and end on the last one pressed", async () => {
+		let cancelled = 0;
+		proto.animate = () => ({ cancel: () => { cancelled++; } });
+		const g = globalThis as { getComputedStyle?: unknown };
+		const styleBefore = g.getComputedStyle;
+		g.getComputedStyle = () => ({ opacity: "1" });
+		try {
+			await act(async () => root.render(<Tabs on="a" />));
+			await act(async () => root.render(<Tabs on="b" />));
+			assert.equal(host.textContent, "a");
+			await act(async () => root.render(<Tabs on="c" />));
+			assert.equal(host.textContent, "a");
+			await act(async () => { await new Promise((r) => setTimeout(r, 130)); });
+			assert.equal(host.textContent, "c");
+			assert.equal(cancelled, 2);
+		} finally {
+			delete proto.animate;
+			g.getComputedStyle = styleBefore;
+		}
+	});
+});
+
 describe("the shape behind the chosen one", () => {
 	it("moves there from the one chosen before, and stays still otherwise", async () => {
 		const moves: Array<Record<string, string>[]> = [];
@@ -198,7 +231,7 @@ describe("the shape behind the chosen one", () => {
 		};
 		function Tabs({ on }: { on: string }) {
 			const ref = useSlidingMark<HTMLDivElement>(on);
-			return <div ref={ref}>{["a", "b"].map((v, i) => <button key={v} data-left={i * 100}>{on === v && <span data-mark="" />}</button>)}</div>;
+			return <div ref={ref}>{["a", "b"].map((v, i) => <button key={v} data-left={i * 100}>{on === v && <span data-mark="" data-left={i * 100} />}</button>)}</div>;
 		}
 		try {
 			await act(async () => root.render(<Tabs on="a" />));

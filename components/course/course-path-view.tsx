@@ -3,6 +3,7 @@
 import { BookOpenIcon, CheckIcon, ChevronDownIcon, Loader2Icon, PinIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { RichText } from "@/components/rich-text";
+import { Leave } from "@/components/motion/leave";
 import { cn } from "@/lib/utils";
 import { courseUnits, type CourseView, type PathState, type PathUnit } from "@/src/core";
 
@@ -55,7 +56,7 @@ function Unit({ unit, index, onSelect }: { unit: PathUnit; index: number; onSele
 					</button>
 				</h2>
 			)}
-			{open && (
+			<Leave>{open && <div data-motion="fold">
 				<ol className="relative mx-auto max-w-[460px] py-2.5">
 					<svg aria-hidden className="pointer-events-none absolute top-2.5 left-0" width={offsetOf(2) + CENTER * 2} height={total * ROW} fill="none" strokeWidth={8} strokeLinecap="round">
 						{unit.skills.slice(1).map((s, i) => (
@@ -89,7 +90,7 @@ function Unit({ unit, index, onSelect }: { unit: PathUnit; index: number; onSele
 						);
 					})}
 				</ol>
-			)}
+			</div>}</Leave>
 		</section>
 	);
 }

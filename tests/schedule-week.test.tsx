@@ -398,7 +398,7 @@ describe("SchedulePage UI rendering", () => {
 
 		const today = week();
 		assert.match(today, /data-testid="schedule-tab-today"[^>]*>Today<span[^>]*>2</, "a course's reviews count as one thing to do");
-		assert.match(today, /data-testid="schedule-tab-week"[^>]*>This week<span[^>]*>4</, "counted the same way over the week");
+		assert.match(today, /data-testid="schedule-tab-week"[^>]*>(?:<span data-mark[^>]*><\/span>)?This week<span[^>]*>4</, "counted the same way over the week");
 		assert.match(today, /aria-pressed="true"[^>]*data-testid="week-day-2026-12-22"/, "opens on today");
 		assert.match(today, /data-testid="week-day-review"[\s\S]*Review 3 skills/);
 		assert.match(today, /data-testid="week-day-learn"[\s\S]*Chain rule/);

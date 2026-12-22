@@ -51,6 +51,8 @@ import { Segmented } from "@/components/ui/segmented";
 import { SidebarToggle } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { useServerEvent, useServerResync } from "@/components/server-events";
+import { Leave } from "@/components/motion/leave";
+import { useFadeThrough, useSlidingMark } from "@/components/motion/slide";
 import { cn } from "@/lib/utils";
 import { HEAD_COUNT, SECTION_HEAD } from "@/components/section-heads";
 import { FitTitleInput } from "@/components/fit-title-input";
@@ -1068,7 +1070,7 @@ function ActivityTab({
 							{finishedOpen ? <ChevronDownIcon className="size-3.5 shrink-0" /> : <ChevronRightIcon className="size-3.5 shrink-0" />}
 							<span>Finished · {finishedSessions.length}</span>
 						</button>
-						{finishedOpen && (
+						<Leave>{finishedOpen && <div data-motion="fold">
 							<div data-testid="course-sessions-finished" className="mt-2 space-y-1.5">
 								{finishedSessions.map((s) => (
 									<Link
@@ -1087,7 +1089,7 @@ function ActivityTab({
 									</Link>
 								))}
 							</div>
-						)}
+						</div>}</Leave>
 					</div>
 				)}
 			</section>
@@ -1184,6 +1186,10 @@ export function CourseBody({
 		void patchPath({ pinned: pinned.includes(skillId) ? pinned.filter((id) => id !== skillId) : [...pinned, skillId] });
 	};
 
+	const [shownTab, tabBox] = useFadeThrough(tab);
+	const [shownView, viewBox] = useFadeThrough(view);
+	const tabList = useSlidingMark<HTMLDivElement>(tab);
+
 	const skillsById = useMemo(() => new Map(data.skills.map((s) => [s.id, s])), [data.skills]);
 	const learnedSet = useMemo(() => new Set(data.skills.filter((s) => s.learned).map((s) => s.id)), [data.skills]);
 	const hasSkills = data.skills.length > 0;
@@ -1240,7 +1246,7 @@ export function CourseBody({
 					aria-label="Course sections"
 					className="lh-no-scrollbar -mx-4 min-w-0 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:mx-0 sm:px-0 sm:[mask-image:none]"
 				>
-					<div role="tablist" className="flex min-w-max items-center gap-1 pr-6 sm:pr-0">
+					<div ref={tabList} role="tablist" className="flex min-w-max items-center gap-1 pr-6 sm:pr-0">
 						{tabs.map((t) => {
 							const active = tab === t.id;
 							return (
@@ -1266,7 +1272,7 @@ export function CourseBody({
 											{t.badge}
 										</span>
 									)}
-									{active && <span aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />}
+									{active && <span data-mark="" aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />}
 								</button>
 							);
 						})}
@@ -1283,9 +1289,10 @@ export function CourseBody({
 				)}
 			</div>
 
-			{tab === "path" && (
-				<div className="space-y-4" data-testid="course-path-tab">
-					{view === "path" ? (
+			<div ref={tabBox} className="space-y-5">
+			{shownTab === "path" && (
+				<div ref={viewBox} className="space-y-4" data-testid="course-path-tab">
+					{shownView === "path" ? (
 						<CoursePathView
 							data={data}
 							now={now}
@@ -1306,7 +1313,7 @@ export function CourseBody({
 							data={data}
 							now={now}
 							busy={busy}
-							viewMode={view}
+							viewMode={shownView}
 							selection={selection}
 							onSelectionChange={setSelection}
 							onStart={onStart}
@@ -1317,7 +1324,7 @@ export function CourseBody({
 				</div>
 			)}
 
-			{tab === "progress" && (
+			{shownTab === "progress" && (
 				<ProgressTab data={data} now={now} busy={busy} onJumpToSkills={jumpToSkills} onChanged={() => onChanged?.()} onPracticeSet={(ids) => onPracticeSet?.(ids)} />
 			)}
 
@@ -1356,7 +1363,7 @@ export function CourseBody({
 				}}
 			/>
 
-			{tab === "materials" && (
+			{shownTab === "materials" && (
 				<div className="space-y-6" data-testid="course-materials-tab">
 					<LectureNotesRow courseId={data.course.id} layout="grid" createSignal={createNoteSignal} />
 
@@ -1379,6 +1386,7 @@ export function CourseBody({
 					</section>
 				</div>
 			)}
+			</div>
 
 		</div>
 	);

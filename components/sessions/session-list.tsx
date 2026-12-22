@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpenIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, DumbbellIcon, RotateCcwIcon, SearchIcon, XIcon } from "lucide-react";
@@ -18,6 +18,7 @@ import { sidebarNameFont } from "@/components/sidebar-folders";
 import { SwipeRow } from "@/components/swipe-row";
 import { Input } from "@/components/ui/input";
 import { filterChip } from "@/components/ui/styles";
+import { Leave } from "@/components/motion/leave";
 import { cn } from "@/lib/utils";
 import { courseMatches, fuzzyScore, type ChatDeleteMode, type ChatListItem } from "@/src/core";
 
@@ -530,6 +531,46 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 		// freshness (S6) — no interval, nothing standing.
 	}, [active, pathname, refresh]);
 
+	const unfinishedCount = shown?.filter((c) => !c.finished).length ?? 0;
+	const rows = (shown ?? []).map((c, i) => {
+		return renamingId === c.id ? (
+			<RenameRow
+				key={c.id}
+				chat={c}
+				compact={compactSessionList}
+				onCommit={(next) => void commitRename(c.id, next)}
+				onCancel={() => setRenamingId(null)}
+			/>
+		) : (
+			<SwipeRow
+				key={c.id}
+				id={c.id}
+				openId={swipedId}
+				onOpenChange={setSwipedId}
+				actions={[
+					{ key: "rename", label: "Rename", onPress: () => setRenamingId(c.id) },
+					{ key: "delete", label: "Delete", tone: "danger", onPress: () => setDeleting(c) },
+				]}
+			>
+				<SessionRow
+					compact={compactSessionList}
+					page={page}
+					chat={c}
+					active={pathname === `/chat/${c.id}`}
+					kbdSelected={i === kbdIndex}
+					onOpen={() => {
+						if (performance.now() - ctxOpenedAtRef.current < CTX_RELEASE_GUARD_MS) return;
+						setKbdIndex(null);
+						router.push(`/chat/${c.id}`);
+						onPicked?.();
+					}}
+					onContextMenu={(e) => openContext(e, c)}
+					courseTitle={c.course ? courses.find((k) => k.id === c.course!.courseId)?.title : undefined}
+				/>
+			</SwipeRow>
+		);
+	});
+
 	/** Courses that match the search, above the sessions: the old sidebar searched both. */
 	const courseHits = query.trim() === "" ? [] : courses.filter((c) => courseMatches(c, query)).slice(0, 4);
 
@@ -628,53 +669,9 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 								{query.trim() ? "No sessions match." : "No sessions yet. Ask something on Schedule to start one."}
 							</div>
 						)}
-						{shown.map((c, i) => {
-							const row = renamingId === c.id ? (
-								<RenameRow
-									key={c.id}
-									chat={c}
-									compact={compactSessionList}
-									onCommit={(next) => void commitRename(c.id, next)}
-									onCancel={() => setRenamingId(null)}
-								/>
-							) : (
-								<SwipeRow
-									key={c.id}
-									id={c.id}
-									openId={swipedId}
-									onOpenChange={setSwipedId}
-									actions={[
-										{ key: "rename", label: "Rename", onPress: () => setRenamingId(c.id) },
-										{ key: "delete", label: "Delete", tone: "danger", onPress: () => setDeleting(c) },
-									]}
-								>
-									<SessionRow
-										compact={compactSessionList}
-										page={page}
-										chat={c}
-										active={pathname === `/chat/${c.id}`}
-										kbdSelected={i === kbdIndex}
-										onOpen={() => {
-											if (performance.now() - ctxOpenedAtRef.current < CTX_RELEASE_GUARD_MS) return;
-											setKbdIndex(null);
-											router.push(`/chat/${c.id}`);
-											onPicked?.();
-										}}
-										onContextMenu={(e) => openContext(e, c)}
-										courseTitle={c.course ? courses.find((k) => k.id === c.course!.courseId)?.title : undefined}
-									/>
-								</SwipeRow>
-							);
-							return c.finished && i === shown.findIndex((x) => x.finished) ? (
-								<Fragment key={c.id}>
-									{finishedHeader}
-									{row}
-								</Fragment>
-							) : (
-								row
-							);
-						})}
-						{finishedCount > 0 && !shown.some((c) => c.finished) && finishedHeader}
+						{rows.slice(0, unfinishedCount)}
+						{finishedCount > 0 && finishedHeader}
+						<Leave>{rows.length > unfinishedCount && <div data-motion={query.trim() ? undefined : "fold"}>{rows.slice(unfinishedCount)}</div>}</Leave>
 					</>
 				)}
 			</div>

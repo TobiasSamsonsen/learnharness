@@ -818,11 +818,15 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 }
 [data-motion="left"] { --lh-from: translateX(-100%); }
 [data-motion="right"] { --lh-from: translateX(100%); }
+/* pushed a little aside by the page that slides in over it */
+[data-motion="under"] { --lh-from: translateX(-25%); }
 [data-motion="up"] { --lh-from: translateY(100%); }
 [data-motion="rise"] { --lh-from: translateY(1.5rem); --lh-from-opacity: 0; --lh-in: var(--lh-enter-small-ms); }
 [data-motion="grow"] { --lh-from: scale(0.88); --lh-from-opacity: 0; --lh-in: var(--lh-enter-small-ms); --lh-out: var(--lh-exit-small-ms); }
 [data-motion="fade"] { --lh-from-opacity: 0; }
 [data-motion="fade"][data-lh-scrim] { animation: none; }
+.lh-settings-page { transition: translate var(--lh-enter-ms) var(--lh-enter), visibility var(--lh-enter-ms); }
+.lh-settings-page[data-away] { transition: translate var(--lh-exit-ms) var(--lh-exit), visibility var(--lh-exit-ms); }
 [data-motion][data-leaving] {
 	transform: var(--lh-from);
 	opacity: var(--lh-from-opacity);
@@ -836,8 +840,36 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 	transition: clip-path var(--lh-in) var(--lh-enter);
 }
 [data-motion="unroll"][data-leaving] { clip-path: var(--lh-shut); transition: clip-path var(--lh-out) var(--lh-exit); }
+/* Unfolds in height and folds together again. The element is only the window: padding and margins belong to what is in it. */
+[data-motion="fold"] {
+	--lh-in: var(--lh-enter-small-ms);
+	--lh-from-opacity: 0;
+	display: flow-root;
+	overflow-y: clip;
+	interpolate-size: allow-keywords;
+	transition: height var(--lh-in) var(--lh-enter), opacity calc(var(--lh-in) / 2) linear;
+}
+[data-motion="fold"][data-leaving] { height: 0; transition: height var(--lh-out) var(--lh-exit), opacity var(--lh-out) var(--lh-exit); }
+details { interpolate-size: allow-keywords; }
+details::details-content {
+	block-size: 0;
+	opacity: 0;
+	overflow-y: clip;
+	transition: block-size var(--lh-exit-ms) var(--lh-exit), opacity var(--lh-exit-ms) var(--lh-exit), content-visibility var(--lh-exit-ms) allow-discrete;
+}
+details[open]::details-content {
+	block-size: auto;
+	opacity: 1;
+	transition: block-size var(--lh-enter-small-ms) var(--lh-enter), opacity calc(var(--lh-enter-small-ms) / 2) linear, content-visibility var(--lh-enter-small-ms) allow-discrete;
+}
+@keyframes lh-fold-in { from { height: 0; margin-top: 0; opacity: 0; } to { height: var(--radix-collapsible-content-height); } }
+@keyframes lh-fold-out { from { height: var(--radix-collapsible-content-height); } to { height: 0; margin-top: 0; opacity: 0; } }
+[data-slot="collapsible-content"] { overflow-y: clip; }
+[data-slot="collapsible-content"][data-state="open"] { animation: lh-fold-in var(--lh-enter-small-ms) var(--lh-enter); }
+[data-slot="collapsible-content"][data-state="closed"] { animation: lh-fold-out var(--lh-exit-ms) var(--lh-exit) forwards; }
 [data-motion][data-still] { transition: none; }
 @starting-style {
+	[data-motion="fold"] { height: 0; }
 	[data-motion] { transform: var(--lh-from); opacity: var(--lh-from-opacity); }
 	[data-motion="unroll"] { clip-path: var(--lh-shut); }
 }

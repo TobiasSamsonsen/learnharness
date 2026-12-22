@@ -74,12 +74,12 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, hint
 				)}
 			</header>
 			<div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
-				{open && (
-					<section data-testid="phone-problem" className="lh-prose lh-card-enter mb-3 rounded-[24px] bg-container-low px-5 py-4">
+				<Leave>{open && <div data-motion="fold">
+					<section data-testid="phone-problem" className="lh-prose mb-3 rounded-[24px] bg-container-low px-5 py-4">
 						<FigureFirst text={text} which="first" />
 						{parts && <div className="mt-3">{parts}</div>}
 					</section>
-				)}
+				</div>}</Leave>
 				{children}
 				{hint?.lines.map((h, i) => (
 					<div key={i} data-testid="phone-hint" className="mt-3 rounded-2xl bg-review-container px-4 py-3 text-base text-on-review-container">

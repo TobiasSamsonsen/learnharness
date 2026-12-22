@@ -5,6 +5,7 @@ import { ToolContentResponse } from "@/components/ai-elements/message";
 import { useDisclosure } from "@/components/disclosure-store";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { TranscriptChevron, transcriptDisclosureTriggerClass } from "@/components/transcript-entry";
+import { Leave } from "@/components/motion/leave";
 import { cn } from "@/lib/utils";
 
 export const QUESTION_TRANSCRIPT_CARD = "rounded-xl border bg-card text-card-foreground";
@@ -44,13 +45,13 @@ export function QuestionWhy({ explanation }: { explanation: string }) {
 				{open ? "Hide why" : "Why"}
 				<TranscriptChevron />
 			</button>
-			{open && (
+			<Leave>{open && <div data-motion="fold">
 				<div className="mt-1.5 rounded-lg bg-muted py-2 text-sm text-foreground/50">
 					<span className="font-medium text-muted-foreground">Why: </span>
 					{/* Keep the first paragraph next to its label; later paragraphs remain separate. */}
 					<ToolContentResponse className="inline [&>p:first-child]:inline [&>p:first-child]:m-0">{explanation}</ToolContentResponse>
 				</div>
-			)}
+			</div>}</Leave>
 		</div>
 	);
 }

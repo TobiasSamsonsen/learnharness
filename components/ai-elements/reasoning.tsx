@@ -215,8 +215,7 @@ export const ReasoningContent = memo(
   ({ className, children, ...props }: ReasoningContentProps) => (
     <CollapsibleContent
       className={cn(
-        "mt-4 text-sm [&>*+*]:mt-3",
-        "data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 text-(--lh-transcript-quiet) outline-none data-[state=closed]:animate-out data-[state=open]:animate-in",
+        "mt-4 text-sm text-(--lh-transcript-quiet) outline-none [&>*+*]:mt-3",
         className
       )}
       {...props}

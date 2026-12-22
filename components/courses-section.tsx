@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { CourseSummary } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
+import { Leave } from "@/components/motion/leave";
 import { cn } from "@/lib/utils";
 import { CourseRenameRow, DeleteCourseDialog } from "@/components/course-row-actions";
 import { CourseMenu, FolderMenu, FolderRenameRow, type CourseMenuView } from "@/components/course-folder-menus";
@@ -557,7 +558,7 @@ export function CoursesSection({
 						</button>
 					</div>
 				)}
-				{open && <div className="pt-1 pl-4">{f.courses.map((c) => renderCourse(c, isArchived))}</div>}
+				<Leave>{open && <div data-motion={searching ? undefined : "fold"}><div className="pt-1 pl-4">{f.courses.map((c) => renderCourse(c, isArchived))}</div></div>}</Leave>
 			</div>
 		);
 	};
@@ -644,12 +645,14 @@ export function CoursesSection({
 								<ChevronRightIcon className="ml-auto size-3.5 shrink-0" />
 							)}
 						</button>
-						{archivedExpanded && (
-							<div className="pt-0.5">
-								{archivedGroups.unfiled.map((c) => renderCourse(c, true))}
-								{archivedGroups.folders.map((f) => renderFolder(f, true))}
+						<Leave>{archivedExpanded && (
+							<div data-motion={searching ? undefined : "fold"}>
+								<div className="pt-0.5">
+									{archivedGroups.unfiled.map((c) => renderCourse(c, true))}
+									{archivedGroups.folders.map((f) => renderFolder(f, true))}
+								</div>
 							</div>
-						)}
+						)}</Leave>
 					</div>
 				)}
 			</div>

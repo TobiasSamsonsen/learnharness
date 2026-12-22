@@ -12,6 +12,7 @@ import { TODAY_CTA, TodayTab } from "@/components/today-tab";
 import { todayDoneCount, todayItemCount, useStartLearn, useStartReview, useTodayOverview } from "@/components/today-section";
 import { Segmented } from "@/components/ui/segmented";
 import { WeekTab, weekTotals } from "@/components/week-tab";
+import { useFadeThrough } from "@/components/motion/slide";
 import { cn } from "@/lib/utils";
 
 /**
@@ -58,6 +59,7 @@ export function SchedulePage({ initial, view = "today", onView = () => {}, initi
 	const { week } = overview;
 	const totals = weekTotals(week);
 	const noCourses = overview.totalActive === 0;
+	const [shown, box] = useFadeThrough(view);
 
 	return (
 		<div className="mx-auto max-w-[720px] space-y-8 px-4 pt-[calc(1.25rem+var(--lh-safe-top))] pb-[calc(2.5rem+var(--lh-safe-bottom))] [--lh-prose-size:1em] min-[700px]:px-8 min-[700px]:pt-9" data-testid="schedule-page">
@@ -75,20 +77,22 @@ export function SchedulePage({ initial, view = "today", onView = () => {}, initi
 						]}
 					/>
 				</div>
-				{view === "today" ? (
-					<p className="mt-2 text-base text-muted-foreground" suppressHydrationWarning>
+			</header>
+
+			<div ref={box} className="-mt-6 space-y-8">
+				{shown === "today" ? (
+					<p className="text-base text-muted-foreground" suppressHydrationWarning>
 						{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
 						{done > 0 && `, ${done} done`}
 					</p>
 				) : week && (
-					<p className="mt-2 text-base text-muted-foreground" data-testid="week-summary">
+					<p className="text-base text-muted-foreground" data-testid="week-summary">
 						{formatWeekRange(week.startDate, week.endDate)}
 						{!noCourses && <span className="block">{weekLine(totals)}</span>}
 					</p>
 				)}
-			</header>
 
-			{noCourses && !(view === "today" && overview.continue) && (
+			{noCourses && !(shown === "today" && overview.continue) && (
 				<section data-testid="today-first-course" className="grid justify-items-start gap-5 rounded-xxl bg-primary-container p-6 text-on-primary-container sm:p-7">
 					<div>
 						<h2 className="font-title text-[28px] leading-tight font-bold sm:text-3xl">Make your first course</h2>
@@ -99,8 +103,9 @@ export function SchedulePage({ initial, view = "today", onView = () => {}, initi
 			)}
 
 			{/* only hidden, so a question half typed in the ask box survives a look at the week */}
-			<div hidden={view !== "today"}><TodayTab overview={overview} {...actions} initialConfigured={initialConfigured} ask={ask} /></div>
-			{view === "week" && week && !noCourses && <WeekTab week={week} {...actions} initialDate={initialDate} />}
+			<div hidden={shown !== "today"}><TodayTab overview={overview} {...actions} initialConfigured={initialConfigured} ask={ask} /></div>
+			{shown === "week" && week && !noCourses && <WeekTab week={week} {...actions} initialDate={initialDate} />}
+			</div>
 		</div>
 	);
 }

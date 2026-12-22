@@ -3,6 +3,7 @@
 import { TranscriptChevron, transcriptDisclosureTriggerClass } from "@/components/transcript-entry";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { useDisclosure } from "@/components/disclosure-store";
+import { Leave } from "@/components/motion/leave";
 import { cn } from "@/lib/utils";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type { ComponentProps } from "react";
@@ -95,9 +96,9 @@ export function ThinkingBlock({
 				{label}
 				<TranscriptChevron />
 			</button>
-			{open && (
-				<div>{text && <span className="lh-prose lh-learner-band-text mt-1 block whitespace-pre-wrap text-foreground/80"><PathText text={text} /></span>}<SubmittedImages images={images} /></div>
-			)}
+			<Leave>{open && (
+				<div data-motion="fold">{text && <span className="lh-prose lh-learner-band-text mt-1 block whitespace-pre-wrap text-foreground/80"><PathText text={text} /></span>}<SubmittedImages images={images} /></div>
+			)}</Leave>
 		</LearnerRail>
 	);
 }
