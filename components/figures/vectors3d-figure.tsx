@@ -64,7 +64,8 @@ export function drawScene(scene: Scene3d, camera: Camera3d, measured: (text: str
 		const reach = 7 + Math.max(label.w, label.h) / 2;
 		const x = Math.min(W - label.w - 2, Math.max(2, q.x + ((q.x - o.x) / length) * reach - label.w / 2));
 		const y = Math.min(H - label.h - 2, Math.max(2, q.y + (length > 1 ? (q.y - o.y) / length : -1) * reach - label.h / 2));
-		top.push(`<g style="color:${colour}">${labelSvg(label, x, y, FONT)}</g>`);
+		// the line's colour, pulled towards the ink: a pale one would not read as text on a light theme
+		top.push(`<g style="color:${colour === "inherit" ? colour : `color-mix(in oklab, ${colour} 60%, currentColor)`}">${labelSvg(label, x, y, FONT)}</g>`);
 	};
 
 	// the ground, so a turn can be read
