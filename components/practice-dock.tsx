@@ -23,7 +23,8 @@ import { captureWith, restoreSubmittedText, type CarriedSketch, type PrepareThin
 import { adoptRemoteDraft, pagePayload, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { localClientId } from "@/components/sketch/ink-drafts";
 import { useOptionalServerEvent } from "@/components/server-events";
-import { consumeSketchOpen, isCompanionTablet, sendCompanionFocus, subscribeSketchOpen, useCompanionStatus } from "@/components/companion-client";
+import { consumeSketchOpen, isCompanionTablet, sendCompanionFocus, subscribeSketchOpen } from "@/components/companion-client";
+import { useCompanion } from "@/components/companion-provider";
 import { useKeptPage } from "@/components/sketch/kept-page";
 import { hintLabel, useHints } from "@/components/use-hints";
 import { SketchView } from "@/components/sketch/sketch-view";
@@ -183,7 +184,7 @@ export function PracticeDock({
 	// text submit attaches them (the chip) unless the learner removed it.
 	const { kept, status: keptStatus } = useKeptPage(chatId ?? "", problemCallId, keptSketch);
 	const ink = useInk(problemCallId);
-	const { status: companionStatus } = useCompanionStatus();
+	const { hasTablet } = useCompanion();
 	useOptionalServerEvent("ink-draft-changed", (e) => {
 		if (e.key === problemCallId && e.clientId !== localClientId()) void adoptRemoteDraft(problemCallId, e.deleted, e.sent);
 	});
@@ -625,7 +626,7 @@ export function PracticeDock({
 								<span className="hidden @xl/dock:inline">Open the page</span>
 							</Button>
 						)}
-						{!customInput && sketchAvailable && !isCompanionTablet() && (companionStatus?.connectedCount ?? 0) > 0 && (
+						{!customInput && sketchAvailable && hasTablet && (
 							<Button
 								type="button"
 								variant="secondary"

@@ -4,8 +4,8 @@ import { replacePreviewLines, syncNotes, syncStatusLine, type ReplacePreview, ty
 import { notifySettingsSaved } from "@/components/settings-signal";
 import { Button } from "@/components/ui/button";
 import { SettingsRow, Toggle } from "./controls";
-import { CompanionDialog } from "@/components/companion-dialog";
-import { useCompanionStatus } from "@/components/companion-client";
+import { hasAndroidCompanionBridge } from "@/components/companion-client";
+import { useCompanion } from "@/components/companion-provider";
 import { loadSyncState, previewReplace, removeSyncToken, replaceFromRepo, runSyncRound, saveSyncRepo, saveSyncSources, saveSyncToken } from "./sync-client.ts";
 
 /**
@@ -32,8 +32,10 @@ export function SyncSection() {
 	/** The confirmation for "replace this device with the repo": null when closed. */
 	const [confirm, setConfirm] = useState<ReplacePreview | null>(null);
 	const [replacing, setReplacing] = useState(false);
-	const [companionOpen, setCompanionOpen] = useState(false);
-	const { status: companionStatus } = useCompanionStatus();
+	const companion = useCompanion();
+	/** The Android app connects to a computer; everything else lets a tablet in. */
+	const [inApp, setInApp] = useState(false);
+	useEffect(() => setInApp(hasAndroidCompanionBridge()), []);
 	const loaded = useRef(false);
 
 	const load = useCallback(async () => {
@@ -275,21 +277,19 @@ export function SyncSection() {
 				appearance) and original source files stay here. Chats are stored readable in the repo.
 			</p>
 			<div className="border-t border-border/50 pt-3">
-				<SettingsRow
-					label="PC ↔ Tablet live sync"
-					hint={
-						companionStatus?.active
-							? companionStatus.connectedCount > 0
-								? `${companionStatus.connectedCount} tablet connected over local Wi-Fi.`
-								: "Pairing active — scan the QR code or enter the PIN on your tablet."
-							: "Type on your laptop and draw on your tablet on the same live question."
-					}
-				>
-					<Button type="button" variant="outline" size="sm" onClick={() => setCompanionOpen(true)}>
-						{companionStatus?.active ? "Manage…" : "Connect tablet…"}
-					</Button>
-				</SettingsRow>
-				<CompanionDialog open={companionOpen} onClose={() => setCompanionOpen(false)} />
+				{companion.tablet ? (
+					<SettingsRow label="Connected to your computer" hint={companion.status?.hostName ?? "These are the computer's settings."} testid="companion-row">
+						<Button type="button" variant="secondary" size="sm" onClick={companion.disconnect}>Disconnect</Button>
+					</SettingsRow>
+				) : (
+					<SettingsRow
+						label={inApp ? "Connect to your computer" : "Connect a tablet"}
+						hint={companion.hasTablet ? "A tablet is connected." : companion.status?.active ? "Pairing is on. Scan the code with the tablet, or type the PIN there." : "Type on the computer and draw on the tablet, on the same problem."}
+						testid="companion-row"
+					>
+						<Button type="button" variant="secondary" size="sm" data-testid="companion-open" onClick={companion.openPairing}>{companion.status?.active ? "Manage" : "Connect"}</Button>
+					</SettingsRow>
+				)}
 			</div>
 		</div>
 	);

@@ -37,6 +37,20 @@ class CompanionWireTest {
 	}
 
 	@Test
+	fun saysWhyPairingFailed() {
+		assertEquals("That PIN is wrong.", CompanionWire.refused(403, """{"error":"That PIN is wrong."}"""))
+		assertEquals("The computer did not let this tablet in (502).", CompanionWire.refused(502, "<html>"))
+		assertTrue(CompanionWire.unreachable("192.168.1.42").contains("192.168.1.42"))
+	}
+
+	@Test
+	fun asksForTheLocalNetworkOnlyWhereAndroidGuardsIt() {
+		assertTrue(CompanionWire.needsPermission(37, "192.168.1.42"))
+		assertFalse(CompanionWire.needsPermission(36, "192.168.1.42"))
+		assertFalse(CompanionWire.needsPermission(37, "127.0.0.1"))
+	}
+
+	@Test
 	fun formatsStatusAndErrorLines() {
 		assertEquals("companion status local - 43123", CompanionWire.statusLine(false, null))
 		assertEquals("companion status connected 192.168.1.42 43123", CompanionWire.statusLine(true, "192.168.1.42", 43123))

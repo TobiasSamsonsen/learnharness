@@ -25,7 +25,8 @@ import { SketchView } from "@/components/sketch/sketch-view";
 import { adoptRemoteDraft, hasNewInk, pagePayload, readInk, readKept, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { localClientId } from "@/components/sketch/ink-drafts";
 import { useOptionalServerEvent } from "@/components/server-events";
-import { consumeSketchOpen, isCompanionTablet, sendCompanionFocus, subscribeSketchOpen, useCompanionStatus } from "@/components/companion-client";
+import { consumeSketchOpen, isCompanionTablet, sendCompanionFocus, subscribeSketchOpen } from "@/components/companion-client";
+import { useCompanion } from "@/components/companion-provider";
 import { nativeInkBridge, nativeInkEnabled } from "@/components/sketch/use-native-ink";
 import { PageAttachments } from "@/components/workspace/page-attachments";
 import { useDeviceLayout } from "@/components/workspace/use-device-layout";
@@ -602,7 +603,7 @@ function QuestionDockForm({
 	 * no work). Ink waiting on this question's page now rides whatever the dock sends, shown as a chip the learner can
 	 * remove. */
 	const inkState = useInk(toolCallId);
-	const { status: companionStatus } = useCompanionStatus();
+	const { hasTablet } = useCompanion();
 	useOptionalServerEvent("ink-draft-changed", (e) => {
 		if (e.key === toolCallId && e.clientId !== localClientId()) void adoptRemoteDraft(toolCallId, e.deleted, e.sent);
 	});
@@ -1562,7 +1563,7 @@ function QuestionDockForm({
 								<span className="hidden @xl/dock:inline">Open in sketch</span>
 							</Button>
 						)}
-						{sketchAvailable && !isCompanionTablet() && (companionStatus?.connectedCount ?? 0) > 0 && (
+						{sketchAvailable && hasTablet && (
 							<Button
 								type="button"
 								variant="secondary"

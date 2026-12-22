@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import {
 	companionConnectPinLine,
 	companionDisconnectLine,
@@ -8,10 +7,7 @@ import {
 	isCompanionRoleCookie,
 	parseCompanionAndroidLine,
 	type CompanionAndroidState,
-	type CompanionStatus,
 } from "@/src/core";
-import { useOptionalServerEvent, useOptionalServerResync } from "@/components/server-events";
-import { setCompanionFastDrafts } from "@/components/sketch/ink-drafts";
 
 interface AndroidBridge {
 	postMessage: (line: string) => void;
@@ -58,51 +54,6 @@ export function subscribeSketchOpen(fn: (key: string) => void): () => void {
 	};
 }
 
-// ─── Companion status hook & API helpers ────────────────────────────────────
-
-export function useCompanionStatus(initial: CompanionStatus | null = null) {
-	const [status, setStatus] = useState<CompanionStatus | null>(initial);
-	const [busy, setBusy] = useState(false);
-
-	const refresh = useCallback(async () => {
-		try {
-			const res = await fetch("/api/companion", { cache: "no-store" });
-			if (!res.ok) return;
-			const next = (await res.json()) as CompanionStatus;
-			setStatus(next);
-		} catch {
-			// ignore transient offline state
-		}
-	}, []);
-
-	useEffect(() => {
-		void refresh();
-	}, [refresh]);
-
-	useOptionalServerEvent("companion-changed", () => void refresh());
-	useOptionalServerResync(() => void refresh());
-
-	useEffect(() => {
-		setCompanionFastDrafts(Boolean(status?.active && (status.connectedCount > 0 || isCompanionTablet())));
-	}, [status?.active, status?.connectedCount]);
-
-	const act = useCallback(async (action: "start" | "stop" | "rotate") => {
-		setBusy(true);
-		try {
-			const res = await fetch("/api/companion", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ action }),
-			});
-			if (res.ok) setStatus((await res.json()) as CompanionStatus);
-		} finally {
-			setBusy(false);
-		}
-	}, []);
-
-	return { status, busy, refresh, start: () => act("start"), stop: () => act("stop"), rotate: () => act("rotate") };
-}
-
 export async function sendCompanionFocus(input: { path: string; chatId?: string; sketchKey?: string; openSketch?: boolean }): Promise<void> {
 	try {
 		await fetch("/api/companion/focus", {
@@ -117,9 +68,10 @@ export async function sendCompanionFocus(input: { path: string; chatId?: string;
 
 export async function disconnectCompanion(): Promise<void> {
 	try {
-		await fetch("/companion/logout", { method: "POST" });
+		// a computer that is gone must not hold the tablet back
+		await fetch("/companion/logout", { method: "POST", signal: AbortSignal.timeout(1500) });
 	} catch {
-		// ignore
+		// no contact: leaving works without it
 	}
 	const bridge = androidBridge();
 	if (bridge) {
@@ -141,7 +93,7 @@ export function probeAndroidCompanion(onUpdate: (state: CompanionAndroidState) =
 	return () => bridge.removeEventListener?.("message", onMsg);
 }
 
-export function connectAndroidToPc(host: string, port: number, pin: string): boolean {
+export function connectAndroidToComputer(host: string, port: number, pin: string): boolean {
 	const bridge = androidBridge();
 	if (!bridge) return false;
 	bridge.postMessage(companionConnectPinLine(host, port, pin));

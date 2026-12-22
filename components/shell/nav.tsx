@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ActivityIcon, BookOpenIcon, CalendarCheckIcon, MessageSquareIcon, MoreHorizontalIcon, PlusIcon, SettingsIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
+import { ActivityIcon, BookOpenIcon, CalendarCheckIcon, MessageSquareIcon, MoreHorizontalIcon, PlusIcon, SettingsIcon, TabletIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
 import { ActivitySection, toBlobs, useActivity } from "@/components/activity-dock";
 import { AnchoredPopover } from "@/components/anchored-popover";
+import { useCompanion } from "@/components/companion-provider";
+import { CompanionIcon, CompanionPanel, companionState } from "@/components/companion-status";
 import { useInteractionLayer } from "@/components/interaction-layers";
 import { PluginNavActions } from "@/components/plugin-chrome";
 import { useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
@@ -84,6 +86,7 @@ export function NavBar() {
 	const badge = useTodayBadge();
 	const [more, setMore] = useState(false);
 	const running = toBlobs(useActivity().feed).length;
+	const companion = useCompanion();
 	useEffect(() => setMore(false), [pathname]);
 	return (
 		<>
@@ -103,7 +106,7 @@ export function NavBar() {
 				>
 					<span className={cn(PILL, "w-14 group-hover:bg-container-high")}>
 						<MoreHorizontalIcon className="size-[22px]" aria-hidden />
-						{running > 0 && <span className="absolute top-0.5 right-3 size-2 rounded-full bg-primary" />}
+						{(running > 0 || companion.tablet || companion.status?.active) && <span className="absolute top-0.5 right-3 size-2 rounded-full bg-primary" />}
 					</span>
 					More
 				</button>
@@ -116,6 +119,7 @@ export function NavBar() {
 function MoreSheet({ onClose }: { onClose: () => void }) {
 	const root = useRef<HTMLDivElement>(null);
 	const { open: openSettings } = useSettingsDialog();
+	const companion = useCompanion();
 	useInteractionLayer({ kind: "modal", enabled: true, rootRef: root, onClose: () => { onClose(); return "closed"; } });
 	return (
 		<Sheet rootRef={root} label="More" testid="more-sheet" backdrop={{ onClick: onClose }}>
@@ -131,6 +135,17 @@ function MoreSheet({ onClose }: { onClose: () => void }) {
 					<SettingsIcon className="size-[22px] text-muted-foreground" aria-hidden />
 					Settings
 				</button>
+				{companion.tablet ? <div className="rounded-2xl bg-container p-4"><CompanionPanel /></div> : companion.status?.active && (
+					<button
+						type="button"
+						data-testid="nav-tablet"
+						onClick={() => { onClose(); companion.openPairing(); }}
+						className="flex min-h-14 w-full items-center gap-4 rounded-2xl px-3 text-left text-base font-medium hover:bg-accent"
+					>
+						<TabletIcon className="size-[22px] text-muted-foreground" aria-hidden />
+						{companion.hasTablet ? "Tablet connected" : "Waiting for a tablet"}
+					</button>
+				)}
 				<ActivitySection />
 			</div>
 		</Sheet>
@@ -164,6 +179,7 @@ export function NavRail() {
 			<PluginNavActions variant="rail" />
 			<div className="mt-auto grid shrink-0 justify-items-center gap-3 pt-3">
 				<ActivityButton />
+				<CompanionButton />
 				<RailButton icon={<SettingsIcon className="size-[22px]" aria-hidden />} label="Settings" testid="settings-entry" onClick={() => openSettings()} />
 			</div>
 		</nav>
@@ -183,6 +199,34 @@ function RailButton({ icon, label, testid, onClick, buttonRef, expanded }: { ico
 			<span className={cn(PILL, "w-14 group-hover:bg-container-high")}>{icon}</span>
 			{label}
 		</button>
+	);
+}
+
+/** The connected tablet (G3, G6): there only while pairing is on, or on the tablet itself. */
+function CompanionButton() {
+	const c = useCompanion();
+	const anchor = useRef<HTMLButtonElement>(null);
+	const [open, setOpen] = useState(false);
+	if (!c.tablet) {
+		if (!c.status?.active) return null;
+		return (
+			<RailButton
+				testid="nav-tablet"
+				label="Tablet"
+				onClick={c.openPairing}
+				icon={<><TabletIcon className="size-[22px]" aria-hidden /><span aria-label={c.hasTablet ? "Connected" : "Waiting"} role="img" className={cn("absolute top-0.5 right-3 size-2.5 rounded-full ring-2 ring-container-low", c.hasTablet ? "bg-success" : "bg-primary")} /></>}
+			/>
+		);
+	}
+	return (
+		<>
+			<RailButton buttonRef={anchor} expanded={open} testid="nav-computer" label="Computer" onClick={() => setOpen((v) => !v)} icon={<><CompanionIcon /><span className="sr-only">{companionState(c).label}</span></>} />
+			{open && (
+				<AnchoredPopover anchorRef={anchor} align="left" preferredSide="up" title="Connected computer" testid="companion-popover" className="w-80 p-5" onClose={() => { setOpen(false); return "closed"; }}>
+					<CompanionPanel />
+				</AnchoredPopover>
+			)}
+		</>
 	);
 }
 

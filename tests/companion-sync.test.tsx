@@ -1,5 +1,5 @@
 /**
- * Tests for PC ↔ Tablet Companion Sync:
+ * Tests for a tablet connected to a computer:
  *   - Pure QR encoder (src/core/qr.ts)
  *   - Pure companion URL/PIN/wire helpers (src/core/companion.ts)
  *   - Real loopback HTTP + SSE LAN relay (src/server/companion.ts)
@@ -13,6 +13,7 @@ import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
@@ -27,8 +28,9 @@ const inkDraftRoute = await import("../app/api/ink-drafts/[key]/route.ts");
 const focusRoute = await import("../app/api/companion/focus/route.ts");
 const inkDrafts = await import("../components/sketch/ink-drafts.ts");
 const inkMemory = await import("../components/sketch/ink-memory.ts");
-const { CompanionDialog } = await import("../components/companion-dialog.tsx");
-const { CompanionTabletBar } = await import("../components/companion-controller.tsx");
+const { ConnectTablet } = await import("../components/companion-dialog.tsx");
+const { CompanionValue, followTarget } = await import("../components/companion-provider.tsx");
+const { CompanionBarButton, CompanionPanel } = await import("../components/companion-status.tsx");
 const { ServerEventsProvider } = await import("../components/server-events.tsx");
 const { InteractionLayersProvider } = await import("../components/interaction-layers.tsx");
 
@@ -94,6 +96,7 @@ describe("LAN companion relay (src/server/companion.ts)", () => {
 		const prevSecret = process.env.LH_DESKTOP_API_SECRET;
 		process.env.LH_DESKTOP_API_SECRET = "s".repeat(64);
 		let seenDesktopHeader: string | undefined;
+		let seenCookie = "";
 		let sseEnd: (() => void) | undefined;
 
 		const upstream = http.createServer((req, res) => {
@@ -104,6 +107,7 @@ describe("LAN companion relay (src/server/companion.ts)", () => {
 				return;
 			}
 			seenDesktopHeader = String(req.headers["x-learnharness-desktop"] ?? "");
+			seenCookie = req.headers.cookie ?? "";
 			res.writeHead(200, { "Content-Type": "application/json" });
 			res.end(JSON.stringify({ ok: true, host: req.headers.host }));
 		});
@@ -160,9 +164,10 @@ describe("LAN companion relay (src/server/companion.ts)", () => {
 			assert.equal(pairJson.ok, true);
 			const cookiePair = pairJson.sessionCookie.split(";")[0]!;
 
-			const proxied = await fetch(`${base}/api/test`, { headers: { Cookie: cookiePair } });
+			const proxied = await fetch(`${base}/api/test`, { headers: { Cookie: `lh_token=the-tablets-own; ${cookiePair}` } });
 			assert.equal(proxied.status, 200);
 			assert.equal(seenDesktopHeader, "s".repeat(64));
+			assert.doesNotMatch(seenCookie, /the-tablets-own/, "the token of the tablet's own server is not passed on");
 
 			// 5. SSE connection increments connectedCount and decrements on close
 			const ac = new AbortController();
@@ -255,41 +260,57 @@ describe("ink-draft-changed SSE + adoptRemoteDraft + focus", () => {
 	});
 });
 
-describe("Companion UI SSR rendering", () => {
-	it("renders CompanionDialog with QR code, PIN, and firewall tip, and CompanionTabletBar", () => {
-		const html = renderToStaticMarkup(
+describe("the connected tablet in the app shell", () => {
+	const status = { active: true, hostName: "study-desk", port: 43123, addresses: ["192.168.1.42"], pin: "123456", token: "0123456789abcdef0123456789abcdef", connectedCount: 0, focus: null };
+	const base = { tablet: false, hasTablet: false, status: null, reachable: true, busy: false, error: null, follow: true, setFollow() {}, start() {}, stop() {}, newPin() {}, disconnect() {}, openPairing() {} };
+	const render = (value: Partial<typeof base> | Record<string, unknown>, node: ReactNode) =>
+		renderToStaticMarkup(
 			<AppRouterContext.Provider value={noopRouter}>
 				<InteractionLayersProvider>
 					<ServerEventsProvider connect={noopConnect}>
-						<CompanionDialog
-							open={true}
-							onClose={() => {}}
-							initialStatus={{
-								active: true,
-								hostName: "rohaan-arch",
-								port: 43123,
-								addresses: ["192.168.1.42"],
-								pin: "123456",
-								token: "0123456789abcdef0123456789abcdef",
-								connectedCount: 0,
-								focus: null,
-							}}
-						/>
+						<CompanionValue value={{ ...base, ...value } as never}>{node}</CompanionValue>
 					</ServerEventsProvider>
 				</InteractionLayersProvider>
 			</AppRouterContext.Provider>,
 		);
-		assert.match(html, /data-testid="companion-dialog"/);
+
+	it("Connect a tablet shows the code, the PIN, the address and the firewall note, and says computer", () => {
+		const html = render({ status }, <ConnectTablet onClose={() => {}} />);
+		assert.match(html, /Connect a tablet/);
 		assert.match(html, /data-testid="companion-qr"/);
 		assert.match(html, /data-testid="companion-pin"[^>]*>123456</);
-		assert.match(html, /Windows 11/);
-		assert.match(html, /Arch Linux/);
+		assert.match(html, /data-testid="companion-url"[^>]*>192\.168\.1\.42:43123</);
+		assert.match(html, /Waiting for a tablet/);
+		assert.match(html, /firewall/);
+		assert.doesNotMatch(html, /laptop|\bPC\b|\bhost\b/i);
+		assert.doesNotMatch(html, /text-\[(?:\d|1[01])px\]/, "no text under 12 px");
+	});
 
-		const barHtml = renderToStaticMarkup(
-			<CompanionTabletBar hostName="rohaan-arch" follow={true} onToggleFollow={() => {}} onDisconnect={() => {}} />,
-		);
-		assert.match(barHtml, /data-testid="companion-tablet-bar"/);
-		assert.match(barHtml, /rohaan-arch/);
-		assert.match(barHtml, /Following/);
+	it("before pairing there is one button, and a failed start is said", () => {
+		const html = render({ status: { ...status, active: false, port: null, pin: null, token: null }, error: "Pairing could not start. Try again." }, <ConnectTablet onClose={() => {}} />);
+		assert.match(html, /data-testid="companion-start"/);
+		assert.match(html, /role="alert"[^>]*>Pairing could not start/);
+		assert.doesNotMatch(html, /companion-qr/);
+	});
+
+	it("the tablet's panel names the computer and offers Following and Disconnect", () => {
+		const html = render({ tablet: true, status }, <CompanionPanel />);
+		assert.match(html, /study-desk/);
+		assert.match(html, /aria-label="Following"/);
+		assert.match(html, /data-testid="companion-disconnect"/);
+		assert.match(render({ tablet: true, status, reachable: false }, <CompanionPanel />), /No contact/);
+	});
+
+	it("the lesson's icon is there on the tablet only", () => {
+		assert.match(render({ tablet: true, status }, <CompanionBarButton />), /data-testid="companion-status"[^>]*aria-label="Computer: Following"/);
+		assert.doesNotMatch(render({ status, hasTablet: true }, <CompanionBarButton />), /companion-status/);
+	});
+
+	it("the tablet follows the computer, stays when Following is off, and still comes along for Draw on tablet (H5)", () => {
+		assert.equal(followTarget({ path: "/graph" }, "/", true), "/graph");
+		assert.equal(followTarget({ path: "/graph" }, "/graph", true), null);
+		assert.equal(followTarget({ path: "/graph" }, "/", false), null);
+		assert.equal(followTarget({ path: "/chat/c1", openSketch: true }, "/", false), "/chat/c1");
+		assert.equal(followTarget(null, "/", true), null);
 	});
 });

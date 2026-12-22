@@ -1,7 +1,7 @@
 package dev.learnharness.android
 
 /**
- * The PC ↔ Tablet Companion Mode lines on `window.lhAndroid`:
+ * The connected computer's lines on `window.lhAndroid`:
  *   page -> shell:
  *     "companion probe"
  *     "companion connect-pin <host> <port> <pin>"
@@ -55,6 +55,18 @@ object CompanionWire {
 		val port = if (lastPort in 1..65535) lastPort else DEFAULT_PORT
 		return "companion status $mode $host $port"
 	}
+
+	/** What to say when the computer answered but did not let this tablet in: its own words when it gave some. */
+	fun refused(code: Int, body: String): String =
+		Regex(""""error"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1) ?: "The computer did not let this tablet in ($code)."
+
+	fun unreachable(host: String): String =
+		"No answer from $host. Check that pairing is on there, that both are on the same Wi-Fi, and that the computer's firewall lets LearnHarness in."
+
+	const val NO_PERMISSION = "LearnHarness may not reach other devices on your network. Allow it in this app's permissions in the Android settings, then try again."
+
+	/** Android 17 keeps an app off the local network until the learner allows it; the tablet itself is always reachable. */
+	fun needsPermission(sdk: Int, host: String): Boolean = sdk >= 37 && host != "localhost" && !host.startsWith("127.")
 
 	fun errorLine(message: String): String = "companion error ${message.replace('\n', ' ').trim()}"
 }

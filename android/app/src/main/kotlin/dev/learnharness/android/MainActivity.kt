@@ -2,6 +2,7 @@ package dev.learnharness.android
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,6 +11,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
@@ -73,6 +75,17 @@ class MainActivity : ComponentActivity() {
 	private var companionProxy: CompanionProxy? = null
 	private var companionPort: Int? = null
 	private val activePort: Int get() = companionPort ?: port
+	/** A pairing link the camera opened, waiting for the activity to be on screen (onResume). */
+	private var pendingPair: CompanionOp.ConnectToken? = null
+	/** A pairing attempt is running: nothing else starts or loads meanwhile. */
+	private var pairing = false
+	/** The next page belongs to another server than the ones before it: Back must not lead there, where the pen layer is not ours. */
+	private var forgetHistory = false
+	private var afterLocalNetwork: ((Boolean) -> Unit)? = null
+	private val localNetwork = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+		afterLocalNetwork?.invoke(granted)
+		afterLocalNetwork = null
+	}
 	private var loginUrl: String? = null
 	/** The sign-in is running: coming back from the browser must not start it again. */
 	private var loginActive = false
@@ -193,7 +206,8 @@ class MainActivity : ComponentActivity() {
 	override fun onCreate(savedInstanceState: Bundle?) {
 		enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
 		super.onCreate(savedInstanceState)
-		applyIntent(intent)
+		// a restored activity gets its old intent again: that pairing link has been used
+		applyIntent(intent, pair = savedInstanceState == null)
 		buildViews()
 		onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
 			override fun handleOnBackPressed() = onBack()
@@ -217,7 +231,15 @@ class MainActivity : ComponentActivity() {
 		super.onResume()
 		DemoBridge.host = root
 		ServerService.onAppVisible(true)
-		if (!pageShown && !busy && !loginActive) {
+		val pair = pendingPair
+		pendingPair = null
+		if (pair != null) {
+			if (!pageShown && !loginActive) showWorking("Connecting to your computer…")
+			connectCompanion(pair.host, pair.port, pair.token, null) { message ->
+				AlertDialog.Builder(this).setTitle("Couldn’t connect to your computer").setMessage(message).setPositiveButton("OK", null).show()
+				if (!pageShown && !loginActive) begin()
+			}
+		} else if (!pageShown && !busy && !loginActive) {
 			begin()
 		} else {
 			reviveServerIfDown()
@@ -277,16 +299,17 @@ class MainActivity : ComponentActivity() {
 	 * Debug builds only. `adb shell am start -n dev.learnharness.android/.MainActivity --ez lh.dev true|false` flips dev
 	 * mode; `--es lh.release <base url>` points both first-run downloads at another host (a PC through `adb reverse`).
 	 */
-	private fun applyIntent(intent: Intent?): Boolean {
+	private fun applyIntent(intent: Intent?, pair: Boolean = true): Boolean {
 		if (intent == null) return false
 		// Handle learnharness://pair?host=...&port=...&token=... deep link from QR scan
 		val data = intent.data
-		if (data != null && data.scheme == "learnharness" && data.host == "pair") {
+		val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+		if (pair && !fromHistory && data != null && data.scheme == "learnharness" && data.host == "pair") {
 			val host = data.getQueryParameter("host")?.trim().orEmpty()
 			val p = data.getQueryParameter("port")?.toIntOrNull() ?: CompanionWire.DEFAULT_PORT
 			val token = data.getQueryParameter("token")?.trim().orEmpty()
 			if (host.isNotEmpty() && token.length >= 16 && p in 1..65535) {
-				root.post { connectCompanion(host, p, token = token, pin = null, reply = null) }
+				pendingPair = CompanionOp.ConnectToken(host, p, token)
 				return false
 			}
 		}
@@ -508,7 +531,11 @@ class MainActivity : ComponentActivity() {
 
 	/** Look at the server and the guest, then do the one next thing (Logic.kt: Flow.decide). */
 	private fun begin(afterStart: Boolean = false) {
-		if (busy) return
+		if (busy || pairing || pendingPair != null) return
+		if (companionPort != null) {
+			openCompanion("/")
+			return
+		}
 		// the first start after an app update carries on with the rest of the update before anything else
 		if (!resumeChecked) {
 			resumeChecked = true
@@ -621,7 +648,7 @@ class MainActivity : ComponentActivity() {
 			UpdateOp.Probe -> {
 				updateProbed = true
 				updateReply = reply
-				if (updateReady) reply(UpdateWire.AVAILABLE)
+				if (updateReady && companionPort == null) reply(UpdateWire.AVAILABLE)
 			}
 			UpdateOp.Later -> {
 				skipUpdate = true
@@ -890,7 +917,7 @@ class MainActivity : ComponentActivity() {
 				checkLogin(asked = true)
 			}
 			LoginOp.Check -> checkLogin(asked = true)
-			LoginOp.Start -> runOnUiThread { if (pageShown && !busy && !loginActive && !dev) startLogin(fromPage = true) }
+			LoginOp.Start -> runOnUiThread { if (pageShown && !busy && !loginActive && !dev && companionPort == null) startLogin(fromPage = true) }
 		}
 	}
 
@@ -901,7 +928,7 @@ class MainActivity : ComponentActivity() {
 	 * most once a minute ([LoginWire.CHECK_EVERY_MS]); in dev mode the PC's CLI runs the turns, so there is nothing here to check.
 	 */
 	private fun checkLogin(asked: Boolean) {
-		if (dev || !pageShown || busy || loginActive || loginReply == null || loginChecking) return
+		if (dev || companionPort != null || !pageShown || busy || loginActive || loginReply == null || loginChecking) return
 		val now = System.currentTimeMillis()
 		if (!LoginWire.checkDue(lastLoginCheck, now, asked)) return
 		lastLoginCheck = now
@@ -1123,6 +1150,8 @@ class MainActivity : ComponentActivity() {
 	}
 
 	private fun open() {
+		if (companionPort != null) return // paired while the server here was starting
+		clearCompanionCookies(port) // left by an app that was closed while it was connected: this page is not a connected tablet
 		pageShown = true
 		saw403 = false
 		status.visibility = View.GONE
@@ -1174,12 +1203,22 @@ class MainActivity : ComponentActivity() {
 
 		override fun onPageFinished(view: WebView, url: String?) {
 			if (url == null || !Server.isInternal(url, activePort)) return
+			if (forgetHistory) {
+				forgetHistory = false
+				view.clearHistory()
+			}
 			view.evaluateJavascript(insetsScript + DOWNLOAD_HOOK, null)
 			if (!saw403) rePaired = false
 		}
 
 		override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
-			if (!request.isForMainFrame || errorResponse.statusCode != 403 || dev) return
+			if (!request.isForMainFrame || errorResponse.statusCode != 403) return
+			if (companionPort != null) {
+				disconnectCompanion()
+				AlertDialog.Builder(this@MainActivity).setTitle("The connection has ended").setMessage("Pairing was stopped on your computer. Connect again to go on there.").setPositiveButton("OK", null).show()
+				return
+			}
+			if (dev) return
 			saw403 = true
 			// "Not paired": the cookie is gone or the server runs with another token. Write the cookie again once.
 			if (rePaired) {
@@ -1199,6 +1238,10 @@ class MainActivity : ComponentActivity() {
 
 		override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
 			if (!request.isForMainFrame) return
+			if (companionPort != null) {
+				show("No contact with your computer", "Check that it is on and that both are on the same Wi-Fi.", "Try again", { begin() }, "Disconnect", ::disconnectCompanion, controls = false)
+				return
+			}
 			show("The server is not reachable", error.description.toString(), "Try again", ::retry)
 		}
 	}
@@ -1275,13 +1318,29 @@ base64` here; the system picker picks where the
 				val lastPort = prefs.getInt("companion.port", CompanionWire.DEFAULT_PORT)
 				reply(CompanionWire.statusLine(companionPort != null, host, lastPort))
 			}
-			is CompanionOp.ConnectPin -> connectCompanion(op.host, op.port, token = null, pin = op.pin, reply = reply)
-			is CompanionOp.ConnectToken -> connectCompanion(op.host, op.port, token = op.token, pin = null, reply = reply)
+			is CompanionOp.ConnectPin -> connectCompanion(op.host, op.port, null, op.pin) { reply(CompanionWire.errorLine(it)) }
+			is CompanionOp.ConnectToken -> connectCompanion(op.host, op.port, op.token, null) { reply(CompanionWire.errorLine(it)) }
 			is CompanionOp.Disconnect -> disconnectCompanion()
 		}
 	}
 
-	private fun connectCompanion(host: String, remotePort: Int, token: String?, pin: String?, reply: ((String) -> Unit)?) {
+	/** Pair with a computer and show its page in place of the one here. [failed] gets a sentence for the learner, on the UI thread. */
+	private fun connectCompanion(host: String, remotePort: Int, token: String?, pin: String?, failed: (String) -> Unit) {
+		if (pairing) return
+		pairing = true
+		val giveUp = { message: String ->
+			pairing = false
+			failed(message)
+		}
+		if (CompanionWire.needsPermission(Build.VERSION.SDK_INT, host) && checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
+			afterLocalNetwork = { granted -> if (granted) pairOverNetwork(host, remotePort, token, pin, giveUp) else giveUp(CompanionWire.NO_PERMISSION) }
+			localNetwork.launch(LOCAL_NETWORK)
+			return
+		}
+		pairOverNetwork(host, remotePort, token, pin, giveUp)
+	}
+
+	private fun pairOverNetwork(host: String, remotePort: Int, token: String?, pin: String?, giveUp: (String) -> Unit) {
 		thread(isDaemon = true, name = "lh-companion-pair") {
 			val proxy = CompanionProxy(host, remotePort)
 			try {
@@ -1300,14 +1359,17 @@ base64` here; the system picker picks where the
 				conn.disconnect()
 				if (code !in 200..299) {
 					proxy.stop()
-					val msg = Regex(""""error"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1) ?: "Pairing refused ($code)"
-					runOnUiThread { reply?.invoke(CompanionWire.errorLine(msg)) }
+					runOnUiThread { giveUp(CompanionWire.refused(code, text)) }
 					return@thread
 				}
 				val sessionCookie = Regex(""""sessionCookie"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1)
 				val roleCookie = Regex(""""roleCookie"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1)
 				val focusPath = Regex(""""focusPath"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1) ?: "/"
 				runOnUiThread {
+					pairing = false
+					// a start of the server here that is still running has nothing to show any more
+					attempt++
+					busy = false
 					companionProxy?.stop()
 					companionProxy = proxy
 					companionPort = local
@@ -1319,33 +1381,43 @@ base64` here; the system picker picks where the
 						flush()
 					}
 					installBridge()
-					pageShown = true
-					status.visibility = View.GONE
-					loginView.visibility = View.GONE
-					webView.visibility = View.VISIBLE
-					webView.loadUrl(base.trimEnd('/') + if (focusPath.startsWith("/")) focusPath else "/")
+					forgetHistory = true
+					openCompanion(focusPath)
 				}
-			} catch (e: Exception) {
+			} catch (_: Exception) {
 				proxy.stop()
-				runOnUiThread { reply?.invoke(CompanionWire.errorLine(e.message ?: "Could not reach $host:$remotePort")) }
+				runOnUiThread { giveUp(CompanionWire.unreachable(host)) }
 			}
 		}
 	}
 
+	/** Show the connected computer's page. */
+	private fun openCompanion(path: String) {
+		pageShown = true
+		status.visibility = View.GONE
+		loginView.visibility = View.GONE
+		stopPulse()
+		webView.visibility = View.VISIBLE
+		webView.loadUrl(Server.base(activePort).trimEnd('/') + if (path.startsWith("/")) path else "/")
+	}
+
+	/** Cookies do not know about ports: these would tell this device's own server that its page is a connected tablet. */
+	private fun clearCompanionCookies(p: Int) {
+		val base = Server.base(p)
+		CookieManager.getInstance().apply {
+			setCookie(base, "lh_companion=; Path=/; Max-Age=0")
+			setCookie(base, "lh_companion_role=; Path=/; Max-Age=0")
+			flush()
+		}
+	}
+
 	private fun disconnectCompanion() {
-		val oldPort = companionPort
 		companionProxy?.stop()
 		companionProxy = null
 		companionPort = null
-		if (oldPort != null) {
-			val base = Server.base(oldPort)
-			CookieManager.getInstance().apply {
-				setCookie(base, "lh_companion=; Path=/; Max-Age=0")
-				setCookie(base, "lh_companion_role=; Path=/; Max-Age=0")
-				flush()
-			}
-		}
+		clearCompanionCookies(port)
 		installBridge()
+		forgetHistory = true
 		begin()
 	}
 
@@ -1372,6 +1444,8 @@ base64` here; the system picker picks where the
 	}
 
 	private companion object {
+		/** Named here because it is new in Android 17. */
+		const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 		const val BACKGROUND = 0xFF151210.toInt()
 		/** The web app's palette (app/globals.css: --primary, --primary-foreground, --popover). */
 		const val ACCENT = 0xFFE0B45A.toInt()

@@ -1,5 +1,5 @@
 /**
- * companion — opt-in LAN HTTP/SSE relay for PC ↔ Tablet live Companion Mode.
+ * companion — opt-in LAN HTTP/SSE relay for a tablet connected to this computer.
  *
  * Runs inside the Next.js Node server (works identically under `npm run dev/start`
  * and Electron on Arch Linux and Windows 11). Only listens on 0.0.0.0 when explicitly
@@ -194,7 +194,7 @@ function handleRelayRequest(req: http.IncomingMessage, res: http.ServerResponse)
 	if (pathname === "/companion/pair" && method === "GET") {
 		const token = parsedUrl.searchParams.get("token");
 		if (!safeEqual(token, rt.token) || !rt.sessionSecret || !rt.listenPort) {
-			res.writeHead(403, { "Content-Type": "text/plain", "Cache-Control": "no-store" }).end("Invalid or expired pairing token.");
+			res.writeHead(403, { "Content-Type": "text/plain", "Cache-Control": "no-store" }).end("This pairing code is no longer valid. Scan the one your computer shows now.");
 			return;
 		}
 		const cookies = pairCookies(rt.sessionSecret);
@@ -212,13 +212,13 @@ function handleRelayRequest(req: http.IncomingMessage, res: http.ServerResponse)
 <body style="font:15px system-ui,-apple-system,sans-serif;background:#111;color:#f4f4f5;display:grid;place-items:center;min-height:100dvh;margin:0;padding:1.5rem">
 <div style="max-width:26rem;width:100%;border:1px solid #2e2e32;border-radius:16px;padding:1.5rem;background:#18181b;text-align:center">
 <h1 style="margin:0 0 0.5rem;font-size:1.25rem">Paired with ${hostName}</h1>
-<p style="margin:0 0 1.25rem;color:#a1a1aa;font-size:0.9rem">Open in the LearnHarness Android app for native S-Pen ink, or continue in this browser.</p>
+<p style="margin:0 0 1.25rem;color:#a1a1aa;font-size:0.9rem">The app is best for drawing with a pen.</p>
 <div style="display:flex;flex-direction:column;gap:0.65rem">
-<a href="${escapeHtml(deepLink)}" style="display:block;padding:0.75rem 1rem;border-radius:999px;background:#e4e4e7;color:#111;font-weight:600;text-decoration:none">Open in LearnHarness app (S-Pen)</a>
+<a href="${escapeHtml(deepLink)}" style="display:block;padding:0.75rem 1rem;border-radius:999px;background:#e4e4e7;color:#111;font-weight:600;text-decoration:none">Open in the LearnHarness app</a>
 <a href="${safeFocus}" style="display:block;padding:0.75rem 1rem;border-radius:999px;border:1px solid #3f3f46;color:#f4f4f5;text-decoration:none">Continue in browser</a>
 </div>
 </div>
-<script>setTimeout(function(){window.location.replace(${JSON.stringify(focusPath)});},1500);</script></body>`;
+</body>`;
 		res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": cookies, "Cache-Control": "no-store" });
 		res.end(html);
 		return;
@@ -246,13 +246,13 @@ function handleRelayRequest(req: http.IncomingMessage, res: http.ServerResponse)
 						rt.pin = newPin();
 						rt.failedPinAttempts = 0;
 						res.writeHead(429, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-							.end(JSON.stringify({ error: "Too many PIN attempts. A new PIN has been generated on the laptop." }));
+							.end(JSON.stringify({ error: "Too many wrong PINs. Your computer shows a new PIN now." }));
 						return;
 					}
 				}
 			}
 			if (!ok) {
-				res.writeHead(403, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ error: "Invalid PIN or token" }));
+				res.writeHead(403, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ error: suppliedToken ? "That code is no longer valid. Scan the one your computer shows now." : "That PIN is wrong. Type the one your computer shows now." }));
 				return;
 			}
 			const [sessionCookie, roleCookie] = pairCookies(rt.sessionSecret);
@@ -281,7 +281,7 @@ function handleRelayRequest(req: http.IncomingMessage, res: http.ServerResponse)
 		if (isApi) {
 			res.writeHead(403, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ error: "Companion device not paired." }));
 		} else {
-			res.writeHead(403, { "Content-Type": "text/plain", "Cache-Control": "no-store" }).end("Companion device not paired. Scan the QR code on your laptop.");
+			res.writeHead(403, { "Content-Type": "text/plain", "Cache-Control": "no-store" }).end("Companion device not paired. Scan the code on your computer.");
 		}
 		return;
 	}
@@ -313,10 +313,11 @@ function handleRelayRequest(req: http.IncomingMessage, res: http.ServerResponse)
 	if (process.env.LH_DESKTOP_API_SECRET) {
 		headers["x-learnharness-desktop"] = process.env.LH_DESKTOP_API_SECRET;
 	}
-	if (process.env.LH_ACCESS_TOKEN) {
-		const existing = typeof headers.cookie === "string" ? headers.cookie : "";
-		headers.cookie = existing ? `${existing}; lh_token=${process.env.LH_ACCESS_TOKEN}` : `lh_token=${process.env.LH_ACCESS_TOKEN}`;
-	}
+	// The tablet's own server on 127.0.0.1 shares the cookie jar: its token means nothing here and must not come before ours.
+	const cookies = (req.headers.cookie ?? "").split(";").map((c) => c.trim()).filter((c) => c && !c.startsWith("lh_token="));
+	if (process.env.LH_ACCESS_TOKEN) cookies.push(`lh_token=${process.env.LH_ACCESS_TOKEN}`);
+	if (cookies.length > 0) headers.cookie = cookies.join("; ");
+	else delete headers.cookie;
 
 	const isEventsSse = pathname === "/api/events" && method === "GET";
 	let sseTracked = false;
@@ -407,6 +408,7 @@ export async function startCompanion(upstreamPort: number, preferredPort = COMPA
 	const server = http.createServer(handleRelayRequest);
 	server.on("connection", (socket) => {
 		rt.sockets.add(socket);
+		socket.setKeepAlive(true, 10_000); // a tablet that left the Wi-Fi says no goodbye: notice it, so the computer stops offering it
 		socket.on("close", () => rt.sockets.delete(socket));
 	});
 
@@ -464,7 +466,7 @@ export function rotateCompanionCredentials(): CompanionStatus {
 	return companionStatus();
 }
 
-/** Update the laptop's active focus and notify paired tablets via SSE. */
+/** Update the computer's active focus and notify paired tablets via SSE. */
 export function updateCompanionFocus(input: { path: string; chatId?: string; sketchKey?: string; openSketch?: boolean }): CompanionFocus {
 	const rt = runtime();
 	rt.focusSeq++;

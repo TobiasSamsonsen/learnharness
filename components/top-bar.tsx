@@ -41,6 +41,7 @@
  */
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { CompanionBarButton } from "@/components/companion-status";
 import { SidebarToggle } from "@/components/sidebar";
 
 export function TopBar({
@@ -115,6 +116,7 @@ export function TopBar({
 				<div ref={flow} data-top-bar-flow="" className="contents">{sidebarToggle && <SidebarToggle />}{children}</div>
 				{companionReveal}
 			</> : <>{sidebarToggle && <SidebarToggle />}{children}</>}
+			<CompanionBarButton />
 			{progress > 0 && (
 				<div
 					data-testid="session-progress"

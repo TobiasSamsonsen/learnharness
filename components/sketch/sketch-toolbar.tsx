@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, ChevronUpIcon, EllipsisIcon, EraserIcon, ImagePlusIcon, LassoSelectIcon, KeyboardIcon, LightbulbIcon, MessageSquareIcon, MicIcon, MoonIcon, PenLineIcon, Redo2Icon, SunIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
+import { CompanionIcon, CompanionPanel, companionState } from "@/components/companion-status";
+import { useCompanion } from "@/components/companion-provider";
 import { ConfidenceButtons } from "@/components/confidence-buttons";
 import { isDictationActive } from "@/components/dictation";
 import { usePalmGuard } from "@/components/sketch/palm-guard";
@@ -23,7 +25,7 @@ import { cn } from "@/lib/utils";
  * (remembered), can fade while the pen is down, and ignores a palm (palm-guard.ts).
  */
 
-export type SketchPanel = "pen" | "eraser" | "more" | "hint" | null;
+export type SketchPanel = "pen" | "eraser" | "more" | "hint" | "computer" | null;
 
 /** Where the floating bar sits: a little below the top edge, clear of the system inset. */
 export const BAR_TOP = "top-[calc(0.5rem+var(--lh-safe-top))]";
@@ -119,6 +121,7 @@ onClose: () => void;
 export function SketchToolbar(p: SketchToolbarProps) {
 	const root = useRef<HTMLDivElement | null>(null);
 	usePalmGuard(root);
+	const companion = useCompanion();
 	const { panel, onPanel } = p;
 	// a press outside the bar closes the open panel
 	useEffect(() => {
@@ -243,6 +246,19 @@ export function SketchToolbar(p: SketchToolbarProps) {
 						<EllipsisIcon className="size-4" />
 					</button>
 					)}
+					{/* on a tablet that is connected to a computer (owner, 2026-12-22, G6) */}
+					{companion.tablet && (
+						<button
+							type="button"
+							data-testid="sketch-computer"
+							aria-label={`Computer: ${companionState(companion).label}`}
+							aria-expanded={panel === "computer"}
+							onClick={() => onPanel(panel === "computer" ? null : "computer")}
+							className={cn(barButton, "max-[480px]:hidden", panel === "computer" && "bg-accent")}
+						>
+							<CompanionIcon className="size-[18px]" />
+						</button>
+					)}
 					{p.work && (typing ? p.work.canDraw : true) && (
 						<button
 							type="button"
@@ -299,6 +315,7 @@ export function SketchToolbar(p: SketchToolbarProps) {
 				{panel && !hidden && (
 					<div data-ink-hole="" data-testid={`sketch-panel-${panel}`} className={cn(card, "flex flex-col gap-1.5")}>
 						{panel === "hint" && p.hint && <SketchHintCard hint={p.hint} />}
+						{panel === "computer" && companion.tablet && <CompanionPanel />}
 						{panel === "pen" && (
 							<>
 								<PanelSection title="Ink">

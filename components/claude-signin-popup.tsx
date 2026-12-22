@@ -15,6 +15,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { isCompanionTablet } from "@/components/companion-client";
 import { HostDialog } from "@/components/host-dialog";
 
 /** The lines of LoginWire.kt. */
@@ -77,7 +78,7 @@ export default function ClaudeSigninPopup() {
 	const [ready, setReady] = useState(false);
 	useEffect(() => {
 		const bridge = loginBridge();
-		if (!bridge) return;
+		if (!bridge || isCompanionTablet()) return; // on a connected tablet the tutor runs on the computer
 		const onMessage = (event: MessageEvent) => {
 			if (event.data === LOGIN_LINES.ready) {
 				setReady(true);

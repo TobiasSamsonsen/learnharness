@@ -1,5 +1,5 @@
 /**
- * companion — pure PC ↔ Tablet Companion Mode contracts, pairing URL/PIN helpers,
+ * companion — pure contracts of a tablet connected to a computer, pairing URL/PIN helpers,
  * and `window.lhAndroid` wire formatting/parsing. Browser-safe, no Node imports.
  */
 
@@ -56,7 +56,7 @@ export function parseCompanionHostPort(raw: string): { host: string; port: numbe
 	}
 }
 
-/** HTTP pairing URL encoded in the laptop's QR code. */
+/** HTTP pairing URL encoded in the computer's QR code. */
 export function buildCompanionPairUrl(host: string, port: number, token: string): string {
 	return `http://${host}:${port}/companion/pair?token=${encodeURIComponent(token)}`;
 }
@@ -144,7 +144,7 @@ export function parseCompanionAndroidLine(line: string): CompanionAndroidState |
 			connected: false,
 			lastHost: "",
 			lastPort: COMPANION_DEFAULT_PORT,
-			error: error || "Could not connect to laptop.",
+			error: error || "Couldn’t connect to your computer.",
 		};
 	}
 	return null;

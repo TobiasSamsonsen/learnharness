@@ -10,6 +10,20 @@ import kotlin.concurrent.thread
 
 class CompanionProxyTest {
 	@Test
+	fun keepsItsPortAndTakesAnotherWhenThatIsHeld() {
+		val free = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+		val first = CompanionProxy("127.0.0.1", 9, preferredLocalPort = free)
+		val second = CompanionProxy("127.0.0.1", 9, preferredLocalPort = free)
+		try {
+			assertEquals(free, first.start())
+			assertTrue(second.start() != free)
+		} finally {
+			first.stop()
+			second.stop()
+		}
+	}
+
+	@Test
 	fun forwardsBidirectionalLoopbackTraffic() {
 		val echoServer = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
 		val t = thread(isDaemon = true) {

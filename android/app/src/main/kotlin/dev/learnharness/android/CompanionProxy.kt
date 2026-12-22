@@ -15,12 +15,14 @@ import kotlin.concurrent.thread
  *
  * Keeps the Android WebView strictly on `http://127.0.0.1:<localPort>` while paired to a laptop,
  * preserving native S-Pen `InkBridge`, `SpeechBridge`, `getUserMedia` secure context, and
- * loopback-only cleartext network security config.
+ * loopback-only cleartext network security config. The local port is the same every time when it is free: what the page remembers on
+ * the tablet (the pen, the paper) belongs to that address.
  */
 class CompanionProxy(
 	val remoteHost: String,
 	val remotePort: Int,
 	private val connectTimeoutMs: Int = 5000,
+	private val preferredLocalPort: Int = LOCAL_PORT,
 ) {
 	private val running = AtomicBoolean(false)
 	private var serverSocket: ServerSocket? = null
@@ -32,7 +34,12 @@ class CompanionProxy(
 
 	fun start(): Int {
 		if (!running.compareAndSet(false, true)) return localPort
-		val srv = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+		val loopback = InetAddress.getByName("127.0.0.1")
+		val srv = try {
+			ServerSocket(preferredLocalPort, 16, loopback)
+		} catch (_: Exception) {
+			ServerSocket(0, 16, loopback) // another copy of the app, or the connection this one replaces, holds it
+		}
 		serverSocket = srv
 		localPort = srv.localPort
 		thread(isDaemon = true, name = "lh-companion-accept") {
@@ -85,6 +92,10 @@ class CompanionProxy(
 		} catch (_: Exception) {
 			// EOF or socket closed
 		}
+	}
+
+	companion object {
+		const val LOCAL_PORT = 43124
 	}
 
 	fun stop() {
