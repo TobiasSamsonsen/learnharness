@@ -36,7 +36,7 @@ function ContinueCard({ item, busy, onReview, onLearn }: { item: ContinueItem; b
 			</div>
 			{item.kind === "session" && item.progress !== undefined && item.progress > 0 && (
 				<div role="progressbar" aria-label="How far you got" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(item.progress * 100)} className="h-2.5 overflow-hidden rounded-full bg-black/25">
-					<div className="h-full rounded-full bg-primary" style={{ width: `${Math.round(item.progress * 100)}%` }} />
+					<div className="lh-gauge h-full rounded-full bg-primary" style={{ width: `${Math.round(item.progress * 100)}%` }} />
 				</div>
 			)}
 			<div className="flex flex-wrap items-center gap-x-5 gap-y-4">

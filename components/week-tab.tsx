@@ -110,7 +110,7 @@ function CourseCard({ c, wide, busy, onLearn }: { c: ScheduleCourseWeek; wide: b
 			</div>
 			<div>
 				<div role="progressbar" aria-label={`${c.title}, skills known`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={c.progress} className="h-2.5 overflow-hidden rounded-full bg-container-highest">
-					<div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, c.progress))}%` }} />
+					<div className="lh-gauge h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, c.progress))}%` }} />
 				</div>
 				<p className="mt-2 flex justify-between gap-3 text-sm text-muted-foreground tabular-nums"><span>{c.known} of {c.total} skills known</span><span>{c.progress}%</span></p>
 			</div>

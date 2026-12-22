@@ -17,12 +17,12 @@ const GHOST_MS = 260;
 /** Things whose copy would load, play or show nothing. */
 const HEAVY = "iframe, video, audio, object, embed, script";
 
-function leaveGhost(node: HTMLElement, host: HTMLElement | null): void {
+export function leaveGhost(node: HTMLElement, host: HTMLElement | null): HTMLElement | null {
 	const doc = node.ownerDocument;
 	const view = doc.defaultView;
 	// no animation engine (tests, very old webviews) or reduced motion: just close
-	if (!view || typeof node.animate !== "function" || view.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-	if (!node.isConnected || view.getComputedStyle(node).visibility === "hidden") return;
+	if (!view || typeof node.animate !== "function" || view.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return null;
+	if (!node.isConnected || view.getComputedStyle(node).visibility === "hidden") return null;
 	const scrolled = [node, ...node.querySelectorAll<HTMLElement>("*")].flatMap((el, i) => (el.scrollTop || el.scrollLeft ? [[i, el.scrollTop, el.scrollLeft] as const] : []));
 	const ghost = node.cloneNode(true) as HTMLElement;
 	const all = [ghost, ...ghost.querySelectorAll<HTMLElement>("*")];
@@ -35,6 +35,7 @@ function leaveGhost(node: HTMLElement, host: HTMLElement | null): void {
 	for (const [i, top, left] of scrolled) all[i]?.scrollTo(left, top);
 	for (const el of ghost.querySelectorAll(HEAVY)) el.remove();
 	view.setTimeout(() => ghost.remove(), GHOST_MS);
+	return ghost;
 }
 
 /** Leave a ghost of `ref`'s element when the component goes away: on the page, or in `host` when the layer lived inside one

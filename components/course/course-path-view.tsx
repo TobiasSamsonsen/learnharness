@@ -50,7 +50,7 @@ function Unit({ unit, index, onSelect }: { unit: PathUnit; index: number; onSele
 							<span className="block text-sm font-normal text-muted-foreground">{unit.learned} of {total} learned</span>
 						</span>
 						<span aria-hidden className="h-2 w-[72px] shrink-0 overflow-hidden rounded-full bg-container-highest">
-							<span className="block h-full rounded-full bg-success" style={{ width: `${(unit.learned / total) * 100}%` }} />
+							<span className="lh-gauge block h-full rounded-full bg-success" style={{ width: `${(unit.learned / total) * 100}%` }} />
 						</span>
 						<ChevronDownIcon aria-hidden className={cn("size-5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
 					</button>

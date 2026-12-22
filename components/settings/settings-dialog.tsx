@@ -551,7 +551,7 @@ export function SettingsDialogBody({
 					</Hint>
 			</header>
 
-			<div className="flex min-h-0 flex-1 max-lg:relative max-lg:flex-col max-lg:overflow-hidden">
+			<div className="flex min-h-0 flex-1 max-lg:flex-col max-lg:relative max-lg:overflow-hidden">
 				{/* Left nav — mono labels and theme-inherited decorative icons,
 					    active = bg-accent. */}
 				<nav

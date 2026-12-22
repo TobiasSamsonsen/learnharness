@@ -19,6 +19,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { Leave } from "@/components/motion/leave";
 import { XIcon } from "lucide-react";
 import type { UpstreamStatus } from "@/src/core";
 
@@ -153,9 +154,8 @@ export default function UpstreamBanner() {
 		return () => clearInterval(id);
 	}, [read]);
 
-	if (!status || !showUpstreamNotice(status)) return null;
-	return (
-		<UpstreamNotice
+	return <Leave>{status && showUpstreamNotice(status) && (
+		<div data-motion="notice" className="max-w-full"><UpstreamNotice
 			status={status}
 			onDismiss={() => {
 				const version = status.latest!.version;
@@ -175,6 +175,6 @@ export default function UpstreamBanner() {
 					return "could not reach the app's server";
 				}
 			}}
-		/>
-	);
+		/></div>
+	)}</Leave>;
 }

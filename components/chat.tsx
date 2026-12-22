@@ -116,6 +116,7 @@ import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-th
 import { useNativeFloatingSideThread } from "./native-floating-side-thread";
 import { useRouter } from "next/navigation";
 import { PracticeDock, type ThinkingMark } from "@/components/practice-dock";
+import { BoxTurn } from "@/components/motion/box-turn";
 import { heldAt, holdsResult, QuestionResult, type HeldResult } from "@/components/question-result";
 import { SolutionScreen } from "@/components/workspace/solution-screen";
 import { solvedProblemOf, workReplyOf } from "@/components/workspace/work-reply";
@@ -3887,6 +3888,7 @@ export function DockOverlay({
 							key={mode}
 							className={mode === initialModeRef.current ? "flow-root" : "flow-root dock-variant"}
 						>
+							<BoxTurn />
 							{held ? (
 								<QuestionResult held={held} expanded={expanded} onExpand={expandPractice} onContinue={onContinue ?? (() => {})} />
 							) : pluginQuestion && pluginDraft ? (

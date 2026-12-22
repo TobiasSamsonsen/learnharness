@@ -125,7 +125,7 @@ export function TopBar({
 					aria-valuemin={0}
 					aria-valuemax={100}
 					aria-valuenow={Math.round(Math.min(1, progress) * 100)}
-					className="pointer-events-none absolute -bottom-px left-0 h-0.5 rounded-r-full bg-primary transition-[width] duration-500 ease-out"
+					className="pointer-events-none absolute -bottom-px left-0 h-0.5 lh-gauge rounded-r-full bg-primary"
 					style={{ width: `${Math.min(1, progress) * 100}%` }}
 				/>
 			)}

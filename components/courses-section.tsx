@@ -161,7 +161,7 @@ export function CourseRow({
 					<span className="mt-2.5 flex items-center gap-3 text-sm tabular-nums text-muted-foreground" aria-label={courseMeta(course)}>
 						<span className="inline-block h-2 min-w-14 flex-1 overflow-hidden rounded-full bg-container-highest" aria-hidden>
 							<span
-								className={cn("block h-full rounded-full transition-all", muted ? "bg-muted-foreground/50" : "bg-primary")}
+								className={cn("lh-gauge block h-full rounded-full", muted ? "bg-muted-foreground/50" : "bg-primary")}
 								style={{ width: `${Math.min(100, Math.max(0, course.progress))}%` }}
 							/>
 						</span>

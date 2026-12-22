@@ -14,6 +14,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { Leave } from "@/components/motion/leave";
 
 /** The fork's running log of what changed (owner, 2026-10-29): there are no per-release notes. */
 export const ANDROID_RELEASE_NOTES_URL = "https://github.com/TobiasSamsonsen/learnharness/blob/main/docs/android/STATUS.md";
@@ -87,9 +88,8 @@ export default function AndroidUpdateCard() {
 		return () => bridge.removeEventListener("message", onMessage);
 	}, []);
 
-	if (!ready) return null;
-	return (
-		<AndroidUpdateNotice
+	return <Leave>{ready && (
+		<div data-motion="notice" className="max-w-full"><AndroidUpdateNotice
 			onNotNow={() => {
 				setReady(false);
 				updateBridge()?.postMessage(UPDATE_LINES.later);
@@ -98,6 +98,6 @@ export default function AndroidUpdateCard() {
 				setReady(false);
 				updateBridge()?.postMessage(UPDATE_LINES.start);
 			}}
-		/>
-	);
+		/></div>
+	)}</Leave>;
 }

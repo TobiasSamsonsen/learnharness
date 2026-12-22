@@ -12,15 +12,16 @@
  */
 
 import { useState } from "react";
+import { Leave } from "@/components/motion/leave";
 import { XIcon } from "lucide-react";
 import { useUpdateState } from "@/components/settings/update-settings.tsx";
 
 export default function UpdateBanner() {
 	const { state: ready } = useUpdateState();
 	const [dismissedVersion, setDismissedVersion] = useState<string | null>();
-	if (ready?.status !== "downloaded" || ready.version === dismissedVersion) return null;
-	return (
+	return <Leave>{ready?.status === "downloaded" && ready.version !== dismissedVersion && (
 		<div
+			data-motion="notice"
 			data-testid="update-banner"
 			// positioned by the layout's notice stack (fork: shared with the
 			// upstream release notice)
@@ -46,5 +47,5 @@ export default function UpdateBanner() {
 				<XIcon className="size-4" aria-hidden="true" />
 			</button>
 		</div>
-	);
+	)}</Leave>;
 }

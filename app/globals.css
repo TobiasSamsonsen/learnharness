@@ -742,6 +742,11 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 	animation: dock-variant-in var(--lh-spring-spatial-fast-duration) var(--lh-spring-effects);
 }
 
+/* In the question box the old content fades out first (components/motion/box-turn.tsx). */
+[data-dock-box] > .dock-variant { animation: dock-variant-in var(--lh-enter-small-ms) var(--lh-enter) 90ms backwards; }
+[data-dock-box]:has(> [data-lh-ghost]) { position: relative; }
+[data-dock-box] > [data-lh-ghost] { animation: lh-fade-out 90ms linear forwards; }
+
 /* Overlays (Material 3): one look and one motion for every dialog, sheet, menu and popover. HostDialog, ui/sheet.tsx,
    MenuShell and AnchoredPopover set the attributes; the callers' own box classes only size and pad. A closing overlay
    leaves an inert copy that plays the way out (components/ui/exit-ghost.ts). Unlayered, so it beats those classes. */
@@ -804,6 +809,8 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 }
 /* inside a copy that leaves, nothing arrives again */
 [data-lh-ghost] :is(.lh-card-enter, .lh-seal, .dock-variant) { animation: none; }
+/* A bar that shows how far something got: it moves when that changes. */
+.lh-gauge { transition: width var(--lh-move-ms) var(--lh-move); }
 [data-lh-ghost] [data-motion] { transition: none; }
 
 /* Panels that come and go inside a page (components/motion/leave.tsx): each kind says where it comes from, and goes back
@@ -818,6 +825,8 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 }
 [data-motion="left"] { --lh-from: translateX(-100%); }
 [data-motion="right"] { --lh-from: translateX(100%); }
+/* from below the edge of the screen */
+[data-motion="notice"] { --lh-from: translateY(calc(100% + 2rem)); --lh-from-opacity: 0; }
 /* pushed a little aside by the page that slides in over it */
 [data-motion="under"] { --lh-from: translateX(-25%); }
 [data-motion="up"] { --lh-from: translateY(100%); }

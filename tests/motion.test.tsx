@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
+import { BoxTurn } from "../components/motion/box-turn.tsx";
 import { Leave } from "../components/motion/leave.tsx";
 import { arrivePage, goBack, grow, leavePage, notePress, turnOf } from "../components/motion/page-turn.ts";
 import { useFadeThrough, useSlidingMark } from "../components/motion/slide.ts";
@@ -183,6 +184,36 @@ describe("from page to page", () => {
 		assert.equal(document.documentElement.dataset.turn, "across");
 		arrivePage("/", "/courses");
 		assert.deepEqual(named(), []);
+	});
+});
+
+describe("the question box changes its content", () => {
+	const proto = dom.window.HTMLElement.prototype as unknown as Record<string, unknown>;
+	const Box = ({ mode }: { mode: string }) => <div data-dock-box=""><div key={mode} data-testid="content"><BoxTurn />{mode}</div></div>;
+	it("a still copy of the old one stays on its spot for a moment, without its test ids", async () => {
+		proto.animate = () => ({ cancel: () => {} });
+		const view = dom.window as unknown as Record<string, unknown>;
+		const before = view.getComputedStyle;
+		view.getComputedStyle = () => ({ visibility: "visible" });
+		try {
+			await act(async () => root.render(<Box mode="question" />));
+			assert.equal(host.querySelectorAll("[data-lh-ghost]").length, 0);
+			await act(async () => root.render(<Box mode="result" />));
+			const copy = host.querySelector<HTMLElement>("[data-dock-box] > [data-lh-ghost]");
+			assert.equal(copy?.textContent, "question");
+			assert.equal(copy?.style.position, "absolute");
+			assert.equal(host.querySelectorAll('[data-testid="content"]').length, 1);
+			await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+			assert.equal(host.querySelector("[data-lh-ghost]"), null);
+		} finally {
+			delete proto.animate;
+			view.getComputedStyle = before;
+		}
+	});
+	it("only changes where nothing can move", async () => {
+		await act(async () => root.render(<Box mode="question" />));
+		await act(async () => root.render(<Box mode="result" />));
+		assert.equal(host.textContent, "result");
 	});
 });
 
