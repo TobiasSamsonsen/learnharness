@@ -68,19 +68,20 @@ export function todayDoneCount(courses: readonly TodayCourse[]): number {
 	return courses.reduce((n, c) => n + (c.reviewDoneToday ? 1 : 0) + (c.doneLessons?.length ?? 0), 0);
 }
 
-/** The full Today overview (courses due today + upcoming week + totalActive), fresh on server events. */
+/** The full Schedule/Today overview (courses due today + weekly Mon–Sun breakdown + totalActive), fresh on server events. */
 export function useTodayOverview(initial: TodayOverview | null = null): TodayOverview | null {
 	const pathname = usePathname();
 	const [overview, setOverview] = useState<TodayOverview | null>(initial);
 	const refresh = useCallback(async () => {
 		try {
-			const res = await fetch("/api/today", { cache: "no-store" });
+			const res = await fetch("/api/schedule", { cache: "no-store" });
 			const d = (await res.json()) as Partial<TodayOverview>;
 			const courses = d.courses ?? [];
 			setOverview({
 				courses,
 				upcoming: d.upcoming ?? [],
 				totalActive: d.totalActive ?? courses.length,
+				...(d.week ? { week: d.week } : {}),
 			});
 		} catch {
 			setOverview((prev) => prev ?? { courses: [], upcoming: [], totalActive: 0 });
@@ -164,7 +165,7 @@ export function useStartLearn() {
 }
 
 /**
- * The sidebar's Today row: visible whenever active courses exist so /today (and "Coming up this week")
+ * The sidebar's Schedule row: visible whenever active courses exist so /schedule (Today + This week)
  * is always reachable.
  */
 export function TodaySection() {
@@ -175,11 +176,11 @@ export function TodaySection() {
 	const count = courses ? todayItemCount(courses) : 0;
 	const done = courses ? todayDoneCount(courses) : 0;
 	if (count === 0 && done === 0 && totalActive === 0) return null;
-	const active = pathname === "/today";
+	const active = pathname === "/schedule" || pathname === "/today";
 	return (
 		<div className="mx-3 mb-2 shrink-0" data-testid="today-section">
 			<Link
-				href="/today"
+				href="/schedule"
 				data-drawer-close
 				data-testid="today-link"
 				aria-current={active ? "page" : undefined}
@@ -191,7 +192,7 @@ export function TodaySection() {
 				)}
 			>
 				<CalendarCheckIcon className={cn("size-3.5 shrink-0", active || count > 0 ? "text-primary" : "")} />
-				Today
+				Schedule
 				{count > 0 ? (
 					<span className="ml-auto rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium leading-none tabular-nums text-primary">
 						{count}
@@ -204,3 +205,6 @@ export function TodaySection() {
 		</div>
 	);
 }
+
+export const ScheduleSection = TodaySection;
+export const useScheduleOverview = useTodayOverview;

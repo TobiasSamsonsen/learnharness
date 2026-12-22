@@ -10,7 +10,7 @@ import type { ChatDeleteMode, ThemeMode } from "@/src/core";
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, DumbbellIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon, XIcon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoursesSection } from "@/components/courses-section";
-import { TodaySection } from "@/components/today-section";
+import { ScheduleSection } from "@/components/today-section";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
 import { LhMark } from "@/components/lh-mark";
 import { BrailleSpinner } from "@/components/braille-spinner";
@@ -956,8 +956,8 @@ function SessionsSidebar() {
 					</button>
 				</PluginSidebarActions>
 
-				{/* Today (fork addition, 2026-11-13): the next step, above the courses it comes from. */}
-				<TodaySection />
+				{/* Schedule (fork addition, 2026-11-13): Today & weekly plan, above the courses it comes from. */}
+				<ScheduleSection />
 
 				{/* Global search across courses and sessions, pinned above the segmented tab switcher. */}
 				<div className="mx-3 mb-2 shrink-0">

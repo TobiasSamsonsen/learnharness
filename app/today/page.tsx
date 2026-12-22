@@ -1,9 +1,8 @@
-import { TodayPage } from "@/components/today-page";
-import { todayOverview } from "@/src/server";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-/** The Today page: daily summary, actionable courses, and coming up this week. */
-export default function TodayRoute() {
-	return <TodayPage initial={todayOverview()} />;
+/** Legacy /today route redirects to /schedule. */
+export default function TodayRedirectPage() {
+	redirect("/schedule");
 }
