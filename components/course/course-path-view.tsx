@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenIcon, CheckIcon, ChevronDownIcon, PinIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
+import { BookOpenIcon, CheckIcon, ChevronDownIcon, Loader2Icon, PinIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { RichText } from "@/components/rich-text";
 import { cn } from "@/lib/utils";
@@ -106,6 +106,12 @@ export function CoursePathView({ data, now, aside, onSelect }: {
 		<div data-testid="course-path-view" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
 			<div className="min-w-0 lg:sticky lg:top-24 lg:order-2">{aside}</div>
 			<div className="min-w-0 space-y-2 lg:order-1">
+				{data.order.planning && !data.order.path.tracks?.length && (
+					<p role="status" data-testid="path-sorting" className="flex items-center gap-3 rounded-[20px] bg-container-low px-5 py-3.5 text-base text-muted-foreground">
+						<Loader2Icon className="size-5 shrink-0 animate-spin text-primary" aria-hidden />
+						Sorting the skills into units…
+					</p>
+				)}
 				{units.map((u, i) => <Unit key={u.label ?? "all"} unit={u} index={i} onSelect={onSelect} />)}
 			</div>
 		</div>

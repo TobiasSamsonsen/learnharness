@@ -199,6 +199,12 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	if (tools.has("submit_grades")) {
 		return quick(fauxAssistantMessage([fauxToolCall("submit_grades", { grades: [] })], { stopReason: "toolUse" }));
 	}
+	if (tools.has("submit_path")) {
+		// eight skills to a unit, in the order the prompt lists them
+		const ids = [...transcript.matchAll(/^- (\S+) :: /gm)].map((m) => m[1]!);
+		const tracks = Array.from({ length: Math.ceil(ids.length / 8) }, (_, i) => ({ label: `Fake unit ${i + 1}`, skillIds: ids.slice(i * 8, i * 8 + 8) }));
+		return { message: fauxAssistantMessage([fauxToolCall("submit_path", { summary: "Fake order.", pinned: [], tracks } as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }), tokensPerSecond: 200 };
+	}
 	const system = systemText(messages);
 	if (system.startsWith("You are the session-compaction summarizer")) return quick(fauxAssistantMessage([fauxText("Fake compaction summary: the learner explored fake scenarios.")]));
 	if (system.startsWith("You are a research specialist")) {

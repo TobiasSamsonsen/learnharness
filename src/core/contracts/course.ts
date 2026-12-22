@@ -268,6 +268,9 @@ export interface LearningPath {
 	updatedAt: string;
 	/** Why the last prediction failed. */
 	error?: string;
+	/** ISO — when the app sorted the course into tracks by itself, or tried to. It does that once (owner, 2026-12-22): a
+	 *  prediction the learner undid, or one that failed, is not repeated without being asked for. */
+	autoPlannedAt?: string;
 }
 
 // ─── The session's course link (ChatRecord.course) ──────────────────────────

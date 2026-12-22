@@ -51,7 +51,7 @@ import { approveDraft, draftProblems, type DraftCheckContext } from "../core/cou
 import { pickContinue, type ContinueItem } from "../core/continue.ts";
 import { derivePlanStatusesLh } from "../core/contracts/plan.ts";
 import { sessionProgress } from "../core/session-progress.ts";
-import { MAX_PATH_TEXT, autoOrderMode, resolveLearningOrder, sanitizeLearningPath } from "../core/learning-path.ts";
+import { MAX_PATH_TEXT, autoOrderMode, resolveLearningOrder, sanitizeLearningPath, wantsUnits } from "../core/learning-path.ts";
 import {
 	finishSummaryOf,
 	courseFirstMessage,
@@ -1220,7 +1220,7 @@ export function setCourseLearningPath(courseId: string, patch: LearningPathPatch
  *  planner did not pick stay after them. */
 export async function planCoursePath(
 	courseId: string,
-	opts: { prompt?: string; lectureNoteIds?: string[]; predictOnly?: boolean },
+	opts: { prompt?: string; lectureNoteIds?: string[]; predictOnly?: boolean; /** The app's own pass, not the learner's: noted, so it happens once. */ auto?: boolean },
 ): Promise<Result<{ learningPath: LearningPath; previous: LearningPath }>> {
 	const course = stores.courseStore.getCourse(courseId);
 	if (!course) return { ok: false, status: 404, error: "Unknown course" };
@@ -1267,7 +1267,7 @@ export async function planCoursePath(
 		const current = storedPath(fresh, now);
 		const pinned = [...planned.pinned, ...current.pinned.filter((id) => !planned.pinned.includes(id))];
 		const learningPath = sanitizeLearningPath(
-			{ ...current, pinned, tracks: planned.tracks, summary: planned.summary, ...(prompt ? { sourceNote: prompt } : {}), error: undefined, updatedAt: now },
+			{ ...current, pinned, tracks: planned.tracks, summary: planned.summary, ...(prompt ? { sourceNote: prompt } : {}), error: undefined, updatedAt: now, ...(opts.auto ? { autoPlannedAt: now } : {}) },
 			fresh.skills,
 			now,
 		)!;
@@ -1278,7 +1278,7 @@ export async function planCoursePath(
 		const fresh = stores.courseStore.getCourse(courseId);
 		if (fresh && !controller.signal.aborted) {
 			const now = new Date().toISOString();
-			stores.courseStore.updateCourse(courseId, { learningPath: { ...storedPath(fresh, now), error: message.slice(0, MAX_PATH_TEXT), updatedAt: now } });
+			stores.courseStore.updateCourse(courseId, { learningPath: { ...storedPath(fresh, now), error: message.slice(0, MAX_PATH_TEXT), updatedAt: now, ...(opts.auto ? { autoPlannedAt: now } : {}) } });
 		}
 		return { ok: false, status: 502, error: message };
 	} finally {
@@ -1292,8 +1292,15 @@ export function scheduleAutoPathPlan(courseId: string): boolean {
 	if (!course || course.archived || course.status !== "active" || course.skills.length === 0) return false;
 	if (!resolveRoleSpec("coursePlanner", stores.settingsStore.readSettings())) return false;
 	if (pathRuns().has(courseId)) return false;
-	void planCoursePath(courseId, { predictOnly: true }).catch(() => {});
+	void planCoursePath(courseId, { predictOnly: true, auto: true }).catch(() => {});
 	return true;
+}
+
+/** The course page was opened: sort the course into units in the background if that never happened (core/learning-path.ts
+ *  wantsUnits). Without a planner model nothing is noted, so it starts once there is one. */
+export function ensureCourseUnits(courseId: string): boolean {
+	const course = stores.courseStore.getCourse(courseId);
+	return course !== null && course !== undefined && wantsUnits(course) && scheduleAutoPathPlan(courseId);
 }
 
 /** A course left "drafting" by a run that no longer exists (the process

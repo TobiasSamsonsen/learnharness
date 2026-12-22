@@ -111,6 +111,7 @@ export {
 	renameCourse,
 	scheduleAutoTermMap,
 	scheduleAutoWeigh,
+	ensureCourseUnits,
 	scheduleAutoPathPlan,
 	planCoursePath,
 	parseLearningPathPatch,

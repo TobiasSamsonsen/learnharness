@@ -124,7 +124,7 @@ import { PluginProblemDockContent, type PluginProblemDockProps } from "./plugin-
 import { practiceProblemForCall } from "@/src/core";
 import { PluginProblemSubmitted } from "./plugin-problem-submitted";
 import { readPluginProblemSubmission, pluginProblemById } from "@/src/core";
-import { ThinkingCard, ProblemCard, type PracticeThinkingData } from "@/components/practice-cards";
+import { OpenProblemContext, ThinkingCard, ProblemCard, type PracticeThinkingData } from "@/components/practice-cards";
 import { GraphContextCard, type GraphContextData } from "@/components/graph-context-card";
 import { TopBar } from "@/components/top-bar";
 import { PluginSessionTopBarActions } from "@/components/plugin-chrome";
@@ -2753,6 +2753,7 @@ export function Chat({
 					<SessionMessageNavigation />
 					<TranscriptElementReporter onElement={setTranscriptElement} />
 					<SettledContext.Provider value={settledRef}>
+					<OpenProblemContext.Provider value={activeProblem?.toolCallId ?? null}>
 					<ConversationContent className="min-h-full gap-0 p-0" style={dockExitFloor ? { minHeight: `max(100%, ${dockExitFloor}px)` } : undefined}>
 						<div ref={transcriptColumnRef} data-session-find-root="" className={`${TRANSCRIPT_COLUMN} lh-transcript-flow relative flex ${dockExitFloor ? "flex-none" : "flex-1"} flex-col pt-4`}>
 							{renderTranscriptFlow([...messages.map(renderTranscriptMessage), { key: "session-tail:", entries: transcriptTail }], transcriptPluginActions)}
@@ -2775,7 +2776,8 @@ export function Chat({
 						    effect reports before paint). */}
 						<div aria-hidden data-testid="dock-spacer" style={{ height: dockReserve }} />
 				</ConversationContent>
-</SettledContext.Provider>
+</OpenProblemContext.Provider>
+					</SettledContext.Provider>
 				{/* The dock: an overlay sibling of the scroller (the
 				    use-stick-to-bottom pattern). The scroll-down button lives
 				    INSIDE the overlay now (owner refinement round, 2026-09-24):

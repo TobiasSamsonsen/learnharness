@@ -83,3 +83,11 @@ export function RichLine({ children, className, prose = false }: { children: unk
 		</div>
 	);
 }
+
+/** A problem statement as one line for a list row. Pure. */
+export function oneLineStatement(text: string): string {
+	return repairMathForDisplay(text)
+		.replace(/\$\$([\s\S]+?)\$\$/g, (_, math: string) => (/\\\\|\\begin\{/.test(math) ? "…" : `$${math.replace(/\s+/g, " ").trim()}$`))
+		.replace(/\s*\r?\n\s*/g, " ")
+		.trim();
+}

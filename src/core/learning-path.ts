@@ -14,7 +14,7 @@
  * is low (autoOrderMode). Pure.
  */
 
-import type { LearningPath, LearningTrack, OrderMode } from "./contracts/course.ts";
+import type { CourseRecord, LearningPath, LearningTrack, OrderMode } from "./contracts/course.ts";
 import { DEFAULT_WEIGHT, orderNextUp, type SkillWeightValue } from "./exam-plan.ts";
 
 /** The auto rule's window (owner, 2026-12-21): Exam priority by default only this many days before the exam or fewer. */
@@ -102,7 +102,15 @@ export function sanitizeLearningPath(raw: unknown, courseSkillIds: readonly stri
 		...(sourceNote ? { sourceNote } : {}),
 		updatedAt: typeof raw.updatedAt === "string" && raw.updatedAt ? raw.updatedAt : now,
 		...(error ? { error } : {}),
+		...(typeof raw.autoPlannedAt === "string" && raw.autoPlannedAt ? { autoPlannedAt: raw.autoPlannedAt } : {}),
 	};
+}
+
+/** Should the app sort this course into units now, unasked? Once per course, the first time it is opened. Pure. */
+export function wantsUnits(course: Pick<CourseRecord, "status" | "archived" | "skills" | "draft" | "learningPath">): boolean {
+	if (course.status !== "active" || course.archived || course.draft || course.skills.length === 0) return false;
+	const path = course.learningPath;
+	return !path?.tracks?.length && !path?.autoPlannedAt && !path?.error;
 }
 
 /**

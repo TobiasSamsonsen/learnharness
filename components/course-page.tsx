@@ -31,6 +31,7 @@ import {
 	MAX_UNDERSTANDING,
 	NO_SELECTION,
 	repairMathForDisplay,
+	wantsUnits,
 	type CourseMode,
 	type CourseSkillView,
 	type CourseView,
@@ -54,7 +55,7 @@ import { useServerEvent, useServerResync } from "@/components/server-events";
 import { cn } from "@/lib/utils";
 import { HEAD_COUNT, SECTION_HEAD } from "@/components/section-heads";
 import { FitTitleInput } from "@/components/fit-title-input";
-import { RichLine, RichTitle } from "@/components/rich-text";
+import { RichLine, RichTitle, oneLineStatement } from "@/components/rich-text";
 import { CourseMaterialsPanel } from "@/components/course-materials-panel";
 import { LectureNotesRow } from "@/components/lecture-notes-row";
 import { CourseOnboarding, CourseDraftReview } from "@/components/course-onboarding";
@@ -106,13 +107,7 @@ export function dueShort(skill: Pick<CourseSkillView, "learned" | "reviewAt">, n
 	return days === 1 ? "tomorrow" : `${days} d`;
 }
 
-/** A problem statement as one line for a list row. Pure. */
-export function oneLineStatement(text: string): string {
-	return repairMathForDisplay(text)
-		.replace(/\$\$([\s\S]+?)\$\$/g, (_, math: string) => (/\\\\|\\begin\{/.test(math) ? "…" : `$${math.replace(/\s+/g, " ").trim()}$`))
-		.replace(/\s*\r?\n\s*/g, " ")
-		.trim();
-}
+export { oneLineStatement };
 
 /** The Review buttons' label. Pure. */
 export function reviewLabel(data: Pick<CourseView, "review" | "reviewBatch">): string {
@@ -1496,6 +1491,16 @@ export function CoursePage({
 		},
 		[refresh],
 	);
+
+	// The first time a course is opened the app sorts it into units, in the background (owner, 2026-12-22). The server knows
+	// whether it already has; the page only skips the call when there is plainly nothing to do.
+	const unsorted = wantsUnits(initial.course);
+	useEffect(() => {
+		if (!unsorted) return;
+		void fetch(`/api/courses/${courseId}/path`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ auto: true }) })
+			.then(() => refresh())
+			.catch(() => {});
+	}, [courseId, unsorted, refresh]);
 
 	const onDraft = (feedback?: string) => void call(`/api/courses/${courseId}/draft`, feedback ? { feedback } : {});
 	const onApprove = () => void call(`/api/courses/${courseId}/approve`, {});

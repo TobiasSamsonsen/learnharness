@@ -23,7 +23,9 @@ import { StatusBadge } from "@/components/ui/status-badge";
  *   language in a faint user-side shell, never collapsible.
  */
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { RichLine, oneLineStatement } from "@/components/rich-text";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 
@@ -71,6 +73,9 @@ export interface PracticeThinkingData {
 	images?: readonly Readonly<import("@earendil-works/pi-ai").ImageContent>[];
 }
 
+/** The problem being worked on now, by its call id: the dock or its page shows it in full. */
+export const OpenProblemContext = createContext<string | null>(null);
+
 export function ProblemCard({ part }: ArtifactPartProps) {
 	// Always open, no chevron (owner round, 2026-10-05): the record IS the
 	// statement — same container + eyebrow discipline as the answered card
@@ -78,6 +83,25 @@ export function ProblemCard({ part }: ArtifactPartProps) {
 	// renders — only the call's statement.
 	const input = (part.input ?? {}) as { statement?: string };
 	const statement = typeof input.statement === "string" ? input.statement : "";
+	// While it is being worked on, the full text stands in the dock right below: here it is one line, a tap opens it (owner,
+	// 2026-12-22). Once it is concluded the record is the statement again.
+	const working = useContext(OpenProblemContext) === part.toolCallId && statement !== "";
+	const [open, setOpen] = useState(false);
+	if (working && !open) {
+		return (
+			<button
+				type="button"
+				data-testid="problem-line"
+				aria-expanded={false}
+				onClick={() => setOpen(true)}
+				className="lh-touch flex w-full min-w-0 items-center gap-3 rounded-2xl bg-container-low px-4 py-2.5 text-left hover:bg-container"
+			>
+				<span className="shrink-0 text-sm font-semibold text-muted-foreground">Problem</span>
+				<RichLine className="flex-1 text-sm [--lh-prose-size:1em]">{oneLineStatement(statement)}</RichLine>
+				<ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+			</button>
+		);
+	}
 	return (
 		<div data-testid="problem-card" className="lh-card-enter rounded-xl border bg-card p-4">
 			<div className="mb-1 text-xs font-medium lh-label text-muted-foreground">Problem</div>

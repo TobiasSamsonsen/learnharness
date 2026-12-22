@@ -29,6 +29,8 @@ Make the app much easier to use, more flowing and better looking, on Material 3,
 | D16 | Plugins | In the rail on tablet and computer; under a fifth item, More, on phones |
 | D17 | Visuals | Pictures have a fixed place in problems and solutions on every device |
 | D18 | Sketch mode is only sketching (owner, 2026-12-22, after seeing it) | Typing is a page of its own; one button switches, one check sends both. Images live on the typing page. No bar of operators anywhere. The question and its options hide completely (Hide, or by writing while unpinned); the tab shows a tick once an option is picked, and Submit without one brings them back. |
+| D19 | The open problem is one line in the conversation (owner, 2026-12-22) | The dock or the page shows it in full; a tap opens the line. Concluded problems show the whole statement. |
+| D20 | The app sorts a course into units by itself, once (owner, 2026-12-22) | In the background, the first time an active course without units is opened (`ensureCourseUnits`). Noted as `learningPath.autoPlannedAt`, so an undone or failed sort is not repeated unasked. |
 
 ## 3. Choices this plan makes: approve or change
 
