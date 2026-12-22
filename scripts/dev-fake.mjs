@@ -96,7 +96,12 @@ const step = (name, args, at) => {
 		{ id: `s${++seq}`, role: "toolResult", toolCallId: id, toolName: name, content: [{ type: "text", text: "ok" }], isError: false, timestamp: at },
 	];
 };
-const writeChat = (id, title, at, extra) => fs.writeFileSync(path.join(dataDir, "chats", `${id}.json`), JSON.stringify({ id, title, createdAt: iso(at), updatedAt: iso(at), ...extra }, null, "\t"));
+const NAMES = new Map(SKILLS.map(([name, statement], i) => [sk(i), { name, statement }]));
+// a course session starts with the context card the app writes itself: it is what tells the page which course and mode it is
+const contextCard = ({ mode, skillIds }, at) => ({ id: `ctx${++seq}`, role: "custom", customType: "graph-context", content: "Fake session context.", display: true, timestamp: at,
+	details: { propositions: [], chains: [], course: { title: "Fake course", mode, skills: skillIds.map((id) => ({ id, name: id, statement: "", ...NAMES.get(id) })) } } });
+const writeChat = (id, title, at, extra) => fs.writeFileSync(path.join(dataDir, "chats", `${id}.json`), JSON.stringify({ id, title, createdAt: iso(at), updatedAt: iso(at), ...extra,
+	...(extra.course ? { messages: [contextCard(extra.course, at), ...extra.messages] } : {}) }, null, "\t"));
 // [skill, first day ago, rounds, days between]: rounds spaced out build a longer memory
 for (const [i, ago, rounds, gap] of [[0, 28, 4, 7], [1, 26, 3, 3], [2, 24, 4, 6], [3, 18, 3, 6], [4, 14, 1, 1], [5, 6, 2, 5]]) {
 	const at = T - ago * DAY;
