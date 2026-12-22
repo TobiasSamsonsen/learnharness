@@ -1,4 +1,5 @@
 import { MARK_WORK_TOOL, lineMarksOf, type ArtifactPartProps, type SketchRef } from "@/src/core";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import type { WorkReply } from "@/components/workspace/reply-card";
 
 /** The view messages as this module reads them (structural: the chat page's own type is wider). */
@@ -12,7 +13,7 @@ export interface SentWork {
 	problemCallId: string;
 	text: string;
 	sketch?: SketchRef;
-	images?: readonly unknown[];
+	images?: readonly ImageContent[];
 }
 
 const workOf = (part: ViewMessage["parts"][number], problem: string): SentWork | null => {

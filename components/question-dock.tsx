@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import type { ViewReaderRef, NativeQuestionViewState } from "./session-view-readers";
 import { ArrowDownIcon, CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlayIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PhotoError, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
+import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
 import { useCamera } from "@/components/use-camera";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
 import { enterSends, useEnterSubmits } from "@/components/enter-submits";
@@ -24,6 +24,7 @@ import { SketchChoices } from "@/components/sketch/sketch-choices";
 import { SketchView } from "@/components/sketch/sketch-view";
 import { hasNewInk, pagePayload, readInk, readKept, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { nativeInkBridge, nativeInkEnabled } from "@/components/sketch/use-native-ink";
+import { PageAttachments } from "@/components/workspace/page-attachments";
 import { useDeviceLayout } from "@/components/workspace/use-device-layout";
 import { cn } from "@/lib/utils";
 import { ChatActionsContext } from "@/components/chat";
@@ -64,8 +65,8 @@ import {
 import { ConfidenceButtons } from "@/components/confidence-buttons";
 import { ConfidenceSlider } from "@/components/confidence-slider";
 import { useAppearance } from "@/components/settings/appearance";
-import type { PrepareBuiltinSubmission } from "./plugin-submission-adapters";
-import { LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
+import { captureWith, type CarriedSketch, type PrepareBuiltinSubmission } from "./plugin-submission-adapters";
+import { ATTACH_IMAGES_EVENT, LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
 import type { ClipboardImageDraft } from "./clipboard-images";
 import { ConfidenceControl, QC_CONFIDENCE_ROW, QC_CONFIDENCE_LABEL, QC_CONFIDENCE_TRACK, QC_CONFIDENCE_VALUE } from "@/components/confidence-rail";
 import { QuestionOptionRow, QuestionOptionMark, QC_OPTION_LIST, QC_OPTION_ROW, QC_OPTION_MARK, QC_OPTION_LABEL, QC_OPTION_LETTER, QC_NUMBER_HINT } from "@/components/question-option-presentation";
@@ -661,22 +662,32 @@ function QuestionDockForm({
 		confidenceIndex: override?.confIdx ?? confIdx,
 	});
 
+	/** Images that go with this answer as images: pasted or picked ones, an adapter's, and a photo taken while there is ink on
+	 *  the page (the ink is then the answer's sketch; owner, 2026-12-22, F13). */
+	const photoBesideInk = photo !== null && inkWaiting;
+	const hasImages = hasPendingInput?.(qd) === true || clipboard.images.length > 0 || photoBesideInk;
+	/** The host's capture step (plugin adapters and images); a page of handwriting goes with it. */
+	const prepareWith = (prepare: PrepareBuiltinSubmission, ov?: SubmitOverride, carried?: CarriedSketch) => {
+		saveDraft(ov);
+		return prepare({
+			question: qd,
+			isCurrent: () => mounted.current && currentQuestion.current === qd && isInteractionScopeEligible(rootRef.current, controller),
+			capture: () => captureRequest(ov),
+			captureImages: photo && photoBesideInk ? captureWith(clipboard.capture, [photoFile(photo)]) : clipboard.capture,
+			...(carried ? { carried } : {}),
+		});
+	};
+
+	/** The capture step takes an answer only from a dock in the foreground: wait until the page just closed has left, or the
+	 *  answer is dropped without a word. */
+	const pageGone = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 	const submitWith = (ov?: SubmitOverride) => {
 		if (!(gateFor(ov).canSubmit || pendingInput) || compactionRunning || preparing) return;
-		// A photo rides the sketch path and an adapter's images the inline path: one image route per answer.
-		if (pendingInput && photo) {
-			setPhotoError("A photo and attached images can't be sent together — remove one.");
-			return;
-		}
 		const go = () => {
-			if (onPrepareSubmission && !photo) {
-				saveDraft(ov);
-				onPrepareSubmission({
-					question: qd,
-					isCurrent: () => mounted.current && currentQuestion.current === qd && isInteractionScopeEligible(rootRef.current, controller),
-					capture: () => captureRequest(ov),
-					captureImages: clipboard.capture,
-				});
+			// A photo or the page's ink is the answer's sketch and has its own route (doSubmit), which takes the images along.
+			if (onPrepareSubmission && !photo && !inkWaiting) {
+				void prepareWith(onPrepareSubmission, ov);
 				return;
 			}
 			doSubmit(ov);
@@ -754,7 +765,7 @@ function QuestionDockForm({
 	};
 	const doSubmit = (ov?: SubmitOverride) => {
 		if (!(gateFor(ov).canSubmit || pendingInput)) return;
-		if (photo) {
+		if (photo && !inkWaiting) {
 			// a photo answer rides the sketch path (the answer carries its SketchRef); the photo is dropped once it is sent
 			void submitSketch(photo.payload, ov?.confIdx, undefined, undefined, ov?.confValue).then((sent) => {
 				if (sent) setPhoto(null);
@@ -793,9 +804,15 @@ function QuestionDockForm({
 		// (its Submit expands into the confidence buttons), so a press there counts like one in the dock.
 		const ov: SubmitOverride | undefined = pressedIdx === undefined && sliderValue === undefined && !dontKnow ? undefined : { ...(pressedIdx !== undefined ? { confIdx: pressedIdx } : {}), ...(sliderValue !== undefined ? { confValue: sliderValue } : {}), ...(dontKnow ? { dontKnow: true } : {}) };
 		if (!dockSubmitGate({ kind, mode: qd.mode, sel: selFor(ov), other, text: answerTextRef.current, confidenceSet: pressedIdx !== undefined || sliderValue !== undefined || confIdx !== null, hasSketch: true, requireConfidence: placementRecall }).canSubmit) return false;
+		if (hasImages && onPrepareSubmission) {
+			await pageGone();
+			return (await prepareWith(onPrepareSubmission, ov, { sketch, ...(onAccepted ? { onAccepted } : {}) })) ?? true;
+		}
 		const req: AnswerRequest = { ...captureRequest(ov), sketch: sketchRefOf(sketch) };
 		return (await onSubmit(buildAnswer(qd, req, toolName), sketch, onAccepted)) ?? true;
 	};
+	const imageInput = useRef<HTMLInputElement>(null);
+	const addImages = (files: File[]) => window.dispatchEvent(new CustomEvent(ATTACH_IMAGES_EVENT, { detail: files }));
 	// Why the sketch view's Submit waits (a choice question needs its pick; the confidence is asked on the sketch page).
 	const sketchGate = dockSubmitGate({ kind, mode: qd.mode, sel, other, text, confidenceSet: true, hasSketch: true, requireConfidence: placementRecall });
 	const sketchBlocked = sketchGate.canSubmit ? undefined : "Pick an answer first";
@@ -1402,7 +1419,7 @@ function QuestionDockForm({
 							)}
 						/>
 					)}
-					{inkWaiting && !photo && (
+					{inkWaiting && (
 						<div className="px-2.5 pb-1.5">
 							<span data-testid="question-ink-chip" className="inline-flex items-center gap-1.5 rounded-full border bg-muted/50 py-0.5 pr-1 pl-2 text-xs text-muted-foreground">
 								<PenLineIcon className="size-3" />
@@ -1571,6 +1588,7 @@ function QuestionDockForm({
 				</div>
 			</form>
 			{camera.node}
+			<input ref={imageInput} type="file" accept="image/*" multiple hidden data-testid="question-image-input" onChange={(e) => { addImages(Array.from(e.currentTarget.files ?? [])); e.currentTarget.value = ""; }} />
 			{sketching && sketchAvailable && (
 				<SketchView
 					label="Question"
@@ -1592,10 +1610,16 @@ function QuestionDockForm({
 							const level = mark.confidence === undefined ? undefined : (CONFIDENCE_STOPS as readonly number[]).indexOf(mark.confidence);
 							if (sketch) return submitSketch(sketch, level, mark.dontKnow, onAccepted);
 							setSketching(false);
+							await pageGone();
 							submitWith(mark.dontKnow ? { dontKnow: true } : level !== undefined ? { confIdx: level } : undefined);
 							return true;
 						},
 						reply: null,
+						onImage: onPrepareSubmission ? () => imageInput.current?.click() : undefined,
+						onPasteImages: clipboard.onPasteImages as unknown as React.ClipboardEventHandler<HTMLElement>,
+						onDropImages: onPrepareSubmission ? addImages : undefined,
+						hasAttachments: clipboard.images.length > 0 || photo !== null,
+						attachments: <PageAttachments clipboard={clipboard} photo={photo} onRemovePhoto={() => setPhoto(null)} />,
 						canDraw: true,
 						askSure: placementRecall,
 						sendLabel: "Submit",

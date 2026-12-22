@@ -7,7 +7,8 @@ import { ToolContentResponse } from "@/components/ai-elements/message";
 import { RichLine } from "@/components/rich-text";
 import { ClarifyWording } from "@/components/clarify-wording";
 import { Button } from "@/components/ui/button";
-import { PhotoError, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
+import { PageAttachments } from "@/components/workspace/page-attachments";
+import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
 import { useCamera } from "@/components/use-camera";
 import { ConfidenceButtons } from "@/components/confidence-buttons";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
@@ -16,7 +17,7 @@ import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { afterPathInputComposition, isPathInputComposing, PathInput } from "@/components/path-input";
 import { CodeAnswerField, codeLanguageOf, fencedCodeAnswer } from "@/components/code-answer-field";
-import { restoreSubmittedText, type PrepareThinkingSubmission } from "./plugin-submission-adapters";
+import { captureWith, restoreSubmittedText, type CarriedSketch, type PrepareThinkingSubmission } from "./plugin-submission-adapters";
 import { pagePayload, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { useKeptPage } from "@/components/sketch/kept-page";
 import { hintLabel, useHints } from "@/components/use-hints";
@@ -224,10 +225,10 @@ export function PracticeDock({
 	useLayoutEffect(() => { viewReader?.changed?.(); }, [viewReader, thinking]);
 
 	/** Hand the thinking to the host's capture step (upstream: a plugin's editor or adapter); `mark` is the confidence pressed. */
-	const runPrepare = (prepare: PrepareThinkingSubmission, mark?: ThinkingMark) => {
+	const runPrepare = async (prepare: PrepareThinkingSubmission, mark?: ThinkingMark, carried?: CarriedSketch, extra: readonly File[] = []): Promise<boolean> => {
 		let capturedRevision = editRevision.current;
 		const read = () => (customInput ? thinkingRef.current : thinkingRef.current.trim());
-		prepare(() => { capturedRevision = editRevision.current; return read(); }, captured => {
+		return (await prepare(() => { capturedRevision = editRevision.current; return read(); }, captured => {
 			if (isPathInputComposing(inputRef.current) || editRevision.current !== capturedRevision || read() !== captured) return;
 			const previous = thinkingRef.current;
 			thinkingRef.current = "";
@@ -237,7 +238,7 @@ export function PracticeDock({
 				setThinking(thinkingRef.current);
 				settled();
 			});
-		}, customInput ? undefined : clipboard.capture, mark);
+		}, customInput ? undefined : extra.length > 0 ? captureWith(clipboard.capture, extra) : clipboard.capture, mark, carried)) ?? true;
 	};
 
 	/** Submit (the button, or Enter). A plugin's own editor goes straight through its prepare; the native field asks for the
@@ -246,7 +247,7 @@ export function PracticeDock({
 		if (compactionRunning || preparing) return;
 		if (customInput) {
 			if (!customInput.ready) return;
-			runPrepare(customInput.prepare);
+			void runPrepare(customInput.prepare);
 			return;
 		}
 		if (thinkingRef.current.trim().length === 0 && !photo && !hasPendingInput && !clipboard.images.length) return;
@@ -260,17 +261,23 @@ export function PracticeDock({
 		if (text.length === 0 && !photo && !hasPendingInput && !clipboard.images.length) return;
 		setAsking(false);
 		const hasInk = attach && (ink.strokes.length > 0 || keptSketch !== null);
-		// Pasted clipboard images (upstream) ride the same host capture step as an adapter's images.
-		if ((hasPendingInput || clipboard.images.length > 0) && (photo || hasInk)) {
-			// A thinking carries a sketch OR images, never both (the input contract says so too).
-			setSketchError("A sketch and attached images can't be sent together — remove one.");
-			return;
-		}
+		const newInk = attach && ink.strokes.length > 0;
+		// Pasted clipboard images (upstream) ride the same host capture step as an adapter's images; a sketch, a kept page or a
+		// photo goes with them (owner, 2026-12-22). A photo beside new ink is one of the images.
+		const hasImages = hasPendingInput || clipboard.images.length > 0 || (photo !== null && newInk);
 		if (onPrepareSubmission && !photo && !hasInk) {
-			runPrepare(onPrepareSubmission, mark);
+			void runPrepare(onPrepareSubmission, mark);
 			return;
 		}
-		if (photo) {
+		if (onPrepareSubmission && hasImages && !newInk) {
+			setSketchError(null);
+			const taken = photo;
+			void runPrepare(onPrepareSubmission, mark, taken ? { sketch: taken.payload } : { sketchRef: keptSketch!.id }).then((sent) => {
+				if (sent && taken) setPhoto((now) => (now === taken ? null : now));
+			});
+			return;
+		}
+		if (photo && !newInk) {
 			// a photo answer: no ink to fold into a kept page, nothing to retry client-side
 			setSketchError(null);
 			thinkingRef.current = "";
@@ -295,6 +302,13 @@ export function PracticeDock({
 			}
 		}
 		setSketchError(null);
+		if (payload && hasImages && onPrepareSubmission) {
+			const page = payload, taken = photo;
+			void sendPage(problemCallId, page, ink.strokes, (onAccepted) => runPrepare(onPrepareSubmission, mark, { sketch: page, onAccepted }, taken ? [photoFile(taken)] : [])).then((sent) => {
+				if (sent && taken) setPhoto((now) => (now === taken ? null : now));
+			});
+			return;
+		}
 		thinkingRef.current = "";
 		setThinking("");
 		if (payload) {
@@ -314,20 +328,19 @@ export function PracticeDock({
 		if (isDictationActive()) await finishDictation();
 		setSketchError(null);
 		const text = outgoing(thinkingRef.current);
-		if (clipboard.images.length > 0) {
-			if (photo || sketch) {
-				setSketchError("Handwriting and attached images can't go in one check yet. Remove the images, or send them first.");
-				return false;
-			}
-			if (onPrepareSubmission) {
-				onPrepareSubmission(() => outgoing(thinkingRef.current), () => {}, clipboard.capture, mark);
-				return true;
-			}
+		// One check has one page of handwriting: the ink when there is new ink, else a photo of the work. A photo taken beside
+		// ink goes along as an image (owner, 2026-12-22, F13).
+		const page = sketch ?? photo?.payload;
+		if (onPrepareSubmission && (clipboard.images.length > 0 || (sketch && photo))) {
+			const taken = photo;
+			const captureImages = sketch && taken ? captureWith(clipboard.capture, [photoFile(taken)]) : clipboard.capture;
+			const sent = (await onPrepareSubmission(() => outgoing(thinkingRef.current), () => {}, captureImages, mark, page ? { sketch: page, ...(sketch && onAccepted ? { onAccepted } : {}) } : undefined)) ?? true;
+			if (sent && taken) setPhoto((now) => (now === taken ? null : now));
+			return sent;
 		}
-		if (photo) {
-			const sent = photo.payload;
+		if (!sketch && photo) {
 			setPhoto(null);
-			return (await onSubmit(text, sent, undefined, mark)) ?? true;
+			return (await onSubmit(text, photo.payload, undefined, mark)) ?? true;
 		}
 		return (await onSubmit(text, sketch, undefined, mark, onAccepted)) ?? true;
 	};
@@ -492,7 +505,7 @@ export function PracticeDock({
 						</span>
 					</div>
 				)}
-				{attach && !photo && (
+				{attach && (!photo || ink.strokes.length > 0) && (
 					<div className="px-2.5 pb-1.5">
 						<span
 							data-testid="practice-sketch-chip"
@@ -633,18 +646,7 @@ export function PracticeDock({
 						onPasteImages: clipboard.onPasteImages as unknown as ClipboardEventHandler<HTMLElement>,
 						onDropImages: onPrepareSubmission && sketchAvailable && layout !== "phone" ? addImages : undefined,
 						hasAttachments: clipboard.images.length > 0 || photo !== null,
-						attachments: (clipboard.images.length > 0 || photo) ? (
-							<div className="mt-4 pl-11">
-								<LearnerImageStrip clipboard={clipboard} />
-								{photo && (
-									<span className="relative inline-block">
-										{/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL of the photo just taken */}
-										<img src={photo.previewUrl} alt="Your photo" className="max-h-56 rounded-2xl" />
-										<button type="button" aria-label="Remove the photo" onClick={() => setPhoto(null)} className="m3-target absolute top-2 right-2 grid size-9 place-items-center rounded-full bg-black/65 text-white"><XIcon className="size-4" /></button>
-									</span>
-								)}
-							</div>
-						) : undefined,
+						attachments: <PageAttachments clipboard={clipboard} photo={photo} onRemovePhoto={() => setPhoto(null)} />,
 						note: sketchError,
 					}}
 				/>

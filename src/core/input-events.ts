@@ -70,7 +70,7 @@ export type ChatInput =
 	| PluginProblemSubmissionInput
 	| { type: "text"; text: string; images?: ImageContent[] }
 	/** `sketch` (fork addition, 2026-10-26): the learner's handwriting as strokes — the server stores it and stamps its
-	 *  own ref on the answer. An answer carries a sketch OR inline images (answer.images), never both. */
+	 *  own ref on the answer. Inline images (answer.images) may ride with it (owner, 2026-12-22). */
 	| { type: "answer"; toolCallId: string; answer: QuestionAnswerData; sketch?: SketchPayload; occurrence?: PluginSubmissionOccurrence }
 	| { type: "continue" }
 	/** The failed-turn retry (issue #110): the banner's Retry button. */
@@ -85,7 +85,7 @@ export type ChatInput =
 			type: "thinking";
 			problemCallId: string;
 			text: string;
-			/** Handwriting (fork): new strokes, or a kept page re-sent by id. A thinking carries a sketch OR images, never both. */
+			/** Handwriting (fork): new strokes, or a kept page re-sent by id. Images may ride with either (owner, 2026-12-22). */
 			sketch?: SketchPayload;
 			sketchRef?: string;
 			/** How sure the learner is of this answer, one of the confidence buttons' stops (owner, 2026-10-28). */
@@ -304,7 +304,6 @@ export function parseChatInput(input: unknown): ChatInput {
 			const sketch = sketchOf(i.sketch);
 			const answer = i.answer as QuestionAnswerData;
 			const images = parseImageChannels(answer.images);
-			if (sketch && images) throw new ChatInputError("an answer carries either a sketch or images, not both");
 			const occurrence = parseOptionalOccurrence(i.occurrence, images);
 			// The ref is the server's to derive, never the client's say.
 			const { sketch: _clientRef, images: _images, ...fields } = answer;
@@ -332,7 +331,6 @@ export function parseChatInput(input: unknown): ChatInput {
 			}
 			const sketch = sketchOf(i.sketch);
 			const images = parseImages(i.images);
-			if (images && (sketch || i.sketchRef !== undefined)) throw new ChatInputError("thinking carries either a sketch or images, not both");
 			const occurrence = parseOptionalOccurrence(i.occurrence, images);
 			// A sketch or images may stand alone; without either the text is required.
 			if (typeof i.text !== "string" || (!sketch && !images && i.text.trim().length === 0)) {

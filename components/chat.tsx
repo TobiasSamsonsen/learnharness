@@ -132,7 +132,7 @@ import { usePluginShortcutPage } from "@/components/plugin-shortcuts";
 import { createPluginSessionActionContext, type PluginPageActionContext, type PluginSessionViewInput } from "@/src/core";
 import type { SessionInputViewReader, SessionViewTargets, NativeQuestionViewState, ViewReaderRef } from "./session-view-readers";
 import type { DispatchJobStatus, Phase3, QuestionAnswerData, QuestionFormDraft, SketchPayload, SketchRef, TurnUsage, SessionPricing } from "@/src/core";
-import { keptSketchOf, READ_SKETCH_TOOL, readSketchCall, sketchStatesOf } from "@/src/core";
+import { keptSketchOf, READ_SKETCH_TOOL, readSketchCall, sketchRefOf, sketchStatesOf } from "@/src/core";
 import { SketchDisputeLine, type SketchReadings } from "@/components/artifacts/read-sketch-card";
 import { buildSketchReadings } from "@/components/sketch-readings";
 import { carryInkToReask } from "@/components/sketch/reask-carry";
@@ -926,11 +926,11 @@ export function Chat({
 			question: { ...toClientQuestion(question), occurrence: { messageId: pending.messageId, contentIndex: pending.contentIndex, toolCallId: pending.toolCallId, toolName: pending.tool }, ...(question.questionType ? { questionType: question.questionType } : {}) },
 		};
 	};
-	const prepareBuiltin: PrepareBuiltinSubmission = ({ question, capture, isCurrent, captureImages }: BuiltinSubmissionCapture) => {
+	const prepareBuiltin: PrepareBuiltinSubmission = ({ question, capture, isCurrent, captureImages, carried }: BuiltinSubmissionCapture) => {
 		const target = builtinTarget(question), original = pending;
-		if (!target || !original || busyRef.current || compacting) return;
+		if (!target || !original || busyRef.current || compacting) return Promise.resolve(false);
 		let clipboard: ReturnType<CaptureClipboardSubmission> | undefined;
-		void runSubmission(target, signal => {
+		return runSubmission(target, signal => {
 			const raw = capture();
 			const reading = readingThinkingRef.current;
 			clipboard = captureImages?.();
@@ -942,14 +942,14 @@ export function Chat({
 		}, async (prepared, attempt) => {
 			if (prepared.type !== "answer") return false;
 			const raw = validatePluginBuiltinSubmissionAnswer(question, prepared.answer);
-			const answer = buildAnswer(question, { ...raw, ...(prepared.thinking.text ? { thinking: prepared.thinking.text } : {}), ...(requiresReveal && prepared.readingThinking.text ? { readingThinking: prepared.readingThinking.text } : {}) }, original.tool);
+			const answer = buildAnswer(question, { ...raw, ...(carried?.sketch ? { sketch: sketchRefOf(carried.sketch) } : {}), ...(prepared.thinking.text ? { thinking: prepared.thinking.text } : {}), ...(requiresReveal && prepared.readingThinking.text ? { readingThinking: prepared.readingThinking.text } : {}) }, original.tool);
 			const images = submissionImages(prepared, target.channels);
 			// Save newer native edits without changing the prepared payload.
 			capture(); saveQuestionDraft(original.key, { readingThinking: readingThinkingRef.current });
-			const input = { type: "answer" as const, toolCallId: original.toolCallId, occurrence: target.question.occurrence, answer: { ...answer, ...(images ? { images } : {}) } };
+			const input = { type: "answer" as const, toolCallId: original.toolCallId, occurrence: target.question.occurrence, answer: { ...answer, ...(images ? { images } : {}) }, ...(carried?.sketch ? { sketch: carried.sketch } : {}) };
 			if (clipboard?.files.length && images) assertClipboardSubmissionFits(chatId, input);
 			attempt.deliver();
-			return send(input, () => { clipboard?.accepted(); attempt.accepted(); }, original.key, attempt.refused);
+			return send(input, () => { carried?.onAccepted?.(); clipboard?.accepted(); attempt.accepted(); }, original.key, attempt.refused);
 		});
 	};
 	const thinkingTarget = (): Extract<PluginSubmissionTarget, { type: "thinking" }> | undefined => {
@@ -957,19 +957,20 @@ export function Chat({
 		if (!surfaceTarget || !activeProblem || activeProblem.pluginProblem || !occurrence) return;
 		return { type: "thinking", sessionId: chatId, sessionKind: kind === "practice" ? "practice" : "teaching", surfaceTarget, channels: ["content"], problem: { occurrence, statement: (activeProblem.input as { statement: string }).statement } };
 	};
-	const prepareThinking: PrepareThinkingSubmission = (capture, clear, captureImages, mark) => {
+	const prepareThinking: PrepareThinkingSubmission = (capture, clear, captureImages, mark, carried) => {
 		const target = thinkingTarget();
-		if (!target || busyRef.current || compacting) return;
+		if (!target || busyRef.current || compacting) return Promise.resolve(false);
 		let captured = "";
 		let clipboard: ReturnType<CaptureClipboardSubmission> | undefined;
-		void runSubmission(target, async signal => {
+		return runSubmission(target, async signal => {
 			captured = capture();
 			clipboard = captureImages?.();
 			return { type: "thinking", content: { text: captured, images: await encodeClipboardImages(clipboard?.files ?? [], signal) } };
 		}, () => !busyRef.current && JSON.stringify(activeProblemOccurrenceOf(submissionLive.current.nativeMessages)) === JSON.stringify(target.problem.occurrence), async (prepared, attempt) => {
 			if (prepared.type !== "thinking") return false;
-			if (!prepared.content.text.trim() && !prepared.content.images.length) throw new Error("Thinking text or images are required. Your input has been kept.");
-			const input = { type: "thinking" as const, problemCallId: target.problem.occurrence.toolCallId, occurrence: target.problem.occurrence, text: prepared.content.text, ...(prepared.content.images.length ? { images: prepared.content.images.map(image => ({ ...image })) } : {}) };
+			if (!prepared.content.text.trim() && !prepared.content.images.length && !carried?.sketch) throw new Error("Thinking text or images are required. Your input has been kept.");
+			const input = { type: "thinking" as const, problemCallId: target.problem.occurrence.toolCallId, occurrence: target.problem.occurrence, text: prepared.content.text, ...(prepared.content.images.length ? { images: prepared.content.images.map(image => ({ ...image })) } : {}),
+				...(carried?.sketch ? { sketch: carried.sketch } : carried?.sketchRef ? { sketchRef: carried.sketchRef } : {}) };
 			if (clipboard?.files.length && input.images) assertClipboardSubmissionFits(chatId, input);
 			attempt.deliver();
 			let accepted = false;
@@ -978,6 +979,7 @@ export function Chat({
 				// The confidence button pressed with it (fork): the practice dock asks for it before the capture step runs.
 				...(mark?.confidence !== undefined ? { confidence: mark.confidence } : {}), ...(mark?.dontKnow ? { dontKnow: true as const } : {}), ...(mark?.unfinished ? { unfinished: true as const } : {}) }, () => {
 				accepted = true;
+				carried?.onAccepted?.();
 				clipboard?.accepted();
 				attempt.accepted();
 			}, undefined, () => {

@@ -1,4 +1,4 @@
-import type { AnswerRequest, ChatInput, PluginSubmission, PluginSubmissionImages, QuestionData } from "../src/core/index.ts";
+import type { AnswerRequest, ChatInput, PluginSubmission, PluginSubmissionImages, QuestionData, SketchPayload } from "../src/core/index.ts";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { MAX_IMPORT_BODY_BYTES } from "@/lib/notes-import-limits";
 
@@ -6,16 +6,24 @@ export type CaptureClipboardSubmission = () => { files: readonly File[]; hide():
 
 /** A refusal keeps both attempts' work, in the order it was entered. */
 export const restoreSubmittedText = (sent: string, newer: string) => sent && newer ? `${sent}\n\n${newer}` : sent || newer;
+/** A page of handwriting that goes in the same submission as the images (owner, 2026-12-22). `onAccepted` runs the moment
+ *  the server has it: only then may its ink count as sent. */
+export interface CarriedSketch { sketch?: SketchPayload; sketchRef?: string; onAccepted?: () => void }
+/** The images of a capture plus files of the caller's own (a camera photo beside ink). */
+export const captureWith = (capture: CaptureClipboardSubmission, extra: readonly File[]): CaptureClipboardSubmission =>
+	() => { const taken = capture(); return { ...taken, files: [...taken.files, ...extra] }; };
 export interface BuiltinSubmissionCapture {
 	question: QuestionData;
 	capture(): AnswerRequest;
 	isCurrent(): boolean;
 	captureImages?: CaptureClipboardSubmission;
+	carried?: CarriedSketch;
 }
-export type PrepareBuiltinSubmission = (capture: BuiltinSubmissionCapture) => void;
+/** Resolves to whether the server took it. */
+export type PrepareBuiltinSubmission = (capture: BuiltinSubmissionCapture) => Promise<boolean> | void;
 export type RestoreClearedThinking = (settled: () => void) => void;
 /** `mark` (fork): the confidence button pressed with the thinking, carried through the host's capture step. */
-export type PrepareThinkingSubmission = (capture: () => string, clear: (captured: string) => RestoreClearedThinking | void, captureImages?: CaptureClipboardSubmission, mark?: { confidence?: number; dontKnow?: true; unfinished?: true }) => void;
+export type PrepareThinkingSubmission = (capture: () => string, clear: (captured: string) => RestoreClearedThinking | void, captureImages?: CaptureClipboardSubmission, mark?: { confidence?: number; dontKnow?: true; unfinished?: true }, carried?: CarriedSketch) => Promise<boolean> | void;
 export type PreparePluginProblemSubmission = (capture: () => Extract<ChatInput, { type: "plugin-problem-submission" }>, isCurrent: () => boolean, onAccepted: () => void) => Promise<boolean>;
 export type PreparePluginQuestionSubmission = (capture: () => Extract<ChatInput, { type: "plugin-question-answer" }>, isCurrent: () => boolean) => Promise<boolean>;
 export function submissionImages(input: Extract<PluginSubmission, { type: "answer" | "plugin-question-answer" }>, channels: readonly string[]): PluginSubmissionImages | undefined {

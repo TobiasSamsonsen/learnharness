@@ -64,6 +64,12 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
 	}
 }
 
+/** The photo as an ordinary image file: with ink on the page the ink is the submission's sketch, and the photo goes beside it. */
+export function photoFile(p: PreparedPhoto): File {
+	const { data, mimeType } = p.payload.photo!;
+	return new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], "photo.jpg", { type: mimeType });
+}
+
 /** Frees the preview of a prepared photo (or nothing, for null). */
 export function releasePhoto(p: PreparedPhoto | null): void {
 	if (p) URL.revokeObjectURL(p.previewUrl);

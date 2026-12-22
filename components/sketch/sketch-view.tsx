@@ -557,10 +557,13 @@ export function SketchView({
 				if (files.length === 0) return;
 				e.preventDefault();
 				e.stopPropagation();
-				if (typing) work.onDropImages!(files);
-				else setError("Images go on the typing page. Press Type to switch.");
+				work.onDropImages!(files);
+				setSurface("type"); // images live on the typing page (D18): show where it went
 			} : undefined}
-			onPaste={typing ? work?.onPasteImages : undefined}
+			onPaste={work?.onPasteImages ? (e) => {
+				work.onPasteImages!(e);
+				if (e.defaultPrevented) setSurface("type");
+			} : undefined}
 			className={cn(
 				"lh-no-drag fixed inset-0 z-50 flex flex-col pb-[var(--lh-safe-bottom)] pl-[var(--lh-safe-left)] pr-[var(--lh-safe-right)] pt-[var(--lh-safe-top)]",
 				// native ink draws UNDER the page: the page must let it through (the safe-area strips below keep the edges opaque)

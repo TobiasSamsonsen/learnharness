@@ -7,6 +7,7 @@ import { useInteractionLayer } from "@/components/interaction-layers";
 import { RatingChangeNote } from "@/components/rating-change";
 import { RichText } from "@/components/rich-text";
 import { SketchThumbnail } from "@/components/sketch/sketch-thumbnail";
+import { SubmittedImages } from "@/components/submitted-images";
 import { Button } from "@/components/ui/button";
 import type { SentWork } from "@/components/workspace/work-reply";
 import { repairMathForDisplay, workLines, type ArtifactPartProps } from "@/src/core";
@@ -63,6 +64,7 @@ export function SolutionScreen({ chatId, part, work, continueLabel, busy, onCont
 									</ol>
 								)}
 								{last.sketch && <div className={lines.length > 0 ? "mt-3" : undefined}><SketchThumbnail chatId={chatId} sketch={last.sketch} /></div>}
+								{last.images?.length ? <div className={lines.length > 0 || last.sketch ? "mt-3" : undefined}><SubmittedImages images={last.images} /></div> : null}
 							</section>
 						)}
 						{solution && (

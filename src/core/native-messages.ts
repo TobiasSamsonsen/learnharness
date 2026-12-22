@@ -445,7 +445,7 @@ export function newThinkingMessage(
 	text: string,
 	sketch?: SketchRef,
 	mark?: { confidence?: number; dontKnow?: boolean; unfinished?: boolean },
-	/** Inline images (upstream's plugin / camera channel). A thinking carries a sketch OR images, never both. */
+	/** Inline images (upstream's plugin / camera channel), alone or beside a sketch (owner, 2026-12-22). */
 	images?: readonly ImageContent[],
 ): LhMarkerMessage {
 	// A sketch (fork addition, 2026-10-26) may stand alone: the text names
