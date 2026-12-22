@@ -266,7 +266,7 @@ describe("the problem panel (2026-12-22)", () => {
 		});
 	const has = (testid: string) => document.querySelector(`[data-testid="${testid}"]`) !== null;
 
-	it("hides behind a tab and comes back; the pin is what is remembered", async () => {
+	it("hides behind a tab and comes back; whether it was open is remembered", async () => {
 		store.clear();
 		await mount({ inkKey: "k-box", onSubmit: async () => true });
 		assert.ok(has("sketch-problem-box"), "starts open");
@@ -276,8 +276,26 @@ describe("the problem panel (2026-12-22)", () => {
 		assert.ok(!(document.body.textContent ?? "").includes("Draw it."), "the statement is hidden");
 		await click("sketch-problem-pill");
 		assert.ok(has("sketch-problem-box"), "the tab brings it back");
-		await click("sketch-problem-pin");
-		assert.equal(store.get("lh:problem-panel-pin"), "0", "unpinned: writing puts it away");
+		assert.ok(!has("sketch-problem-pin"), "one control: Hide");
+	});
+
+	it("stays open while writing; a problem with work on it opens as it was left, a new one always open", async () => {
+		store.clear();
+		store.set("lh:problem-tool", "pen");
+		const work = { text: "", onText: () => {}, onSend: async () => true, reply: null, canDraw: true, askSure: false, sendLabel: "Check my work" };
+		await mount({ inkKey: "k-stay", onSubmit: async () => true, extra: { work } });
+		await key({ key: "Enter", ctrlKey: true });
+		await act(async () => writeInk("k-stay", inkFromStrokes([STROKE])));
+		await key({ key: "Enter", ctrlKey: true });
+		await settle();
+		assert.ok(has("sketch-problem-box"), "a check does not put it away either");
+		await click("sketch-problem-collapse");
+		await act(async () => root!.unmount());
+		await mount({ inkKey: "k-stay", onSubmit: async () => true, extra: { work } });
+		assert.ok(has("sketch-problem-pill"), "hidden, as it was left");
+		await act(async () => root!.unmount());
+		await mount({ inkKey: "k-stay-new", onSubmit: async () => true, extra: { work } });
+		assert.ok(has("sketch-problem-box"), "a new problem has to be read");
 	});
 
 	it("the options hide with the question; a tick says one is picked; Submit without a pick brings them back", async () => {

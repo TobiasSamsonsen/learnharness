@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { isDictationActive } from "@/components/dictation";
-import { ProblemPanel, loadPin, savePin } from "@/components/workspace/problem-panel";
+import { ProblemPanel, loadPanelOpen, savePanelOpen } from "@/components/workspace/problem-panel";
 import { FigureLockContext, FigureStageContext } from "@/components/figures/figure-stage";
 import { PhonePage } from "@/components/workspace/phone-page";
 import { ReplyCard, SureButtons, type SureMark, type WorkReply } from "@/components/workspace/reply-card";
@@ -167,17 +167,16 @@ export function SketchView({
 		saveSurface(next);
 	};
 	const linesRef = useRef<WorkLinesHandle | null>(null);
-	// The panel: open when the problem is new, tucked away once there is work, beside the page when pinned.
-	const canPin = layout !== "phone";
-	const [pinned, setPinnedState] = useState(() => loadPin(layout === "computer"));
+	// The panel: always open on a new problem, else as it was left. On a phone it lies over the page, and working tucks it away.
+	const beside = layout !== "phone";
 	const [fresh] = useState(() => !work || (work.text.trim() === "" && readInk(inkKey).strokes.length === 0 && !readKept(inkKey)?.strokes.length && work.reply === null));
-	const [panelOpen, setPanelOpen] = useState(() => fresh || (canPin && loadPin(layout === "computer")));
-	const setPinned = (next: boolean) => {
-		setPinnedState(next);
-		savePin(next);
+	const [panelOpen, setPanelOpen] = useState(() => fresh || (beside && loadPanelOpen()));
+	const showPanel = (open: boolean) => {
+		setPanelOpen(open);
+		if (beside) savePanelOpen(open);
 	};
 	const tuck = () => {
-		if (!(pinned && canPin)) setPanelOpen(false);
+		if (!beside) setPanelOpen(false);
 	};
 	// The next part's question comes into view when the tutor has accepted one.
 	const activePart = work?.parts?.active ?? null;
@@ -460,8 +459,8 @@ export function SketchView({
 		const c = SKETCH_COLORS[i];
 		if (c) setPen({ ...pen, color: c.value });
 	};
-	const handlers = useRef({ typing, undo, redo, submit, onClose, onCancelDictation, toggleEraser, pickColor, stepWidth, cycleBackground, confirmOpen: confirmClear, cancelConfirm: () => setConfirmClear(false), panelOpen: panel !== null, closePanel: () => setPanel(null), asking: work !== undefined && asking, stopAsking: () => setAsking(false), problemOver: work !== undefined && layout !== "phone" && panelOpen && !pinned, closeProblem: () => setPanelOpen(false), selectionOpen: selection.size > 0, clearSelection: () => setSelection(NO_SELECTION), lasso: lassoOn, selectLasso: () => setTool("lasso"), copy: copySelection, paste: pasteClipboard, del: deleteSelection });
-	handlers.current = { typing, undo, redo, submit, onClose, onCancelDictation, toggleEraser, pickColor, stepWidth, cycleBackground, confirmOpen: confirmClear, cancelConfirm: () => setConfirmClear(false), panelOpen: panel !== null, closePanel: () => setPanel(null), asking: work !== undefined && asking, stopAsking: () => setAsking(false), problemOver: work !== undefined && layout !== "phone" && panelOpen && !pinned, closeProblem: () => setPanelOpen(false), selectionOpen: selection.size > 0, clearSelection: () => setSelection(NO_SELECTION), lasso: lassoOn, selectLasso: () => setTool("lasso"), copy: copySelection, paste: pasteClipboard, del: deleteSelection };
+	const handlers = useRef({ typing, undo, redo, submit, onClose, onCancelDictation, toggleEraser, pickColor, stepWidth, cycleBackground, confirmOpen: confirmClear, cancelConfirm: () => setConfirmClear(false), panelOpen: panel !== null, closePanel: () => setPanel(null), asking: work !== undefined && asking, stopAsking: () => setAsking(false), selectionOpen: selection.size > 0, clearSelection: () => setSelection(NO_SELECTION), lasso: lassoOn, selectLasso: () => setTool("lasso"), copy: copySelection, paste: pasteClipboard, del: deleteSelection });
+	handlers.current = { typing, undo, redo, submit, onClose, onCancelDictation, toggleEraser, pickColor, stepWidth, cycleBackground, confirmOpen: confirmClear, cancelConfirm: () => setConfirmClear(false), panelOpen: panel !== null, closePanel: () => setPanel(null), asking: work !== undefined && asking, stopAsking: () => setAsking(false), selectionOpen: selection.size > 0, clearSelection: () => setSelection(NO_SELECTION), lasso: lassoOn, selectLasso: () => setTool("lasso"), copy: copySelection, paste: pasteClipboard, del: deleteSelection };
 	// drawing on, or the answer changing under the page, puts Submit back
 	const strokeCount = ink.strokes.length;
 	const workText = work?.text;
@@ -520,7 +519,6 @@ export function SketchView({
 			if (h.selectionOpen) { h.clearSelection(); return "handled-without-close"; }
 			if (h.panelOpen) { h.closePanel(); return "handled-without-close"; }
 			if (h.asking) { h.stopAsking(); return "handled-without-close"; }
-			if (h.problemOver) { h.closeProblem(); return "handled-without-close"; }
 			if (isDictationActive() && h.onCancelDictation) { h.onCancelDictation(); return "handled-without-close"; }
 			h.onClose();
 			return "closed";
@@ -673,7 +671,7 @@ export function SketchView({
 				noteMode={note !== undefined}
 			/>
 			)}
-			{/* The whole page is canvas; the problem waits behind a tab at its left edge, or stands beside it when pinned
+			{/* The whole page is canvas; the problem waits behind a tab at its left edge, or stands beside it
 			    (owner, 2026-12-22; components/workspace/problem-panel.tsx). */}
 			<div className="relative flex min-h-0 flex-1">
 				{!note && (
@@ -683,10 +681,8 @@ export function SketchView({
 						statement={statement}
 						lessonText={lessonText}
 						open={panelOpen}
-						pinned={pinned}
-						canPin={canPin}
-						onOpen={setPanelOpen}
-						onPin={setPinned}
+						beside={beside}
+						onOpen={showPanel}
 						hints={hint?.lines}
 						answered={choices !== undefined && !blocked}
 					>
@@ -699,7 +695,7 @@ export function SketchView({
 						data-testid="typed-page"
 						// a click on the empty page goes on writing
 						onClick={(e) => { if (e.target === e.currentTarget) { tuck(); linesRef.current?.focusEnd(); } }}
-						className={cn("lh-dotted-page absolute inset-y-0 right-0 z-10 flex flex-col overflow-y-auto", panelOpen && pinned && canPin ? "left-[23rem] pt-[5.25rem]" : "left-0 pt-[8.75rem]")}
+						className={cn("lh-dotted-page absolute inset-y-0 right-0 z-10 flex flex-col overflow-y-auto", panelOpen && beside ? "left-[23rem] pt-[5.25rem]" : "left-0 pt-[8.75rem]")}
 					>
 						<div className="w-full max-w-3xl flex-1 px-6 pb-8 sm:pl-10" onFocusCapture={tuck}>
 							<WorkLines handleRef={linesRef} value={work!.text} onChange={work!.onText} sent={work!.reply?.sent ?? null} marks={work!.reply?.marks ?? null} disabled={disabled} autoFocus={layout === "computer"} onSubmit={() => submit()} />

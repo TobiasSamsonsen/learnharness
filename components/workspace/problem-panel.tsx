@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, ChevronRightIcon, PanelLeftCloseIcon, PinIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, PanelLeftCloseIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { FigureFirst } from "@/components/workspace/figure-first";
@@ -8,27 +8,26 @@ import { cn } from "@/lib/utils";
 import { repairMathForDisplay } from "@/src/core";
 
 /**
- * The problem beside the page (owner, 2026-12-22): the page is the whole screen, and the problem waits behind a small tab at
- * the left edge. Tap the tab to pull it out; writing tucks it away; the pin keeps it beside the page, which then starts to
- * its right. It replaced the floating box.
+ * The problem beside the page (owner, 2026-12-22): it stands at the left and the page starts to its right, also while writing,
+ * until Hide puts it behind a small tab at the edge. Whether it was open is remembered. A phone has no room for both: there it
+ * lies over the page, and writing tucks it away. (A pin that chose between the two did nothing one could see, and went.)
  *
  * On Android the ink is drawn UNDER the page: the tab and the panel are touch holes (data-ink-hole), and the panel stays
  * inside the sketch view, never in a portal (everything else is hidden while native ink is on).
  */
 
-const PIN_KEY = "lh:problem-panel-pin";
+const OPEN_KEY = "lh:problem-panel-open";
 
-export function loadPin(fallback: boolean): boolean {
+export function loadPanelOpen(): boolean {
 	try {
-		const stored = window.localStorage.getItem(PIN_KEY);
-		return stored === null ? fallback : stored === "1";
+		return window.localStorage.getItem(OPEN_KEY) !== "0";
 	} catch {
-		return fallback;
+		return true;
 	}
 }
-export function savePin(pinned: boolean): void {
+export function savePanelOpen(open: boolean): void {
 	try {
-		window.localStorage.setItem(PIN_KEY, pinned ? "1" : "0");
+		window.localStorage.setItem(OPEN_KEY, open ? "1" : "0");
 	} catch {
 		// remembering is a convenience
 	}
@@ -42,11 +41,9 @@ export interface ProblemPanelProps {
 	/** The teaching text the question was posed with (its `lead`), folded under the statement (owner, 2026-11-14). */
 	lessonText?: string;
 	open: boolean;
-	pinned: boolean;
-	/** Offered where there is room for both. */
-	canPin: boolean;
+	/** There is room for both: the panel stands beside the page instead of over it. */
+	beside: boolean;
 	onOpen: (open: boolean) => void;
-	onPin: (pinned: boolean) => void;
 	/** Hints already taken; they stay listed here. */
 	hints?: readonly { text: string }[];
 	/** Something new from the tutor is on the page (a dot on the tab). */
@@ -57,8 +54,7 @@ export interface ProblemPanelProps {
 	children?: ReactNode;
 }
 
-export function ProblemPanel({ label, tab, statement, lessonText, open, pinned, canPin, onOpen, onPin, hints = [], news = false, answered = false, children }: ProblemPanelProps) {
-	const beside = open && pinned && canPin;
+export function ProblemPanel({ label, tab, statement, lessonText, open, beside, onOpen, hints = [], news = false, answered = false, children }: ProblemPanelProps) {
 	return (
 		<>
 			{!open && (
@@ -89,19 +85,6 @@ export function ProblemPanel({ label, tab, statement, lessonText, open, pinned, 
 				>
 					<header className="flex shrink-0 items-center gap-1 pt-2 pr-2 pl-5">
 						<h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{label}</h2>
-						{canPin && (
-							<button
-								type="button"
-								data-testid="sketch-problem-pin"
-								aria-label={pinned ? "Unpin: put the problem away while writing" : "Pin the problem beside the page"}
-								aria-pressed={pinned}
-								title={pinned ? "Unpin" : "Keep beside the page"}
-								onClick={() => onPin(!pinned)}
-								className={cn("m3-icon-button m3-target lh-press grid place-items-center", pinned ? "bg-primary-container text-on-primary-container" : "text-muted-foreground hover:bg-accent")}
-							>
-								<PinIcon className="size-[18px]" />
-							</button>
-						)}
 						<button
 							type="button"
 							data-testid="sketch-problem-collapse"
