@@ -9,6 +9,7 @@ import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
 import { readPluginProblemSnapshot, readPluginProblemSubmission, type PluginProblemSnapshot } from "./plugin-problems.ts";
 import { readPluginQuestionAnswer, readPluginQuestionCancellation, readPluginQuestionMessageAnnotation, type PluginQuestionAnnotationRead } from "./plugin-questions.ts";
 import { displayedOptionLetter, normalizeOptions, normalizeQuizType, type OptionOrder } from "./question-core.ts";
+import { fullStatementOf } from "./problem-parts.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 
 type SourcePosition = { messageId: string; messageIndex: number; partIndex: number; atMs: number | null };
@@ -337,7 +338,7 @@ export function projectSessionEvidence(record: ChatRecord): SessionEvidence | nu
 				const savedProblem = obj(call.result.details)?.pluginProblem;
 				const plugin = call.block.name !== PRACTICE_PROBLEM_TOOL && savedProblem ? readPluginProblemSnapshot(savedProblem) ?? undefined : undefined;
 				const input = plugin?.input ?? (call.block.name === PRACTICE_PROBLEM_TOOL ? obj(call.block.arguments) : undefined);
-				const statement = text(input?.statement);
+				const statement = text(input?.statement) && text(fullStatementOf(input));
 				if (!statement) continue;
 				active = { pose: call, solution: text(input?.modelSolution), plugin };
 				events.push({ ...call.position, ...toolMetadata(call), kind: "problem", text: statement });

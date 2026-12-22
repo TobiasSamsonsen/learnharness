@@ -1,6 +1,7 @@
 import { derivePlanStatusesLh, type PlanTree } from "./contracts.ts";
 import type { LessonLanguage } from "./language.ts";
 import type { LhMessage } from "./native-messages.ts";
+import { fullStatementOf } from "./problem-parts.ts";
 import { tutorProse } from "./tutor-prose.ts";
 
 /**
@@ -111,8 +112,7 @@ function activeStem(messages: readonly LhMessage[]): string {
 				const q = block.arguments?.question;
 				if (typeof q === "string") return q;
 			} else if (block.name === PROBLEM_TOOL) {
-				const s = block.arguments?.statement;
-				if (typeof s === "string") return s;
+				if (typeof block.arguments?.statement === "string") return fullStatementOf(block.arguments);
 			}
 		}
 	}

@@ -26,6 +26,7 @@ import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai"
 import type { ChatCourseLink } from "./contracts/course.ts";
 import type { ChatKind } from "./contracts/chat.ts";
 import { PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
+import { fullStatementOf } from "./problem-parts.ts";
 import type { QuestionAnswerData } from "./question-core.ts";
 
 export const MISS_CLASSES = ["cue", "discrimination", "execution", "careless", "structural"] as const;
@@ -161,7 +162,7 @@ export function learnerEventsOf(chat: LearnerChatInput): LearnerEvents {
 				const args = block.arguments as { skills?: unknown; statement?: unknown } | undefined;
 				active = Array.isArray(args?.skills) ? (args!.skills as unknown[]).filter((s): s is string => typeof s === "string") : [];
 				activeCall = block.id;
-				activeStatement = typeof args?.statement === "string" ? args.statement : "";
+				activeStatement = fullStatementOf(args);
 			} else if (block.name === PRACTICE_CONCLUDE_TOOL) {
 				const args = (block.arguments ?? {}) as { outcome?: unknown; verdict?: unknown; rung?: unknown; missClass?: unknown };
 				if (typeof args.outcome === "string" && args.outcome !== "dismissed") {

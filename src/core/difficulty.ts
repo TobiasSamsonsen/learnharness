@@ -14,6 +14,8 @@
  * skills than the level allows); the minutes are prompt-only.
  */
 
+import { hasPartLabels } from "./problem-parts.ts";
+
 export type Difficulty = "short" | "medium" | "long" | "exam";
 
 export interface DifficultyInfo {
@@ -111,7 +113,6 @@ const SUBSTITUTE_BACK = [
 	/\b(?:substitut\w*|plug\w*)\s+(?:\S+\s+){0,3}(?:back\b|in(?:to)?\s+the\s+(?:original\s+)?(?:differential\s+)?equation)/i,
 ];
 
-const PART_LABELS = [/(?:^|\n)\s*\(?a\)\s/i, /(?:^|\n)\s*\(?b\)\s/i];
 const NUMBERED_PARTS = [/(?:^|\n)\s*1[.)]\s/, /(?:^|\n)\s*2[.)]\s/];
 
 /** Why a Short problem statement is not Short (empty = fine). */
@@ -123,7 +124,7 @@ export function shortStatementProblems(statement: string): string[] {
 				"Drop that check, or ask for a one-glance check (one value, one point).",
 		);
 	}
-	if (PART_LABELS.every((re) => re.test(statement)) || NUMBERED_PARTS.every((re) => re.test(statement))) {
+	if (hasPartLabels(statement) || NUMBERED_PARTS.every((re) => re.test(statement))) {
 		out.push(
 			"this session is SHORT: one problem asks for ONE result. Remove the extra parts, or pose one step of the task now and the rest as later problems.",
 		);

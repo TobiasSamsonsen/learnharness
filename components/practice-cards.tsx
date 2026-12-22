@@ -4,7 +4,7 @@ import { ToolContentResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
 import { SketchReadingBody } from "@/components/artifacts/read-sketch-card";
 import { SketchThumbnail } from "@/components/sketch/sketch-thumbnail";
-import { confidenceWord, gradeNoteOf, isUngraded, repairMathForDisplay, type ArtifactPartProps, type SketchRef } from "@/src/core";
+import { confidenceWord, fullStatementOf, gradeNoteOf, isUngraded, repairMathForDisplay, type ArtifactPartProps, type SketchRef } from "@/src/core";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 /**
@@ -70,6 +70,8 @@ export interface PracticeThinkingData {
 	confidence?: number;
 	dontKnow?: boolean;
 	unfinished?: boolean;
+	/** The part the check was for. */
+	part?: string;
 	images?: readonly Readonly<import("@earendil-works/pi-ai").ImageContent>[];
 }
 
@@ -106,7 +108,7 @@ export function ProblemCard({ part }: ArtifactPartProps) {
 		<div data-testid="problem-card" className="lh-card-enter rounded-xl border bg-card p-4">
 			<div className="mb-1 text-xs font-medium lh-label text-muted-foreground">Problem</div>
 			<div className="lh-prose text-base">
-				<ToolContentResponse>{statement}</ToolContentResponse>
+				<ToolContentResponse>{fullStatementOf(part.input)}</ToolContentResponse>
 			</div>
 		</div>
 	);
@@ -495,7 +497,11 @@ export function ThinkingCard({ data, chatId, reading }: { data: PracticeThinking
 	// 50%-italic quote block on expand. Legacy records' commit flag is
 	// deliberately unread (one lane now). A TRANSCRIPT row (owner round,
 	// 2026-10-07): full-width band + rail, arriving expanded.
-	const label = data.dontKnow ? "Your thinking · I don't know" : data.unfinished ? "Your thinking · still working" : data.confidence !== undefined ? `Your thinking · ${confidenceWord(data.confidence).toLowerCase()}` : "Your thinking";
+	const label = [
+		"Your thinking",
+		data.part ? `part ${data.part}` : "",
+		data.dontKnow ? "I don't know" : data.unfinished ? "still working" : data.confidence !== undefined ? confidenceWord(data.confidence).toLowerCase() : "",
+	].filter(Boolean).join(" · ");
 	const block = data.text.trim() || data.images?.length ? <ThinkingBlock testId="thinking-card" label={label} text={data.text} images={data.images} /> : null;
 	if (!data.sketch || !chatId) return block;
 	// A sketch submission (Android plan M1): the page under the words —

@@ -9,6 +9,7 @@ import { ProblemPanel, loadPin, savePin } from "@/components/workspace/problem-p
 import { PhonePage } from "@/components/workspace/phone-page";
 import { ReplyCard, SureButtons, type SureMark, type WorkReply } from "@/components/workspace/reply-card";
 import { WorkLines, type WorkLinesHandle } from "@/components/workspace/work-lines";
+import { ProblemParts, partsLabel, type PartsView } from "@/components/workspace/problem-parts";
 import { loadSurface, saveSurface, useDeviceLayout } from "@/components/workspace/use-device-layout";
 import { SketchCanvas, type SketchTool } from "@/components/sketch/sketch-canvas";
 import { LassoLayer } from "@/components/sketch/lasso-layer";
@@ -51,6 +52,8 @@ export interface SketchWork {
 	onSend: (mark: SureMark, sketch?: SketchPayload, onAccepted?: () => void) => Promise<boolean>;
 	/** The tutor's answer to the newest submission; null = nothing sent yet. */
 	reply: WorkReply | null;
+	/** The problem's parts, when it has any: one page serves them all (owner, 2026-12-22, F7). */
+	parts?: PartsView;
 	/** The model reads images; else the page is for typing only. */
 	canDraw: boolean;
 	/** Ask how sure the learner is before sending (practice); a lesson answer just goes. */
@@ -175,6 +178,15 @@ export function SketchView({
 	const tuck = () => {
 		if (!(pinned && canPin)) setPanelOpen(false);
 	};
+	// The next part's question comes into view when the tutor has accepted one.
+	const activePart = work?.parts?.active ?? null;
+	const firstPart = useRef(activePart);
+	const shownPart = useRef(activePart);
+	useEffect(() => {
+		if (activePart !== shownPart.current && activePart !== null) setPanelOpen(true);
+		shownPart.current = activePart;
+	}, [activePart]);
+	const parts = work?.parts ? <ProblemParts {...work.parts} /> : undefined;
 	// The tutor's answer opens by itself when a check goes out, and stays until it is closed.
 	const [replyOpen, setReplyOpen] = useState(true);
 	const replyBusy = work?.reply?.busy ?? false;
@@ -580,10 +592,13 @@ export function SketchView({
 			)}
 			{work && layout === "phone" && typing && (
 				<PhonePage
-					label={label}
+					// the next part unfolds the problem again
+					key={activePart ?? "problem"}
+					label={partsLabel(label, work.parts)}
 					statement={statement}
+					parts={parts}
 					lessonText={lessonText}
-					startOpen={fresh}
+					startOpen={fresh || activePart !== firstPart.current}
 					hint={hint}
 					onClose={onClose}
 					onSketch={work.canDraw ? () => setSurface("pen") : undefined}
@@ -658,6 +673,7 @@ export function SketchView({
 				{!note && (
 					<ProblemPanel
 						label={label}
+						tab={partsLabel(label, work?.parts)}
 						statement={statement}
 						lessonText={lessonText}
 						open={panelOpen}
@@ -668,7 +684,7 @@ export function SketchView({
 						hints={hint?.lines}
 						answered={choices !== undefined && !blocked}
 					>
-						{choices}
+						{choices ?? parts}
 					</ProblemPanel>
 				)}
 				{typing && layout !== "phone" && (

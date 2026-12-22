@@ -45,6 +45,7 @@ import { messageMarkdown } from "./session-markdown.ts";
 import { answeredOptionLetters } from "./answer-presentation.ts";
 import { displayedOptionLetter, questionDisplayOptions, type QuestionAnswerData } from "./question-core.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
+import { fullStatementOf } from "./problem-parts.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation } from "./plugin-questions.ts";
 import { pluginProblemForCall, readPluginProblemSubmission } from "./plugin-problems.ts";
@@ -442,7 +443,7 @@ function sidePluginQuestionMarkdown(question: ReturnType<typeof sidePluginQuesti
 
 /** The practice pose: statement only. Open ⇔ it is the active problem. */
 function problemMarkdown(args: { statement?: unknown } | undefined, open: boolean, blocked = false): string | null {
-	const statement = typeof args?.statement === "string" ? args.statement.trim() : "";
+	const statement = typeof args?.statement === "string" && args.statement.trim() ? fullStatementOf(args).trim() : "";
 	if (!statement) return null;
 	if (blocked) return `### UNAVAILABLE problem — native continuation is unavailable (its solution is hidden from you)\n\n${statement}`;
 	return open

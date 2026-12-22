@@ -9,7 +9,7 @@ import { RichText } from "@/components/rich-text";
 import { SketchThumbnail } from "@/components/sketch/sketch-thumbnail";
 import { SubmittedImages } from "@/components/submitted-images";
 import { Button } from "@/components/ui/button";
-import type { SentWork } from "@/components/workspace/work-reply";
+import { checksOf, type SentWork } from "@/components/workspace/work-reply";
 import { repairMathForDisplay, workLines, type ArtifactPartProps } from "@/src/core";
 
 /** What the last screen is called, by outcome. Plain and honest: hints and corrections are named. Pure. */
@@ -24,9 +24,11 @@ export function solutionTitle(outcome: string, checks: number): string {
  * The end of a problem (owner, 2026-12-22): the learner's work beside a full solution, the tutor's verdict, and one way on.
  * It opens where the problem page was; the transcript keeps its concluded card.
  */
-export function SolutionScreen({ chatId, part, work, continueLabel, busy, onContinue, onClose }: {
+export function SolutionScreen({ chatId, part, statement = "", work, continueLabel, busy, onContinue, onClose }: {
 	chatId: string;
 	part: ArtifactPartProps["part"];
+	/** The whole problem, parts included; folded, to look back at. */
+	statement?: string;
 	work: readonly SentWork[];
 	continueLabel: string;
 	/** The tutor is still finishing its turn. */
@@ -50,11 +52,17 @@ export function SolutionScreen({ chatId, part, work, continueLabel, busy, onCont
 							{good ? <CheckIcon className="size-8" strokeWidth={2.6} aria-hidden /> : <LightbulbIcon className="size-7" aria-hidden />}
 						</span>
 						<div className="min-w-0 flex-1">
-							<h1 className="font-title text-3xl leading-tight font-bold text-balance">{solutionTitle(input.outcome ?? "", work.length)}</h1>
+							<h1 className="font-title text-3xl leading-tight font-bold text-balance">{solutionTitle(input.outcome ?? "", checksOf(work))}</h1>
 							{input.verdict && <div className="mt-1.5 max-w-[65ch] text-base text-muted-foreground"><MessageResponse>{repairMathForDisplay(input.verdict)}</MessageResponse></div>}
 						</div>
 					</header>
-					<div className={`mt-8 grid gap-4 ${last ? "min-[860px]:grid-cols-2" : ""}`}>
+					{statement !== "" && (
+						<details data-testid="solution-problem" className="mt-8 rounded-[24px] bg-container-low px-5 py-3">
+							<summary className="lh-touch flex cursor-pointer items-center text-base font-semibold">The problem</summary>
+							<div className="lh-prose mt-2 pb-2"><MessageResponse>{repairMathForDisplay(statement)}</MessageResponse></div>
+						</details>
+					)}
+					<div className={`${statement !== "" ? "mt-4" : "mt-8"} grid gap-4 ${last ? "min-[860px]:grid-cols-2" : ""}`}>
 						{last && (
 							<section className="self-start rounded-[24px] bg-container-low p-5">
 								<h2 className="mb-3 text-base font-semibold">Your work</h2>

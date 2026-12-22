@@ -13,9 +13,11 @@ import { repairMathForDisplay } from "@/src/core";
  * screen, the lines under it, and the controls at the bottom by the thumb. Writing by hand is one tap away and uses the
  * ordinary sketch page.
  */
-export function PhonePage({ label, statement, lessonText, startOpen, hint, onClose, onSketch, onPhoto, children, dock, sendLabel, onSend, sendBlock }: {
+export function PhonePage({ label, statement, parts, lessonText, startOpen, hint, onClose, onSketch, onPhoto, children, dock, sendLabel, onSend, sendBlock }: {
 	label: string;
 	statement: string;
+	/** The problem's parts, under the statement. */
+	parts?: ReactNode;
 	lessonText?: string;
 	/** A fresh problem opens unfolded; one with work on it folded. */
 	startOpen: boolean;
@@ -61,6 +63,7 @@ export function PhonePage({ label, statement, lessonText, startOpen, hint, onClo
 				{open && (
 					<section data-testid="phone-problem" className="lh-prose lh-card-enter mb-3 rounded-[24px] bg-container-low px-5 py-4">
 						<MessageResponse>{repairMathForDisplay(text)}</MessageResponse>
+						{parts && <div className="mt-3">{parts}</div>}
 					</section>
 				)}
 				{children}

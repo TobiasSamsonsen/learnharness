@@ -23,7 +23,7 @@ export interface BuiltinSubmissionCapture {
 export type PrepareBuiltinSubmission = (capture: BuiltinSubmissionCapture) => Promise<boolean> | void;
 export type RestoreClearedThinking = (settled: () => void) => void;
 /** `mark` (fork): the confidence button pressed with the thinking, carried through the host's capture step. */
-export type PrepareThinkingSubmission = (capture: () => string, clear: (captured: string) => RestoreClearedThinking | void, captureImages?: CaptureClipboardSubmission, mark?: { confidence?: number; dontKnow?: true; unfinished?: true }, carried?: CarriedSketch) => Promise<boolean> | void;
+export type PrepareThinkingSubmission = (capture: () => string, clear: (captured: string) => RestoreClearedThinking | void, captureImages?: CaptureClipboardSubmission, mark?: { confidence?: number; dontKnow?: true; unfinished?: true; part?: string }, carried?: CarriedSketch) => Promise<boolean> | void;
 export type PreparePluginProblemSubmission = (capture: () => Extract<ChatInput, { type: "plugin-problem-submission" }>, isCurrent: () => boolean, onAccepted: () => void) => Promise<boolean>;
 export type PreparePluginQuestionSubmission = (capture: () => Extract<ChatInput, { type: "plugin-question-answer" }>, isCurrent: () => boolean) => Promise<boolean>;
 export function submissionImages(input: Extract<PluginSubmission, { type: "answer" | "plugin-question-answer" }>, channels: readonly string[]): PluginSubmissionImages | undefined {

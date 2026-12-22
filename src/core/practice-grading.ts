@@ -12,6 +12,7 @@ import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai"
 import { PRACTICE_HINT_MARKER } from "./hints.ts";
 import { PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
 import { readPluginProblemSnapshot, readPluginProblemSubmission } from "./plugin-problems.ts";
+import { fullStatementOf } from "./problem-parts.ts";
 import { hintPageId, isHintPageId } from "./sketch.ts";
 import { readSketchCall } from "./sketch-gate.ts";
 
@@ -126,7 +127,7 @@ export function renderProblemSpan(span: readonly LhMessage[], concludeCallId: st
 				} else if (b.type === "toolCall") {
 					const args = (b.arguments ?? {}) as Record<string, unknown>;
 					if (b.name === PRACTICE_PROBLEM_TOOL) {
-						lines.push(`PROBLEM (${String(args.mode ?? "")}): ${String(args.statement ?? "")}`);
+						lines.push(`PROBLEM (${String(args.mode ?? "")}): ${fullStatementOf(args)}`);
 						lines.push(`COMMITTED MODEL SOLUTION (hidden from the learner until the end): ${String(args.modelSolution ?? "")}`);
 					} else if (b.name === READ_SKETCH) {
 						const uncertain = Array.isArray(args.uncertain) && args.uncertain.length > 0 ? ` (doubtful: ${JSON.stringify(args.uncertain)})` : "";

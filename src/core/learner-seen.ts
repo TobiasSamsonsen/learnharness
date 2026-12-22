@@ -45,6 +45,7 @@ import { figureNotesOf } from "./figure-notes.ts";
 import type { FigureEntry } from "./figure-show.ts";
 import { parseAskInput, parseQuestionInput, parseQuizInput } from "./tool-parts.ts";
 import type { PendingQuestion } from "./pending.ts";
+import { fullStatementOf } from "./problem-parts.ts";
 import { readVisibleVariants } from "./visible-text.ts";
 
 // ─── the cards' decisions ───────────────────────────────────────────────────
@@ -215,7 +216,7 @@ function partTexts(part: LhViewPart, pending: PendingQuestionAt | null, reading:
 		return out;
 	}
 	// a practice problem shows once it went through (its clean result), never from a failed generation
-	if (part.type === "tool-problem" && part.state === "output-available") markdown((part.input as { statement?: unknown } | undefined)?.statement);
+	if (part.type === "tool-problem" && part.state === "output-available") markdown(fullStatementOf(part.input));
 	return out;
 }
 

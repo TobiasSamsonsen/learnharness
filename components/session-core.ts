@@ -1007,7 +1007,7 @@ export class SessionModel {
 							.map((m) => sketchOfMessage(m as unknown as Parameters<typeof sketchOfMessage>[0]))
 							.find((r) => r?.id === input.sketchRef) ?? undefined
 					: undefined;
-			optimistic.push({ ...newThinkingMessage(input.problemCallId, input.text, ref, { confidence: input.confidence, dontKnow: input.dontKnow, unfinished: input.unfinished }, input.images), id: localId() });
+			optimistic.push({ ...newThinkingMessage(input.problemCallId, input.text, ref, { confidence: input.confidence, dontKnow: input.dontKnow, unfinished: input.unfinished, part: input.part }, input.images), id: localId() });
 		} else if (input.type === "dispute") {
 			// A disputed reading (Android plan M2): the marker lands the
 			// instant the card's button fires.

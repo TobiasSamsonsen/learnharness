@@ -4,8 +4,9 @@
  * scripted turns through the real turn pipeline (pi-ai's faux stream, timed
  * chunks, honours Stop), picked by a keyword in the learner's message:
  *
- *   /long /tools /error /slow /question /quiz /problem /plan /research /finish
+ *   /long /tools /error /slow /question /quiz /problem /parts /plan /research /finish
  *
+ * /parts poses a problem in three parts: a check marks its part done unless it holds "wrong"; the last one concludes.
  * /finish ends a course session: practice, review and placement at once, a lesson through its final problem.
  *
  * Any other message gets a default reply. It also plays the background calls
@@ -49,7 +50,7 @@ export function fakeCatalogModel<T extends { id: string; name: string }>(templat
 
 // ─── Scripts ─────────────────────────────────────────────────────────────────
 
-export const FAKE_KEYWORDS = ["/long", "/tools", "/error", "/slow", "/question", "/quiz", "/problem", "/plan", "/research", "/finish"] as const;
+export const FAKE_KEYWORDS = ["/long", "/tools", "/error", "/slow", "/question", "/quiz", "/problem", "/parts", "/plan", "/research", "/finish"] as const;
 export type FakeKeyword = (typeof FAKE_KEYWORDS)[number];
 
 /** Tool arguments the scripts send; tests validate each against the live tool schema. */
@@ -64,6 +65,16 @@ export const FAKE_TOOL_ARGS = {
 		lead: "Right. Next, which planet is closest to the sun.",
 	},
 	problem: { statement: "What is two plus two? (Fake problem: answer with \"wrong\" in your text to be graded incorrect.)", mode: "recall", modelSolution: "Four." },
+	problem_parts: {
+		statement: "Three vectors in space, where $k$ is an unknown number:\n\n$$v_1=\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix},\\quad v_2=\\begin{pmatrix}2\\\\1\\\\-1\\end{pmatrix},\\quad v_3=\\begin{pmatrix}1\\\\2\\\\k\\end{pmatrix}$$",
+		parts: [
+			{ label: "a", ask: "Find the value of $k$ that makes the vectors linearly dependent." },
+			{ label: "b", ask: "For that $k$, write $v_3$ as a combination of $v_1$ and $v_2$." },
+			{ label: "c", ask: "What do the three vectors span then: a line, a plane or all of space?" },
+		],
+		mode: "composition",
+		modelSolution: "**a)** Row reduction gives a last row $(0,0,k-4)$, so $k=4$.\n\n**b)** $v_3=3v_1-v_2$.\n\n**c)** A plane.",
+	},
 	plan_init: {
 		mermaid: "graph TD\n  basics[Basics] --> apply[Applying it]\n  apply --> practice[Practice]",
 		visual: { use: "none", reason: "Fake plan for UI inspection." },
@@ -116,7 +127,7 @@ const LONG_ERROR = JSON.stringify({ error: { type: "invalid_request_error", mess
 const DEFAULT_REPLY = `This is the fake model (dev). Send one of these keywords to play a scenario: ${FAKE_KEYWORDS.join(", ")}.`;
 
 const toolUse = (name: keyof typeof FAKE_TOOL_ARGS, lead: string): AssistantMessage =>
-	fauxAssistantMessage([fauxThinking("Scripted step."), fauxText(lead), fauxToolCall(name, structuredClone(FAKE_TOOL_ARGS[name]) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" });
+	fauxAssistantMessage([fauxThinking("Scripted step."), fauxText(lead), fauxToolCall(name === "problem_parts" ? "problem" : name, structuredClone(FAKE_TOOL_ARGS[name]) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" });
 
 /** One teacher reply for a keyword (null = not a keyword). */
 export function teacherScript(keyword: string): { message: AssistantMessage; tokensPerSecond: number } | null {
@@ -128,6 +139,7 @@ export function teacherScript(keyword: string): { message: AssistantMessage; tok
 		case "/question": return { message: toolUse("ask_user_question", "A quick question before we go on."), tokensPerSecond: 30 };
 		case "/quiz": return { message: toolUse("quiz", "Let's check one thing."), tokensPerSecond: 30 };
 		case "/problem": return { message: toolUse("problem", "Try this problem."), tokensPerSecond: 30 };
+		case "/parts": return { message: toolUse("problem_parts", "Try this one, part by part."), tokensPerSecond: 30 };
 		case "/plan": return { message: toolUse("plan_init", "Here is the plan for this session."), tokensPerSecond: 30 };
 		case "/finish": return { message: toolUse("explain", "Time to finish."), tokensPerSecond: 30 };
 		case "/research": return { message: toolUse("research", "I'll start a background research job."), tokensPerSecond: 30 };
@@ -251,6 +263,9 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	}
 	if (last?.role === "toolResult" && !prerequisite) {
 		const result = textOf(last.content);
+		if (last.toolName === "mark_work" && !last.isError && result.includes("Every part is done")) {
+			return { message: fauxAssistantMessage([fauxText("That was the last part."), fauxToolCall("conclude", fakeConclude(false) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }), tokensPerSecond: 60 };
+		}
 		if (last.toolName === "mark_work" && !last.isError) return quick(fauxAssistantMessage([fauxText("")]));
 		if (last.isError) return { message: fauxAssistantMessage([fauxText(`The ${last.toolName} tool returned an error: ${result}`)]), tokensPerSecond: 60 };
 		if (last.toolName === "explain" && tools.has("finish_lesson")) {
@@ -270,6 +285,16 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 		const sent = textOf(conversation[lastUserIndex]?.content);
 		const lines = sent.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("[") && !/^\*?your thinking\*?:?$/i.test(l));
 		const slip = lines.findIndex((l) => /wrong|k \+ 2/i.test(l));
+		const part = /\[For part (\w+)\.\]/.exec(sent)?.[1];
+		if (part && lines.length > 0 && slip < 0 && !/still working/i.test(sent)) {
+			return {
+				message: fauxAssistantMessage([
+					fauxText(`Part ${part} holds. Clean reasoning.`),
+					fauxToolCall("mark_work", { lines: lines.map((text, i) => ({ n: i + 1, text, mark: "right" })), part, partDone: true } as unknown as Parameters<typeof fauxToolCall>[1]),
+				], { stopReason: "toolUse" }),
+				tokensPerSecond: 60,
+			};
+		}
 		if (lines.length > 1 && (slip >= 0 || /still working/i.test(sent))) {
 			return {
 				message: fauxAssistantMessage([

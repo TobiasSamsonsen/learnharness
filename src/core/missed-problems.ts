@@ -10,6 +10,7 @@ import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai"
 import type { ProblemOutcome } from "./mastery.ts";
 import { PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
 import { readPluginProblemSnapshot } from "./plugin-problems.ts";
+import { fullStatementOf } from "./problem-parts.ts";
 import type { PlanTree } from "./contracts/plan.ts";
 import { FINISH_LESSON_TOOL } from "./course-session.ts";
 
@@ -72,7 +73,7 @@ export function concludedProblemsOf(messages: readonly LhMessage[], chatId: stri
 			if (block.name === PRACTICE_PROBLEM_TOOL || snap) {
 				const args = ((block.arguments ?? snap?.input ?? {}) as { statement?: unknown; skills?: unknown });
 				active = {
-					statement: typeof args.statement === "string" ? args.statement.slice(0, MISSED_STATEMENT_MAX) : "",
+					statement: fullStatementOf(args).slice(0, MISSED_STATEMENT_MAX),
 					skills: Array.isArray(args.skills) ? [...new Set(args.skills.filter((s): s is string => typeof s === "string"))] : [],
 				};
 			} else if (block.name === PRACTICE_CONCLUDE_TOOL) {

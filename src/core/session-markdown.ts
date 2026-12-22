@@ -32,6 +32,7 @@ import {
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation } from "./plugin-questions.ts";
 import { readPluginProblemSnapshot, readPluginProblemSubmission, pluginProblemById } from "./plugin-problems.ts";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
+import { fullStatementOf } from "./problem-parts.ts";
 import { tutorProse } from "./tutor-prose.ts";
 import type { QuestionAnswerData, QuestionKind } from "./question-core.ts";
 import { answeredOptionLetters, answerForPresentation } from "./answer-presentation.ts";
@@ -286,11 +287,7 @@ function toolResultBody(result: ToolResultMessage, ctx?: MarkdownContext): { hea
 		return { heading: "Problem", body: [pluginProblem.input.statement] };
 	}
 	if (ctx !== undefined && result.toolName === PRACTICE_PROBLEM_TOOL) {
-		const statement = ctx.calls.get(result.toolCallId)?.args?.statement;
-		return {
-			heading: "Problem",
-			body: [typeof statement === "string" && statement.trim() ? statement.trim() : "(no statement)"],
-		};
+		return { heading: "Problem", body: [fullStatementOf(ctx.calls.get(result.toolCallId)?.args).trim() || "(no statement)"] };
 	}
 
 	if (ctx !== undefined && result.toolName === PRACTICE_CONCLUDE_TOOL) {

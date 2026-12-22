@@ -444,7 +444,7 @@ export function newThinkingMessage(
 	problemCallId: string,
 	text: string,
 	sketch?: SketchRef,
-	mark?: { confidence?: number; dontKnow?: boolean; unfinished?: boolean },
+	mark?: { confidence?: number; dontKnow?: boolean; unfinished?: boolean; part?: string },
 	/** Inline images (upstream's plugin / camera channel), alone or beside a sketch (owner, 2026-12-22). */
 	images?: readonly ImageContent[],
 ): LhMarkerMessage {
@@ -468,12 +468,13 @@ export function newThinkingMessage(
 	if (mark?.confidence !== undefined) details.confidence = mark.confidence;
 	if (mark?.dontKnow) details.dontKnow = true;
 	if (mark?.unfinished) details.unfinished = true;
+	if (mark?.part) details.part = mark.part;
 	if (images?.length) details.images = images.map(image => ({ ...image }));
 	return {
 		id: newMessageId(),
 		role: "custom",
 		customType: "practice-thinking",
-		content: `${THINKING_LABEL}:\n${body}${markLine}${sketchLine}`,
+		content: `${THINKING_LABEL}:\n${body}${mark?.part ? `\n\n[For part ${mark.part}.]` : ""}${markLine}${sketchLine}`,
 		display: true,
 		details,
 		timestamp: Date.now(),

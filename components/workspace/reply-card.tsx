@@ -19,6 +19,8 @@ export interface WorkReply {
 	/** The text that was sent, and whether handwriting or a photo went with it. */
 	sent: string | null;
 	sentInk: boolean;
+	/** The part this answer finished, when it finished one. */
+	partDone?: string;
 }
 
 /** The tutor's answer to a check, in the corner of the page: what the marks add up to, its one or two sentences, and the
@@ -35,7 +37,7 @@ export function ReplyCard({ reply, showLines = false, onClose, onFix, className 
 				<div className="min-w-0 flex-1">
 					{sum ? (
 						<>
-							<h3 className="text-lg leading-snug font-bold">{sum.title}</h3>
+							<h3 className="text-lg leading-snug font-bold">{reply.partDone && slip === null ? `Part ${reply.partDone} is done` : sum.title}</h3>
 							<p className="text-base">{sum.detail}</p>
 						</>
 					) : (

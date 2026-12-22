@@ -133,7 +133,7 @@ import { usePluginShortcutPage } from "@/components/plugin-shortcuts";
 import { createPluginSessionActionContext, type PluginPageActionContext, type PluginSessionViewInput } from "@/src/core";
 import type { SessionInputViewReader, SessionViewTargets, NativeQuestionViewState, ViewReaderRef } from "./session-view-readers";
 import type { DispatchJobStatus, Phase3, QuestionAnswerData, QuestionFormDraft, SketchPayload, SketchRef, TurnUsage, SessionPricing } from "@/src/core";
-import { keptSketchOf, READ_SKETCH_TOOL, readSketchCall, sketchRefOf, sketchStatesOf } from "@/src/core";
+import { keptSketchOf, partsDoneOf, READ_SKETCH_TOOL, readSketchCall, sketchRefOf, sketchStatesOf } from "@/src/core";
 import { SketchDisputeLine, type SketchReadings } from "@/components/artifacts/read-sketch-card";
 import { buildSketchReadings } from "@/components/sketch-readings";
 import { carryInkToReask } from "@/components/sketch/reask-carry";
@@ -995,7 +995,7 @@ export function Chat({
 			let restoreText: RestoreClearedThinking | void;
 			return send({ ...input,
 				// The confidence button pressed with it (fork): the practice dock asks for it before the capture step runs.
-				...(mark?.confidence !== undefined ? { confidence: mark.confidence } : {}), ...(mark?.dontKnow ? { dontKnow: true as const } : {}), ...(mark?.unfinished ? { unfinished: true as const } : {}) }, () => {
+				...(mark?.confidence !== undefined ? { confidence: mark.confidence } : {}), ...(mark?.dontKnow ? { dontKnow: true as const } : {}), ...(mark?.unfinished ? { unfinished: true as const } : {}), ...(mark?.part ? { part: mark.part } : {}) }, () => {
 				accepted = true;
 				carried?.onAccepted?.();
 				clipboard?.accepted();
@@ -1502,6 +1502,7 @@ export function Chat({
 	/* THE PROBLEM PAGE (2026-12-22): what the tutor has answered since the newest check, and, once the problem is concluded,
 	 * the solution where the page was. `pageProblem` is the problem whose page is (or was last) open. */
 	const [pageProblem, setPageProblem] = useState<string | null>(null);
+	const partsDone = useMemo(() => (activeProblem ? partsDoneOf(nativeMessages, activeProblem.toolCallId) : undefined), [nativeMessages, activeProblem?.toolCallId]);
 	const workReply = useMemo(() => (activeProblem ? workReplyOf(messages, activeProblem.toolCallId, busy) : null), [messages, activeProblem, busy]);
 	const solved = useMemo(() => (pageProblem !== null && activeProblem === null ? solvedProblemOf(messages, pageProblem) : null), [messages, activeProblem, pageProblem]);
 	/* THE ENDING (owner, 2026-12-22, E4): a session that finishes while it is open here ends on a page of its own, once the
@@ -2527,6 +2528,7 @@ export function Chat({
 				<SolutionScreen
 					chatId={chatId}
 					part={solved.part}
+					statement={solved.statement}
 					work={solved.work}
 					busy={busy}
 					continueLabel={nextReady || busy ? "Next problem" : "Continue"}
@@ -2867,6 +2869,7 @@ export function Chat({
 					onSubmitThinking={submitThinking}
 					keptSketch={keptSketch}
 					workReply={workReply}
+					partsDone={partsDone}
 					onProblemPage={(open) => setPageProblem(open ? (activeProblemRef.current?.toolCallId ?? null) : null)}
 					sketchAvailable={sketchAvailable}
 					onModelChange={(model) => {
@@ -3224,7 +3227,7 @@ export function DockOverlay({
 	compactionRunning,
 	onSubmitThinking,
 	keptSketch,
-	sketchAvailable, workReply, onProblemPage,
+	sketchAvailable, workReply, partsDone, onProblemPage,
 	onModelChange,
 	requiresReveal,
 	readingThinking,
@@ -3297,6 +3300,8 @@ export function DockOverlay({
 	keptSketch: SketchRef | null;
 	/** The tutor's answer to the newest check on the active problem, for its page. */
 	workReply: WorkReply | null;
+	/** The parts of the active problem the tutor has marked done. */
+	partsDone?: ReadonlySet<string>;
 	onProblemPage: (open: boolean) => void;
 	/** The session's model reads images — the docks offer "Open in sketch". */
 	sketchAvailable: boolean;
@@ -3933,6 +3938,7 @@ export function DockOverlay({
 									compactionRunning={compactionRunning}
 									sketchAvailable={sketchAvailable}
 									reply={workReply}
+									partsDone={partsDone}
 									onPage={onProblemPage}
 								/>
 							) : (

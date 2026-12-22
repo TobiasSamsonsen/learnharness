@@ -59,6 +59,7 @@ import type { CourseMode } from "./contracts/course.ts";
 import type { SketchPayload } from "./contracts/sketch.ts";
 import { isSketchId, parseSketchPayload, SketchPayloadError, sketchRefOf } from "./sketch.ts";
 import { sketchStatesOf } from "./sketch-gate.ts";
+import { partLabel, problemPartsOf } from "./problem-parts.ts";
 
 export type PluginQuestionAnswerInput = { type: "plugin-question-answer"; questionId: string; occurrence: PluginQuestionOccurrence; answer: JsonValue; thinking?: string; readingThinking?: string; images?: PluginSubmissionImages };
 export type PluginProblemSubmissionInput = { type: "plugin-problem-submission"; problemId: string; occurrence: PluginSubmissionOccurrence; submission: JsonValue; thinking?: string; images?: PluginProblemSubmissionImages };
@@ -94,6 +95,8 @@ export type ChatInput =
 			dontKnow?: true;
 			/** The learner pressed "Still working" (2026-12-22): check the lines so far, no answer is claimed yet. */
 			unfinished?: true;
+			/** The part this check is for (owner, 2026-12-22), one of the problem's own labels. */
+			part?: string;
 			/** Inline images (upstream: camera / plugin editors). */
 			images?: ImageContent[];
 			occurrence?: PluginSubmissionOccurrence;
@@ -348,10 +351,14 @@ export function parseChatInput(input: unknown): ChatInput {
 			if (i.unfinished !== undefined && (i.unfinished !== true || i.confidence !== undefined || i.dontKnow !== undefined)) {
 				throw new ChatInputError("thinking unfinished must be true and rides alone");
 			}
+			if (i.part !== undefined && (typeof i.part !== "string" || i.part === "" || partLabel(i.part) !== i.part)) {
+				throw new ChatInputError("thinking part must be a part's label");
+			}
 			const mark = {
 				...(i.confidence !== undefined ? { confidence: i.confidence as number } : {}),
 				...(i.dontKnow ? { dontKnow: true as const } : {}),
 				...(i.unfinished ? { unfinished: true as const } : {}),
+				...(typeof i.part === "string" ? { part: i.part } : {}),
 			};
 			// A kept page re-sent with no new ink (M3): only its id travels; the server resolves it against the stored strokes.
 			const carried = {
@@ -427,10 +434,13 @@ export function inputAppends(
 				throw new ChatInputError("thinking input targets no active problem");
 			}
 			if (active.pluginProblem) throw new ChatInputError("This problem requires its registered submission editor");
+			if (input.part !== undefined && !problemPartsOf(active.input).some((p) => p.label === input.part)) {
+				throw new ChatInputError("thinking part is not a part of this problem");
+			}
 			const ref = input.sketch ? sketchRefOf(input.sketch) : undefined;
 			return [
 				...dismissalConclusion(record),
-				newThinkingMessage(input.problemCallId, input.text, ref, { confidence: input.confidence, dontKnow: input.dontKnow, unfinished: input.unfinished }, input.images),
+				newThinkingMessage(input.problemCallId, input.text, ref, { confidence: input.confidence, dontKnow: input.dontKnow, unfinished: input.unfinished, part: input.part }, input.images),
 			];
 		}
 		case "next": {

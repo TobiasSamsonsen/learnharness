@@ -35,6 +35,8 @@ export function savePin(pinned: boolean): void {
 
 export interface ProblemPanelProps {
 	label: string;
+	/** What the tab says while the panel is away, when it is more than the label ("Problem · b"). */
+	tab?: string;
 	statement: string;
 	/** The teaching text the question was posed with (its `lead`), folded under the statement (owner, 2026-11-14). */
 	lessonText?: string;
@@ -54,7 +56,7 @@ export interface ProblemPanelProps {
 	children?: ReactNode;
 }
 
-export function ProblemPanel({ label, statement, lessonText, open, pinned, canPin, onOpen, onPin, hints = [], news = false, answered = false, children }: ProblemPanelProps) {
+export function ProblemPanel({ label, tab, statement, lessonText, open, pinned, canPin, onOpen, onPin, hints = [], news = false, answered = false, children }: ProblemPanelProps) {
 	const beside = open && pinned && canPin;
 	return (
 		<>
@@ -68,7 +70,7 @@ export function ProblemPanel({ label, statement, lessonText, open, pinned, canPi
 					onClick={() => onOpen(true)}
 					className="lh-problem-tab lh-press absolute top-[4.75rem] left-0 z-20 flex h-12 items-center gap-2 rounded-r-full bg-primary-container pr-3 pl-4 text-sm font-semibold text-on-primary-container shadow-lg"
 				>
-					{label}
+					{tab ?? label}
 					{answered && <CheckIcon data-testid="sketch-problem-answered" className="size-4" aria-label="Answer picked" />}
 					{news && <span className="size-2 rounded-full bg-primary" aria-label="New from the tutor" />}
 					<ChevronRightIcon className="size-4" aria-hidden />

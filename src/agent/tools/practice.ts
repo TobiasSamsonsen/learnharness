@@ -36,6 +36,7 @@ import { healEncodedArguments, healToolRecord } from "./heal.ts";
 import { readSketchTool } from "./sketch.ts";
 import { markWorkTool } from "./mark-work.ts";
 import { typedLineCount } from "../../core/line-marks.ts";
+import { fullStatementOf, partProblems, partsDoneOf, problemPartsOf } from "../../core/problem-parts.ts";
 import { noteSketchRead, sketchConcludeProblems, sketchGateOf, sketchIdsOf, type SketchGate } from "../../core/sketch-gate.ts";
 import { difficultyInfo, maxSkillsFor, shortStatementProblems, type Difficulty } from "../../core/difficulty.ts";
 import type { ResolvedModelSpec } from "../models.ts";
@@ -93,6 +94,9 @@ export interface PracticeGate {
 	hints?: { size: HintSize }[];
 	/** True when the learner pressed "I don't know" on the active problem. */
 	surrendered?: boolean;
+	/** The active problem's parts and the ones marked done (core/problem-parts.ts): a solve waits for all of them. */
+	parts?: string[];
+	partsDone?: Set<string>;
 }
 
 /** Seed the turn's gate from the record (result-aware activeProblemOf —
@@ -119,15 +123,24 @@ export function createPracticeGate(ctx: PracticeToolContext): PracticeGate {
 		sketch: record ? sketchGateOf(record.messages as unknown as AgentMessage[], active?.toolCallId ?? null) : null,
 		hints: record && active ? practiceHintsOf(record.messages, active.toolCallId) : [],
 		surrendered,
+		parts: problemPartsOf(active?.input).map((p) => p.label),
+		partsDone: record && active ? partsDoneOf(record.messages, active.toolCallId) : new Set(),
 	};
 }
 
 // ─── problem: the pose ───────────────────────────────────────────────────────
 
-/** The native pose: the shared fields plus `code` (owner, 2026-12-13), the native dock's code editor; plugin poses keep the
- *  shared fields only (they bring their own editors). */
+/** The native pose: the shared fields plus `parts` (owner, 2026-12-22) and `code` (owner, 2026-12-13), the native dock's code
+ *  editor; plugin poses keep the shared fields only (they bring their own editors). */
 export const problemInputObject = Type.Object({
 	...practiceProblemInputSchema.properties,
+	parts: Type.Optional(
+		Type.Array(Type.Object({ label: Type.String(), ask: Type.String() }), {
+			description:
+				"Only when the problem has separate questions that build on one setup: 2 to 4 parts, each with a label (\"a\", \"b\", …) and what it asks. " +
+				"The statement then holds only the shared setup, and never lists the parts itself. Omit for a single question.",
+		}),
+	),
 	code: Type.Optional(
 		Type.String({
 			description:
@@ -237,7 +250,7 @@ export interface PracticeAdmissionContext {
  */
 export function admitPracticeProblem(
 	gate: PracticeGate,
-	input: { target?: string[]; skills?: unknown; statement?: unknown },
+	input: { target?: string[]; skills?: unknown; statement?: unknown; parts?: unknown },
 	graphNodes?: PracticeToolContext["graphNodes"],
 	toolName = "problem",
 	admission: PracticeAdmissionContext = {},
@@ -268,8 +281,13 @@ export function admitPracticeProblem(
 	}
 	// SHORT (owner, 2026-12-03): the countable parts of the Short yardstick are refused at the pose, not only asked for.
 	if (difficulty === "short" && typeof input.statement === "string") {
-		const short = shortStatementProblems(input.statement);
+		const short = shortStatementProblems(fullStatementOf(input));
 		if (short.length > 0) return invalidInputResult(toolName, short);
+	}
+	// PARTS (owner, 2026-12-22): one kind of parts, the `parts` field. A plugin problem has none and keeps its own wording.
+	if (toolName === "problem") {
+		const parts = partProblems(input);
+		if (parts.length > 0) return invalidInputResult(toolName, parts);
 	}
 	// TARGET VALIDATION (owner round 9, round 12): against the WHOLE graph, and ONLY when targets are present — absent
 	// means an untagged problem (topic sessions), which poses freely. A one-line rejection: the proposition list already
@@ -287,6 +305,8 @@ export function admitPracticeProblem(
 	gate.skills = Array.isArray(input.skills) ? input.skills.filter((s): s is string => typeof s === "string") : [];
 	gate.sketch = null; // a fresh problem starts with no sketch
 	gate.surrendered = false;
+	gate.parts = toolName === "problem" ? problemPartsOf(input).map((p) => p.label) : [];
+	gate.partsDone = new Set();
 	return undefined;
 }
 
@@ -363,6 +383,11 @@ export function concludeTool(gate: PracticeGate): AgentTool<typeof concludeInput
 			// is an error result — never mastery evidence.
 			const waiting = sketchConcludeProblems(gate.sketch ?? null, input.outcome);
 			if (waiting.length > 0) return invalidInputResult("conclude", waiting);
+			// THE PARTS (owner, 2026-12-22, F8): a problem is solved when every part is; the other outcomes may end it early.
+			const open = (gate.parts ?? []).filter((label) => !gate.partsDone?.has(label));
+			if (open.length > 0 && (input.outcome === "solved" || input.outcome === "solvedWithHints")) {
+				return invalidInputResult("conclude", [`part ${open.join(" and part ")} is not done yet. Let the learner finish it, or mark it done with mark_work if their work already answers it`]);
+			}
 			// THE HINT RULE (owner, 2026-11-17): a nudge or carry from the Hint button makes a solve a hinted solve; slips alone do not.
 			const hintProblems = [
 				...hintOutcomeProblems(input.outcome, input.rung, gate.hints ?? []),
@@ -405,6 +430,11 @@ export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = cre
 		mark_work: markWorkTool({
 			lineCount: () => typedLineCount((ctx.chatStore.getChat(ctx.chatId)?.messages ?? []) as unknown as AgentMessage[]),
 			unreadSketch: () => (gate.sketch && !gate.sketch.read ? gate.sketch.id : null),
+			parts: () => gate.parts ?? [],
+			onPartDone: (label) => {
+				(gate.partsDone ??= new Set()).add(label);
+				return (gate.parts ?? []).filter((p) => !gate.partsDone!.has(p));
+			},
 		}),
 		figure_guide: figureGuideTool,
 		circuit_solve: circuitSolveTool,

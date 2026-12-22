@@ -7,7 +7,7 @@
 // - Seeds settings (all three model slots on "Fake (dev)") and fixture sessions.
 // - Binds 127.0.0.1 so `adb reverse tcp:3000 tcp:3000` reaches it (the Android app's dev mode).
 //
-// Keywords to send in a session: /long /tools /error /slow /question /quiz /problem /plan /research /finish
+// Keywords to send in a session: /long /tools /error /slow /question /quiz /problem /parts /plan /research /finish
 // PORT=3100 puts it beside another dev server (a second one needs its own checkout: Next allows one per folder).
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
@@ -116,12 +116,16 @@ for (const [i, ago, rounds, gap] of [[0, 28, 4, 7], [1, 26, 3, 3], [2, 24, 4, 6]
 const LONG_PROBLEM = [
 	"Three vectors in space, where $k$ is an unknown number:",
 	"", "$$v_1=\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix},\\quad v_2=\\begin{pmatrix}2\\\\1\\\\-1\\end{pmatrix},\\quad v_3=\\begin{pmatrix}1\\\\2\\\\k\\end{pmatrix}$$",
-	"", "**a)** Find the value of $k$ that makes the vectors linearly dependent.", "", "**b)** For that $k$, write $v_3$ as a combination of $v_1$ and $v_2$.",
 ].join("\n");
+const LONG_PARTS = [
+	{ label: "a", ask: "Find the value of $k$ that makes the vectors linearly dependent." },
+	{ label: "b", ask: "For that $k$, write $v_3$ as a combination of $v_1$ and $v_2$." },
+	{ label: "c", ask: "What do the three vectors span then: a line, a plane or all of space?" },
+];
 // an open problem that takes several lines of calculation: what the problem page is for
 writeChat("chat_fake_long_problem", "Linear independence", T - 3_600_000, {
 	profile: "practice", kind: "practice", course: { courseId: "course_fake_linalg", mode: "practice", skillIds: [sk(6)] },
-	messages: [user("lp1", "Give me a problem on linear independence."), ...step("problem", { statement: LONG_PROBLEM, mode: "composition", modelSolution: "**a)** Row reduction gives a last row $(0,0,k-4)$, so $k=4$.\n\n**b)** $v_3=3v_1-v_2$.", skills: [sk(6)] }, T - 3_600_000)],
+	messages: [user("lp1", "Give me a problem on linear independence."), ...step("problem", { statement: LONG_PROBLEM, parts: LONG_PARTS, mode: "composition", modelSolution: "**a)** Row reduction gives a last row $(0,0,k-4)$, so $k=4$.\n\n**b)** $v_3=3v_1-v_2$.", skills: [sk(6)] }, T - 3_600_000)],
 });
 
 // finished sessions, for their endings (a practice run also finishes live: open it and press Finish session)
@@ -169,6 +173,6 @@ const env = {
 delete env.NODE_ENV;
 
 console.log(`dev:fake data folder: ${dataDir}`);
-console.log("Keywords: /long /tools /error /slow /question /quiz /problem /plan /research /finish");
+console.log("Keywords: /long /tools /error /slow /question /quiz /problem /parts /plan /research /finish");
 const child = spawn("npx", ["next", "dev", "-H", "127.0.0.1"], { cwd: root, env, stdio: "inherit", shell: process.platform === "win32" });
 child.on("exit", (code) => process.exit(code ?? 0));

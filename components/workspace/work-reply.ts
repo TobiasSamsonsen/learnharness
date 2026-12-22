@@ -1,4 +1,4 @@
-import { MARK_WORK_TOOL, lineMarksOf, type ArtifactPartProps, type SketchRef } from "@/src/core";
+import { donePartOf, fullStatementOf, MARK_WORK_TOOL, lineMarksOf, type ArtifactPartProps, type SketchRef } from "@/src/core";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import type { WorkReply } from "@/components/workspace/reply-card";
 
@@ -14,6 +14,14 @@ export interface SentWork {
 	text: string;
 	sketch?: SketchRef;
 	images?: readonly ImageContent[];
+	/** The part it was for. */
+	part?: string;
+}
+
+/** How many checks the problem took, as one question would count them: the first check of each part is not a retry. Pure. */
+export function checksOf(work: readonly SentWork[]): number {
+	const parts = new Set(work.flatMap((w) => (w.part ? [w.part] : [])));
+	return work.length - Math.max(0, parts.size - 1);
 }
 
 const workOf = (part: ViewMessage["parts"][number], problem: string): SentWork | null => {
@@ -38,7 +46,11 @@ export function workReplyOf(messages: readonly ViewMessage[], problem: string, b
 		messages[i]!.parts.forEach((part, pi) => {
 			if (i === found.m && pi <= found.p) return;
 			if (messages[i]!.role === "assistant" && part.type === "text" && part.text?.trim()) words.push(part.text);
-			if (part.type === `tool-${MARK_WORK_TOOL}` && part.state === "output-available") reply.marks = lineMarksOf(part.input) ?? reply.marks;
+			if (part.type === `tool-${MARK_WORK_TOOL}` && part.state === "output-available") {
+				reply.marks = lineMarksOf(part.input) ?? reply.marks;
+				const done = donePartOf(part.input);
+				if (done) reply.partDone = done;
+			}
 		});
 	}
 	reply.text = words.join("\n\n");
@@ -54,8 +66,7 @@ export function solvedProblemOf(messages: readonly ViewMessage[], problem: strin
 		for (const part of m.parts) {
 			if (part.type === "tool-problem" && part.toolCallId === problem) {
 				posed = true;
-				const s = (part.input as { statement?: unknown } | null)?.statement;
-				statement = typeof s === "string" ? s : "";
+				statement = fullStatementOf(part.input);
 			}
 			const sent = workOf(part, problem);
 			if (sent) work.push(sent);

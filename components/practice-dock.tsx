@@ -8,6 +8,7 @@ import { RichLine } from "@/components/rich-text";
 import { ClarifyWording } from "@/components/clarify-wording";
 import { Button } from "@/components/ui/button";
 import { PageAttachments } from "@/components/workspace/page-attachments";
+import { ProblemParts, type PartsView } from "@/components/workspace/problem-parts";
 import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
 import { useCamera } from "@/components/use-camera";
 import { ConfidenceButtons } from "@/components/confidence-buttons";
@@ -27,7 +28,9 @@ import { useDeviceLayout } from "@/components/workspace/use-device-layout";
 import { readWorkDraft, writeWorkDraft } from "@/components/workspace/work-draft";
 import type { SureMark, WorkReply } from "@/components/workspace/reply-card";
 import { cn } from "@/lib/utils";
-import { CONFIDENCE_STOPS, repairMathForDisplay, SketchPayloadError, type SketchPayload, type SketchRef } from "@/src/core";
+import { activePartOf, CONFIDENCE_STOPS, problemPartsOf, repairMathForDisplay, SketchPayloadError, type SketchPayload, type SketchRef } from "@/src/core";
+
+const NO_PARTS: ReadonlySet<string> = new Set();
 
 /**
  * The practice dock (practice sessions, owner design 2026-10-04): an
@@ -51,7 +54,7 @@ import { CONFIDENCE_STOPS, repairMathForDisplay, SketchPayloadError, type Sketch
 
 /** What the confidence buttons add to a submission: how sure the learner is (a CONFIDENCE_STOPS value), or that they pressed
  *  "I don't know" and claim no answer (owner, 2026-10-28). */
-export type ThinkingMark = { confidence?: number; dontKnow?: true; /** Check the lines so far; no answer yet. */ unfinished?: true };
+export type ThinkingMark = { confidence?: number; dontKnow?: true; /** Check the lines so far; no answer yet. */ unfinished?: true; /** The part the check is for. */ part?: string };
 
 export interface PracticeDockProps {
 	viewReader?: ViewReaderRef<string>;
@@ -63,7 +66,9 @@ export interface PracticeDockProps {
 	wordingOnly?: boolean;
 	/** The pose's arguments — only the statement is the learner's (the
 	 *  mode badge would edge toward announcing the target; dropped). */
-	input: { statement: string; code?: string };
+	input: { statement: string; code?: string; parts?: unknown };
+	/** The labels of the parts the tutor has marked done. */
+	partsDone?: ReadonlySet<string>;
 	/** Collapse state, owned by the DockOverlay. */
 	expanded: boolean;
 	onExpand: () => void;
@@ -126,8 +131,15 @@ export function PracticeDock({
 	compactionRunning = false,
 	sketchAvailable = false,
 	reply = null,
+	partsDone = NO_PARTS,
 	onPage,
 }: PracticeDockProps) {
+	// THE PARTS (owner, 2026-12-22): the check is for the part being worked on, the learner's choice while it is open
+	const partList = customInput ? [] : problemPartsOf(input);
+	const [chosenPart, setChosenPart] = useState<{ problem: string; label: string } | null>(null);
+	const activePart = activePartOf(partList, partsDone, chosenPart?.problem === problemCallId ? chosenPart.label : null);
+	const parts: PartsView | undefined = partList.length > 0 ? { list: partList, done: partsDone, active: activePart, onPick: (label) => setChosenPart({ problem: problemCallId, label }) } : undefined;
+	const forPart = <M extends ThinkingMark>(mark: M): M & { part?: string } => (activePart ? { ...mark, part: activePart } : mark);
 	const controller = useOptionalInteractionLayers();
 	const clipboard = useLearnerImageClipboard(Boolean(expanded && onPrepareSubmission && !customInput), undefined, undefined, true);
 	const rootRef = useRef<HTMLElement>(null);
@@ -255,8 +267,9 @@ export function PracticeDock({
 	};
 
 	/** The send itself, once a confidence button (or "I don't know") has been pressed. */
-	const send = (mark: ThinkingMark) => {
+	const send = (pressed: ThinkingMark) => {
 		if (compactionRunning || preparing) return;
+		const mark = forPart(pressed);
 		const text = outgoing(thinkingRef.current);
 		if (text.length === 0 && !photo && !hasPendingInput && !clipboard.images.length) return;
 		setAsking(false);
@@ -323,8 +336,9 @@ export function PracticeDock({
 	 * question dock's finish-dictation discipline), then text + sketch go
 	 * out as one submission. */
 	/** The problem page's send. The page and the typed lines stay: the next check carries them again, corrected. */
-	const sendWork = async (mark: SureMark, sketch?: SketchPayload, onAccepted?: () => void): Promise<boolean> => {
+	const sendWork = async (pressed: SureMark, sketch?: SketchPayload, onAccepted?: () => void): Promise<boolean> => {
 		if (compactionRunning || preparing) return false;
+		const mark = forPart(pressed);
 		if (isDictationActive()) await finishDictation();
 		setSketchError(null);
 		const text = outgoing(thinkingRef.current);
@@ -394,6 +408,7 @@ export function PracticeDock({
 				<ClarifyWording messageId={messageId} callId={problemCallId} dock className="lh-prose text-base">
 					<ToolContentResponse>{input.statement}</ToolContentResponse>
 				</ClarifyWording>
+				{parts && <div className="mx-1 mt-2"><ProblemParts {...parts} /></div>}
 			</div>
 
 			{hintCtl.offered && (hintCtl.lines.length > 0 || hintCtl.error) && (
@@ -614,7 +629,7 @@ export function PracticeDock({
 							onClick={() => submit()}
 							className="ml-auto h-9 shrink-0 px-4"
 						>
-							{customInput ? "Submit" : "Check my work"}
+							{customInput ? "Submit" : activePart ? `Check part ${activePart}` : "Check my work"}
 						</Button>
 					</div>
 				)}
@@ -638,9 +653,10 @@ export function PracticeDock({
 						onText: (value) => { thinkingRef.current = value; editRevision.current++; setThinking(value); },
 						onSend: sendWork,
 						reply,
+						parts,
 						canDraw: sketchAvailable,
 						askSure: true,
-						sendLabel: "Check my work",
+						sendLabel: activePart ? `Check part ${activePart}` : "Check my work",
 						onImage: onPrepareSubmission && sketchAvailable ? () => imageInput.current?.click() : undefined,
 						onPhoto: sketchAvailable && camera.available ? camera.open : undefined,
 						onPasteImages: clipboard.onPasteImages as unknown as ClipboardEventHandler<HTMLElement>,
