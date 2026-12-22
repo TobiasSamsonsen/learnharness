@@ -23,7 +23,8 @@ import { captureWith, restoreSubmittedText, type CarriedSketch, type PrepareThin
 import { adoptRemoteDraft, pagePayload, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { localClientId } from "@/components/sketch/ink-drafts";
 import { useOptionalServerEvent } from "@/components/server-events";
-import { consumeSketchOpen, isCompanionTablet, sendCompanionFocus, subscribeSketchOpen } from "@/components/companion-client";
+import { drawOnTablet, isCompanionTablet, sketchRequested, subscribeSketchOpen } from "@/components/companion-client";
+import { useTakeOverCheck } from "@/components/companion-check";
 import { useCompanion } from "@/components/companion-provider";
 import { useKeptPage } from "@/components/sketch/kept-page";
 import { hintLabel, useHints } from "@/components/use-hints";
@@ -144,7 +145,7 @@ export function PracticeDock({
 	const [chosenPart, setChosenPart] = useState<{ problem: string; label: string } | null>(null);
 	const activePart = activePartOf(partList, partsDone, chosenPart?.problem === problemCallId ? chosenPart.label : null);
 	const parts: PartsView | undefined = partList.length > 0 ? { list: partList, done: partsDone, active: activePart, onPick: (label) => setChosenPart({ problem: problemCallId, label }) } : undefined;
-	const forPart = <M extends ThinkingMark>(mark: M): M & { part?: string } => (activePart ? { ...mark, part: activePart } : mark);
+	const forPart = <M extends ThinkingMark>(mark: M): M & { part?: string } => (activePart ? { part: activePart, ...mark } : mark);
 	const controller = useOptionalInteractionLayers();
 	const clipboard = useLearnerImageClipboard(Boolean(expanded && onPrepareSubmission && !customInput), undefined, undefined, true);
 	const rootRef = useRef<HTMLElement>(null);
@@ -190,16 +191,14 @@ export function PracticeDock({
 	});
 	useEffect(() => {
 		if (customInput || !sketchAvailable || !isCompanionTablet()) return;
-		if (consumeSketchOpen(problemCallId)) {
+		const open = () => {
+			if (!sketchRequested(problemCallId)) return;
+			onExpand();
 			setDetached(false);
 			setSketching(true);
-		}
-		return subscribeSketchOpen((k) => {
-			if (k === problemCallId && consumeSketchOpen(problemCallId)) {
-				setDetached(false);
-				setSketching(true);
-			}
-		});
+		};
+		open();
+		return subscribeSketchOpen(open);
 	}, [customInput, sketchAvailable, problemCallId]);
 	const [detached, setDetached] = useState(false);
 	// Dropping unsent ink from an answer takes two taps: a stray tap must not send the work away (owner, 2026-11-15)
@@ -380,6 +379,12 @@ export function PracticeDock({
 		}
 		return (await onSubmit(text, sketch, undefined, mark, onAccepted)) ?? true;
 	};
+	// Check on a connected tablet: this window has the typed lines, so it sends them together with the drawing
+	useTakeOverCheck(problemCallId, !customInput && sketchAvailable && !compactionRunning && !preparing && !reply?.busy && keptStatus !== "loading", async (mark, sketch, onAccepted) => {
+		const sent = await sendWork(mark, sketch, onAccepted);
+		if (sent && !sketching) { thinkingRef.current = ""; setThinking(""); } // sent from the box: it empties, as after its own Check
+		return sent;
+	});
 	const imageInput = useRef<HTMLInputElement>(null);
 	const addImages = (files: File[]) => window.dispatchEvent(new CustomEvent(ATTACH_IMAGES_EVENT, { detail: files }));
 	const submitSketch = async (sketch: SketchPayload, confidenceIndex?: number, onAccepted?: () => void): Promise<boolean> => {
@@ -632,10 +637,7 @@ export function PracticeDock({
 								variant="secondary"
 								data-testid="draw-on-tablet"
 								aria-label="Draw on tablet"
-								onClick={() => {
-									const path = typeof window !== "undefined" ? window.location.pathname : "/";
-									void sendCompanionFocus({ path, ...(chatId ? { chatId } : {}), sketchKey: problemCallId, openSketch: true });
-								}}
+								onClick={() => drawOnTablet(problemCallId)}
 								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
 							>
 								<TabletIcon className="size-4" />

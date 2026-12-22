@@ -1,6 +1,6 @@
 "use client";
 
-import { CameraIcon, ChevronDownIcon, ChevronUpIcon, LightbulbIcon, PenLineIcon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronDownIcon, ChevronUpIcon, LightbulbIcon, PenLineIcon, TabletIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import type { HintControl } from "@/components/use-hints";
@@ -14,7 +14,7 @@ import { repairMathForDisplay } from "@/src/core";
  * screen, the lines under it, and the controls at the bottom by the thumb. Writing by hand is one tap away and uses the
  * ordinary sketch page.
  */
-export function PhonePage({ label, statement, parts, lessonText, startOpen, hint, onClose, onSketch, onPhoto, children, dock, tab, sendLabel, onSend, sendBlock }: {
+export function PhonePage({ label, statement, parts, lessonText, startOpen, hint, onClose, onSketch, onTablet, onPhoto, children, dock, tab, drawing, sendLabel, onSend, sendBlock }: {
 	label: string;
 	statement: string;
 	/** The problem's parts, under the statement. */
@@ -26,6 +26,8 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, hint
 	onClose: () => void;
 	/** Absent when the model cannot read images. */
 	onSketch?: () => void;
+	/** A tablet is connected: drawing happens there, in place of Sketch. */
+	onTablet?: () => void;
 	onPhoto?: () => void;
 	/** The lines and what is attached to them. */
 	children: ReactNode;
@@ -33,6 +35,8 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, hint
 	dock?: ReactNode;
 	/** A small line above the send row, which stays (the tutor's answer, made small). */
 	tab?: ReactNode;
+	/** What is being drawn on the tablet, above the send row. */
+	drawing?: ReactNode;
 	sendLabel: string;
 	onSend: () => void;
 	sendBlock: string | null;
@@ -55,7 +59,13 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, hint
 					<span className="min-w-0 flex-1 truncate">{label}</span>
 					{open ? <ChevronUpIcon className="size-5 shrink-0 text-muted-foreground" /> : <ChevronDownIcon className="size-5 shrink-0 text-muted-foreground" />}
 				</button>
-				{onSketch && (
+				{onTablet && (
+					<Button type="button" variant="ghost" data-testid="phone-draw-on-tablet" aria-label="Draw on tablet" onClick={onTablet} className="px-3">
+						<TabletIcon />
+						Draw
+					</Button>
+				)}
+				{onSketch && !onTablet && (
 					<Button type="button" variant="ghost" data-testid="phone-sketch" onClick={onSketch} className="px-3">
 						<PenLineIcon />
 						Sketch
@@ -79,6 +89,7 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, hint
 				{hint?.error && <p role="alert" className="mt-3 px-1 text-sm text-destructive">{hint.error}</p>}
 			</div>
 			{!dock && tab && <div className="flex shrink-0 justify-end px-3 pb-2">{tab}</div>}
+			{!dock && drawing && <div className="shrink-0 px-3 pb-2">{drawing}</div>}
 			{dock ? (
 				<div className="max-h-[70%] shrink-0 overflow-y-auto">{dock}</div>
 			) : (

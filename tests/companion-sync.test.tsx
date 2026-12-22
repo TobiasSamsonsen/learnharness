@@ -26,6 +26,8 @@ const events = await import("../src/core/events.ts");
 const companionServer = await import("../src/server/companion.ts");
 const inkDraftRoute = await import("../app/api/ink-drafts/[key]/route.ts");
 const focusRoute = await import("../app/api/companion/focus/route.ts");
+const checkRoute = await import("../app/api/companion/check/route.ts");
+const { InkPicture } = await import("../components/workspace/ink-preview.tsx");
 const inkDrafts = await import("../components/sketch/ink-drafts.ts");
 const inkMemory = await import("../components/sketch/ink-memory.ts");
 const { ConnectTablet } = await import("../components/companion-dialog.tsx");
@@ -257,6 +259,75 @@ describe("ink-draft-changed SSE + adoptRemoteDraft + focus", () => {
 		} finally {
 			off();
 		}
+	});
+});
+
+describe("one check from two devices (G7)", () => {
+	const ask = (body: unknown) => checkRoute.POST(new Request("http://127.0.0.1/api/companion/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+
+	it("the computer takes the tablet's check over, once, with what the learner said about it", async () => {
+		const seen: Array<{ id: string; key: string; mark: unknown }> = [];
+		const off = events.subscribe((ev) => { if (ev.type === "companion-check") seen.push(ev); });
+		try {
+			const asked = ask({ key: "tc_1", mark: { confidence: 70, part: "b", other: "x" } });
+			await new Promise((r) => setTimeout(r, 20));
+			assert.equal(seen.length, 1);
+			assert.equal(seen[0]!.key, "tc_1");
+			assert.deepEqual(seen[0]!.mark, { confidence: 70, part: "b" });
+			assert.deepEqual(await (await ask({ claim: seen[0]!.id })).json(), { ok: true });
+			assert.deepEqual(await (await ask({ claim: seen[0]!.id })).json(), { ok: false }, "a second window must not send it again");
+			assert.deepEqual(await (await asked).json(), { claimed: true });
+		} finally {
+			off();
+		}
+	});
+
+	it("when no computer takes it, the tablet is told so, and a late claim is refused", async () => {
+		let id = "";
+		const off = events.subscribe((ev) => { if (ev.type === "companion-check") id = ev.id; });
+		try {
+			assert.equal(await companionServer.askComputerForCheck({ key: "tc_1", mark: { dontKnow: true } }, 20), false);
+			assert.equal(companionServer.claimCompanionCheck(id), false);
+		} finally {
+			off();
+		}
+	});
+
+	it("refuses what is not a check", async () => {
+		for (const body of [null, {}, { key: "../x", mark: {} }, { key: "tc_1" }, { key: "tc_1", mark: { confidence: "70" } }, { key: "tc_1", mark: { part: "x".repeat(40) } }]) {
+			assert.equal((await ask(body)).status, 400, JSON.stringify(body));
+		}
+	});
+
+	it("while someone is watching, writing without a pause is still passed on", async () => {
+		const puts: string[] = [];
+		inkDrafts.configureInkDrafts({ fetch: async (_url, init) => { if (init?.method === "PUT") puts.push(String(init.body)); return new Response(null, { status: 204 }); }, delayMs: 60 });
+		try {
+			inkDrafts.setCompanionFastDrafts(true);
+			for (let i = 0; i < 6; i++) {
+				inkDrafts.scheduleDraftPush("tc_live", `[${i}]`);
+				await new Promise((r) => setTimeout(r, 25));
+			}
+			assert.ok(puts.length >= 1, "sent before the writing stopped");
+			await inkDrafts.flushDraft("tc_live");
+			assert.equal(puts.at(-1), "[5]", "and the newest page goes out when asked for");
+		} finally {
+			inkDrafts.setCompanionFastDrafts(false);
+			inkDrafts.configureInkDrafts({ fetch: null });
+		}
+	});
+});
+
+describe("the drawing on the computer (G5)", () => {
+	const line = (x: number) => ({ size: 2, color: "#000000", points: [x, 0, 0.5, x + 50, 40, 0.5] });
+	it("shows the whole page, the sent strokes dimmed", () => {
+		const html = renderToStaticMarkup(<InkPicture strokes={[line(0)]} sent={[line(900)]} tone="light" />);
+		assert.equal(html.match(/<path/g)?.length, 2);
+		const [x, , w] = /viewBox="([^"]+)"/.exec(html)![1]!.split(" ").map(Number);
+		assert.ok(x! <= 0 && x! + w! >= 950);
+	});
+	it("a single short stroke is not blown up", () => {
+		assert.match(renderToStaticMarkup(<InkPicture strokes={[line(0)]} tone="dark" />), /viewBox="-135 -70 320 180"/);
 	});
 });
 

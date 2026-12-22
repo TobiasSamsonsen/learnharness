@@ -18,6 +18,7 @@ import {
 	COMPANION_DEFAULT_PORT,
 	COMPANION_ROLE_COOKIE,
 	type CompanionFocus,
+	type CompanionMark,
 	type CompanionStatus,
 } from "../core/companion.ts";
 import { emit } from "../core/events.ts";
@@ -39,6 +40,8 @@ interface CompanionRuntime {
 	connectedCount: number;
 	focus: CompanionFocus | null;
 	focusSeq: number;
+	/** Checks pressed on the tablet that no computer has taken yet, by id. */
+	checks: Map<string, (claimed: boolean) => void>;
 }
 
 function runtime(): CompanionRuntime {
@@ -55,6 +58,7 @@ function runtime(): CompanionRuntime {
 		connectedCount: 0,
 		focus: null,
 		focusSeq: 0,
+		checks: new Map(),
 	};
 	return g[COMPANION_KEY];
 }
@@ -509,4 +513,30 @@ export function updateCompanionFocus(input: { path: string; chatId?: string; ske
 
 export function getCompanionFocus(): CompanionFocus | null {
 	return runtime().focus;
+}
+
+/** How long the tablet's check waits for the computer to take it over. */
+export const CHECK_WAIT_MS = 1500;
+
+/** The tablet asks: does a computer with this problem open take the check over? Resolves when one does, or to false in time. */
+export function askComputerForCheck(input: { key: string; mark: CompanionMark }, waitMs = CHECK_WAIT_MS): Promise<boolean> {
+	const { checks } = runtime();
+	const id = randomBytes(8).toString("hex");
+	return new Promise((resolve) => {
+		const settle = (claimed: boolean) => {
+			clearTimeout(timer);
+			checks.delete(id);
+			resolve(claimed);
+		};
+		const timer = setTimeout(() => settle(false), waitMs);
+		checks.set(id, settle);
+		emit("companion-check", { id, key: input.key, mark: input.mark });
+	});
+}
+
+/** The computer takes a check over. False when it came too late, or another window was first: then it must not send. */
+export function claimCompanionCheck(id: string): boolean {
+	const settle = runtime().checks.get(id);
+	settle?.(true);
+	return settle !== undefined;
 }

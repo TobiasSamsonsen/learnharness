@@ -45,10 +45,12 @@ export interface ServerEvents {
 	"plugins-changed": { communityEnabled?: boolean };
 	/** Live-only, plugin-scoped notifications. Reconnect requires snapshot resync. */
 	"plugin-message": { pluginId: string; topic: string; data?: unknown };
-	/** PC ↔ Tablet Companion Mode status or connected tablet count changed. */
+	/** Pairing was started or stopped, or a tablet came or went. */
 	"companion-changed": { active: boolean; connectedCount: number };
-	/** Laptop navigated to a session/page or requested the tablet open a sketch. */
+	/** The computer opened a page, or asked the tablet to draw on this problem. */
 	"companion-focus": { path: string; chatId?: string; sketchKey?: string; openSketch?: boolean; seq: number };
+	/** Check was pressed on the tablet: the computer with this problem open may take it over (POST /api/companion/check). */
+	"companion-check": { id: string; key: string; mark: { confidence?: number; dontKnow?: true; unfinished?: true; part?: string } };
 	/** An unsent ink draft was saved or deleted on the server (live cross-device sketch sync). `sent`: a device sent the page, and
 	 *  these strokes (strokeKey) went out; the rest of the drawing is still unsent. */
 	"ink-draft-changed": { key: string; deleted?: boolean; sent?: string[]; clientId?: string };
@@ -75,6 +77,7 @@ export const SERVER_EVENT_TYPES = [
 	"plugin-message",
 	"companion-changed",
 	"companion-focus",
+	"companion-check",
 	"ink-draft-changed",
 ] as const satisfies readonly ServerEventType[];
 

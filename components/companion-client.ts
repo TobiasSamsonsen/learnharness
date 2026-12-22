@@ -41,10 +41,20 @@ export function requestSketchOpen(key: string): void {
 	for (const fn of [...sketchListeners]) fn(key);
 }
 
-export function consumeSketchOpen(key: string): boolean {
+/** Was this tablet asked to draw on this problem? The dock opens the page; the page itself takes the request (takeSketchRequest). */
+export const sketchRequested = (key: string): boolean => pendingSketchKey === key;
+
+export function takeSketchRequest(key: string): boolean {
 	if (pendingSketchKey !== key) return false;
 	pendingSketchKey = null;
 	return true;
+}
+
+/** Draw on tablet, pressed on the computer: the tablet opens this problem's page with the pen, also while Following is off (H5). */
+export function drawOnTablet(key: string): void {
+	const path = window.location.pathname;
+	const chatId = /^\/chat\/([^/?#]+)/.exec(path)?.[1];
+	void sendCompanionFocus({ path, ...(chatId ? { chatId } : {}), sketchKey: key, openSketch: true });
 }
 
 export function subscribeSketchOpen(fn: (key: string) => void): () => void {

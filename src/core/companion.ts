@@ -16,6 +16,28 @@ export interface CompanionFocus {
 	seq: number;
 }
 
+/** What the learner said about a check pressed on the tablet: how sure, still working, or don't know, and the part it is for. */
+export interface CompanionMark {
+	confidence?: number;
+	dontKnow?: true;
+	unfinished?: true;
+	part?: string;
+}
+
+/** The mark as it came over the wire, or null when it is not one. */
+export function parseCompanionMark(raw: unknown): CompanionMark | null {
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+	const v = raw as Record<string, unknown>;
+	if (v.confidence !== undefined && !(typeof v.confidence === "number" && v.confidence >= 0 && v.confidence <= 100)) return null;
+	if (v.part !== undefined && !(typeof v.part === "string" && v.part.length <= 16)) return null;
+	return {
+		...(typeof v.confidence === "number" ? { confidence: v.confidence } : {}),
+		...(v.dontKnow === true ? { dontKnow: true as const } : {}),
+		...(v.unfinished === true ? { unfinished: true as const } : {}),
+		...(typeof v.part === "string" ? { part: v.part } : {}),
+	};
+}
+
 export interface CompanionStatus {
 	active: boolean;
 	hostName: string;

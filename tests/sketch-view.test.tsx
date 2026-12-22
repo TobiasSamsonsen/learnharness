@@ -44,6 +44,7 @@ Object.assign(globalThis, {
 
 const { SketchView } = await import("../components/sketch/sketch-view.tsx");
 const { readInk, writeInk, inkFromStrokes, readKept, writeKept, applyOp, revertOp, pagePayload } = await import("../components/sketch/ink-memory.ts");
+const { CompanionValue } = await import("../components/companion-provider.tsx");
 const pen = await import("../components/sketch/pen-settings.ts");
 const { InteractionLayersProvider, useInteractionLayers } = await import("../components/interaction-layers.tsx");
 // The layers need their provider (AppShell mounts it); the probe hands the test the controller, the Android back included.
@@ -64,14 +65,20 @@ afterEach(async () => {
 	host?.remove();
 	root = undefined;
 	host = undefined;
+	companion = {};
 });
 
-async function mount(props: { inkKey: string; onSubmit: (s: SketchPayload, confidenceIndex?: number) => Promise<boolean>; onClose?: () => void; extra?: Record<string, unknown> }) {
-	host = document.createElement("div");
-	document.body.append(host);
-	root = createRoot(host);
+/** What the page knows about a connected tablet (components/companion-provider.tsx). */
+let companion: Record<string, unknown> = {};
+const companionValue = () => ({ tablet: false, hasTablet: false, status: null, reachable: true, busy: false, error: null, follow: true, setFollow() {}, start() {}, stop() {}, newPin() {}, disconnect() {}, openPairing() {}, say() {}, ...companion }) as never;
+async function mount(props: { again?: boolean; inkKey: string; onSubmit: (s: SketchPayload, confidenceIndex?: number) => Promise<boolean>; onClose?: () => void; extra?: Record<string, unknown> }) {
+	if (!props.again) {
+		host = document.createElement("div");
+		document.body.append(host);
+		root = createRoot(host);
+	}
 	await act(async () =>
-		root!.render(<InteractionLayersProvider><LayersProbe /><SketchView label="Problem" statement="Draw it." inkKey={props.inkKey} onSubmit={props.onSubmit} onClose={props.onClose ?? (() => {})} {...props.extra} /></InteractionLayersProvider>),
+		root!.render(<InteractionLayersProvider><CompanionValue value={companionValue()}><LayersProbe /><SketchView label="Problem" statement="Draw it." inkKey={props.inkKey} onSubmit={props.onSubmit} onClose={props.onClose ?? (() => {})} {...props.extra} /></CompanionValue></InteractionLayersProvider>),
 	);
 }
 const key = async (init: { key: string; ctrlKey?: boolean; shiftKey?: boolean }) =>
@@ -398,6 +405,54 @@ describe("the problem page: typing and sketching never mix (owner, 2026-12-22)",
 		await click("sure-70");
 		await settle();
 		assert.deepEqual(sent, [2]);
+	});
+
+	it("a connected tablet draws: Draw on tablet stands where Sketch was, and the drawing shows on the typed page (G4, G5, H7)", async () => {
+		store.clear();
+		store.set("lh:problem-tool", "pen");
+		companion = { hasTablet: true };
+		const page = { inkKey: "k-tablet", onSubmit: async () => true, extra: { work: work() } };
+		await mount(page);
+		assert.ok(has("work-lines") && has("page-draw-on-tablet") && !has("sketch-to-pen"));
+		assert.ok(!has("ink-preview"), "nothing drawn yet");
+		await act(async () => writeInk("k-tablet", inkFromStrokes([STROKE])));
+		assert.ok(has("ink-preview"));
+		companion = { hasTablet: false };
+		await mount({ ...page, again: true });
+		assert.ok(has("sketch-to-pen") && !has("page-draw-on-tablet"), "Sketch is back at once");
+		assert.ok(has("work-lines") && has("ink-preview"), "and the drawing stays");
+	});
+
+	it("Check on the tablet: the computer sends it when it can; otherwise the drawing goes alone and that is said (G7)", async () => {
+		store.clear();
+		store.set("lh:problem-tool", "pen");
+		const realFetch = globalThis.fetch;
+		const sent: number[] = [], said: string[] = [], asked: unknown[] = [];
+		let claimed = true;
+		globalThis.fetch = (async (_url: string, init?: RequestInit) => { asked.push(JSON.parse(String(init?.body))); return Response.json({ claimed }); }) as never;
+		companion = { tablet: true, say: (text: string) => said.push(text) };
+		const extra = { work: work({ onSend: async (_mark: unknown, sketch?: SketchPayload) => { sent.push(sketch?.strokes.length ?? 0); return true; } }) };
+		try {
+			writeInk("k-joint", inkFromStrokes([STROKE]));
+			await mount({ inkKey: "k-joint", onSubmit: async () => true, extra });
+			await key({ key: "Enter", ctrlKey: true });
+			await click("sure-70");
+			await settle();
+			assert.deepEqual(asked, [{ key: "k-joint", mark: { confidence: 70 } }]);
+			assert.deepEqual(sent, [], "the computer sends it");
+			await act(async () => root!.unmount());
+
+			claimed = false;
+			writeInk("k-alone", inkFromStrokes([STROKE]));
+			await mount({ inkKey: "k-alone", onSubmit: async () => true, extra });
+			await key({ key: "Enter", ctrlKey: true });
+			await click("sure-70");
+			await settle();
+			assert.deepEqual(sent, [1]);
+			assert.deepEqual(said, ["Your computer has another page open, so only the drawing was sent."]);
+		} finally {
+			globalThis.fetch = realFetch;
+		}
 	});
 
 	it("the drawing keys do nothing on the typing page", async () => {

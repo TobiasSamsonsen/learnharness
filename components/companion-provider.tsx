@@ -31,12 +31,14 @@ export interface Companion {
 	disconnect: () => void;
 	/** Open the pairing dialog. */
 	openPairing: () => void;
+	/** Say something for a moment, over whatever is on screen. */
+	say: (text: string) => void;
 }
 
 const nothing = () => {};
 const CompanionContext = createContext<Companion>({
 	tablet: false, hasTablet: false, status: null, reachable: true, busy: false, error: null, follow: true,
-	setFollow: nothing, start: nothing, stop: nothing, newPin: nothing, disconnect: nothing, openPairing: nothing,
+	setFollow: nothing, start: nothing, stop: nothing, newPin: nothing, disconnect: nothing, openPairing: nothing, say: nothing,
 });
 
 export function useCompanion(): Companion {
@@ -63,6 +65,12 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [pairing, setPairing] = useState(false);
+	const [notice, setNotice] = useState<{ text: string } | null>(null);
+	useEffect(() => {
+		if (!notice) return;
+		const t = setTimeout(() => setNotice(null), 7000);
+		return () => clearTimeout(t);
+	}, [notice]);
 	// read after the first render: the server's markup cannot know it
 	const [tablet, setTablet] = useState(false);
 	const [follow, setFollowState] = useState(true);
@@ -145,11 +153,14 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
 		newPin: () => void act("rotate"),
 		disconnect: () => void disconnectCompanion(),
 		openPairing: () => setPairing(true),
+		say: (text) => setNotice({ text }),
 	}), [tablet, hasTablet, status, reachable, busy, error, follow, setFollow, act]);
 
 	return (
 		<CompanionContext.Provider value={value}>
 			{children}
+			{/* takes no touches: a resting palm must hit nothing at the bottom edge */}
+			{notice && <div role="status" data-testid="companion-notice" className="lh-card-enter pointer-events-none fixed bottom-[calc(1.25rem+var(--lh-safe-bottom))] left-1/2 z-[60] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl bg-container-highest px-5 py-3 text-center text-base text-foreground shadow-2xl">{notice.text}</div>}
 			{pairing && <CompanionDialog onClose={() => setPairing(false)} />}
 		</CompanionContext.Provider>
 	);

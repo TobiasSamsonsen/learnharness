@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { inkDraftText, newSketchId, parseInkDraft, parseSketchPayload, settleInkDraft, strokeKey, withoutStrokes, type SketchPayload, type SketchStroke } from "@/src/core";
-import { dropDraft, fetchDraft, flushAllDrafts, hasUnpushedDraft, inkDraftsEnabled, scheduleDraftPush, settleDraft } from "./ink-drafts.ts";
+import { draftsAreLive, dropDraft, fetchDraft, flushAllDrafts, flushDraft, hasUnpushedDraft, inkDraftsEnabled, scheduleDraftPush, settleDraft } from "./ink-drafts.ts";
 import { indexedDbInkStore, type InkStore } from "./ink-store.ts";
 
 /**
@@ -369,11 +369,15 @@ export const PERSIST_DELAY_MS = 500;
 // stroke. The latest state per key is held here; the timer is module-level, so closing the view does not drop it.
 const pending = new Map<string, InkState>();
 let persistTimer: ReturnType<typeof setTimeout> | undefined;
+/** While another device is watching the page, writing without a pause is still saved this often. */
+const LIVE_PERSIST_MS = 1500;
+let pendingSince = 0;
 
 function schedulePersist(key: string, state: InkState): void {
+	if (pending.size === 0) pendingSince = Date.now();
 	pending.set(key, state);
 	clearTimeout(persistTimer);
-	persistTimer = setTimeout(flushInk, PERSIST_DELAY_MS);
+	persistTimer = setTimeout(flushInk, draftsAreLive() ? Math.min(PERSIST_DELAY_MS, Math.max(0, pendingSince + LIVE_PERSIST_MS - Date.now())) : PERSIST_DELAY_MS);
 }
 
 /** Write what is waiting now (the page is being hidden or closed, or a test wants the storage current). */
@@ -383,6 +387,12 @@ export function flushInk(): void {
 	const waiting = [...pending];
 	pending.clear();
 	for (const [key, state] of waiting) persistInk(key, state);
+}
+
+/** Everything drawn on this page so far is on the server when this resolves (the computer is about to send it). */
+export function uploadInk(key: string): Promise<void> {
+	flushInk();
+	return flushDraft(key);
 }
 
 /** The page is being hidden or closed: write the local copy now and send the server copy without waiting for its pause. */

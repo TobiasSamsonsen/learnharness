@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDownIcon, ChevronUpIcon, EllipsisIcon, EraserIcon, ImagePlusIcon, LassoSelectIcon, KeyboardIcon, LightbulbIcon, MessageSquareIcon, MicIcon, MoonIcon, PenLineIcon, Redo2Icon, SunIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, EllipsisIcon, EraserIcon, ImagePlusIcon, LassoSelectIcon, KeyboardIcon, LightbulbIcon, MessageSquareIcon, MicIcon, MoonIcon, PenLineIcon, Redo2Icon, SunIcon, TabletIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
 import { CompanionIcon, CompanionPanel, companionState } from "@/components/companion-status";
 import { useCompanion } from "@/components/companion-provider";
 import { ConfidenceButtons } from "@/components/confidence-buttons";
@@ -107,6 +107,8 @@ onClose: () => void;
 		surface: "pen" | "type";
 		onSurface: (surface: "pen" | "type") => void;
 		canDraw: boolean;
+		/** A tablet is connected (owner, 2026-12-22, G4): drawing happens there, so this takes the place of Sketch. */
+		onTablet?: () => void;
 		onImage?: () => void;
 		sendLabel: string;
 		/** There is unsent work on the page that is not showing; it goes with the check. */
@@ -259,7 +261,20 @@ export function SketchToolbar(p: SketchToolbarProps) {
 							<CompanionIcon className="size-[18px]" />
 						</button>
 					)}
-					{p.work && (typing ? p.work.canDraw : true) && (
+					{typing && p.work?.onTablet && (
+						<button
+							type="button"
+							data-testid="page-draw-on-tablet"
+							aria-label="Draw on tablet"
+							title="Open this problem on the tablet"
+							onClick={p.work.onTablet}
+							className={cn(barButton, "min-[700px]:flex min-[700px]:w-auto min-[700px]:items-center min-[700px]:gap-2 min-[700px]:px-4 min-[700px]:text-[15px] min-[700px]:font-semibold")}
+						>
+							<TabletIcon className="size-[18px]" />
+							<span aria-hidden className="hidden min-[700px]:inline">Draw on tablet</span>
+						</button>
+					)}
+					{p.work && (typing ? p.work.canDraw && !p.work.onTablet : true) && (
 						<button
 							type="button"
 							data-testid={typing ? "sketch-to-pen" : "sketch-type"}

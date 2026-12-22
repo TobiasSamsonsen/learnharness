@@ -4,7 +4,11 @@ import type { HintControl } from "@/components/use-hints";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { askComputerToCheck } from "@/components/companion-check";
+import { drawOnTablet, isCompanionTablet, subscribeSketchOpen, takeSketchRequest } from "@/components/companion-client";
+import { useCompanion } from "@/components/companion-provider";
 import { isDictationActive } from "@/components/dictation";
+import { InkPreview } from "@/components/workspace/ink-preview";
 import { ProblemPanel, loadPanelOpen, savePanelOpen } from "@/components/workspace/problem-panel";
 import { FigureLockContext, FigureStageContext } from "@/components/figures/figure-stage";
 import { PhonePage } from "@/components/workspace/phone-page";
@@ -156,9 +160,29 @@ export function SketchView({
 	// as soon as it can be (a tablet must open on the pen).
 	const picked = useRef(false);
 	const canDraw = work?.canDraw ?? true;
+	// A connected tablet does the drawing (owner, 2026-12-22, G4): the computer's page is the typed one. When it goes, the page
+	// stays as it is and Sketch is back in the bar (H7).
+	const companion = useCompanion();
+	const hadTablet = useRef(false);
 	useEffect(() => {
-		if (work && !picked.current) setSurfaceState(canDraw ? loadSurface(layout) : "type");
-	}, [canDraw, layout]);
+		if (!work) return;
+		if (companion.hasTablet) {
+			hadTablet.current = true;
+			setSurfaceState("type");
+		} else if (!picked.current && !hadTablet.current) setSurfaceState(canDraw ? loadSurface(layout) : "type");
+	}, [canDraw, layout, companion.hasTablet]);
+	// Asked for from the computer: this page opens with the pen, whichever side of it was used last.
+	useEffect(() => {
+		if (!isCompanionTablet()) return;
+		const toPen = () => {
+			if (!takeSketchRequest(inkKey)) return;
+			picked.current = true;
+			setPanel(null);
+			setSurfaceState("pen");
+		};
+		toPen();
+		return subscribeSketchOpen(toPen);
+	}, [inkKey]);
 	const setSurface = (next: "pen" | "type") => {
 		picked.current = true;
 		setPanel(null);
@@ -398,11 +422,30 @@ export function SketchView({
 	// Submit has been pressed on a quiz answer: the confidence buttons stand in for it until one is pressed
 	const [asking, setAsking] = useState(false);
 	/** The problem page's send: the typed lines, and the ink when there is new ink. The page stays open. */
-	const sendWork = (mark: SureMark) => {
+	/** The computer has taken this tablet's check over; its strokes leave the page when it has sent them. */
+	const [handedOver, setHandedOver] = useState(false);
+	useEffect(() => {
+		if (replyBusy) setHandedOver(false); // it has gone out
+	}, [replyBusy]);
+	useEffect(() => {
+		if (!handedOver) return;
+		const t = setTimeout(() => setHandedOver(false), 10_000); // it could not send: Check works again
+		return () => clearTimeout(t);
+	}, [handedOver]);
+	const sendWork = async (mark: SureMark) => {
 		if (!work) return;
-		const state = readInk(inkKey);
 		setAsking(false);
 		tuck();
+		if (companion.tablet && work.canDraw) {
+			if (work.text.trim() !== "" || work.hasAttachments) companion.say("Only what is on the tablet was sent, because you typed or added a picture here.");
+			else {
+				setHandedOver(true);
+				if (await askComputerToCheck(inkKey, { ...mark, ...(activePart ? { part: activePart } : {}) })) return;
+				setHandedOver(false);
+				companion.say("Your computer has another page open, so only the drawing was sent.");
+			}
+		}
+		const state = readInk(inkKey);
 		if (!hasNewInk(state) || !work.canDraw) {
 			void work.onSend(mark);
 			return;
@@ -542,9 +585,10 @@ export function SketchView({
 	};
 	if (typeof document === "undefined") return null;
 	const submitBlock = work
-		? submitBlockReason({ empty: empty && work.text.trim() === "" && !work.hasAttachments, disabled, blocked, keptStatus: empty ? "ready" : keptStatus }) ?? (work.reply?.busy ? "The tutor is reading your work." : null)
+		? (handedOver ? "Your computer is sending your work." : null) ?? submitBlockReason({ empty: empty && work.text.trim() === "" && !work.hasAttachments, disabled, blocked, keptStatus: empty ? "ready" : keptStatus }) ?? (work.reply?.busy ? "The tutor is reading your work." : null)
 		: submitBlockReason({ empty, disabled, blocked, keptStatus });
 	submitBlockRef.current = submitBlock;
+	const tabletDrawing = typing && (companion.hasTablet || hadTablet.current) && (ink.strokes.length > 0 || (keptShown?.length ?? 0) > 0);
 	const status = sketchStatus({
 		error: error ?? work?.note ?? null,
 		note: noted !== null && noted === submitBlock ? noted : null,
@@ -606,6 +650,8 @@ export function SketchView({
 					hint={hint}
 					onClose={onClose}
 					onSketch={work.canDraw ? () => setSurface("pen") : undefined}
+					onTablet={work.canDraw && companion.hasTablet ? () => drawOnTablet(inkKey) : undefined}
+					drawing={tabletDrawing ? <InkPreview row strokes={ink.strokes} sent={keptShown} tone={tone} /> : undefined}
 					onPhoto={work.onPhoto}
 					sendLabel={work.sendLabel}
 					onSend={() => submit()}
@@ -626,6 +672,7 @@ export function SketchView({
 					surface,
 					onSurface: setSurface,
 					canDraw: work.canDraw,
+					onTablet: work.canDraw && companion.hasTablet ? () => drawOnTablet(inkKey) : undefined,
 					onImage: work.onImage,
 					sendLabel: work.sendLabel,
 					otherPage: typing ? !empty : work.text.trim() !== "" || work.hasAttachments === true,
@@ -705,11 +752,12 @@ export function SketchView({
 						</div>
 					</div>
 				)}
-				{work?.reply && !(layout === "phone" && typing) && !asking && (
-					<div className="pointer-events-none absolute top-[4.75rem] right-3 bottom-3 z-20 flex w-[min(24rem,calc(100%-1.5rem))] flex-col">
-						{replyOpen
-							? <ReplyCard reply={work.reply} showLines={!typing} onCollapse={() => setReplyOpen(false)} onFix={fixLine} />
-							: <ReplyTab reply={work.reply} onOpen={() => setReplyOpen(true)} />}
+				{((work?.reply && !asking) || tabletDrawing) && !(layout === "phone" && typing) && (
+					<div className="pointer-events-none absolute top-[4.75rem] right-3 bottom-3 z-20 flex w-[min(24rem,calc(100%-1.5rem))] flex-col gap-3">
+						{work?.reply && !asking && (replyOpen
+							? <ReplyCard reply={work.reply} showLines={!typing} onCollapse={() => setReplyOpen(false)} onFix={fixLine} className="min-h-0" />
+							: <ReplyTab reply={work.reply} onOpen={() => setReplyOpen(true)} />)}
+						{tabletDrawing && <><span aria-hidden className="min-h-0 flex-1" /><InkPreview strokes={ink.strokes} sent={keptShown} tone={tone} /></>}
 					</div>
 				)}
 			<div

@@ -157,8 +157,10 @@ export { regradePlacementAnswer } from "./placement-grade.ts";
 // One hint on the pending lesson question (fork addition, 2026-11-13).
 export { handleHintRequest } from "./hint.ts";
 export { learnerStats, runAdapt, type AdaptOutcome } from "./learner-adapt.ts";
-// PC ↔ Tablet Companion Mode LAN relay and focus sync.
+// A tablet connected to this computer: the relay, the page it follows, the check they send together.
 export {
+	askComputerForCheck,
+	claimCompanionCheck,
 	companionStatus,
 	getCompanionFocus,
 	listLanAddresses,

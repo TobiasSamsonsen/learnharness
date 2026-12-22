@@ -8,7 +8,7 @@
  */
 
 export const DRAFT_PUSH_DELAY_MS = 3000;
-/** Snappy push cadence when PC ↔ Tablet Companion Mode is active. */
+/** The cadence while a tablet is connected: the drawing shows up on the other device as it is made. */
 export const COMPANION_DRAFT_PUSH_DELAY_MS = 400;
 
 const CLIENT_ID = `cid_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
@@ -18,9 +18,14 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 let fetcher: Fetch | null = typeof window !== "undefined" && typeof fetch === "function" && process.env.NODE_ENV !== "test" ? (i, init) => fetch(i, init) : null;
 let delay = DRAFT_PUSH_DELAY_MS;
 let customDelayOverride = false;
+let live = false;
 
-/** Speed up draft sync while a companion tablet is connected. */
+/** While a tablet is connected the other device is watching: is it now? */
+export const draftsAreLive = (): boolean => live;
+
+/** Speed up draft sync while a tablet is connected. */
 export function setCompanionFastDrafts(on: boolean): void {
+	live = on;
 	if (customDelayOverride) return;
 	delay = on ? COMPANION_DRAFT_PUSH_DELAY_MS : DRAFT_PUSH_DELAY_MS;
 }
@@ -68,22 +73,23 @@ async function push(key: string, text: string): Promise<void> {
 export function scheduleDraftPush(key: string, text: string): void {
 	if (!fetcher || lastPushed.get(key) === text) return;
 	waiting.set(key, text);
+	if (live && timers.has(key)) return; // someone is watching: do not wait for a pause in the writing
 	clearTimeout(timers.get(key));
 	timers.set(
 		key,
-		setTimeout(() => flushDraft(key), delay),
+		setTimeout(() => void flushDraft(key), delay),
 	);
 }
 
-/** Send what is waiting for this key now. */
-export function flushDraft(key: string): void {
+/** Send what is waiting for this key now; resolves when everything sent so far has arrived. */
+export function flushDraft(key: string): Promise<void> {
 	clearTimeout(timers.get(key));
 	timers.delete(key);
 	const text = waiting.get(key);
 	waiting.delete(key);
-	if (text === undefined) return;
+	if (text === undefined) return queues.get(key) ?? Promise.resolve();
 	uploading.set(key, (uploading.get(key) ?? 0) + 1);
-	void enqueue(key, () => push(key, text)).finally(() => {
+	return enqueue(key, () => push(key, text)).finally(() => {
 		const left = (uploading.get(key) ?? 1) - 1;
 		if (left > 0) uploading.set(key, left);
 		else uploading.delete(key);
@@ -106,7 +112,7 @@ export function settleDraft(key: string, sent: readonly string[]): void {
 
 /** Send everything waiting (the page is being hidden). */
 export function flushAllDrafts(): void {
-	for (const key of [...waiting.keys()]) flushDraft(key);
+	for (const key of [...waiting.keys()]) void flushDraft(key);
 }
 
 /** The page was cleared: the server copy goes, and a push still waiting is cancelled. */
