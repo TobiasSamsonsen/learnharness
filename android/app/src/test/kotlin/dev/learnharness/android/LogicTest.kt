@@ -186,7 +186,7 @@ class LogicTest {
 	@Test fun backOrder() {
 		assertEquals(BackAction.NONE, Back.action(webHandled = true, canGoBack = true))
 		assertEquals(BackAction.GO_BACK, Back.action(webHandled = false, canGoBack = true))
-		assertEquals(BackAction.EXIT, Back.action(webHandled = false, canGoBack = false))
+		assertEquals(BackAction.LEAVE, Back.action(webHandled = false, canGoBack = false))
 	}
 
 	@Test fun backScriptDispatchesTheEventAndReturnsTheFlag() {

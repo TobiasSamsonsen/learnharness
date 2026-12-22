@@ -21,6 +21,8 @@ class InkBridge(
 	private val login: ((LoginOp, (String) -> Unit) -> Unit)? = null,
 	/** The `companion` lines (PC ↔ Tablet live sync, CompanionWire.kt). */
 	private val companion: ((CompanionOp, (String) -> Unit) -> Unit)? = null,
+	/** The page's theme (BarsWire.kt): true for a light one. */
+	private val lightPage: ((Boolean) -> Unit)? = null,
 ) {
 	private var reply: JavaScriptReplyProxy? = null
 
@@ -47,6 +49,10 @@ class InkBridge(
 			}
 			if (CompanionWire.isCompanion(data)) {
 				CompanionWire.parse(data)?.let { op -> companion?.invoke(op) { line -> reply?.postMessage(line) } }
+				return@addWebMessageListener
+			}
+			if (BarsWire.isBars(data)) {
+				BarsWire.parse(data)?.let { light -> lightPage?.invoke(light) }
 				return@addWebMessageListener
 			}
 			val op = InkWire.parse(data) ?: return@addWebMessageListener

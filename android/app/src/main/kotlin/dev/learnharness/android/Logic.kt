@@ -183,14 +183,14 @@ object LoginOutput {
 	fun loggedIn(statusJson: String): Boolean = Regex(""""loggedIn"\s*:\s*true""").containsMatchIn(statusJson)
 }
 
-enum class BackAction { NONE, GO_BACK, EXIT }
+enum class BackAction { NONE, GO_BACK, LEAVE }
 
 object Back {
-	/** The web asks its layers first (`lh:back`); then page history; then the app closes. */
+	/** The web asks its layers first (`lh:back`); then page history; then the app goes to the background, as with Home. */
 	fun action(webHandled: Boolean, canGoBack: Boolean): BackAction = when {
 		webHandled -> BackAction.NONE
 		canGoBack -> BackAction.GO_BACK
-		else -> BackAction.EXIT
+		else -> BackAction.LEAVE
 	}
 
 	/** Dispatch `lh:back` and read whether a layer closed (components/interaction-layers.tsx, dispatchBack). */

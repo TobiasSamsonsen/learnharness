@@ -4,7 +4,7 @@ import { CheckIcon } from "lucide-react";
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEventHandler, type Ref } from "react";
 import { RichText } from "@/components/rich-text";
 import { cn } from "@/lib/utils";
-import { workLines, type LineMark } from "@/src/core";
+import { typedLineSource, workLines, type LineMark } from "@/src/core";
 
 /**
  * Typed work, one step per line (owner, 2026-12-22). To the record it is one plain text with line breaks; here every line is
@@ -131,7 +131,7 @@ export function WorkLines({ value, onChange, sent, marks, disabled = false, auto
 						<span className="pt-2.5"><LineNumber n={number ?? i + 1} mark={mark} /></span>
 						{pretty ? (
 							<button type="button" disabled={disabled} onClick={() => goTo(i)} aria-label={`Edit line ${number}`} className="min-h-[52px] py-3 text-left text-[19px] leading-7 [--lh-prose-size:1em]">
-								<RichText className="[--lh-prose-size:1em] [&_p]:my-0">{row}</RichText>
+								<RichText className="[--lh-prose-size:1em] [&_p]:my-0">{typedLineSource(row)}</RichText>
 							</button>
 						) : (
 							<textarea

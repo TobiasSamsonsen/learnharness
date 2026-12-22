@@ -49,6 +49,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
@@ -150,6 +151,12 @@ class MainActivity : ComponentActivity() {
 
 	/** A page is up (or loading); the status screen is hidden. */
 	@Volatile private var pageShown = false
+		set(value) {
+			field = value
+			runOnUiThread { showBarIcons() }
+		}
+	/** The page said its theme is light (BarsWire.kt). */
+	private var lightPage = false
 	/** A connect attempt is running; a second one waits for it. */
 	@Volatile private var busy = false
 	private var attempt = 0
@@ -352,7 +359,10 @@ class MainActivity : ComponentActivity() {
 		}
 		WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 		inkFrame = InkFrame(this, webView, BACKGROUND)
-		inkBridge = InkBridge(webView, inkFrame, speech, ::onUpdateOp, ::onLoginOp, ::onCompanionOp)
+		inkBridge = InkBridge(webView, inkFrame, speech, ::onUpdateOp, ::onLoginOp, ::onCompanionOp) { light ->
+			lightPage = light
+			showBarIcons()
+		}
 		installBridge()
 		webView.webViewClient = client
 		webView.webChromeClient = chrome
@@ -1163,6 +1173,15 @@ class MainActivity : ComponentActivity() {
 		checkForUpdate()
 	}
 
+	/** The icons of the status and navigation bars, readable on what is under them. */
+	private fun showBarIcons() {
+		val dark = BarsWire.darkIcons(pageShown, lightPage)
+		WindowCompat.getInsetsController(window, window.decorView).apply {
+			isAppearanceLightStatusBars = dark
+			isAppearanceLightNavigationBars = dark
+		}
+	}
+
 	private fun onBack() {
 		// back on a sign-in started from the page's popup: the page, as with "Not now"
 		if (relogin && loginActive && loginView.visibility == View.VISIBLE) {
@@ -1177,7 +1196,7 @@ class MainActivity : ComponentActivity() {
 			when (Back.action(webHandled = result == "true", canGoBack = webView.canGoBack())) {
 				BackAction.NONE -> Unit
 				BackAction.GO_BACK -> webView.goBack()
-				BackAction.EXIT -> finish()
+				BackAction.LEAVE -> moveTaskToBack(true) // like Home: a connected computer stays connected
 			}
 		}
 	}

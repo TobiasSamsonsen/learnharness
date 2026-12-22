@@ -12,6 +12,10 @@ let catalogCache: ModelCatalogHttpResponse | undefined;
 let catalogError = false;
 let catalogInflight: Promise<void> | undefined;
 let catalogGeneration = 0;
+let catalogRetry: ReturnType<typeof setTimeout> | undefined;
+let catalogFailures = 0;
+/** How long to wait before reading the list again after that many failed reads in a row. */
+export const catalogRetryDelay = (failures: number): number => Math.min(30_000, 1000 * 2 ** failures);
 let stopCatalogSignals: (() => void) | undefined;
 const catalogReaders = new Set<() => void>();
 const publishCatalog = () => { for (const reader of catalogReaders) reader(); };
@@ -46,23 +50,29 @@ function acceptCatalog(catalog: ModelCatalogHttpResponse, discoverAntigravity = 
 	catalogCache = !discoverAntigravity && catalog.antigravityDiscoveryNeeded
 		? { ...catalog, antigravityDiscoveryNeeded: undefined } : catalog;
 	catalogError = false;
+	catalogFailures = 0;
 	publishCatalog();
 	if (discoverAntigravity && catalog.antigravityDiscoveryNeeded) void checkAntigravityStatus(false).catch(() => {});
 }
 
-function fetchCatalog(revalidate = false, discoverAntigravity = true): void {
+function fetchCatalog(revalidate = false, discoverAntigravity = true, retry = false): void {
 	if (revalidate) { catalogGeneration++; catalogInflight = undefined; }
 	if (catalogInflight) return;
+	clearTimeout(catalogRetry);
 	const generation = catalogGeneration;
-	catalogError = false;
-	publishCatalog();
+	// a retry of its own accord leaves the message up until it succeeds
+	if (!retry) { catalogError = false; catalogFailures = 0; publishCatalog(); }
 	catalogInflight = fetch("/api/models")
 		.then((r) => { if (!r.ok) throw new Error(`catalog request failed: ${r.status}`); return r.json() as Promise<ModelCatalogHttpResponse>; })
 		.then((c) => {
 			if (generation === catalogGeneration) acceptCatalog(c, discoverAntigravity);
 		})
 		.catch(() => {
-			if (generation === catalogGeneration) { catalogError = true; publishCatalog(); }
+			if (generation !== catalogGeneration) return;
+			catalogError = true;
+			publishCatalog();
+			// What a chat offers (Sketch, attachments) depends on this list: a server that was busy or restarting must not cost it until a reload.
+			catalogRetry = setTimeout(() => { if (catalogReaders.size) fetchCatalog(false, discoverAntigravity, true); }, catalogRetryDelay(++catalogFailures));
 		})
 		.finally(() => { if (generation === catalogGeneration) catalogInflight = undefined; });
 }

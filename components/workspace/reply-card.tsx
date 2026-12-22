@@ -7,7 +7,7 @@ import { RichText } from "@/components/rich-text";
 import { Button } from "@/components/ui/button";
 import { LineNumber, NOTE_TONE, noteOf } from "@/components/workspace/work-lines";
 import { cn } from "@/lib/utils";
-import { CONFIDENCE_LEVELS, marksSummary, repairMathForDisplay, type LineMark } from "@/src/core";
+import { CONFIDENCE_LEVELS, marksSummary, repairMathForDisplay, typedLineSource, type LineMark } from "@/src/core";
 
 /** What the tutor has said about the newest submission, as the page needs it. */
 export interface WorkReply {
@@ -77,7 +77,7 @@ export function ReplyCard({ reply, showLines = false, onCollapse, onFix, classNa
 								<li key={m.n} className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-2.5 py-1">
 									<LineNumber n={m.n} mark={m} />
 									<div className="min-w-0 pt-1 [--lh-prose-size:1em]">
-										<RichText className="[--lh-prose-size:1em] [&_p]:my-0">{m.text}</RichText>
+										<RichText className="[--lh-prose-size:1em] [&_p]:my-0">{typedLineSource(m.text)}</RichText>
 										{note && <div className={cn("mt-1 inline-block rounded-xl px-3 py-1.5 text-sm", NOTE_TONE[m.mark])}>{note}</div>}
 									</div>
 								</li>

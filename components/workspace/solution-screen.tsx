@@ -11,7 +11,7 @@ import { SubmittedImages } from "@/components/submitted-images";
 import { Button } from "@/components/ui/button";
 import { FigureFirst } from "@/components/workspace/figure-first";
 import { checksOf, type SentWork } from "@/components/workspace/work-reply";
-import { repairMathForDisplay, workLines, type ArtifactPartProps } from "@/src/core";
+import { repairMathForDisplay, typedLineSource, workLines, type ArtifactPartProps } from "@/src/core";
 
 /** What the last screen is called, by outcome. Plain and honest: hints and corrections are named. Pure. */
 export function solutionTitle(outcome: string, checks: number): string {
@@ -69,7 +69,7 @@ export function SolutionScreen({ chatId, part, statement = "", work, continueLab
 								<h2 className="mb-3 text-base font-semibold">Your work</h2>
 								{lines.length > 0 && (
 									<ol className="grid gap-1 [--lh-prose-size:1em]">
-										{lines.map((l, i) => <li key={i} className="rounded-xl bg-container px-3.5 py-2.5 text-[17px] leading-snug"><RichText className="[--lh-prose-size:1em] [&_p]:my-0">{l}</RichText></li>)}
+										{lines.map((l, i) => <li key={i} className="rounded-xl bg-container px-3.5 py-2.5 text-[17px] leading-snug"><RichText className="[--lh-prose-size:1em] [&_p]:my-0">{typedLineSource(l)}</RichText></li>)}
 									</ol>
 								)}
 								{last.sketch && <div className={lines.length > 0 ? "mt-3" : undefined}><SketchThumbnail chatId={chatId} sketch={last.sketch} /></div>}

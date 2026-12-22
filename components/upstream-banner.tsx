@@ -66,7 +66,7 @@ export function UpstreamNotice({
 	return (
 		<div
 			data-testid="upstream-banner"
-			className="pointer-events-auto w-[22rem] rounded-lg border border-border bg-popover px-4 py-3 text-sm shadow-lg"
+			className="pointer-events-auto w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-popover px-4 py-3 text-sm shadow-lg"
 		>
 			<div className="flex items-start justify-between gap-3">
 				<div>

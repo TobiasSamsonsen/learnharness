@@ -38,13 +38,13 @@ function Preview({ theme }: { theme: Theme }) {
 	return (
 		<span
 			aria-hidden
-			className="flex h-11 items-center justify-between rounded-md border px-3"
+			className="flex h-11 items-center justify-between rounded-md border px-3 max-sm:px-2"
 			style={{ background: c.background, borderColor: c.border }}
 		>
-			<span className="font-prose text-xl font-semibold" style={{ color: c.text }}>
+			<span className="font-prose text-xl font-semibold whitespace-nowrap max-sm:text-lg" style={{ color: c.text }}>
 				Aa <i className="font-normal" style={{ color: c.accent }}>ai</i>
 			</span>
-			<span className="flex gap-1.5">
+			<span className="flex gap-1.5 max-sm:gap-1">
 				<Dot color={c.surface} edge={c.border} />
 				<Dot color={c.accent} />
 				<Dot color={c.error} />
@@ -142,7 +142,7 @@ export function ThemeCards({
 					Export JSON
 				</button>
 			</div>
-			<div className="grid grid-cols-3 gap-3">
+			<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
 				{themes.map((theme) => {
 					const selected = theme.id === active.id;
 					return (
@@ -163,7 +163,7 @@ export function ThemeCards({
 										{selected && <CheckIcon className="size-3.5 shrink-0" strokeWidth={2.5} />}
 										<span className="truncate">{theme.name}</span>
 									</span>
-									<span className="shrink-0 rounded-sm border border-border px-1.5 font-ui text-xs lh-label text-muted-foreground">
+									<span className="shrink-0 rounded-sm border border-border px-1.5 max-sm:hidden font-ui text-xs lh-label text-muted-foreground">
 										{theme.builtin ? theme.mode : "custom"}
 									</span>
 								</span>

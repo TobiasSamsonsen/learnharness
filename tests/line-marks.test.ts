@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { currentLineMarks, lineMarkProblems, lineMarksOf, marksSummary, typedLineCount, workLines, type LineMark } from "../src/core/line-marks.ts";
+import { currentLineMarks, lineMarkProblems, lineMarksOf, marksSummary, typedLineCount, typedLineSource, workLines, type LineMark } from "../src/core/line-marks.ts";
 import { parseChatInput } from "../src/core/input-events.ts";
 import { newThinkingMessage } from "../src/core/native-messages.ts";
 import { markWorkTool } from "../src/agent/tools/mark-work.ts";
@@ -12,6 +12,20 @@ import { markWorkTool } from "../src/agent/tools/mark-work.ts";
 const right = (n: number): LineMark => ({ n, text: `line ${n}`, mark: "right" });
 const slip = (n: number, note = "The slip is in the last entry."): LineMark => ({ n, text: `line ${n}`, mark: "slip", note });
 const follows = (n: number, from: number): LineMark => ({ n, text: `line ${n}`, mark: "follows", from });
+
+describe("a typed line as Markdown source", () => {
+	it("keeps what was typed: no emphasis, lists, headings or links out of it", () => {
+		assert.equal(typedLineSource("2*2 + 1*3"), "2\\*2 \\+ 1\\*3");
+		assert.equal(typedLineSource("- 3 = x_1"), "\\- 3 = x\\_1");
+		assert.equal(typedLineSource("1. a < b & c"), "1\\. a \\< b &amp; c");
+		assert.equal(typedLineSource("[1, 2](3)"), "&#91;1, 2&#93;(3)");
+	});
+	it("leaves math in dollars alone", () => {
+		assert.equal(typedLineSource("so $a_1 * b$ is 2*2"), "so $a_1 * b$ is 2\\*2");
+		assert.equal(typedLineSource("$$x^2$$"), "$$x^2$$");
+		assert.equal(typedLineSource("it costs $5"), "it costs \\$5");
+	});
+});
 
 describe("what a call must keep to", () => {
 	it("accepts right lines, one slip with a note, and what follows from it", () => {

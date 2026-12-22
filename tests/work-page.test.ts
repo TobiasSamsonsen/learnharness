@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { marksByRow } from "../components/workspace/work-lines.tsx";
 import { deviceLayoutOf } from "../components/workspace/use-device-layout.ts";
+import { catalogRetryDelay } from "../components/model-catalog.ts";
+import { fitScale } from "../components/workspace/fit-math.tsx";
 import { solutionTitle } from "../components/workspace/solution-screen.tsx";
 import { solvedProblemOf, workReplyOf } from "../components/workspace/work-reply.ts";
 
@@ -48,5 +50,20 @@ describe("the tutor's answer to the newest check", () => {
 		assert.equal(solutionTitle("solved", 1), "Solved");
 		assert.equal(solutionTitle("solved", 3), "Solved after 2 checks");
 		assert.equal(solutionTitle("solvedWithHints", 1), "Solved with a hint");
+	});
+});
+
+describe("a formula alone on its line", () => {
+	it("gets smaller when that keeps it on one line, and keeps its size when it fits or is far too wide", () => {
+		assert.equal(fitScale(300, 328), 1);
+		assert.equal(fitScale(345, 328), 0.95);
+		assert.equal(fitScale(600, 328), 1);
+		assert.equal(fitScale(0, 328), 1);
+	});
+});
+
+describe("the model list after a failed read", () => {
+	it("is read again, less often each time, at least every half minute", () => {
+		assert.deepEqual([1, 2, 3, 4, 5, 20].map(catalogRetryDelay), [2000, 4000, 8000, 16000, 30000, 30000]);
 	});
 });

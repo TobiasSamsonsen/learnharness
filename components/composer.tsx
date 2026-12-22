@@ -217,7 +217,7 @@ export function Composer({
 				e.preventDefault();
 				onPlanContinue?.();
 			}}
-			className="lh-press m3-button m3-label m3-target flex shrink-0 items-center justify-center gap-2 bg-success pl-4 pr-3 text-background hover:bg-success/85"
+			className="lh-press m3-button m3-label m3-target flex shrink-0 items-center justify-center gap-2 bg-primary pl-4 pr-3 text-primary-foreground hover:bg-primary/90"
 		>
 			Continue
 			<ArrowRightIcon className="size-4" />
@@ -227,7 +227,7 @@ export function Composer({
 			type="submit"
 			data-testid="next-problem-button"
 			aria-label="Next problem"
-			className="lh-press m3-button m3-label m3-target flex shrink-0 items-center justify-center gap-2 bg-success pl-4 pr-3 text-background hover:bg-success/85"
+			className="lh-press m3-button m3-label m3-target flex shrink-0 items-center justify-center gap-2 bg-primary pl-4 pr-3 text-primary-foreground hover:bg-primary/90"
 		>
 			Next problem
 			<ArrowRightIcon className="size-4" />
@@ -310,10 +310,10 @@ export function Composer({
 
 				 THE NEXT MORPH (owner round 16 refinement, 2026-10-06): an
 				 empty composer in the practice pause morphs the button into
-				 a wide green NEXT PROBLEM — the affordance IS the button
+				 a wide NEXT PROBLEM — the affordance IS the button
 				 (click and Enter share one lane), and typing anything
-				 returns the regular send. The green is the app's correct-
-				 answer register (answered-card's success token). */}
+				 returns the regular send. In the theme's accent (owner,
+				 2026-12-22); it was green. */}
 				{edge ? <ComposerEdge chatId={edge.chatId} mic={edge.mic} trailing={submit} leading={<AttachFilesButton editorRef={editorRef} edge />} /> : <><AttachFilesButton editorRef={editorRef} />{submit}</>}
 			</div>
 		</form>

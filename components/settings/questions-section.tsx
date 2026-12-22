@@ -22,7 +22,7 @@ export function QuestionsSection({ agent, appearance, onAgentChange, onAppearanc
 	return (
 		<SettingsGroup label="Questions" testid="group-questions">
 			<SettingsRow label="Quizzing" hint="How the tutor checks your understanding" testid="quiz-mechanics-row">
-				<div role="radiogroup" aria-label="Quizzing mechanics" className="flex rounded-lg border border-border/60 bg-muted/30 p-0.5">
+				<div role="radiogroup" aria-label="Quizzing mechanics" className="flex rounded-lg border border-border/60 bg-muted/30 p-0.5 max-sm:w-full">
 					{(["mixed", "choice", "free"] as const).map((m) => (
 						<button
 							key={m}
@@ -32,7 +32,7 @@ export function QuestionsSection({ agent, appearance, onAgentChange, onAppearanc
 							data-testid={`quiz-mechanics-${m}`}
 							onClick={() => onAgentChange(composeQuizMechanics(agent, m))}
 							className={cn(
-								"h-8 rounded-md px-3 text-sm font-medium transition-colors",
+								"h-8 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors max-sm:h-10 max-sm:flex-auto max-sm:px-1",
 								m === quizzing ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
 							)}
 						>

@@ -2,6 +2,7 @@
 
 import { MessageResponse } from "@/components/ai-elements/message";
 import { FigureScope } from "@/components/figures/figure-scope";
+import { FitMath } from "@/components/workspace/fit-math";
 import { repairMathForDisplay, splitFigures } from "@/src/core";
 
 /**
@@ -17,7 +18,7 @@ export function FigureFirst({ text, which }: { text: string; which: "first" | "a
 					<MessageResponse className="h-auto">{figures.join("\n\n")}</MessageResponse>
 				</div>
 			)}
-			{rest.trim() !== "" && <MessageResponse className="h-auto">{repairMathForDisplay(rest)}</MessageResponse>}
+			{rest.trim() !== "" && <FitMath><MessageResponse className="h-auto">{repairMathForDisplay(rest)}</MessageResponse></FitMath>}
 		</FigureScope>
 	);
 }

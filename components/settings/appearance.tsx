@@ -238,6 +238,8 @@ export function AppearanceProvider({
 	const background = colors.background;
 	useEffect(() => {
 		window.lh?.setAppearance?.({ mode, background });
+		// The Android app's status and navigation bar icons (BarsWire.kt); an older app ignores the line.
+		(window as unknown as { lhAndroid?: { postMessage?: (line: string) => void } }).lhAndroid?.postMessage?.(`bars ${mode}`);
 	}, [mode, background]);
 
 	const refreshThemes = useCallback(async () => {

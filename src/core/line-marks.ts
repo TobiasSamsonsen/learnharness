@@ -34,6 +34,18 @@ export function workLines(text: string): string[] {
 	return text.split(/\r?\n/).filter((l) => l.trim() !== "");
 }
 
+/**
+ * A learner's line for the Markdown renderer: math in dollars stays math, every other character is what was typed (in
+ * `2*2 + 1*3` the stars are times signs, not italics).
+ */
+export function typedLineSource(line: string): string {
+	return line
+		.trim()
+		.split(/(\$\$[^$]+\$\$|\$[^$]+\$|\\\(.+?\\\))/)
+		.map((piece, i) => (i % 2 === 1 ? piece : piece.replace(/&/g, "&amp;").replace(/[\\`*_~<>$|#+-]/g, "\\$&").replace(/^(\d+)([.)])/, "$1\\$2").replace(/\[/g, "&#91;").replace(/\]/g, "&#93;")))
+		.join("");
+}
+
 const DISPLAY_SCHEMA = { properties: { lines: { type: "array" } } };
 
 /** A call's marks, read defensively (records keep the model's raw arguments). Null when nothing usable is there. */
