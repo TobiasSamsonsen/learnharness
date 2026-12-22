@@ -465,7 +465,9 @@ export function SketchView({
 	// drawing on, or the answer changing under the page, puts Submit back
 	const strokeCount = ink.strokes.length;
 	const workText = work?.text;
-	useEffect(() => setAsking(false), [strokeCount, blocked, disabled, confidenceLevels, workText]);
+	// (strokes that arrive while typing come from another device: they do not take the question away)
+	const ownStrokes = typing ? -1 : strokeCount;
+	useEffect(() => setAsking(false), [ownStrokes, blocked, disabled, confidenceLevels, workText]);
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			const mod = e.metaKey || e.ctrlKey;

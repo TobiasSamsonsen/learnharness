@@ -352,6 +352,21 @@ describe("the problem page: typing and sketching never mix (owner, 2026-12-22)",
 		assert.deepEqual(sent, [{ mark: { confidence: 70 }, strokes: 1 }]);
 	});
 
+	it("a stroke arriving from the tablet does not close the question, and goes along with the check", async () => {
+		store.clear();
+		store.set("lh:problem-tool", "type");
+		writeInk("k-arrives", inkFromStrokes([STROKE]));
+		const sent: number[] = [];
+		await mount({ inkKey: "k-arrives", onSubmit: async () => true, extra: { work: work({ text: "k = 4", onSend: async (_mark: unknown, sketch?: SketchPayload) => { sent.push(sketch?.strokes.length ?? 0); return true; } }) } });
+		await key({ key: "Enter", ctrlKey: true });
+		assert.ok(has("sure-70"), "asked how sure");
+		await act(async () => writeInk("k-arrives", inkFromStrokes([STROKE, { ...STROKE, size: 2 }])));
+		assert.ok(has("sure-70"), "still asked");
+		await click("sure-70");
+		await settle();
+		assert.deepEqual(sent, [2]);
+	});
+
 	it("the drawing keys do nothing on the typing page", async () => {
 		store.clear();
 		writeInk("k-typekeys", inkFromStrokes([STROKE]));
