@@ -224,11 +224,30 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	const prerequisite = last?.role === "toolResult" && !last.isError && (last.toolName === "probe_done" || (last.toolName === "plan_init" && keyword !== "/plan"));
 	if (last?.role === "toolResult" && !prerequisite) {
 		const result = textOf(last.content);
+		if (last.toolName === "mark_work" && !last.isError) return quick(fauxAssistantMessage([fauxText("")]));
 		if (last.isError) return { message: fauxAssistantMessage([fauxText(`The ${last.toolName} tool returned an error: ${result}`)]), tokensPerSecond: 60 };
 		const reply = (mentionsWrong(result) ? "Not quite: that answer is graded incorrect (fake grading: it contained \"wrong\")." : "Correct (fake grading). Send another keyword to continue.") + imagesNote(last);
 		return { message: fauxAssistantMessage([fauxText(last.toolName === "list_sessions" || last.toolName === "plan_init" || last.toolName === "research" || last.toolName === "conclude" ? "Done. Send another keyword to continue." : reply)]), tokensPerSecond: 30 };
 	}
 	const scripted = teacherScript(keyword);
+	// Work of several lines on an open problem: mark each line first (2026-12-22), so the problem page's marks can be seen.
+	// The first line that holds "wrong" or "k + 2" is the slip; with none, and no "still working", the problem is concluded.
+	if (!scripted && tools.has("mark_work") && problemOpen(conversation)) {
+		const sent = textOf(conversation[lastUserIndex]?.content);
+		const lines = sent.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("[") && !/^\*?your thinking\*?:?$/i.test(l));
+		const slip = lines.findIndex((l) => /wrong|k \+ 2/i.test(l));
+		if (lines.length > 1 && (slip >= 0 || /still working/i.test(sent))) {
+			return {
+				message: fauxAssistantMessage([
+					fauxText(slip >= 0 ? `Your method is sound. Look at line ${slip + 1} once more.` : "Good so far. Keep going from your last line."),
+					fauxToolCall("mark_work", {
+						lines: lines.map((text, i) => ({ n: i + 1, text, mark: slip < 0 || i < slip ? "right" : i === slip ? "slip" : "follows", ...(i === slip ? { note: "The slip is in the last entry of this row." } : slip >= 0 && i > slip ? { from: slip + 1, note: `Right reasoning. It changes once line ${slip + 1} is fixed.` } : {}) })),
+					} as unknown as Parameters<typeof fauxToolCall>[1]),
+				], { stopReason: "toolUse" }),
+				tokensPerSecond: 60,
+			};
+		}
+	}
 	// An answer to an open practice problem (any non-keyword message): conclude it, keyword-graded.
 	if (!scripted && tools.has("conclude") && problemOpen(conversation)) {
 		const wrong = mentionsWrong(textOf(conversation[lastUserIndex]?.content));

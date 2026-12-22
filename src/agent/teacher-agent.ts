@@ -45,7 +45,10 @@ import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { figureInputProblems } from "../core/figures/index.ts";
 import { circuitSolveTool, figureGuideTool } from "./tools/figures.ts";
 import { PLACEMENT_READ_SKETCH_ACK, readSketchTool } from "./tools/sketch.ts";
-import { READ_SKETCH_TOOL, isDoubtfulReadResult, sketchIdsOf } from "../core/sketch-gate.ts";
+import { markWorkTool } from "./tools/mark-work.ts";
+import { MARK_WORK_TOOL, typedLineCount } from "../core/line-marks.ts";
+import { READ_SKETCH_TOOL, isDoubtfulReadResult, sketchIdsOf, sketchStatesOf } from "../core/sketch-gate.ts";
+import { isHintPageId } from "../core/sketch.ts";
 import { QUERY_SESSIONS_TOOL, QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
 import type { PluginToolContext } from "../core/plugins.ts";
 import { toLlmMessages, nativeInputCause, newCheckNudgeMarker, PRACTICE_PROBLEM_TOOL, sendToUserText, type HintPageResolver, type LhMessage, type SketchImageResolver } from "../core/native-messages.ts";
@@ -102,7 +105,7 @@ export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, QUERY_SESSIONS_TOOL, GREP_SESSIONS_TOOL, "probe_done", "read", "ls", "find", "grep",
 	"plan_init", "list_sessions", "list_propositions", "problem", "conclude", sendToUserTool.name,
 	// The fork's builtins: reserved so no plugin can shadow them (the actual turn's tools are reserved too, this covers the gated-out ones).
-	"read_sketch", "figure_guide", "circuit_solve", "probe",
+	"read_sketch", "mark_work", "figure_guide", "circuit_solve", "probe",
 	// show_figure (owner, 2026-11-12 — core/figure-show.ts): rides every teacher, like read_sketch.
 	"show_figure",
 ] as const);
@@ -487,6 +490,19 @@ function baseAgentOptions(
 				}),
 			),
 		];
+	}
+	// mark_work (2026-12-22, core/line-marks.ts) rides the teacher, always: a lesson question answered in the learner's own
+	// words is marked line by line like a practice problem. It reads the RUN's history, so a page read this turn counts as read.
+	if (!opts.tools && kind === "teacher" && !tools.some((t) => t.name === MARK_WORK_TOOL)) {
+		tools = [...tools, ...Object.values(healToolRecord({
+			mark_work: markWorkTool({
+				lineCount: () => typedLineCount(agent.state.messages),
+				unreadSketch: () => {
+					const states = sketchStatesOf(agent.state.messages);
+					return [...sketchIdsOf(agent.state.messages)].filter((id) => !isHintPageId(id) && !states.get(id)?.read).at(-1) ?? null;
+				},
+			}),
+		}))];
 	}
 	// show_figure (owner, 2026-11-12 — core/figure-show.ts) rides the teacher, always: a finished visual/demo stays
 	// hidden until it is called. It reads the RUN's history (the agent's state), so a figure handed in mid-run is found.

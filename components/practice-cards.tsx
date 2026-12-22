@@ -66,6 +66,7 @@ export interface PracticeThinkingData {
 	/** The confidence button pressed with it (a CONFIDENCE_STOPS value), or "I don't know" (owner, 2026-10-28). */
 	confidence?: number;
 	dontKnow?: boolean;
+	unfinished?: boolean;
 	images?: readonly Readonly<import("@earendil-works/pi-ai").ImageContent>[];
 }
 
@@ -470,7 +471,7 @@ export function ThinkingCard({ data, chatId, reading }: { data: PracticeThinking
 	// 50%-italic quote block on expand. Legacy records' commit flag is
 	// deliberately unread (one lane now). A TRANSCRIPT row (owner round,
 	// 2026-10-07): full-width band + rail, arriving expanded.
-	const label = data.dontKnow ? "Your thinking · I don't know" : data.confidence !== undefined ? `Your thinking · ${data.confidence}%` : "Your thinking";
+	const label = data.dontKnow ? "Your thinking · I don't know" : data.unfinished ? "Your thinking · still working" : data.confidence !== undefined ? `Your thinking · ${data.confidence}%` : "Your thinking";
 	const block = data.text.trim() || data.images?.length ? <ThinkingBlock testId="thinking-card" label={label} text={data.text} images={data.images} /> : null;
 	if (!data.sketch || !chatId) return block;
 	// A sketch submission (Android plan M1): the page under the words —

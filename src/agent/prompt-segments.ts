@@ -34,6 +34,8 @@ import { FRAGMENT_RE, isValidSegmentPath, type PromptAgent, type PromptSegmentIn
 
 const PROMPTS_DIR = path.join(PATHS.root, "src", "agent", "prompts");
 const SAVED_SESSION_EVIDENCE_FILE = "18-saved-session-evidence.md";
+/** Only the agents that carry the tool read about it: the teacher and practice (agent/tools/mark-work.ts). */
+const MARK_WORK_FILE = "19-mark-work.md";
 export const SAVED_SESSION_EVIDENCE_SEGMENT = `shared/${SAVED_SESSION_EVIDENCE_FILE}`;
 
 /** Shared fragments the PRACTICE agent composes: the VOICE, ACCURACY,
@@ -43,7 +45,7 @@ export const SAVED_SESSION_EVIDENCE_SEGMENT = `shared/${SAVED_SESSION_EVIDENCE_F
  *  every agent. The question/confidence/file mechanics stay out
  *  (practice has no such tools). */
 const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-model.md", "17-learning-evidence.md",
-	SAVED_SESSION_EVIDENCE_FILE, "18-sketches.md", "35-side-conversations.md", "40-formatting.md", "45-figures.md"];
+	SAVED_SESSION_EVIDENCE_FILE, "18-sketches.md", MARK_WORK_FILE, "35-side-conversations.md", "40-formatting.md", "45-figures.md"];
 
 /** Shared fragments the PLACEMENT tester composes (owner, 2026-10-25):
  *  voice, accuracy, the question craft and confidence doctrine (its one
@@ -96,7 +98,7 @@ export function listSourceSegments(agent: PromptAgent): Array<{ path: string; sh
 		const allow = agent === "practice" ? PRACTICE_SHARED_FRAGMENTS : agent === "placement" ? PLACEMENT_SHARED_FRAGMENTS : null;
 		const sharedFragments = fs
 			.readdirSync(sharedDir)
-			.filter((f) => FRAGMENT_RE.test(f) && (allow === null || allow.includes(f)))
+			.filter((f) => FRAGMENT_RE.test(f) && (allow === null || allow.includes(f)) && !(agent === "prober" && f === MARK_WORK_FILE))
 			.sort();
 		for (const f of sharedFragments) {
 			segments.push({ path: `shared/${f}`, shared: true, file: path.join(sharedDir, f) });

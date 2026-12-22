@@ -34,6 +34,8 @@ import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
 import { readSketchTool } from "./sketch.ts";
+import { markWorkTool } from "./mark-work.ts";
+import { typedLineCount } from "../../core/line-marks.ts";
 import { noteSketchRead, sketchConcludeProblems, sketchGateOf, sketchIdsOf, type SketchGate } from "../../core/sketch-gate.ts";
 import { difficultyInfo, maxSkillsFor, shortStatementProblems, type Difficulty } from "../../core/difficulty.ts";
 import type { ResolvedModelSpec } from "../models.ts";
@@ -398,6 +400,11 @@ export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = cre
 		read_sketch: readSketchTool({
 			known: () => sketchIdsOf((ctx.chatStore.getChat(ctx.chatId)?.messages ?? []) as unknown as AgentMessage[]),
 			onRead: (sketchId, uncertain) => noteSketchRead(gate.sketch ?? null, sketchId, uncertain),
+		}),
+		// the marks beside the learner's lines (2026-12-22): a page of ink is read before it is marked
+		mark_work: markWorkTool({
+			lineCount: () => typedLineCount((ctx.chatStore.getChat(ctx.chatId)?.messages ?? []) as unknown as AgentMessage[]),
+			unreadSketch: () => (gate.sketch && !gate.sketch.read ? gate.sketch.id : null),
 		}),
 		figure_guide: figureGuideTool,
 		circuit_solve: circuitSolveTool,

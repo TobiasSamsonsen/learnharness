@@ -18,7 +18,7 @@ from typing import Any
 from _data import DataError, add_common_arguments, configure_utf8_stdio, data_root, print_json, read_chat, safe_path
 
 QUESTION_TOOLS = {"quiz", "probe", "ask_user_question", "explain", "recall"}
-LEARNING_TOOLS = QUESTION_TOOLS | {"problem", "conclude", "read_sketch", "probe_done", "plan_init", "research", "pdf", "visual", "demo", "show_figure"}
+LEARNING_TOOLS = QUESTION_TOOLS | {"problem", "conclude", "read_sketch", "mark_work", "probe_done", "plan_init", "research", "pdf", "visual", "demo", "show_figure"}
 OPERATION_TOOLS = {
     "read", "ls", "grep", "find", "bash", "write", "edit", "list_sessions",
     "list_propositions", "get_session", "get_proposition", "search", "web_search", "web_fetch",

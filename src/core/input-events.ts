@@ -92,6 +92,8 @@ export type ChatInput =
 			confidence?: number;
 			/** The learner pressed "I don't know": no answer is claimed, and no confidence goes with it. */
 			dontKnow?: true;
+			/** The learner pressed "Still working" (2026-12-22): check the lines so far, no answer is claimed yet. */
+			unfinished?: true;
 			/** Inline images (upstream: camera / plugin editors). */
 			images?: ImageContent[];
 			occurrence?: PluginSubmissionOccurrence;
@@ -345,9 +347,13 @@ export function parseChatInput(input: unknown): ChatInput {
 			if (i.dontKnow !== undefined && (i.dontKnow !== true || i.confidence !== undefined)) {
 				throw new ChatInputError("thinking dontKnow must be true and cannot ride with a confidence");
 			}
+			if (i.unfinished !== undefined && (i.unfinished !== true || i.confidence !== undefined || i.dontKnow !== undefined)) {
+				throw new ChatInputError("thinking unfinished must be true and rides alone");
+			}
 			const mark = {
 				...(i.confidence !== undefined ? { confidence: i.confidence as number } : {}),
 				...(i.dontKnow ? { dontKnow: true as const } : {}),
+				...(i.unfinished ? { unfinished: true as const } : {}),
 			};
 			// A kept page re-sent with no new ink (M3): only its id travels; the server resolves it against the stored strokes.
 			const carried = {
@@ -426,7 +432,7 @@ export function inputAppends(
 			const ref = input.sketch ? sketchRefOf(input.sketch) : undefined;
 			return [
 				...dismissalConclusion(record),
-				newThinkingMessage(input.problemCallId, input.text, ref, { confidence: input.confidence, dontKnow: input.dontKnow }, input.images),
+				newThinkingMessage(input.problemCallId, input.text, ref, { confidence: input.confidence, dontKnow: input.dontKnow, unfinished: input.unfinished }, input.images),
 			];
 		}
 		case "next": {

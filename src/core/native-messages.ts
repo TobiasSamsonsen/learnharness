@@ -444,7 +444,7 @@ export function newThinkingMessage(
 	problemCallId: string,
 	text: string,
 	sketch?: SketchRef,
-	mark?: { confidence?: number; dontKnow?: boolean },
+	mark?: { confidence?: number; dontKnow?: boolean; unfinished?: boolean },
 	/** Inline images (upstream's plugin / camera channel). A thinking carries a sketch OR images, never both. */
 	images?: readonly ImageContent[],
 ): LhMarkerMessage {
@@ -458,6 +458,8 @@ export function newThinkingMessage(
 	// "I don't know" and claim nothing.
 	const markLine = mark?.dontKnow
 		? "\n\n[The learner pressed *I don't know*: no answer is claimed here.]"
+		: mark?.unfinished
+		? "\n\n[The learner is still working: these are the lines so far, and no answer is claimed yet.]"
 		: mark?.confidence !== undefined
 			? `\n\n[Confidence: ${mark.confidence}% — how sure the learner says they are of this answer.]`
 			: "";
@@ -465,6 +467,7 @@ export function newThinkingMessage(
 	if (sketch) details.sketch = sketch;
 	if (mark?.confidence !== undefined) details.confidence = mark.confidence;
 	if (mark?.dontKnow) details.dontKnow = true;
+	if (mark?.unfinished) details.unfinished = true;
 	if (images?.length) details.images = images.map(image => ({ ...image }));
 	return {
 		id: newMessageId(),

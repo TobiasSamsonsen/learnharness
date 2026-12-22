@@ -47,7 +47,7 @@ import { CONFIDENCE_STOPS, repairMathForDisplay, SketchPayloadError, type Sketch
 
 /** What the confidence buttons add to a submission: how sure the learner is (a CONFIDENCE_STOPS value), or that they pressed
  *  "I don't know" and claim no answer (owner, 2026-10-28). */
-export type ThinkingMark = { confidence?: number; dontKnow?: true };
+export type ThinkingMark = { confidence?: number; dontKnow?: true; /** Check the lines so far; no answer yet. */ unfinished?: true };
 
 export interface PracticeDockProps {
 	viewReader?: ViewReaderRef<string>;
