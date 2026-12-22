@@ -604,7 +604,7 @@ function QuestionDockForm({
 	const inkState = useInk(toolCallId);
 	const { status: companionStatus } = useCompanionStatus();
 	useOptionalServerEvent("ink-draft-changed", (e) => {
-		if (e.key === toolCallId && e.clientId !== localClientId()) void adoptRemoteDraft(toolCallId, e.deleted);
+		if (e.key === toolCallId && e.clientId !== localClientId()) void adoptRemoteDraft(toolCallId, e.deleted, e.sent);
 	});
 	useEffect(() => {
 		if (!sketchAvailable || !isCompanionTablet()) return;

@@ -49,8 +49,9 @@ export interface ServerEvents {
 	"companion-changed": { active: boolean; connectedCount: number };
 	/** Laptop navigated to a session/page or requested the tablet open a sketch. */
 	"companion-focus": { path: string; chatId?: string; sketchKey?: string; openSketch?: boolean; seq: number };
-	/** An unsent ink draft was saved or deleted on the server (live cross-device sketch sync). */
-	"ink-draft-changed": { key: string; deleted?: boolean; clientId?: string };
+	/** An unsent ink draft was saved or deleted on the server (live cross-device sketch sync). `sent`: a device sent the page, and
+	 *  these strokes (strokeKey) went out; the rest of the drawing is still unsent. */
+	"ink-draft-changed": { key: string; deleted?: boolean; sent?: string[]; clientId?: string };
 }
 
 export type ServerEventType = keyof ServerEvents;

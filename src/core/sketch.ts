@@ -126,6 +126,33 @@ export function newStrokeId(): string {
 	return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
+/** A short fingerprint of what a stroke looks like. The same stroke has the same key on every device, after any number of trips
+ *  through JSON; whether it was sent (`fresh`) does not count. Pure. */
+export function strokeKey(stroke: Pick<SketchStroke, "size" | "color" | "points">): string {
+	const text = `${stroke.size}|${stroke.color ?? ""}|${stroke.points.join(",")}`;
+	let a = 0xdeadbeef;
+	let b = 0x41c6ce57;
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charCodeAt(i);
+		a = Math.imul(a ^ c, 2654435761);
+		b = Math.imul(b ^ c, 1597334677);
+	}
+	return `${stroke.points.length.toString(36)}-${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}`;
+}
+
+/** `strokes` without the ones in `gone` (strokeKey). By look, not by object, since a second device holds copies; each key takes
+ *  away one stroke, so a twin drawn later stays. Pure. */
+export function withoutStrokes<T extends Pick<SketchStroke, "size" | "color" | "points">>(strokes: readonly T[], gone: readonly string[]): T[] {
+	const left = new Map<string, number>();
+	for (const k of gone) left.set(k, (left.get(k) ?? 0) + 1);
+	return strokes.filter((s) => {
+		const k = strokeKey(s);
+		const n = left.get(k) ?? 0;
+		if (n > 0) left.set(k, n - 1);
+		return n === 0;
+	});
+}
+
 /** Validate ONE stroke (shape and ranges only, no counts or render limits); returns a clean copy. `i` names it in the error. */
 export function parseSketchStroke(raw: unknown, i = 0): SketchStroke {
 	const s = raw as Record<string, unknown>;

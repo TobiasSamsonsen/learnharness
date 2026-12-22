@@ -1,6 +1,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { PATHS } from "../../config.ts";
+import type { SketchStroke } from "../core/contracts/sketch.ts";
+import { withoutStrokes } from "../core/sketch.ts";
 import { writeFileAtomicSync } from "./atomic-write.ts";
 
 /**
@@ -44,6 +46,20 @@ export function deleteInkDraft(key: string): void {
 	} catch {
 		// nothing there, or not removable: a stale draft is pruned by age
 	}
+}
+
+/** A device sent the page: take the strokes that went out (strokeKey) off the draft, and keep what was drawn since. */
+export function forgetSentStrokes(key: string, sent: readonly string[]): void {
+	const text = readInkDraft(key);
+	if (text === null) return;
+	let rest: SketchStroke[] = [];
+	try {
+		rest = withoutStrokes(JSON.parse(text) as SketchStroke[], sent);
+	} catch {
+		// a damaged draft restores nothing anyway: it goes
+	}
+	if (rest.length === 0) deleteInkDraft(key);
+	else saveInkDraft(key, JSON.stringify(rest));
 }
 
 let lastPrune = 0;

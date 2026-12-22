@@ -185,7 +185,7 @@ export function PracticeDock({
 	const ink = useInk(problemCallId);
 	const { status: companionStatus } = useCompanionStatus();
 	useOptionalServerEvent("ink-draft-changed", (e) => {
-		if (e.key === problemCallId && e.clientId !== localClientId()) void adoptRemoteDraft(problemCallId, e.deleted);
+		if (e.key === problemCallId && e.clientId !== localClientId()) void adoptRemoteDraft(problemCallId, e.deleted, e.sent);
 	});
 	useEffect(() => {
 		if (customInput || !sketchAvailable || !isCompanionTablet()) return;

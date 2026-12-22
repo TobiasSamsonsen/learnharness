@@ -43,6 +43,8 @@ const url = (key: string) => `/api/ink-drafts/${encodeURIComponent(key)}`;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const waiting = new Map<string, string>();
 const lastPushed = new Map<string, string>();
+/** Uploads started and not finished, per key. */
+const uploading = new Map<string, number>();
 // one request at a time per key, in order: a DELETE (the page was sent) must never be overtaken by an older PUT
 const queues = new Map<string, Promise<void>>();
 
@@ -79,7 +81,27 @@ export function flushDraft(key: string): void {
 	timers.delete(key);
 	const text = waiting.get(key);
 	waiting.delete(key);
-	if (text !== undefined) void enqueue(key, () => push(key, text));
+	if (text === undefined) return;
+	uploading.set(key, (uploading.get(key) ?? 0) + 1);
+	void enqueue(key, () => push(key, text)).finally(() => {
+		const left = (uploading.get(key) ?? 1) - 1;
+		if (left > 0) uploading.set(key, left);
+		else uploading.delete(key);
+	});
+}
+
+/** Does this device hold a change to the page that the server may not have yet? */
+export const hasUnpushedDraft = (key: string): boolean => waiting.has(key) || uploading.has(key);
+
+/** The page was sent: tell the server which strokes went out. It keeps the rest, which another device may have drawn. */
+export function settleDraft(key: string, sent: readonly string[]): void {
+	if (!fetcher) return;
+	clearTimeout(timers.get(key));
+	timers.delete(key);
+	waiting.delete(key);
+	lastPushed.delete(key);
+	const f = fetcher;
+	void enqueue(key, async () => void (await f(url(key), { method: "POST", headers: { "Content-Type": "application/json", "X-LH-Client-Id": CLIENT_ID }, body: JSON.stringify({ sent }) })));
 }
 
 /** Send everything waiting (the page is being hidden). */
@@ -87,7 +109,7 @@ export function flushAllDrafts(): void {
 	for (const key of [...waiting.keys()]) flushDraft(key);
 }
 
-/** The page was sent or cleared: the server copy goes, and a push still waiting is cancelled. */
+/** The page was cleared: the server copy goes, and a push still waiting is cancelled. */
 export function dropDraft(key: string): void {
 	if (!fetcher) return;
 	clearTimeout(timers.get(key));
