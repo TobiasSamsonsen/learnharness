@@ -3,6 +3,7 @@
 import { CheckIcon, ChevronRightIcon, PanelLeftCloseIcon, PinIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { FigureFirst } from "@/components/workspace/figure-first";
 import { cn } from "@/lib/utils";
 import { repairMathForDisplay } from "@/src/core";
 
@@ -114,7 +115,7 @@ export function ProblemPanel({ label, tab, statement, lessonText, open, pinned, 
 						</button>
 					</header>
 					<div className="lh-prose min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pt-2 pb-6">
-						<MessageResponse className="h-auto">{repairMathForDisplay(statement)}</MessageResponse>
+						<FigureFirst text={statement} which="first" />
 						{lessonText && lessonText.trim() !== "" && (
 							<details data-testid="sketch-lesson-text" className="rounded-2xl bg-container px-4 py-2 text-sm text-muted-foreground">
 								<summary className="lh-touch flex cursor-pointer items-center font-semibold">Lesson text</summary>

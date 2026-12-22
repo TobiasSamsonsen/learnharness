@@ -19,10 +19,11 @@ import { computePlot, parsePlot, type DiagramScope } from "./plot.ts";
 import { FigureError } from "./lines.ts";
 import { circuitFacts, circuitQuantity, parseCircuit } from "./circuit.ts";
 import { computeTiming, logicFacts, logicQuantity, parseLogic, parseTiming } from "./logic.ts";
+import { parseVectors3d, sceneOf, vectors3dFacts, type Slider3d } from "./vectors3d.ts";
 import { METRICS, metric, valueAt, type Metric, type Series } from "./metrics.ts";
 
-export type FigureLang = "plot" | "blocks" | "circuit" | "logic" | "timing";
-export const FIGURE_LANGS: readonly FigureLang[] = ["plot", "blocks", "circuit", "logic", "timing"];
+export type FigureLang = "plot" | "blocks" | "circuit" | "logic" | "timing" | "vectors3d";
+export const FIGURE_LANGS: readonly FigureLang[] = ["plot", "blocks", "circuit", "logic", "timing", "vectors3d"];
 
 export interface FigureFence {
 	lang: FigureLang;
@@ -35,11 +36,23 @@ export function figureFences(text: string): FigureFence[] {
 	const out: FigureFence[] = [];
 	// a fence opens and closes at the start of a line (markdown's rule) — a
 	// ```plot mentioned inside prose is not a figure
-	for (const m of text.matchAll(/(?:^|\n)[ \t]*```(plot|blocks|circuit|logic|timing)([^\n`]*)\r?\n([\s\S]*?)\r?\n[ \t]*```/g)) {
+	for (const m of text.matchAll(/(?:^|\n)[ \t]*```(plot|blocks|circuit|logic|timing|vectors3d)([^\n`]*)\r?\n([\s\S]*?)\r?\n[ \t]*```/g)) {
 		const id = /\bid\s*=\s*([A-Za-z0-9_-]+)/.exec(m[2]!)?.[1];
 		out.push({ lang: m[1] as FigureLang, source: m[3]!, ...(id ? { id } : {}) });
 	}
 	return out;
+}
+
+/** A text with its first figure, or all of them, taken out to stand in a place of their own (the problem panel, the top of
+ *  a solution; owner, 2026-12-22). The text keeps everything else as it is. */
+export function splitFigures(text: string, which: "first" | "all"): { figures: string[]; rest: string } {
+	const figures: string[] = [];
+	const rest = text.replace(/(^|\n)([ \t]*```(?:plot|blocks|circuit|logic|timing|vectors3d)[^\n`]*\r?\n[\s\S]*?\r?\n[ \t]*```)[ \t]*(?=\r?\n|$)/g, (all: string, before: string, fence: string) => {
+		if (which === "first" && figures.length > 0) return all;
+		figures.push(fence);
+		return before;
+	});
+	return { figures, rest: figures.length > 0 ? rest.replace(/\n{3,}/g, "\n\n").trim() : text };
 }
 
 /** The fence meta's id (`id=loop1`), for the renderer. */
@@ -73,6 +86,9 @@ export function checkFigure(f: FigureFence, scope: DiagramScope): void {
 	else if (f.lang === "timing") {
 		const t = parseTiming(f.source);
 		if (t.logic) computeTiming(t, logicOf(scope)(t.logic));
+	} else if (f.lang === "vectors3d") {
+		const spec = parseVectors3d(f.source);
+		for (const k of spec.slider ? [spec.slider.start, spec.slider.from, spec.slider.to] : [0]) sceneOf(spec, k);
 	} else computePlot(parsePlot(f.source), scope);
 }
 
@@ -115,7 +131,41 @@ export function inputTexts(input: unknown, out: string[] = []): string[] {
 export function figureInputProblems(input: unknown, opts: { perField?: boolean } = {}): string[] {
 	const texts = inputTexts(input).filter((t) => t.includes("```"));
 	if (texts.length === 0) return [];
-	return opts.perField ? texts.flatMap((t) => figureProblems([t])) : figureProblems(texts);
+	return opts.perField ? texts.flatMap((t) => figureProblems([t])) : [...figureProblems(texts), ...sliderQuestionProblems(input)];
+}
+
+// ─── sliders ─────────────────────────────────────────────────────────────────
+
+/** The sliders of a text's vectors3d figures; a figure that does not parse is figureProblems' business. */
+export function figureSliders(text: string): Slider3d[] {
+	return figureFences(text).flatMap((f) => {
+		if (f.lang !== "vectors3d") return [];
+		try {
+			const { slider } = parseVectors3d(f.source);
+			return slider ? [slider] : [];
+		} catch {
+			return [];
+		}
+	});
+}
+
+/** A question may not show a slider: moving it could give the answer away (owner, 2026-12-22, F12). The explanation, the
+ *  committed answer and the teaching before it may. */
+export function sliderQuestionProblems(input: unknown): string[] {
+	const { question, details, options } = (input ?? {}) as { question?: unknown; details?: unknown; options?: unknown };
+	return inputTexts([question, details, options]).some((t) => figureSliders(t).length > 0)
+		? ["a vectors3d figure in a question or its options cannot have a slider: fix the value, or move the slider to the explanation"]
+		: [];
+}
+
+/** A problem's statement with a slider says which values would answer it, and does not start on one of them. */
+export function sliderAnswerProblems(statement: string, sliderAnswer: unknown): string[] {
+	const sliders = figureSliders(statement);
+	if (sliders.length === 0) return [];
+	if (!Array.isArray(sliderAnswer) || sliderAnswer.some((v) => typeof v !== "number")) {
+		return ["the statement has a slider: give `sliderAnswer`, every slider value that would answer the problem, or [] if none does"];
+	}
+	return sliders.filter((s) => (sliderAnswer as number[]).some((v) => Math.abs(v - s.start) < 1e-9)).map((s) => `the slider starts at ${s.name} = ${s.start}, which answers the problem: start it somewhere else`);
 }
 
 // ─── quantities ──────────────────────────────────────────────────────────────
@@ -167,6 +217,7 @@ export function figureQuantity(texts: readonly string[], check: FigureCheck): nu
 	// a circuit answers circuit quantities (V(b), I(R1), R(a,b), tau(V(c)), …)
 	const fig = texts.flatMap(figureFences).find((f) => f.id === check.figure);
 	if (fig?.lang === "logic" || fig?.lang === "timing") return logicQuantity(fig.lang, fig.source, q, logicOf(diagramScope(texts)));
+	if (fig?.lang === "vectors3d") return "a vectors3d figure has no quantities to check: drop figureCheck";
 	if (fig?.lang === "circuit") {
 		try {
 			return circuitQuantity(parseCircuit(fig.source), q);
@@ -276,6 +327,8 @@ export function figureFacts(fields: readonly string[]): string[] {
 				for (const fact of circuitFacts(parseCircuit(f.source))) facts.push(`${where(f, i)} ${fact}.`);
 			} else if (f.lang === "logic" || f.lang === "timing") {
 				for (const fact of logicFacts(f.lang, f.source, logicOf(scope))) facts.push(`${where(f, i)} ${fact}.`);
+			} else if (f.lang === "vectors3d") {
+				for (const fact of vectors3dFacts(f.source)) facts.push(`${where(f, i)} ${fact}.`);
 			} else if (f.lang === "blocks") {
 				const d = parseBlocks(f.source);
 				if (notSimulatable(d)) return;

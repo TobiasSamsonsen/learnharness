@@ -2,6 +2,7 @@
 
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
+import { FigureLockContext } from "@/components/figures/figure-stage";
 import { SketchReadingBody } from "@/components/artifacts/read-sketch-card";
 import { SketchThumbnail } from "@/components/sketch/sketch-thumbnail";
 import { confidenceWord, fullStatementOf, gradeNoteOf, isUngraded, repairMathForDisplay, type ArtifactPartProps, type SketchRef } from "@/src/core";
@@ -108,7 +109,7 @@ export function ProblemCard({ part }: ArtifactPartProps) {
 		<div data-testid="problem-card" className="lh-card-enter rounded-xl border bg-card p-4">
 			<div className="mb-1 text-xs font-medium lh-label text-muted-foreground">Problem</div>
 			<div className="lh-prose text-base">
-				<ToolContentResponse>{fullStatementOf(part.input)}</ToolContentResponse>
+				<FigureLockContext.Provider value={working}><ToolContentResponse>{fullStatementOf(part.input)}</ToolContentResponse></FigureLockContext.Provider>
 			</div>
 		</div>
 	);

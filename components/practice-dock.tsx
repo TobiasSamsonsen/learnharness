@@ -7,6 +7,7 @@ import { ToolContentResponse } from "@/components/ai-elements/message";
 import { RichLine } from "@/components/rich-text";
 import { ClarifyWording } from "@/components/clarify-wording";
 import { Button } from "@/components/ui/button";
+import { FigureLockContext } from "@/components/figures/figure-stage";
 import { PageAttachments } from "@/components/workspace/page-attachments";
 import { ProblemParts, type PartsView } from "@/components/workspace/problem-parts";
 import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
@@ -406,9 +407,9 @@ export function PracticeDock({
 			<div data-dock-scroll-area="" className="max-h-[var(--dock-max-h,40vh)] overflow-y-auto px-4 pt-3 pb-2">
 				<div className="mb-1 text-xs font-medium lh-label text-muted-foreground">Problem</div>
 				<ClarifyWording messageId={messageId} callId={problemCallId} dock className="lh-prose text-base">
-					<ToolContentResponse>{input.statement}</ToolContentResponse>
+					<FigureLockContext.Provider value={true}><ToolContentResponse>{input.statement}</ToolContentResponse></FigureLockContext.Provider>
 				</ClarifyWording>
-				{parts && <div className="mx-1 mt-2"><ProblemParts {...parts} /></div>}
+				{parts && <div className="mx-1 mt-2"><FigureLockContext.Provider value={true}><ProblemParts {...parts} /></FigureLockContext.Provider></div>}
 			</div>
 
 			{hintCtl.offered && (hintCtl.lines.length > 0 || hintCtl.error) && (

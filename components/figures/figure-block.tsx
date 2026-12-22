@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { MaximizeIcon } from "lucide-react";
 import { useIsCodeFenceIncomplete } from "streamdown";
 import { computePlot, computeTiming, FigureError, parseBlocks, parseCircuit, parseLogic, parsePlot, parseTiming, type DiagramScope, type FigureLang } from "@/src/core";
@@ -15,6 +15,7 @@ import { renderLogicSvg } from "@/components/figures/logic-svg";
 import { renderTimingSvg } from "@/components/figures/timing-svg";
 import { withInk } from "@/components/figures/figure-label";
 import { useFigureScope } from "@/components/figures/figure-scope";
+import { FigureStage, FigureStageContext } from "@/components/figures/figure-stage";
 
 /**
  * A ```blocks / ```plot / ```circuit / ```logic / ```timing figure in the message flow (figures phase 1,
@@ -30,7 +31,10 @@ function timingOf(source: string, scope: DiagramScope) {
 	return computeTiming(t, ref?.lang === "logic" ? ref.source : undefined);
 }
 
-export function FigureInline({ lang, source, copy }: { lang: FigureLang; source: string; copy: React.ReactNode }) {
+export function FigureInline({ lang, source, copy }: { lang: Exclude<FigureLang, "vectors3d">; source: string; copy: React.ReactNode }) {
+	// On the sketch page a figure is enlarged inside it: native ink hides everything outside (figure-stage.tsx).
+	const staged = useContext(FigureStageContext) !== null;
+	const [large, setLarge] = useState(false);
 	const incomplete = useIsCodeFenceIncomplete();
 	const scope = useFigureScope();
 	const overlay = useSessionMermaid();
@@ -82,7 +86,7 @@ export function FigureInline({ lang, source, copy }: { lang: FigureLang; source:
 					<div className="mx-auto flex w-full justify-center-safe overflow-x-auto [&_svg]:h-auto [&_svg]:max-w-full [&_svg]:min-w-[var(--fig-min)]" style={{ ["--fig-min" as string]: `${Math.round(chartSize(svg).w * 0.75)}px` }} dangerouslySetInnerHTML={{ __html: svg }} />
 					<div className="absolute top-0 right-0 flex items-start gap-0.5">
 						{copy}
-						{overlay && (
+						{(overlay || staged) && (
 							<Hint label="Open full-screen" side="bottom">
 								<button
 									type="button"
@@ -91,7 +95,8 @@ export function FigureInline({ lang, source, copy }: { lang: FigureLang; source:
 									className="flex size-6 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity [@media(hover:none)]:opacity-100 hover:bg-accent hover:text-foreground group-hover/md:opacity-100"
 									onClick={(e) => {
 										blurAfterPointerClick(e);
-										overlay.openFigure(withInk(svg), true);
+										if (staged) setLarge(true);
+										else overlay?.openFigure(withInk(svg), true);
 									}}
 								>
 									<MaximizeIcon className="size-3.5" />
@@ -99,6 +104,11 @@ export function FigureInline({ lang, source, copy }: { lang: FigureLang; source:
 							</Hint>
 						)}
 					</div>
+					{large && (
+						<FigureStage label="Figure" onClose={() => setLarge(false)}>
+							<div className="h-full w-full [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: svg }} />
+						</FigureStage>
+					)}
 				</>
 			)}
 		</div>

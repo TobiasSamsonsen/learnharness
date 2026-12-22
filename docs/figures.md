@@ -7,9 +7,12 @@ Fork feature, owner design round 2026-10-26. Questions and lessons could show on
 1. **Done** — shared infrastructure, ` ```plot ` and ` ```blocks ` (block diagrams, simulatable). Kyb Intro.
 2. **Done** — ` ```circuit `: an lcapy-style netlist (European symbols), drawn from the directions the tutor writes, or placed and routed automatically when it writes none (2026-11-26, see below), solved by modified nodal analysis — DC, equivalent resistance, transients after switches move at t = 0 — behind `figureCheck`, the `circuit_solve` tool and a plot `transient` line. ADE.
 3. **Done** — ` ```logic ` (signal-flow gates, dff/dlatch/sr, cross-coupled gates allowed; simulated slot by slot) and ` ```timing ` (WaveJSON drawn by our own themed renderer, not the WaveDrom library; `"logic": "<id>"` simulates a linked diagram, `"hide": true` leaves a computed row blank to fill in). ADE.
+4. **Done** (2026-12-22) — ` ```vectors3d `: vectors, points, lines and planes in space, turned by dragging or with the arrow keys, with at most one value on a slider. Plain SVG with our own parallel projection, no 3D library. The slider is hidden while a problem is open (`FigureLockContext`), and the axes then fit what is shown.
 
 ## Decisions (owner)
 
+- **Sliders (2026-12-22).** A question and its options cannot have one, only its explanation. A problem may: the pose says in `sliderAnswer` which values answer it, and is refused when the slider starts on one of them.
+- **A picture has a fixed place (2026-12-22, `components/workspace/figure-first.tsx`).** The first figure of a statement stands at the top of the problem panel, every figure of a solution at the top of the solution. Enlarging one on the sketch page happens inside that page (`figure-stage.tsx`): with native ink on, the Android app hides everything outside it.
 - Description + renderer, never ASCII art; fenced blocks, not a tool field.
 - Every figure in a question is parsed (and computed) **before it is posed**; the author gets the line and the problem. Lesson prose shows the house error card instead.
 - Block diagrams: signal flow (each line names its output and inputs), drawn **textbook style**; the line order is the forward path (ELK `cycleBreaking: MODEL_ORDER`), so an edge back to an earlier line is feedback and enters its sum from below.
@@ -29,7 +32,8 @@ Fork feature, owner design round 2026-10-26. Questions and lessons could show on
 | Circuits: parse, grid layout of a directed netlist, MNA solver, quantities | `src/core/figures/circuit.ts` |
 | Circuits: automatic placement and routing (fallback for a netlist without directions), drawing-vs-netlist checks | `src/core/figures/circuit-auto.ts` |
 | Logic and timing: parse, simulate, WaveJSON | `src/core/figures/logic.ts` |
-| Question gate, `figureCheck`, label numbers, facts | `src/core/figures/figure-check.ts` |
+| Space: parse, scene, clipping, projection, facts | `src/core/figures/vectors3d.ts`, drawn by `components/figures/vectors3d-figure.tsx` |
+| Question gate, sliders, `figureCheck`, label numbers, facts | `src/core/figures/figure-check.ts` |
 | The guide and circuit_solve tools | `src/agent/tools/figures.ts` |
 | Server key check | `src/server/question-check.ts` |
 | Rendering (ELK layout, KaTeX labels, plots) | `components/figures/` |

@@ -1,12 +1,13 @@
 ## Figures — diagrams, graphs, circuits and logic the app draws
 
-Five fenced blocks render as real drawn figures anywhere markdown renders: messages, question stems, options, explanations, problems and solutions.
+Six fenced blocks render as real drawn figures anywhere markdown renders: messages, question stems, options, explanations, problems and solutions.
 
 - ` ```blocks ` — a block diagram (summing points with signs, gains, integrators, transfer functions, PID, saturation, delay; feedback loops). Drawn textbook style, and simulatable.
 - ` ```plot ` — a graph the app computes: expressions, ODE solutions, a diagram's simulated response, a circuit's transient, sampled signals, markers.
 - ` ```circuit ` — a schematic from a netlist (resistors, capacitors, inductors, sources, switches, dependent sources, op-amps, diodes, BJTs, MOSFETs). Drawn with European (IEC) symbols; solvable unless it has diodes or transistors (ideal op-amps solve).
 - ` ```logic ` — gates, flip-flops and latches in signal-flow form. Simulatable.
 - ` ```timing ` — a timing diagram (WaveJSON); linked to a logic diagram it computes the outputs, and a computed signal can be a blank row to fill in.
+- ` ```vectors3d ` — vectors, points, lines and planes in space, which the learner can turn. One value can be put on a slider; the learner gets it only after the problem is concluded.
 
 You write a short description; the app draws it. Never draw diagrams, graphs, circuits or waveforms as ASCII art, and never use mermaid for a control loop, a response curve, a circuit or a logic diagram.
 

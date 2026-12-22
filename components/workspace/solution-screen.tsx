@@ -9,6 +9,7 @@ import { RichText } from "@/components/rich-text";
 import { SketchThumbnail } from "@/components/sketch/sketch-thumbnail";
 import { SubmittedImages } from "@/components/submitted-images";
 import { Button } from "@/components/ui/button";
+import { FigureFirst } from "@/components/workspace/figure-first";
 import { checksOf, type SentWork } from "@/components/workspace/work-reply";
 import { repairMathForDisplay, workLines, type ArtifactPartProps } from "@/src/core";
 
@@ -59,7 +60,7 @@ export function SolutionScreen({ chatId, part, statement = "", work, continueLab
 					{statement !== "" && (
 						<details data-testid="solution-problem" className="mt-8 rounded-[24px] bg-container-low px-5 py-3">
 							<summary className="lh-touch flex cursor-pointer items-center text-base font-semibold">The problem</summary>
-							<div className="lh-prose mt-2 pb-2"><MessageResponse>{repairMathForDisplay(statement)}</MessageResponse></div>
+							<div className="lh-prose mt-2 pb-2"><FigureFirst text={statement} which="first" /></div>
 						</details>
 					)}
 					<div className={`${statement !== "" ? "mt-4" : "mt-8"} grid gap-4 ${last ? "min-[860px]:grid-cols-2" : ""}`}>
@@ -78,7 +79,7 @@ export function SolutionScreen({ chatId, part, statement = "", work, continueLab
 						{solution && (
 							<section className="self-start rounded-[24px] bg-container-low p-5">
 								<h2 className="mb-3 text-base font-semibold">A full solution</h2>
-								<div className="lh-prose"><MessageResponse>{repairMathForDisplay(solution)}</MessageResponse></div>
+								<div className="lh-prose"><FigureFirst text={solution} which="all" /></div>
 							</section>
 						)}
 					</div>

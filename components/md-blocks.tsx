@@ -39,6 +39,7 @@ import type { ExtraProps } from "streamdown";
 import { MERMAID_FONT_SIZE, renderMermaid } from "@/components/mermaid-render";
 import { MermaidError } from "@/components/mermaid-error";
 import { FigureInline } from "@/components/figures/figure-block";
+import { Vectors3dFigure } from "@/components/figures/vectors3d-figure";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { chartSize, useChartFont, useSessionMermaid } from "@/components/session-overlay";
 import { Hint } from "@/components/ui/hint";
@@ -264,6 +265,10 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps & { pass
 	// Figures (owner, 2026-10-26): text-described diagrams the app draws (not in passive remote documents either).
 	if (!passive && (language === "plot" || language === "blocks" || language === "circuit" || language === "logic" || language === "timing")) {
 		return <FigureInline lang={language} source={source} copy={<CopyCorner getText={() => source} label="Copy figure source" />} />;
+	}
+
+	if (!passive && language === "vectors3d") {
+		return <Vectors3dFigure source={source} copy={<CopyCorner getText={() => source} label="Copy figure source" />} />;
 	}
 
 	const startMatch = /startLine=(\d+)/.exec(meta);

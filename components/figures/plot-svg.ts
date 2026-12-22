@@ -10,7 +10,7 @@ import { labelHtml, labelSvg, mathHtml, measure } from "@/components/figures/fig
 
 const W = 520;
 const H = 290;
-const PALETTE = ["currentColor", "#60a5fa", "#f59e0b", "#34d399", "#f472b6", "#a78bfa"];
+export const PALETTE = ["currentColor", "#60a5fa", "#f59e0b", "#34d399", "#f472b6", "#a78bfa"];
 
 /** About `count` round tick values covering [lo, hi]. */
 export function niceTicks(lo: number, hi: number, count = 6): number[] {

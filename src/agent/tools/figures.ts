@@ -1,6 +1,6 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { Type } from "typebox";
-import { circuitQuantity, FigureError, formatSI, parseCircuit } from "../../core/figures/index.ts";
+import { circuitQuantity, FigureError, formatSI, parseCircuit, type FigureLang } from "../../core/figures/index.ts";
 
 /**
  * figure_guide (figures phase 1, owner 2026-10-26): the full syntax of
@@ -257,16 +257,53 @@ ${FENCE}
 
 A key read off the timing: \`figureCheck: {figure: "t1", quantity: "q[3]"}\` — signal q in slot 3 (slots count from 0).`;
 
-export const FIGURE_GUIDES: Record<"blocks" | "plot" | "circuit" | "logic" | "timing", string> = {
+const VECTORS3D_GUIDE = `# ${FENCE}vectors3d — vectors, points, lines and planes in space
+
+One statement per line; a trailing "…" labels it (optional, $…$ math allowed; a vector or point is labelled with its name by itself).
+
+| Line | Meaning |
+|---|---|
+| \`vector u = (1, 0, 2)\` | An arrow from the origin. \`; from P\` starts it at a point. |
+| \`point P = (1, 1, 1)\` | A named point |
+| \`line P along u\` | A line through a point (or \`origin\`) in a vector's direction |
+| \`plane span u v\` | The plane through the origin and two vectors. \`; at P\` moves it to a point. |
+| \`plane normal n at P\` | The plane through a point with that normal |
+| \`slider k = 1 from -3 to 3\` | At most one value the reader can change; any coordinate may use it, e.g. \`(1, k, 2k)\` |
+| \`range -4..4\` | The axes; chosen automatically when left out |
+| \`view 35 20\` | The starting angle: around, then up |
+
+Example — does w lie in the plane of u and v?
+
+${FENCE}vectors3d id=span
+vector u = (1, 0, 2)
+vector v = (0, 2, 1)
+plane span u v
+vector w = (1, k, 3)
+slider k = 0 from -3 to 3
+${FENCE}
+
+Example — a line and the plane it meets:
+
+${FENCE}vectors3d id=meet
+point P = (0, 0, 2)
+vector n = (1, 1, 1)
+plane normal n at P
+point A = (2, 0, -1)
+vector r = (-1, 1, 1); from A
+line A along r  "$\\ell$"
+${FENCE}`;
+
+export const FIGURE_GUIDES: Record<FigureLang, string> = {
 	blocks: BLOCKS_GUIDE,
 	plot: PLOT_GUIDE,
 	circuit: CIRCUIT_GUIDE,
 	logic: LOGIC_GUIDE,
 	timing: TIMING_GUIDE,
+	vectors3d: VECTORS3D_GUIDE,
 };
 
 const figureGuideInput = Type.Object({
-	family: Type.Union([Type.Literal("blocks"), Type.Literal("plot"), Type.Literal("circuit"), Type.Literal("logic"), Type.Literal("timing")], {
+	family: Type.Union([Type.Literal("blocks"), Type.Literal("plot"), Type.Literal("circuit"), Type.Literal("logic"), Type.Literal("timing"), Type.Literal("vectors3d")], {
 		description: "Which figure family's syntax to return.",
 	}),
 });
@@ -276,7 +313,7 @@ export const figureGuideTool: AgentTool<typeof figureGuideInput> = {
 	label: "figure_guide",
 	description:
 		"Returns the full syntax, rules and examples of one figure family (```blocks block diagrams, ```plot graphs, ```circuit schematics, " +
-		"```logic gates and flip-flops, ```timing timing diagrams). " +
+		"```logic gates and flip-flops, ```timing timing diagrams, ```vectors3d vectors and planes in space). " +
 		"Call it before writing your first figure of a family in this session.",
 	parameters: figureGuideInput,
 	execute: async (_toolCallId, input) => ({

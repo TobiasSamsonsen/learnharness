@@ -116,6 +116,7 @@ for (const [i, ago, rounds, gap] of [[0, 28, 4, 7], [1, 26, 3, 3], [2, 24, 4, 6]
 const LONG_PROBLEM = [
 	"Three vectors in space, where $k$ is an unknown number:",
 	"", "$$v_1=\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix},\\quad v_2=\\begin{pmatrix}2\\\\1\\\\-1\\end{pmatrix},\\quad v_3=\\begin{pmatrix}1\\\\2\\\\k\\end{pmatrix}$$",
+	"", "```vectors3d id=vectors", 'vector v1 = (1, 1, 1)', "vector v2 = (2, 1, -1)", "plane span v1 v2", "vector v3 = (1, 2, k)", "slider k = 1 from -5 to 5", "```",
 ].join("\n");
 const LONG_PARTS = [
 	{ label: "a", ask: "Find the value of $k$ that makes the vectors linearly dependent." },
@@ -125,7 +126,7 @@ const LONG_PARTS = [
 // an open problem that takes several lines of calculation: what the problem page is for
 writeChat("chat_fake_long_problem", "Linear independence", T - 3_600_000, {
 	profile: "practice", kind: "practice", course: { courseId: "course_fake_linalg", mode: "practice", skillIds: [sk(6)] },
-	messages: [user("lp1", "Give me a problem on linear independence."), ...step("problem", { statement: LONG_PROBLEM, parts: LONG_PARTS, mode: "composition", modelSolution: "**a)** Row reduction gives a last row $(0,0,k-4)$, so $k=4$.\n\n**b)** $v_3=3v_1-v_2$.", skills: [sk(6)] }, T - 3_600_000)],
+	messages: [user("lp1", "Give me a problem on linear independence."), ...step("problem", { statement: LONG_PROBLEM, parts: LONG_PARTS, sliderAnswer: [4], mode: "composition", modelSolution: "**a)** Row reduction gives a last row $(0,0,k-4)$, so $k=4$.\n\n**b)** $v_3=3v_1-v_2$.", skills: [sk(6)] }, T - 3_600_000)],
 });
 
 // finished sessions, for their endings (a practice run also finishes live: open it and press Finish session)

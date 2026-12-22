@@ -28,7 +28,7 @@ import { createShowImageTool } from "./show-image.ts";
 import type { ChatStore } from "../../core/ports.ts";
 import { activeProblemOf } from "../../core/native-messages.ts";
 import { givenConcludeProblems, hintOutcomeProblems, practiceHintsOf, type HintSize } from "../../core/hints.ts";
-import { figureInputProblems } from "../../core/figures/index.ts";
+import { figureInputProblems, sliderAnswerProblems, sliderQuestionProblems } from "../../core/figures/index.ts";
 import { circuitSolveTool, figureGuideTool } from "./figures.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
@@ -141,6 +141,13 @@ export const problemInputObject = Type.Object({
 				"The statement then holds only the shared setup, and never lists the parts itself. Omit for a single question.",
 		}),
 	),
+	sliderAnswer: Type.Optional(
+		Type.Array(Type.Number(), {
+			description:
+				"REQUIRED when a vectors3d figure in the statement has a slider: every slider value that would answer the problem, or an empty list if none does. " +
+				"The slider's start value must not be one of them.",
+		}),
+	),
 	code: Type.Optional(
 		Type.String({
 			description:
@@ -250,7 +257,7 @@ export interface PracticeAdmissionContext {
  */
 export function admitPracticeProblem(
 	gate: PracticeGate,
-	input: { target?: string[]; skills?: unknown; statement?: unknown; parts?: unknown },
+	input: { target?: string[]; skills?: unknown; statement?: unknown; parts?: unknown; sliderAnswer?: unknown },
 	graphNodes?: PracticeToolContext["graphNodes"],
 	toolName = "problem",
 	admission: PracticeAdmissionContext = {},
@@ -301,6 +308,10 @@ export function admitPracticeProblem(
 	// each field on its own (they render as separate cards).
 	const figures = figureInputProblems(input, { perField: true });
 	if (figures.length > 0) return invalidInputResult(toolName, figures);
+	// a slider is shown only once the problem is over, but its start value stands in the figure from the beginning
+	// (a plugin's pose has no field to say which values answer it, so it has no slider)
+	const sliders = toolName === "problem" ? sliderAnswerProblems(fullStatementOf(input), input.sliderAnswer) : sliderQuestionProblems({ question: input.statement });
+	if (sliders.length > 0) return invalidInputResult(toolName, sliders);
 	gate.problemActive = true;
 	gate.skills = Array.isArray(input.skills) ? input.skills.filter((s): s is string => typeof s === "string") : [];
 	gate.sketch = null; // a fresh problem starts with no sketch

@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { isDictationActive } from "@/components/dictation";
 import { ProblemPanel, loadPin, savePin } from "@/components/workspace/problem-panel";
+import { FigureLockContext, FigureStageContext } from "@/components/figures/figure-stage";
 import { PhonePage } from "@/components/workspace/phone-page";
 import { ReplyCard, SureButtons, type SureMark, type WorkReply } from "@/components/workspace/reply-card";
 import { WorkLines, type WorkLinesHandle } from "@/components/workspace/work-lines";
@@ -556,6 +557,9 @@ export function SketchView({
 		inNote: note !== undefined,
 	});
 	return createPortal(
+		// figures are enlarged on this page, and keep their slider while it is being worked on
+		<FigureStageContext.Provider value={viewRootRef}>
+		<FigureLockContext.Provider value={true}>
 		<div
 			ref={viewRootRef}
 			data-testid="sketch-view"
@@ -788,7 +792,9 @@ export function SketchView({
 				)}
 			</div>
 			</div>
-		</div>,
+		</div>
+		</FigureLockContext.Provider>
+		</FigureStageContext.Provider>,
 		document.body,
 	);
 }

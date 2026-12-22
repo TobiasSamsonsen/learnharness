@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import type { HintControl } from "@/components/use-hints";
 import { Button } from "@/components/ui/button";
+import { FigureFirst } from "@/components/workspace/figure-first";
 import { cn } from "@/lib/utils";
 import { repairMathForDisplay } from "@/src/core";
 
@@ -62,7 +63,7 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, hint
 			<div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
 				{open && (
 					<section data-testid="phone-problem" className="lh-prose lh-card-enter mb-3 rounded-[24px] bg-container-low px-5 py-4">
-						<MessageResponse>{repairMathForDisplay(text)}</MessageResponse>
+						<FigureFirst text={text} which="first" />
 						{parts && <div className="mt-3">{parts}</div>}
 					</section>
 				)}
