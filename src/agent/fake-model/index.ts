@@ -242,7 +242,9 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 		const result = textOf(last.content);
 		if (last.toolName === "mark_work" && !last.isError) return quick(fauxAssistantMessage([fauxText("")]));
 		if (last.isError) return { message: fauxAssistantMessage([fauxText(`The ${last.toolName} tool returned an error: ${result}`)]), tokensPerSecond: 60 };
-		const reply = (mentionsWrong(result) ? "Not quite: that answer is graded incorrect (fake grading: it contained \"wrong\")." : "Correct (fake grading). Send another keyword to continue.") + imagesNote(last);
+		// a multiple-choice result says itself whether it was right; its instructions mention "wrong" either way
+		const wrong = last.toolName === "quiz" || last.toolName === "probe" ? /"correct"\s*:\s*false|"dontKnow"\s*:\s*true/.test(result) : mentionsWrong(result);
+		const reply = (wrong ? "Not quite: that answer is graded incorrect (fake grading: it contained \"wrong\")." : "Correct (fake grading). Send another keyword to continue.") + imagesNote(last);
 		return { message: fauxAssistantMessage([fauxText(last.toolName === "list_sessions" || last.toolName === "plan_init" || last.toolName === "research" || last.toolName === "conclude" ? "Done. Send another keyword to continue." : reply)]), tokensPerSecond: 30 };
 	}
 	const scripted = teacherScript(keyword);

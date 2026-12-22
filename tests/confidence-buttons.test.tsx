@@ -39,7 +39,7 @@ const pick = async (label: string) => {
 const press = async (key: string) => act(async () => { document.dispatchEvent(Object.assign(new window.Event("keydown", { bubbles: true }), { key })); });
 
 test("the five levels wait for an answer, then a press submits it with that confidence", async () => {
-	for (const stop of [30, 50, 70, 90, 100]) assert.equal(button(`confidence-btn-${stop}`).disabled, true, `${stop} before a pick`);
+	for (const stop of [30, 50, 70, 90, 100]) assert.equal(button(`confidence-btn-${stop}`), null, `${stop} is not there before a pick`);
 	await pick("Mercury");
 	for (const stop of [30, 50, 70, 90, 100]) assert.equal(button(`confidence-btn-${stop}`).disabled, false, `${stop} after a pick`);
 	await act(async () => button("confidence-btn-70").click());

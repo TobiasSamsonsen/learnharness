@@ -639,6 +639,11 @@ export const CONFIDENCE_LEVELS: readonly { label: string; stop: number; index: n
 	{ label: "Certain", stop: 100, index: 5 },
 ];
 
+/** How sure an answer was, in the buttons' own word (the slider can record any value). Pure. */
+export function confidenceWord(value: number): string {
+	return CONFIDENCE_LEVELS.reduce((best, l) => (Math.abs(l.stop - value) < Math.abs(best.stop - value) ? l : best)).label;
+}
+
 /** The index of the stop nearest a raw slider value (0–100). */
 export function nearestConfidenceStop(value: number): number {
 	let best = 0;

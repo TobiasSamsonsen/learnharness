@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ClarifyWording } from "@/components/clarify-wording";
-import { ConfidenceRail } from "@/components/confidence-rail";
 import { AnsweredOptionRow, ANSWERED_OPTION_LIST } from "@/components/question-option-presentation";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { SubmittedImages } from "./submitted-images";
@@ -15,7 +14,7 @@ import { FigureScope } from "@/components/figures/figure-scope";
 import { SketchReadingBody } from "@/components/artifacts/read-sketch-card";
 import { SketchThumbnail } from "@/components/sketch/sketch-thumbnail";
 import type { ArtifactPartProps, QuestionAnswerData } from "@/src/core";
-import { answeredOptionLetters, answerForPresentation, parseAskInput, parseQuizInput } from "@/src/core";
+import { answeredOptionLetters, answerForPresentation, confidenceWord, parseAskInput, parseQuizInput } from "@/src/core";
 import { useAppearance } from "@/components/settings/appearance";
 import { questionCardLabel, questionCardStandIn } from "@/components/question-dock";
 import {
@@ -162,6 +161,7 @@ function AnsweredQuestion({ answer: savedAnswer, input, chatId, reading, message
 			ref={cardRef}
 			className={`${QUESTION_TRANSCRIPT_CARD} p-4 [&>*:last-child]:mb-0`}
 			data-testid="answered-card"
+			data-question-call={toolCallId}
 			data-question-layout={columns ? "columns" : "stacked"}
 		>
 			{/* Two columns (Adapt question layout): question left; options,
@@ -234,20 +234,11 @@ function AnsweredQuestion({ answer: savedAnswer, input, chatId, reading, message
 				<SubmittedImages images={answer.images?.answer} />
 			</>}
 
-			{/* The confidence record (owner round 6): the slider's rail, disc
-			    removed — the missing handle itself says "this is a record, not a
-			    control". Same paint, same ticks, same ramp, same % read-out as the
-			    live dock. Quiz answers only, and only when a confidence exists:
-			    "I don't know" sent none (its slider was grayed out), explain and
-			    ask never had one, and records from before the feature carry no
-			    field — nothing to show, nothing rendered. */}
+			{/* The confidence record, in the button's own word (owner, 2026-12-22, D10: no percentage, no colour ramp). Only when
+			    one was given: "I don't know", explain, ask and old records carry none. */}
 			{answer.confidence != null && (
-				<div className="mt-3 flex items-center gap-3" data-testid="answered-confidence">
-					<ConfidenceRail value={answer.confidence} className="min-w-0 flex-1" />
-					{/* Sized for "100%", shorter values centered (as on the question card). */}
-					<span className="w-[4ch] shrink-0 text-center text-sm tabular-nums text-muted-foreground">
-						{answer.confidence}%
-					</span>
+				<div className="mt-3 text-sm text-muted-foreground" data-testid="answered-confidence">
+					How sure you were: <span className="font-medium text-foreground">{confidenceWord(answer.confidence)}</span>
 				</div>
 			)}
 			{answer.dontKnow && (isQuiz || answer.tool === "recall") && (

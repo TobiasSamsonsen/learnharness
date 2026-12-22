@@ -116,6 +116,7 @@ import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-th
 import { useNativeFloatingSideThread } from "./native-floating-side-thread";
 import { useRouter } from "next/navigation";
 import { PracticeDock, type ThinkingMark } from "@/components/practice-dock";
+import { heldAt, holdsResult, QuestionResult, type HeldResult } from "@/components/question-result";
 import { SolutionScreen } from "@/components/workspace/solution-screen";
 import { solvedProblemOf, workReplyOf } from "@/components/workspace/work-reply";
 import type { WorkReply } from "@/components/workspace/reply-card";
@@ -564,11 +565,13 @@ export function Chat({
 				mermaidFocus: mermaidFocusRef.current !== null || figureFocusRef.current !== null,
 				planOpen: planOpenRef.current && !planDocked.current,
 				setupOpen: setupOpenRef.current,
+				held: heldRef.current,
 				pending: pendingRef.current !== null || pluginQuestion !== null,
 				problem: activeProblemRef.current !== null,
 				busy: busyRef.current,
 			});
 			if (target === "side-thread") closeSideThreadRef.current();
+			else if (target === "result") setHeldFor(null);
 			else if (target === "question") { pluginAbortTarget.current = pluginQuestion; setAbortAsk("question"); }
 			else if (target === "problem") setAbortAsk("problem");
 			else if (target === "turn") setAbortAsk("turn");
@@ -660,6 +663,20 @@ export function Chat({
 		if ((pluginOwnsDock || pluginProblemIdentity) && status !== "submitted" && status !== "streaming") void reconcile();
 	});
 	const pending = findPendingToolCall(messages, pendingQuestionOf(nativeMessages));
+	/* THE RESULT IN PLACE (owner, 2026-12-22, E1): an answered multiple-choice question stays where it was, with right and
+	 * wrong, the explanation and Continue. The answer is saved and the tutor is already at work; everything after the question
+	 * stays out of sight until Continue. Only this view holds it: a reload shows the whole conversation (F3), and a send
+	 * that was refused leaves no answer in the messages, so the question itself comes back. */
+	const [heldFor, setHeldFor] = useState<{ key: string; toolCallId: string; messageId: string } | null>(null);
+	const heldSpot = useMemo(() => (heldFor ? heldAt(messages, heldFor.toolCallId, heldFor.messageId) : null), [messages, heldFor]);
+	const heldPart = heldSpot ? messages[heldSpot.m]!.parts[heldSpot.p]! : null;
+	const held: HeldResult | null = heldFor && heldPart ? { ...heldFor, input: heldPart.input, answer: heldPart.output as QuestionAnswerData } : null;
+	const heldRef = useRef(false);
+	heldRef.current = held !== null;
+	const continueFromResult = useCallback(() => setHeldFor(null), []);
+	const holdResult = (question: NonNullable<typeof pending>, answer: QuestionAnswerData) => {
+		if (holdsResult(answer)) setHeldFor({ key: question.key, toolCallId: question.toolCallId, messageId: question.messageId });
+	};
 	const malformedQuestions = malformedQuestionsOf(nativeMessages);
 	// The abort handler reads the pending question from a ref (the window
 	// listener is mount-scoped; the value it needs is render-scoped).
@@ -949,6 +966,7 @@ export function Chat({
 			const input = { type: "answer" as const, toolCallId: original.toolCallId, occurrence: target.question.occurrence, answer: { ...answer, ...(images ? { images } : {}) }, ...(carried?.sketch ? { sketch: carried.sketch } : {}) };
 			if (clipboard?.files.length && images) assertClipboardSubmissionFits(chatId, input);
 			attempt.deliver();
+			holdResult(original, input.answer);
 			return send(input, () => { carried?.onAccepted?.(); clipboard?.accepted(); attempt.accepted(); }, original.key, attempt.refused);
 		});
 	};
@@ -2305,6 +2323,7 @@ export function Chat({
 		};
 
 		for (const [pi, part] of m.parts.entries()) {
+			if (heldSpot && mi === heldSpot.m && pi >= heldSpot.p) break; // on show in the dock; the rest waits for Continue
 			// Position- and id-swap-proof React key (transcript-rows.ts partKeys, owner 2026-11-17: no plan blink at settle).
 			const partKey = partKeyLists[mi]![pi]!;
 			// Retries (owner, 2026-10-27; components/retry-steps.ts): a step whose calls all errored back to the agent is
@@ -2758,7 +2777,7 @@ export function Chat({
 					<OpenProblemContext.Provider value={activeProblem?.toolCallId ?? null}>
 					<ConversationContent className="min-h-full gap-0 p-0" style={dockExitFloor ? { minHeight: `max(100%, ${dockExitFloor}px)` } : undefined}>
 						<div ref={transcriptColumnRef} data-session-find-root="" className={`${TRANSCRIPT_COLUMN} lh-transcript-flow relative flex ${dockExitFloor ? "flex-none" : "flex-1"} flex-col pt-4`}>
-							{renderTranscriptFlow([...messages.map(renderTranscriptMessage), { key: "session-tail:", entries: transcriptTail }], transcriptPluginActions)}
+							{renderTranscriptFlow([...(heldSpot ? messages.slice(0, heldSpot.m + 1) : messages).map(renderTranscriptMessage), { key: "session-tail:", entries: held ? [] : transcriptTail }], transcriptPluginActions)}
 							{/* The margin bubbles of the learner's questions about the text (owner design, 2026-11-02). Positioned
 							    in the column's right margin, outside the flow's seams. */}
 							<ClarifyLayer
@@ -2793,8 +2812,11 @@ export function Chat({
 					statsPortalHostRef={sessionFindScopeRef}
 					viewReader={inputViewReader}
 					viewTargets={surfaceTarget ? { text: textTarget()!, answer: builtinTarget, thinking: thinkingTarget(), pluginQuestion: pluginQuestionTarget(), pluginProblem: pluginProblemTarget() } : undefined}
-					pending={pending}
-					wordingOnly={dockAsking}
+					held={held}
+					heldFollowed={held !== null && pending?.messageId === held.messageId}
+					onContinue={continueFromResult}
+					pending={held ? null : pending}
+					wordingOnly={dockAsking && !held}
 					onPrepareBuiltin={prepareBuiltin}
 					answerImageDraft={pending ? questionImageDraft(pending.key) : undefined}
 					practiceDraftKey={activeProblemOccurrence ? nativeSubmissionDraftKey(nativeMessages, activeProblemOccurrence) : undefined}
@@ -2806,22 +2828,22 @@ export function Chat({
 					preparationStatus={<>
 						{preparationError && <p role="alert" className="px-4 py-2 text-sm text-destructive">{preparationError}</p>}
 					</>}
-					pluginQuestion={pendingPlugin}
+					pluginQuestion={held ? undefined : pendingPlugin}
 					pluginDraft={pendingPlugin ? pluginQuestionDraft(pendingPlugin) : undefined}
 					pluginAvailable={!!pendingPlugin && pluginQuestionAvailability?.questionId === pendingPlugin.questionId && pluginQuestionAvailability.status === "available"}
 					pluginReady={!busy && !compacting && reconciliation === "ready"}
 					onPluginMicAvailable={setPluginMicAvailable}
 					onPluginSend={send}
 					onPluginDismiss={() => pendingPlugin ? dismissPluginQuestion(pendingPlugin.occurrence, pendingPlugin.questionId) : unreadablePlugin ? dismissPluginQuestion(unreadablePlugin.occurrence, unreadablePlugin.annotation.status === "unreadable" ? unreadablePlugin.annotation.identity?.questionId : undefined) : Promise.resolve()}
-					unreadablePlugin={!!unreadablePlugin}
+					unreadablePlugin={!held && !!unreadablePlugin}
 					unavailableOccurrence={unreadablePlugin?.occurrence}
 					reconciliation={reconciliation}
 					onRetrySync={() => { void reconcile(); }}
 					initialQuestionDraft={pending ? questionDraft(pending.key)?.form : undefined}
 					onSaveQuestionDraft={(form) => { if (pending) saveQuestionDraft(pending.key, { form }); }}
 					workingRef={workingRef}
-					practice={activeProblem && activeProblemOccurrence ? { ...activeProblem, messageId: activeProblemOccurrence.messageId } : null}
-					pluginPractice={activeProblem?.pluginProblem && activeProblemOccurrence ? {
+					practice={!held && activeProblem && activeProblemOccurrence ? { ...activeProblem, messageId: activeProblemOccurrence.messageId } : null}
+					pluginPractice={!held && activeProblem?.pluginProblem && activeProblemOccurrence ? {
 						snapshot: activeProblem.pluginProblem, occurrence: activeProblemOccurrence, chatId, draft: pluginProblemDraft(activeProblem.pluginProblem),
 						available: pluginProblemAvailability?.problemId === activeProblem.pluginProblem.problemId && pluginProblemAvailability.status === "available",
 						ready: !busy && !compacting && reconciliation === "ready", reconciliation: activeProblemOf(canonicalMessages)?.pluginProblem?.problemId === activeProblem.pluginProblem.problemId ? reconciliation : "syncing",
@@ -2841,7 +2863,7 @@ export function Chat({
 
 					plan={hasPlan ? <PlanMarginalia messages={messages} /> : undefined}
 					onOpenPlan={openPlan}
-					requiresReveal={requiresReveal}
+					requiresReveal={!held && requiresReveal}
 					readingThinking={readingThinkingSeed.value}
 					readingThinkingRevision={readingThinkingSeed.revision}
 					onReadingThinking={(value) => { applyReadingThinking(value); if (pendingPlugin) pluginQuestionDraft(pendingPlugin).readingThinking = value; }}
@@ -2915,6 +2937,7 @@ export function Chat({
 						// check answer is its only carrier.
 						saveQuestionDraft(pending.key, { readingThinking: readingThinkingRef.current });
 						const reading = readingThinkingRef.current.trim() || undefined;
+						holdResult(pending, output);
 						// The pending-id effect clears this only when the question
 						// actually leaves. An offline preflight keeps the draft visible.
 						return submitAnswer(pending.tool, pending.toolCallId, reading ? { ...output, readingThinking: reading } : output, sketch, pending.key, onAccepted);
@@ -3071,7 +3094,7 @@ export function Chat({
  *  then the session overlays (mermaid paints above plan — later in DOM),
  *  then setup (self-closing — the gate only must not fire), then the
  *  2026-10-02 abort chain proper (question before turn). */
-export type EscAbortTarget = "side-thread" | "mermaid" | "plan" | "setup" | "question" | "problem" | "turn" | null;
+export type EscAbortTarget = "side-thread" | "mermaid" | "plan" | "setup" | "result" | "question" | "problem" | "turn" | null;
 	/**
  * Does the opening topic still owe its first send? The topic is the
  * server's ?prompt= or the sessionStorage stash. The gate is "no real
@@ -3094,6 +3117,8 @@ export function escAbortTarget(s: {
 	mermaidFocus: boolean;
 	planOpen: boolean;
 	setupOpen: boolean;
+	/** An answered question's result is on show: Esc is Continue, and never reaches the tutor's reply behind it. */
+	held?: boolean;
 	pending: boolean;
 	/** An active practice problem (practice sessions, 2026-10-04): Esc
 	 *  opens the discard confirm — below a pending question (the two
@@ -3108,6 +3133,7 @@ export function escAbortTarget(s: {
 	if (s.mermaidFocus) return "mermaid";
 	if (s.planOpen) return "plan";
 	if (s.setupOpen) return "setup";
+	if (s.held) return "result";
 	if (s.pending) return "question";
 	if (s.problem) return "problem";
 	if (s.busy) return "turn";
@@ -3171,6 +3197,7 @@ function TranscriptElementReporter({ onElement }: { onElement: (element: HTMLEle
 /** Host-only composition/test seam; never part of the plugin SDK. */
 export function DockOverlay({
 	viewReader, viewTargets, unavailableOccurrence, statsPortalHostRef,
+	held = null, heldFollowed = false, onContinue,
 	pending,
 	wordingOnly,
 	onPrepareBuiltin, onBuiltinPendingInput, onPrepareThinking, pendingThinkingInput, onPreparePluginQuestion, preparing, preparationStatus,
@@ -3210,6 +3237,11 @@ export function DockOverlay({
 	unavailableOccurrence?: import("@/src/core").PluginSubmissionOccurrence;
 	/** The local session body, outside the transcript's clipping container. */
 	statsPortalHostRef?: React.RefObject<HTMLElement | null>;
+	/** An answered multiple-choice question whose result is still on show; it owns the dock (owner, 2026-12-22). */
+	held?: HeldResult | null;
+	/** Another question of the same turn is already waiting behind it: it opens at once, as it did without the pause. */
+	heldFollowed?: boolean;
+	onContinue?: () => void;
 	pending: ReturnType<typeof pendingQuestionOf>;
 	/** A follow-up card about the question's wording is open: the docks show only that wording (owner, 2026-11-06). */
 	wordingOnly: boolean;
@@ -3318,9 +3350,11 @@ export function DockOverlay({
 	// the next time the transcript is at the bottom. Cleared by any way of opening it, and by the next question's arrival.
 	const userCollapsedRef = useRef(false);
 
-	const pendingId = pluginQuestion ? pluginQuestionOccurrenceKey(pluginQuestion.occurrence) : unreadablePlugin ? "unreadable-plugin-question" : pending?.key ?? null;
+	// A held result counts as "a question before this one" only for a sibling of the same turn: a new turn's question waits
+	// folded behind the tutor's words, which come into view together with it.
+	const pendingId = pluginQuestion ? pluginQuestionOccurrenceKey(pluginQuestion.occurrence) : unreadablePlugin ? "unreadable-plugin-question" : pending?.key ?? (held && heldFollowed ? `held:${held.key}` : null);
 	const readingInputRef = useRef<HTMLDivElement>(null);
-	const ownsDock = !!pending || !!pluginQuestion || unreadablePlugin || !!practice;
+	const ownsDock = !!held || !!pending || !!pluginQuestion || unreadablePlugin || !!practice;
 	const initialPendingRef = useRef(pendingId);
 	// Stable reader objects with `changed` from the start (React's development
 	// server renderer seals useRef objects, so assigning `changed` onto refs
@@ -3340,8 +3374,15 @@ export function DockOverlay({
 	// the transcript as if it had opened. Resetting here means the paint
 	// measures the bar, the reserve keeps the composer's height, and the
 	// only motion is the teaching text itself.
+	const prevHeldRef = useRef<string | null>(null);
+	if ((held?.key ?? null) !== prevHeldRef.current) {
+		prevHeldRef.current = held?.key ?? null;
+		// the result stands where the question stood, open
+		if (held) setExpanded(true);
+	}
 	const prevPendingIdRef = useRef(pendingId);
-	if (pendingId !== prevPendingIdRef.current) {
+	if (pendingId !== prevPendingIdRef.current && held) prevPendingIdRef.current = pendingId;
+	else if (pendingId !== prevPendingIdRef.current) {
 		const wasQuestion = prevPendingIdRef.current !== null;
 		prevPendingIdRef.current = pendingId;
 		userCollapsedRef.current = false;
@@ -3393,7 +3434,7 @@ export function DockOverlay({
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const shellRef = useRef<HTMLDivElement>(null);
 	const contentRef = useRef<HTMLDivElement>(null);
-	const mode = pluginQuestion ? `plugin-question:${pendingId}` : unreadablePlugin ? "unreadable-plugin-question" : pending
+	const mode = held ? `result:${held.key}` : pluginQuestion ? `plugin-question:${pendingId}` : unreadablePlugin ? "unreadable-plugin-question" : pending
 		? `question:${pending.key}`
 		: practice
 			? `practice:${pluginPractice?.snapshot.problemId ?? practiceDraftKey ?? practice.toolCallId}`
@@ -3812,7 +3853,7 @@ export function DockOverlay({
 						/>
 					)}
 					<div ref={shellRef} data-attachment-composer="" className="pointer-events-auto overflow-hidden rounded-2xl border bg-card shadow-lg">
-						{(pending || practice) && <DockHandle expanded={expanded} onCollapse={collapseByUser} onExpand={pending ? expandAndReveal : expandPractice} />}
+						{(held || pending || practice) && <DockHandle expanded={expanded} onCollapse={collapseByUser} onExpand={pending ? expandAndReveal : expandPractice} />}
 						{preparationStatus}
 						{/* Include descendant margins (notably practice thinking's
 						    bottom margin) in the natural content measurement. */}
@@ -3821,7 +3862,9 @@ export function DockOverlay({
 							key={mode}
 							className={mode === initialModeRef.current ? "flow-root" : "flow-root dock-variant"}
 						>
-							{pluginQuestion && pluginDraft ? (
+							{held ? (
+								<QuestionResult held={held} expanded={expanded} onExpand={expandPractice} onContinue={onContinue ?? (() => {})} />
+							) : pluginQuestion && pluginDraft ? (
 								<PluginQuestionDockContent viewReader={customViewReader} widthPreference={widthPreference} registration={questionRegistration} snapshot={pluginQuestion} chatId={chatId} draft={pluginDraft} expanded={expanded} reveal={revealPending} onExpand={expandAndReveal} ready={pluginReady} available={pluginAvailable} reconciliation={reconciliation} readingRef={readingInputRef} onMicAvailable={onPluginMicAvailable} send={onPluginSend} dismiss={onPluginDismiss} prepareSubmission={onPreparePluginQuestion} />
 							) : unreadablePlugin ? (
 								<div className="px-4 py-3">

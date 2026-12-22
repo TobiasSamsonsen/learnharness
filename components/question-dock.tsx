@@ -1244,7 +1244,18 @@ function QuestionDockForm({
 			    levels wait for one. Keys: 1-5 press the levels, 0 presses "I don't know", ←/→ move the highlight, Enter presses it. */}
 			{showConfidence && (
 				<div className={cn("border-t border-border/60 px-4 py-2.5", wordingOnly && "hidden")} data-testid="confidence-row">
-					{confidenceControl === "slider" ? (
+					{/* How sure comes after the pick (owner, 2026-12-22, D10); until then only "I don't know" is there. */}
+					{!answerPicked ? (
+						<button
+							type="button"
+							disabled={compactionRunning || preparing}
+							onClick={pressDontKnow}
+							data-testid="dont-know-button"
+							className="lh-touch lh-press min-h-11 w-full rounded-2xl bg-container-high px-4 text-sm font-semibold text-muted-foreground active:rounded-xl hover:bg-container-highest hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+						>
+							I don't know
+						</button>
+					) : confidenceControl === "slider" ? (
 						<ConfidenceSlider
 							value={sliderValue}
 							onChange={setSliderValue}

@@ -73,8 +73,9 @@ test("a tool the session never offers is named, not called", () => {
 });
 
 test("grading: tool results and practice answers containing \"wrong\" are incorrect", () => {
-	assert.match(text(fakeReply([system(TEACHER), user("/quiz"), assistantCall("quiz"), result("quiz", "Learner answered Venus: wrong")]).message), /Not quite/);
-	assert.match(text(fakeReply([system(TEACHER), user("/quiz"), assistantCall("quiz"), result("quiz", "Mercury")]).message), /Correct/);
+	assert.match(text(fakeReply([system(TEACHER), user("/quiz"), assistantCall("quiz"), result("quiz", '{"answers":["Venus"],"correct":false}')]).message), /Not quite/);
+	// the result's own instructions speak of a wrong answer whatever the learner picked
+	assert.match(text(fakeReply([system(TEACHER), user("/quiz"), assistantCall("quiz"), result("quiz", '{"answers":["Mercury"],"correct":true,"next":"If it was wrong, say so."}')]).message), /Correct/);
 	assert.match(text(fakeReply([system(TEACHER), user("/quiz"), assistantCall("quiz"), result("quiz", "Tool quiz not found", true)]).message), /returned an error/);
 	const posed = [system(PRACTICE), user("/problem"), assistantCall("problem"), result("problem", "posed")];
 	const wrong = toolCall(fakeReply([...posed, user("five is wrong")]).message);

@@ -4,7 +4,7 @@ import { ToolContentResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
 import { SketchReadingBody } from "@/components/artifacts/read-sketch-card";
 import { SketchThumbnail } from "@/components/sketch/sketch-thumbnail";
-import { gradeNoteOf, isUngraded, repairMathForDisplay, type ArtifactPartProps, type SketchRef } from "@/src/core";
+import { confidenceWord, gradeNoteOf, isUngraded, repairMathForDisplay, type ArtifactPartProps, type SketchRef } from "@/src/core";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 /**
@@ -495,7 +495,7 @@ export function ThinkingCard({ data, chatId, reading }: { data: PracticeThinking
 	// 50%-italic quote block on expand. Legacy records' commit flag is
 	// deliberately unread (one lane now). A TRANSCRIPT row (owner round,
 	// 2026-10-07): full-width band + rail, arriving expanded.
-	const label = data.dontKnow ? "Your thinking · I don't know" : data.unfinished ? "Your thinking · still working" : data.confidence !== undefined ? `Your thinking · ${data.confidence}%` : "Your thinking";
+	const label = data.dontKnow ? "Your thinking · I don't know" : data.unfinished ? "Your thinking · still working" : data.confidence !== undefined ? `Your thinking · ${confidenceWord(data.confidence).toLowerCase()}` : "Your thinking";
 	const block = data.text.trim() || data.images?.length ? <ThinkingBlock testId="thinking-card" label={label} text={data.text} images={data.images} /> : null;
 	if (!data.sketch || !chatId) return block;
 	// A sketch submission (Android plan M1): the page under the words —

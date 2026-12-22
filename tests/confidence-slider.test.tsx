@@ -164,6 +164,8 @@ describe("QuestionDock confidence control", () => {
 		const answers: QuestionAnswerData[] = [];
 		await renderDock(answers);
 		assert.equal(slider(), null, "no slider in the default mode");
+		assert.equal(button("confidence-btn-70"), null, "how sure comes after the pick");
+		await pick("Mercury");
 		assert.ok(button("confidence-btn-70"), "the level buttons render");
 		assert.ok(button("dont-know-button"));
 	});
@@ -172,8 +174,7 @@ describe("QuestionDock confidence control", () => {
 		const answers: QuestionAnswerData[] = [];
 		await renderDock(answers, "slider");
 		assert.equal(button("confidence-btn-70"), null, "no level buttons in the slider mode");
-		assert.ok(slider(), "slider renders");
-		assert.equal(slider()!.disabled, true, "slider disabled before an answer is picked");
+		assert.equal(slider(), null, "no slider before an answer is picked");
 		assert.equal(button("dont-know-button")!.disabled, false, "I don't know stays enabled");
 
 		await pick("Mercury");
