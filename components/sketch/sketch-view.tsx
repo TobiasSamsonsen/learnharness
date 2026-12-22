@@ -1,7 +1,7 @@
 "use client";
 
 import type { HintControl } from "@/components/use-hints";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { askComputerToCheck } from "@/components/companion-check";
@@ -635,6 +635,7 @@ export function SketchView({
 				// native ink draws UNDER the page: the page must let it through (the safe-area strips below keep the edges opaque)
 				native.active ? "bg-transparent" : "bg-background",
 			)}
+			style={{ "--lh-paper": SHEET_COLOR[tone] } as CSSProperties}
 		>
 			{native.active && (
 				<>

@@ -1,6 +1,6 @@
 # Motion: how the app moves
 
-Status: **approved** (2026-12-22). The owner's brief: "Proper smooth in and out animations that follow Material 3 language. They should make sense, not be too much, but also not just a quick fade."
+Status: **built** (2026-12-22, branch `ui-overhaul`; what was checked is at the end). The owner's brief: "Proper smooth in and out animations that follow Material 3 language. They should make sense, not be too much, but also not just a quick fade."
 
 ## The owner's answers
 
@@ -64,7 +64,7 @@ These become variables in `app/globals.css`; the hard-coded copies go. The sprin
 ### Limits
 
 - The native pen layer lies under the page and is told the position of the paper only when it changes. So the paper itself never slides: panels move over it, and a leaving panel lets the pen through from its first moment.
-- If the problem page cannot grow smoothly with the pen layer on, it fades on the tablet instead, and I say so.
+- The problem page grows on the tablet too. While it moves it is a picture of the web page alone, without the ink: it carries its own paper colour, and when it stands the paper fades to clear and the ink comes into view (`globals.css`, `--lh-paper`). On the way out the ink is gone from the first moment.
 - The question box measures its own height with care against flicker (`chat.tsx`, `dock-morph.ts`). K15 changes what is inside it, not how it measures.
 - Today keeps a half-typed question while This week is shown: it is hidden after its way out, never removed.
 
@@ -88,3 +88,18 @@ Each step is its own commit with its tests.
 - In Chrome at 360, 412 and 1280 px: in and out for every row above, pressed again halfway, and Back in the middle of a movement.
 - With "reduce motion" on: nothing moves and nothing is left behind.
 - Dark and one light theme. CI.
+
+## What was checked (2026-12-22)
+
+| Where | Result |
+|---|---|
+| Tab S10+, test app, production build | 20 movements measured, about 120 frames a second. Frames longer than 34 ms only among the first five of a movement: mostly 35 ms, the longest 49 to 75 ms where a whole page or list is drawn at that moment |
+| Tab S10+, pen (simulated) | Strokes 0.05 s and more after Hide and after opening the page are all drawn, also where the panel stood. A stroke in the same instant as the press (under about a tenth of a second) is lost or starts in the wrong place, because the pen layer has not heard of the new layout yet |
+| Chrome, 1280 or 412 px, some rows at both | K1 to K16 in and out, apart from the parts listed below; panel and tabs turned around halfway; Back in the middle of a movement |
+| Chrome 360 px | Schedule, settings, course and problem fit the width; tabs turned around halfway |
+| Reduce motion | Nothing moves and nothing is left behind |
+| Light theme (Ivory) | Schedule, problem panel, problem page shrinking |
+
+**Only covered by tests or not seen moving:** folders and the archive in the course list, finished sessions on a course page, "Why" and thinking in a conversation, the attach menu (desktop app only).
+
+**Not checked:** a real hand and pen on the tablet, the app on a real phone, the packaged Windows app, the live drawing (K12) with a real tablet connected, the notice of a new Android version sliding in.

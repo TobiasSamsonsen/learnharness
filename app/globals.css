@@ -525,6 +525,10 @@ html.lh-native-ink body {
 html.lh-native-ink body > *:not([data-testid="sketch-view"]) {
 	visibility: hidden;
 }
+/* While the problem page grows or shrinks it is a picture of the web page alone, so it needs paper of its own. That fades
+   away when the page stands, and the ink under it comes into view. */
+html.lh-native-ink [data-testid="sketch-view"] { transition: background-color 150ms linear; }
+html.lh-native-ink:active-view-transition [data-testid="sketch-view"] { background-color: var(--lh-paper) !important; transition: none; }
 
 /* Teaching prose (the markdown renderer's container gets .lh-prose):
    Source Sans 3 with the size/leading tokens; emphasis color bound to
