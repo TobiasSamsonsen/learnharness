@@ -16,7 +16,7 @@ const events = await import("../src/core/events.ts");
 const { strokeKey } = await import("../src/core/sketch.ts");
 const route = await import("../app/api/ink-drafts/[key]/route.ts");
 const { configureInkDrafts, localClientId } = await import("../components/sketch/ink-drafts.ts");
-const { adoptRemoteDraft, flushInk, forgetInkMemory, pagePayload, readInk, readKept, sendPage, writeInk } = await import("../components/sketch/ink-memory.ts");
+const { adoptRemoteDraft, flushInk, forgetInkMemory, hasNewInk, pagePayload, readInk, readKept, sendPage, thawInk, writeInk, writeKept } = await import("../components/sketch/ink-memory.ts");
 
 type Stroke = { size: number; points: number[] };
 const stroke = (n: number): Stroke => ({ size: 4, points: [n, n, 0.5, n + 10, n + 10, 0.5] });
@@ -144,5 +144,54 @@ describe("one drawing on two devices", () => {
 		await route.DELETE(request("DELETE", "other"), ctx("d1"));
 		await sleep(30);
 		assert.deepEqual(xs(readInk("d1").strokes), []);
+	});
+
+	describe("editing strokes that were already sent", () => {
+		/** The tablet's page after an edit: `sent` strokes still there, `fresh` ones new. */
+		const edited = (sent: Stroke[], fresh: Stroke[]) => JSON.stringify({ thawed: "sk_kept00000001", strokes: [...fresh, ...sent], sent: sent.map((_, i) => fresh.length + i), edited: true });
+		const uploads = (key: string, body: string) => route.PUT(request("PUT", "other", body), ctx(key));
+
+		it("the tablet's edit reaches the server, an erased stroke included", async () => {
+			writeInk("e1", { ...thawInk(readInk("e1"), { id: "sk_kept00000001", strokes: [S1, S2] }), strokes: [{ ...S1, fresh: false }], undo: [{ kind: "erase", removed: [{ index: 1, stroke: { ...S2, fresh: false } }] }] });
+			flushInk();
+			await sleep(40);
+			const res = await route.GET(request("GET", "test"), ctx("e1"));
+			assert.equal(res.status, 200);
+			const draft = await res.json();
+			assert.deepEqual(xs(draft.strokes), [1]);
+			assert.equal(draft.edited, true);
+		});
+
+		it("the computer shows the edited page and sends it whole, once", async () => {
+			writeKept("e2", { id: "sk_kept00000001", strokes: [S1, S2] });
+			assert.equal((await uploads("e2", edited([S1], []))).status, 204);
+			await sleep(30);
+			const state = readInk("e2");
+			assert.deepEqual(xs(state.strokes), [1]);
+			assert.equal(hasNewInk(state), true, "an erased stroke is something to send");
+			const payload = pagePayload(readKept("e2"), state.strokes, "web-canvas", state.thawed !== undefined);
+			assert.deepEqual(xs(payload.strokes), [1], "the erased stroke is not sent again");
+			await sendPage("e2", payload, state.strokes, async () => true);
+			await sleep(40);
+			assert.equal(hasNewInk(readInk("e2")), false);
+			assert.deepEqual(xs(readKept("e2")?.strokes), [1]);
+			assert.deepEqual(await onServer("e2"), []);
+		});
+
+		it("the tablet keeps an edit made after the computer sent", async () => {
+			writeInk("e3", { strokes: [S3, { ...S1, fresh: false }], thawed: "sk_kept00000001", undo: [], redo: [] });
+			await other.sends("e3", S1);
+			await sleep(60);
+			const state = readInk("e3");
+			assert.deepEqual(xs(state.strokes), [3, 1], "still the whole page");
+			assert.deepEqual(state.strokes.map((s) => s.fresh !== false), [true, false], "only the new stroke is new");
+			assert.equal(hasNewInk(state), true);
+		});
+
+		it("a page that is not a drawing is refused", async () => {
+			assert.equal((await uploads("e4", JSON.stringify({ thawed: 1, strokes: [], sent: [] }))).status, 400);
+			assert.equal((await uploads("e4", JSON.stringify({ thawed: "sk_kept00000001", strokes: [{ size: 1 }], sent: [] }))).status, 400);
+			assert.equal((await uploads("e4", "[]")).status, 400);
+		});
 	});
 });

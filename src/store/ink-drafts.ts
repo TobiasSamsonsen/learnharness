@@ -1,8 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { PATHS } from "../../config.ts";
-import type { SketchStroke } from "../core/contracts/sketch.ts";
-import { withoutStrokes } from "../core/sketch.ts";
+import { inkDraftText, parseInkDraft, settleInkDraft, type InkDraft } from "../core/ink-draft.ts";
 import { writeFileAtomicSync } from "./atomic-write.ts";
 
 /**
@@ -52,14 +51,14 @@ export function deleteInkDraft(key: string): void {
 export function forgetSentStrokes(key: string, sent: readonly string[]): void {
 	const text = readInkDraft(key);
 	if (text === null) return;
-	let rest: SketchStroke[] = [];
+	let rest: InkDraft | null = null;
 	try {
-		rest = withoutStrokes(JSON.parse(text) as SketchStroke[], sent);
+		rest = settleInkDraft(parseInkDraft(text), sent);
 	} catch {
 		// a damaged draft restores nothing anyway: it goes
 	}
-	if (rest.length === 0) deleteInkDraft(key);
-	else saveInkDraft(key, JSON.stringify(rest));
+	if (rest === null) deleteInkDraft(key);
+	else saveInkDraft(key, inkDraftText(rest));
 }
 
 let lastPrune = 0;

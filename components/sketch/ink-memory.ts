@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { newSketchId, parseSketchPayload, strokeKey, strokesJson, withoutStrokes, type SketchPayload, type SketchStroke } from "@/src/core";
+import { inkDraftText, newSketchId, parseInkDraft, parseSketchPayload, settleInkDraft, strokeKey, withoutStrokes, type SketchPayload, type SketchStroke } from "@/src/core";
 import { dropDraft, fetchDraft, flushAllDrafts, hasUnpushedDraft, inkDraftsEnabled, scheduleDraftPush, settleDraft } from "./ink-drafts.ts";
 import { indexedDbInkStore, type InkStore } from "./ink-store.ts";
 
@@ -38,6 +38,8 @@ export interface InkState {
 	strokes: SketchStroke[];
 	/** Set once sent ink has been edited (M13c): the id of the kept page its strokes were copied from. */
 	thawed?: string;
+	/** A thawed page taken over from another device, which changed it: there is something to send, though the history is not here. */
+	edited?: boolean;
 	/** Done operations, newest last (undo pops from here). */
 	undo: InkOp[];
 	/** Undone operations, newest last (redo pops from here). */
@@ -85,7 +87,7 @@ export function thawInk(state: InkState, kept: KeptPage): InkState {
 
 /** Is there anything to send? New or edited ink; after a thaw, an edit that left no stroke (a pure deletion) counts too. */
 export function hasNewInk(state: InkState): boolean {
-	return state.strokes.some((s) => s.fresh !== false) || (state.thawed !== undefined && state.undo.length > 0);
+	return state.strokes.some((s) => s.fresh !== false) || (state.thawed !== undefined && (state.undo.length > 0 || state.edited === true));
 }
 
 export function inkFromStrokes(strokes: SketchStroke[]): InkState {
@@ -107,19 +109,8 @@ function restoreStrokes(key: string): InkState | null {
 function parseStrokes(raw: string | null | undefined): InkState | null {
 	try {
 		if (!raw) return null;
-		const parsed: unknown = JSON.parse(raw);
-		if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-			// a thawed page: the whole page plus which strokes are the sent ones
-			const { thawed, strokes, sent } = parsed as { thawed?: unknown; strokes?: unknown; sent?: unknown };
-			if (typeof thawed !== "string" || !Array.isArray(strokes) || !Array.isArray(sent)) return null;
-			const clean = strokes.length === 0 ? [] : parseSketchPayload({ id: newSketchId(), producer: "web-canvas", strokes }).strokes;
-			const gone = new Set(sent as unknown[]);
-			return { strokes: clean.map((s, i) => (gone.has(i) ? { ...s, fresh: false } : s)), thawed, undo: [], redo: [] };
-		}
-		if (!Array.isArray(parsed) || parsed.length === 0) return null;
 		// The same validation a submit gets: a damaged entry restores nothing.
-		const payload = parseSketchPayload({ id: newSketchId(), producer: "web-canvas", strokes: parsed });
-		return { strokes: payload.strokes, undo: [], redo: [] };
+		return { ...parseInkDraft(raw), undo: [], redo: [] };
 	} catch {
 		return null;
 	}
@@ -259,10 +250,9 @@ function persistInk(key: string, state: InkState, skipServerDraft = false): void
 	}
 	// the server copy goes first and does not depend on the local write: a full store must not stop it
 	if (!skipServerDraft) {
-		if (state.thawed !== undefined) {
-			// a thawed page is the sent page with edits: the server already holds the sent part, and no draft is kept
-		} else if (state.strokes.length === 0) dropDraft(key);
-		else scheduleDraftPush(key, strokesJson(state.strokes));
+		const text = draftText(state);
+		if (text === null) dropDraft(key);
+		else scheduleDraftPush(key, text);
 	}
 	const be = backing();
 	if (be === null) persistLocal(key, state);
@@ -271,12 +261,11 @@ function persistInk(key: string, state: InkState, skipServerDraft = false): void
 
 /** The page's stored text: null when there is nothing to keep (an empty, unthawed page). */
 function pageText(state: InkState): string | null {
-	if (state.thawed !== undefined) {
-		const sent = state.strokes.flatMap((s, i) => (s.fresh === false ? [i] : []));
-		return `{"thawed":${JSON.stringify(state.thawed)},"strokes":${strokesJson(state.strokes)},"sent":${JSON.stringify(sent)}}`;
-	}
-	return state.strokes.length === 0 ? null : strokesJson(state.strokes);
+	return state.strokes.length === 0 && state.thawed === undefined ? null : inkDraftText(state);
 }
+
+/** The page as the server gets it: another device has no history, so the text itself says whether a thawed page was edited. */
+const draftText = (state: InkState): string | null => pageText(state.thawed === undefined ? state : { ...state, edited: hasNewInk(state) });
 
 function historyText(state: InkState, signature: number): string | null {
 	if (state.undo.length === 0 && state.redo.length === 0) return null;
@@ -356,15 +345,14 @@ function persistLocal(key: string, state: InkState): void {
 		const ls = storage();
 		if (!ls) return;
 		if (state.thawed !== undefined) {
-		const sent = state.strokes.flatMap((s, i) => (s.fresh === false ? [i] : []));
-		const text = `{"thawed":${JSON.stringify(state.thawed)},"strokes":${strokesJson(state.strokes)},"sent":${JSON.stringify(sent)}}`;
+		const text = inkDraftText(state);
 		setWithEviction(ls, LS_PREFIX + key, text, HIST_PREFIX + key);
 		persistHistory(ls, key, state, text.length);
 		} else if (state.strokes.length === 0) {
 		ls.removeItem(LS_PREFIX + key);
 		ls.removeItem(HIST_PREFIX + key);
 		} else {
-		const text = strokesJson(state.strokes);
+		const text = inkDraftText(state);
 		setWithEviction(ls, LS_PREFIX + key, text, HIST_PREFIX + key);
 		persistHistory(ls, key, state, text.length);
 		}
@@ -570,8 +558,7 @@ export function restoreDraft(key: string): void {
 		void fetchDraft(key).then((text) => {
 			if (!text || readInk(key).strokes.length > 0) return;
 			try {
-				const payload = parseSketchPayload({ id: newSketchId(), producer: "web-canvas", strokes: JSON.parse(text) });
-				writeInk(key, { strokes: payload.strokes, undo: [], redo: [] });
+				writeInk(key, { ...parseInkDraft(text), undo: [], redo: [] });
 				const held = readKept(key);
 				if (held) dropRedundantInk(key, held.strokes);
 			} catch {
@@ -597,16 +584,27 @@ function forgetSentInk(key: string, sent: readonly string[]): void {
 		afterHydrate(key, () => forgetSentInk(key, sent));
 		return;
 	}
-	const state = readInk(key);
-	if (state.thawed !== undefined) return; // a page being edited is a whole page of its own
-	const rest = withoutStrokes(state.strokes, sent);
-	if (rest.length === state.strokes.length) return;
-	const unpushed = pending.has(key) || hasUnpushedDraft(key);
-	writeInkLocalOnly(key, rest.length === 0 ? EMPTY_INK : { strokes: rest, undo: [], redo: [] });
+	const left = settleInk(key, sent);
 	// an upload of the page as it was may still land after the send: this device's own copy goes on top of it
-	if (!unpushed) return;
-	if (rest.length === 0) dropDraft(key);
-	else scheduleDraftPush(key, strokesJson(rest));
+	if (!left?.unpushed) return;
+	if (left.text === null) dropDraft(key);
+	else scheduleDraftPush(key, left.text);
+}
+
+/** Sends seen per page, so a draft read before one is not taken over after it. */
+const sends = new Map<string, number>();
+
+/** `sent` (strokeKey) went out: keep what is left of the page here. Null when none of it was on this page; otherwise the text
+ *  that is left, and whether this device had changes the server may not have. */
+function settleInk(key: string, sent: readonly string[]): { text: string | null; unpushed: boolean } | null {
+	sends.set(key, (sends.get(key) ?? 0) + 1);
+	const state = readInk(key);
+	if (state.strokes.length > 0 && withoutStrokes(state.strokes, sent).length === state.strokes.length) return null;
+	const unpushed = pending.has(key) || hasUnpushedDraft(key);
+	const draft = settleInkDraft(state, sent);
+	const rest: InkState = draft === null ? EMPTY_INK : { ...draft, undo: [], redo: [] };
+	writeInkLocalOnly(key, rest);
+	return { text: draftText(rest), unpushed };
 }
 
 /** Live sync: another device saved the draft, cleared the page (`deleted`), or sent it (`sent`: the strokes that went out).
@@ -621,14 +619,16 @@ export async function adoptRemoteDraft(key: string, deleted?: boolean, sent?: re
 		writeInkLocalOnly(key, EMPTY_INK);
 		return;
 	}
+	const before = sends.get(key);
 	const text = await fetchDraft(key);
+	if (sends.get(key) !== before) return adoptRemoteDraft(key); // the page was sent while this was read: read it again
 	if (!text) return;
 	try {
-		const payload = parseSketchPayload({ id: newSketchId(), producer: "web-canvas", strokes: JSON.parse(text) });
-		// an upload that crossed a send can still hold strokes that are on the sent page
-		const held = readKept(key);
-		const strokes = held ? withoutStrokes(payload.strokes, held.strokes.map(strokeKey)) : payload.strokes;
-		writeInkLocalOnly(key, strokes.length === 0 ? EMPTY_INK : { strokes, undo: [], redo: [] });
+		const draft = parseInkDraft(text);
+		// an upload that crossed a send can still hold strokes that are on the sent page; an edited page holds them on purpose
+		const held = draft.thawed === undefined ? readKept(key) : null;
+		const strokes = held ? withoutStrokes(draft.strokes, held.strokes.map(strokeKey)) : draft.strokes;
+		writeInkLocalOnly(key, strokes.length === 0 && draft.thawed === undefined ? EMPTY_INK : { ...draft, strokes, undo: [], redo: [] });
 	} catch {
 		// ignore malformed remote draft
 	}
@@ -720,16 +720,12 @@ export function commitSketch(key: string, payload: SketchPayload, sent: readonly
 	}
 	// parseSketchPayload copies strokes; the kept page holds the payload's.
 	writeKept(key, { id: payload.id, strokes: payload.strokes.map(({ fresh: _fresh, ...stroke }) => stroke) });
-	const current = readInk(key);
 	const sentKeys = sent.map(strokeKey);
-	const rest = withoutStrokes(current.strokes, sentKeys);
-	if (rest.length === current.strokes.length && current.strokes.length > 0) return; // nothing of it was sent
-	const unpushed = pending.has(key) || hasUnpushedDraft(key);
-	writeInkLocalOnly(key, rest.length === 0 ? EMPTY_INK : { strokes: rest, undo: [], redo: [] });
-	if (handlerFor(key)) return;
+	const left = settleInk(key, sentKeys);
+	if (left === null || handlerFor(key)) return;
 	settleDraft(key, sentKeys);
 	// drawn here during the send and not saved yet; strokes from another device are in the server's copy already
-	if (unpushed && rest.length > 0) scheduleDraftPush(key, strokesJson(rest));
+	if (left.unpushed && left.text !== null) scheduleDraftPush(key, left.text);
 }
 
 // A page being sent: the record shows its marker (and ref) before the

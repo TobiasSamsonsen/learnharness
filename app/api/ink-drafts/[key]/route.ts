@@ -1,8 +1,8 @@
 /** The server copy of one page's UNSENT ink (owner plan, 2026-11-15): GET it after a reload that lost the browser's copy,
  *  PUT it after a pause in drawing, POST which strokes were sent, DELETE it once the page is cleared. The PUT body is the
- *  strokes JSON the client keeps locally. Every change is announced, so a second device on the same page follows. */
+ *  text the client keeps locally (core/sketch.ts InkDraft). Every change is announced, so a second device on the same page follows. */
 import { deleteInkDraft, forgetSentStrokes, INK_DRAFT_MAX_BYTES, readInkDraft, saveInkDraft } from "@/src/server";
-import { emit, parseSketchPayload, newSketchId, SKETCH_MAX_STROKES } from "@/src/core";
+import { emit, parseInkDraft, SKETCH_MAX_STROKES } from "@/src/core";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ export async function PUT(req: Request, { params }: Ctx) {
 	if (text.length > INK_DRAFT_MAX_BYTES) return Response.json({ error: "Draft too large" }, { status: 413 });
 	try {
 		// the same validation a submit gets: a damaged draft is refused, never stored
-		parseSketchPayload({ id: newSketchId(), producer: "web-canvas", strokes: JSON.parse(text) });
+		parseInkDraft(text);
 		saveInkDraft(key, text);
 		emit("ink-draft-changed", { key, ...clientOf(req) });
 	} catch {
