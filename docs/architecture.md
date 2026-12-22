@@ -183,6 +183,14 @@ Chats and graph-family files have separate version guards; absent stamps read as
 
 `/api/chats/:id/stream` is a turn/view stream. `/api/events` is a separate window-level notification stream: an ephemeral, process-local signal to fetch canonical data. [`SERVER_EVENT_TYPES`](../src/core/events.ts) is the event vocabulary. Consumers debounce and refetch on reconnect; notifications have no durable replay. A live turn's terminal controls settlement adoption so a notification fetch does not overwrite partial state. Settlement signals the end of work, not proof of a successful disk write.
 
+### A connected tablet
+
+[`src/server/companion.ts`](../src/server/companion.ts) lets one tablet work on the same problem as the computer ([guide](connect-a-tablet.md)). Pairing starts a relay on port 43123 of the local network, and only then: it lets in a device that has the QR token or the PIN (five wrong ones replace it), gives it a cookie, and forwards its requests to the app's own server on loopback. The tablet's page is the computer's app with the cookie `lh_companion_role=tablet`; the Android shell reaches it through a loopback forwarder ([`CompanionProxy.kt`](../android/app/src/main/kotlin/dev/learnharness/android/CompanionProxy.kt)), so the native pen layer works as at home.
+
+[`CompanionProvider`](../components/companion-provider.tsx) holds the state in each window. Three events carry it: `companion-changed` (pairing, a tablet came or went), `companion-focus` (the page the computer has open; with `openSketch`, Draw on tablet) and `ink-draft-changed`, by which the unsent drawing is shared. A send takes only the strokes that went out off the other device.
+
+Check on the tablet (`POST /api/companion/check`) emits `companion-check` and waits up to 1.5 seconds. The computer window with that problem open claims it, reads the drawing and sends typed lines and drawing together ([`companion-check.ts`](../components/companion-check.ts)). Only the first claim in time counts; without one the tablet sends its drawing alone.
+
 ## Host and providers
 
 Packaged Electron launches a private standalone Next child on loopback, sets data/auth paths, and loads a sandboxed renderer. Its navigation/permission and credential transport guards are desktop boundaries, not web multi-user authentication. [Desktop releases](desktop-release.md) covers tracing/packaging checks.

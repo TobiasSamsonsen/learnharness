@@ -30,7 +30,8 @@ Give it a curriculum and an exam date. It drafts a map of the skills, finds wher
 - A curriculum (PDFs, notes, links) becomes a map of checkable skills with prerequisites. A placement test finds your starting point.
 - Learn, practice and review sessions for each skill. Spaced practice (FSRS) gives every skill an understanding from 0 to 10 and brings it back when your memory fades.
 - An exam date and exam weights order what to learn. An **exam readiness score** counts what the exams test and the foundations they rest on, and says how many past exams it is based on.
-- A **Next up** box with the review due, today's lessons and the next skills, each with its own button. **Choose skills** practices any set you tick, known skills included. Courses go in folders, and a Today list sits in the sidebar.
+- A **Next up** box with the review due, today's lessons and the next skills, each with its own button. **Choose skills** practices any set you tick, known skills included. Courses go in folders.
+- The start screen is the **Schedule**: Today with one large Continue, and This week with what is planned, due and done each day and how each course is doing.
 
 **Teaching and practice**
 - The tutor picks the question type (calculations free-form, concept checks multiple choice), offers hints that never give the answer (a Hint button on lesson checks and practice problems, also in the sketch view, where the hint reads what you have written so far), and checks every answer key before you see the question.
@@ -38,6 +39,7 @@ Give it a curriculum and an exam date. It drafts a map of the skills, finds wher
 - [Figures](docs/figures.md): plots, block diagrams, circuits and logic diagrams, shown only when the tutor decides they help.
 
 **Writing, speaking and sources**
+- **[Connect a tablet](docs/connect-a-tablet.md)** to your computer: type on one, draw on the other, on the same problem, and check both together.
 - **Sketch answers** with a stylus: the agent reads your handwriting back to you and you confirm it before it counts. Photos from the camera work as answers and as sources.
 - Lessons in **English or Norwegian**, and **local dictation** on your GPU (Whisper, offline after a download).
 - **Source material** (PDFs, notes, images, links) sets a lesson's scope and is searched by the teacher.
@@ -170,6 +172,10 @@ On a question or a practice problem, **Open in sketch** gives you a full-screen 
 ### Sync between devices
 
 Keep one learner's chats, graph and courses in step across devices through a private GitHub repo you create: add the repo and a fine-grained token in Settings → Sync. It pulls and pushes every few minutes; a public repo is refused. See [docs/sync.md](docs/sync.md).
+
+### Connect a tablet to your computer
+
+Pair a tablet over your own Wi-Fi and it follows the computer: type there, draw on the tablet, and the drawing shows on the computer as you make it. See [docs/connect-a-tablet.md](docs/connect-a-tablet.md).
 
 ### Courses: a curriculum to learn in full
 

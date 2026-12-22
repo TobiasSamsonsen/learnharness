@@ -23,6 +23,7 @@
 Features that exist only in this fork:
 
 - [Courses](courses.md) — a curriculum turned into skills and a route, with placement and spaced practice.
+- [Connect a tablet](connect-a-tablet.md) — type on the computer and draw on the tablet, on the same problem.
 - [GitHub sync](sync.md) — keep the learning data in step across devices through a private repo.
 - [Figures](figures.md) — text-described diagrams the app draws.
 - [Android app](android/STATUS.md) — the standalone phone build: status, plans and device notes.

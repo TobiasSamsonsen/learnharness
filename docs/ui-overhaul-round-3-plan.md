@@ -1,6 +1,6 @@
 # UI overhaul, round 3: Schedule and the connected tablet
 
-Status: **approved** (2026-12-22); the faults come right after the merge, before the Schedule page. Brings PR #5 (weekly schedule, live PC and tablet sync) into the new design.
+Status: **approved** (2026-12-22); steps 1 to 6 are built. Left: the check on the Tab S10+ with a paired computer, and the other checks below that say so. Brings PR #5 (weekly schedule, live PC and tablet sync) into the new design.
 
 ## The owner's answers
 
