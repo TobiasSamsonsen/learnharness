@@ -189,6 +189,18 @@ The flag must reach the **Next server**; restart an existing server to change it
 
 For frontend failures, inspect the actual UI, requests, console, and state. A static render alone does not establish that an interaction works.
 
+### Reload loop
+
+If a page in `next dev` reloads over and over ("✓ Compiled" repeating in the log with nobody editing), run
+`node scripts/check-dev-reload.mjs --running` first. It asks the server whether it is ordering the reloads.
+
+The cause found on 2026-12-22 is a Next bug ([vercel/next.js#100267](https://github.com/vercel/next.js/issues/100267)):
+with Turbopack's dev cache on disk, a restarted server can order a reload on every load. A changed baked-in value sets it
+off, and this app bakes in the commit, so any commit followed by a restart could do it. `next.config.ts` keeps that cache
+off, `tests/next-config.test.ts` pins it, and `node scripts/check-dev-reload.mjs` (no server running) repeats the sequence
+that triggers it: run that before turning the cache on again or after updating Next. The other known cause is a working
+directory whose letter case differs from the folder on disk (see "Inspecting the UI without a model").
+
 ## Checks
 
 ```sh

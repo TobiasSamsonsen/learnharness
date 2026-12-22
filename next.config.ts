@@ -33,6 +33,12 @@ const nextConfig: NextConfig = {
 	// larger, so the max covers both. This is a proxy buffer, not a rejection
 	// gate: the routes bound reads and validate the actual bytes themselves.
 	experimental: {
+		// THE RELOAD LOOP (2026-12-22, vercel/next.js#100267, open in 16.4): with Turbopack's dev cache on disk, a restarted
+		// `next dev` can order a full reload on every page load, forever ("HMR hash mismatch"). A value baked into the page that
+		// changed since the last run sets it off, and LH_COMMIT below changes with every commit; an open tab reconnecting can
+		// too. Off costs a few seconds on the first page after a restart (and saves gigabytes in .next/dev/cache). Turn it on
+		// again only when that issue is closed and scripts/check-dev-reload.mjs passes. tests/next-config.test.ts pins it.
+		turbopackFileSystemCacheForDev: false,
 		proxyClientMaxBodySize: Math.max(MATERIAL_MAX_BYTES + 1024 * 1024, MAX_IMPORT_BODY_BYTES),
 	},
 	// Public build metadata only; no new runtime Electron version API.
