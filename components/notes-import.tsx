@@ -114,7 +114,7 @@ export function NotesImportControl({ importing, onImportFiles }: { importing: bo
 			<Hint label="Extract files into the graph" side="bottom">
 				<button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" data-testid="import-notes"
 					aria-label={importing ? "Extracting…" : "Extract files…"}
-					className={`flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent ${COMPACT_BUTTON}`}>
+					className={`flex h-8 touch:h-11 items-center gap-1.5 rounded-lg px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent ${COMPACT_BUTTON}`}>
 					<WaypointsIcon className="size-3 shrink-0" /><span className={COMPACT_LABEL}>{importing ? "Extracting…" : "Extract files…"}</span>
 				</button>
 			</Hint>

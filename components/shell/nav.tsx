@@ -65,7 +65,7 @@ function NavLink({ item, from, active, badge, className, pill }: { item: NavItem
 			<span className={cn(PILL, INDICATOR, pill, active ? "text-on-primary-container before:duration-(--lh-enter-small-ms) before:ease-(--lh-enter)" : "group-hover:bg-container-high before:scale-x-[0.4] before:opacity-0 before:duration-(--lh-exit-small-ms) before:ease-(--lh-exit)")}>
 				<Icon className="size-[22px]" strokeWidth={active ? 2.3 : 2} aria-hidden />
 				{badge ? (
-					<span className="absolute -top-1 right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-review px-1 text-[11px] leading-none font-bold tabular-nums text-on-review" aria-label={`${badge} to do`}>
+					<span className="absolute -top-1 right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-review px-1 text-xs leading-none font-bold tabular-nums text-on-review" aria-label={`${badge} to do`}>
 						{badge}
 					</span>
 				) : null}
@@ -246,7 +246,7 @@ function ActivityButton() {
 				testid="nav-activity"
 				label="Working"
 				onClick={() => setOpen((v) => !v)}
-				icon={<><ActivityIcon className="size-[22px] text-primary" aria-hidden />{running > 0 && <span className="absolute -top-1 right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[11px] leading-none font-bold text-primary-foreground">{running}</span>}</>}
+				icon={<><ActivityIcon className="size-[22px] text-primary" aria-hidden />{running > 0 && <span className="absolute -top-1 right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-xs leading-none font-bold text-primary-foreground">{running}</span>}</>}
 			/>
 			{open && (
 				<AnchoredPopover anchorRef={anchor} align="left" preferredSide="up" title="Background work" testid="nav-activity-panel" className="w-80 p-1" onClose={() => { setOpen(false); return "closed"; }}>

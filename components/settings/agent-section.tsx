@@ -324,7 +324,7 @@ export interface PromptSection {
  *  Pure — exported for tests. */
 export function sectionedSegments(view: PromptView): PromptSection[] {
 	const agents = [
-		{ id: "teacher", label: "Teacher" },
+		{ id: "teacher", label: "Tutor" },
 		{ id: "prober", label: "Prober" },
 		{ id: "practice", label: "Practice" },
 	] as const;

@@ -399,7 +399,7 @@ function SessionCoverageRing({ chatId, refreshKey }: { chatId: string; refreshKe
 					aria-label="How much of this session isn't mapped yet"
 					onClick={() => setOpen((o) => !o)}
 					aria-expanded={open}
-					className="relative flex size-5 cursor-pointer items-center justify-center transition-opacity hover:opacity-80"
+					className="m3-target relative flex size-5 cursor-pointer items-center justify-center transition-opacity hover:opacity-80"
 				>
 					{/* The donut: track + fill. The whole ring pulses while a run
 					    is in flight (motion = the working-state signal). */}
