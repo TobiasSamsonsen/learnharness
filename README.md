@@ -16,7 +16,7 @@
   <a href="#upstream">Upstream</a>
 </p>
 
-This is a fork of [LearnHarness](https://github.com/amosblomqvist/learnharness) by Amos Blomqvist (AGPL-3.0). It keeps upstream's teaching engine and builds a study system around it.
+This is a fork of [LearnHarness](https://github.com/amosblomqvist/learnharness) by Amos Blomqvist (AGPL-3.0). It started from upstream's teaching engine and builds a study system around it. It now goes its own way: it no longer follows upstream release by release, but adapts [selected features and fixes](#upstream) from it.
 
 Some features are ported from [YasushikoX/learnharness](https://github.com/YasushikoX/learnharness), a fork of this fork (AGPL-3.0): the whole-document index of PDFs, recall-aware practice hints, the optional confidence slider, the turn-stream keepalive and the course-evidence cache.
 
@@ -41,6 +41,7 @@ Give it a curriculum and an exam date. It drafts a map of the skills, finds wher
 **Writing, speaking and sources**
 - **[Connect a tablet](docs/connect-a-tablet.md)** to your computer: type on one, draw on the other, on the same problem, and check both together.
 - **Sketch answers** with a stylus: the agent reads your handwriting back to you and you confirm it before it counts. Photos from the camera work as answers and as sources.
+- **Paste or attach several images** to one answer, for example screenshots of work written in GoodNotes.
 - Lessons in **English or Norwegian**, and **local dictation** on your GPU (Whisper, offline after a download).
 - **Source material** (PDFs, notes, images, links) sets a lesson's scope and is searched by the teacher.
 
@@ -49,11 +50,11 @@ Give it a curriculum and an exam date. It drafts a map of the skills, finds wher
 
 **Devices**
 - An **Android app** for tablets and phones, with an on-device server, stylus ink, a tablet layout and an in-app Claude sign-in ([docs/android/STATUS.md](docs/android/STATUS.md)).
-- [GitHub sync](docs/sync.md) across devices, a headless server with an access token, a Windows installer you build from this fork, and a notice when upstream publishes a release.
+- [GitHub sync](docs/sync.md) across devices, a headless server with an access token, a Windows installer you build from this fork, and a notice when upstream publishes a release, so you can see whether it has something worth adapting.
 
 ## How it works
 
-The teaching engine is upstream's. LearnHarness uses AI agents to plan and teach lessons from your current understanding to your goal. It builds a detailed picture of what you understand and how you reason. That picture is updated as you learn.
+The teaching engine comes from upstream and has been adapted here. LearnHarness uses AI agents to plan and teach lessons from your current understanding to your goal. It builds a detailed picture of what you understand and how you reason. That picture is updated as you learn.
 
 Instead of just giving you an explanation, it uses your answers and thinking to decide what you need next. Teaching builds understanding one reasoning step at a time. Practice makes it usable. A persistent knowledge graph carries it across sessions.
 
@@ -105,17 +106,17 @@ Then run `dist\LearnHarness-<version>-x64-setup.exe`. It installs per user (no a
 
 In-app updates check this fork's GitHub Releases, so an installed copy never "updates" to upstream's build. Until the fork publishes a release, the update check finds nothing and the app keeps running as is.
 
-### Staying current with upstream
+### New upstream releases
 
-The fork keeps upstream's version number (`package.json` `version`), so it always knows which upstream release it is based on. Every few hours the app checks [upstream's releases](https://github.com/amosblomqvist/learnharness/releases) (anonymously, through GitHub's public API). When a newer release is published, a notice appears in the bottom-right corner:
+This fork does not merge every upstream release. It takes the parts that fit and leaves the rest. The version number (`package.json` `version`) is the last upstream release that was merged in full. Every few hours the app checks [upstream's releases](https://github.com/amosblomqvist/learnharness/releases) (anonymously, through GitHub's public API). When one is newer than that number, a notice appears in the bottom-right corner:
 
-- **Update with Claude Code** opens a terminal running Claude Code in the fork's checkout, the folder the installed app was built from. Claude is asked to merge the release on a new branch, keep the fork's features, run the typecheck, lint, and tests, rebuild the installer, and ask you before pushing or merging. The button appears only when that folder and the `claude` CLI are both on this machine.
+- **Release notes** opens upstream's release page: start here, to see what is worth adapting.
+- **Update with Claude Code** is for taking the whole release. It opens a terminal running Claude Code in the fork's checkout, the folder the installed app was built from. Claude is asked to merge the release on a new branch, keep the fork's features, run the typecheck, lint, and tests, rebuild the installer, and ask you before pushing or merging. The button appears only when that folder and the `claude` CLI are both on this machine.
 - **Copy prompt** copies the same instructions to paste into Claude Code yourself.
 - The Android app does not show this card: the phone has no checkout to merge into, and the app updates through its own update prompt.
-- **Release notes** opens upstream's release page.
-- **✕** hides the notice until the *next* upstream release.
+- **✕** hides the notice until the *next* upstream release. Use it when you skip a release or have adapted only parts of it.
 
-Once the merge is done and you've rebuilt and installed it, the version matches upstream again and the notice goes away. `LH_UPSTREAM_CHECK=0` turns the check off.
+After a full merge, a rebuild and an install, the version matches upstream's and the notice goes away. `LH_UPSTREAM_CHECK=0` turns the check off.
 
 ### Use your Claude subscription (Claude Code)
 
@@ -241,7 +242,7 @@ Run the standalone server (`node .next/standalone/server.js`) on a device you re
 
 ## Upstream
 
-This fork tracks [amosblomqvist/learnharness](https://github.com/amosblomqvist/learnharness) and keeps its version number. Upstream's own site, downloads, [Issues](https://github.com/amosblomqvist/learnharness/issues) and [Discord](https://discord.gg/5tCHHQEB2e) are at [learnharness.ai](https://learnharness.ai); they cover upstream's app, not the fork's additions.
+This fork is built on [amosblomqvist/learnharness](https://github.com/amosblomqvist/learnharness) but no longer tracks it closely. Upstream's development is followed selectively: features and fixes that fit are adapted here, often rewritten for this fork's interface, and the rest is left out. The two therefore differ more over time, and upstream's documentation may not match this app. Upstream's own site, downloads, [Issues](https://github.com/amosblomqvist/learnharness/issues) and [Discord](https://discord.gg/5tCHHQEB2e) are at [learnharness.ai](https://learnharness.ai); they cover upstream's app, not the fork's additions.
 
 ## Your keys, your data
 
