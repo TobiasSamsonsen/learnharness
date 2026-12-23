@@ -179,7 +179,7 @@ Pair a tablet over your own Wi-Fi and it follows the computer: type there, draw 
 
 ### Courses: a curriculum to learn in full
 
-A **course** turns a curriculum into a map of skills and tracks how much of it you know. Create one with **Courses → New** in the sidebar, and group courses in folders from a course's menu (swipe, right-click or long-press).
+A **course** turns a curriculum into a map of skills and tracks how much of it you know. Create one with **Courses → New course**, and group courses in folders from a course's menu (swipe, right-click or long-press).
 
 1. **Add the curriculum** (PDFs, notes, a syllabus, links) with the Sources pill on the course page, then **Draft skill map**. The course planner reads it and drafts specific, checkable skills ("Differentiate a composition with the chain rule"), with the prerequisites between them. It reuses skills other courses already have, and links each skill to what your knowledge graph already holds.
 2. **Review the draft.** Ask for changes in your own words, or **Approve**: the skills join your knowledge graph, shared with every course that needs them.

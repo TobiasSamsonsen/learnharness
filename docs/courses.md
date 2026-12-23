@@ -279,7 +279,7 @@ session (`CourseView.reviewBatch` is how many the next one takes). The prompt
 (`coursePromptSection`) says the listed skills ARE the session, and that every skill is tested
 in the listed order; a problem may group several skills at a higher difficulty.
 
-**Retest what I know (owner, 2026-11-16).** A row in the Next up box (shown once any skill is learned
+**Retest what I know (owner, 2026-11-16).** A button on the course page (shown once any skill is learned
 and `plan.retestCount` > 0) starts a placement test on only what is not learned or needs review, so a
 learner who comes back after months, or just before the exam, does not re-answer what they still hold.
 The credit rules are the placement test's (confidence 70 or more renews the skill and its prerequisites)

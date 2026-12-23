@@ -399,7 +399,7 @@ export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<A
 		if (!isTranscriptMaxWidth(raw.transcriptMaxWidth)) {
 			return {
 				ok: false,
-				error: `transcriptMaxWidth must be an even integer between ${TRANSCRIPT_WIDTH_MIN_REM} and ${TRANSCRIPT_WIDTH_MAX_REM} (rem); omit it for Full`,
+				error: `transcriptMaxWidth must be an even integer between ${TRANSCRIPT_WIDTH_MIN_REM} and ${TRANSCRIPT_WIDTH_MAX_REM} (rem); ${TRANSCRIPT_WIDTH_MAX_REM} is Full`,
 			};
 		}
 		settings.transcriptMaxWidth = raw.transcriptMaxWidth;

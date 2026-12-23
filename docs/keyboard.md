@@ -12,7 +12,7 @@ in-app cheat sheet. See [Getting started](getting-started.md) for setup.
 | Open settings | Mod+, |
 | Model selector | Mod+K |
 | Cycle thinking level | Shift+Tab |
-| Toggle sessions sidebar | Mod+B |
+| Toggle sessions panel | Mod+B |
 | Toggle right panel | Mod+Shift+B |
 | Close right panel tab | Mod+W (while focused in a right-panel tab) |
 | Search sessions | Mod+Shift+F |
@@ -100,7 +100,7 @@ and the chords reach the app renderer; ordinary Chrome/Chromium browser chrome
 reserves them for browser-tab navigation. Click a companion tab, or use Left/Right/
 Home/End while a companion tab is focused, as the browser fallback.
 Model/dictation shortcuts never fall through to the main page's input; an eligible
-unhandled Esc closes the active entry rather than aborting a turn. Sidebar/app
+unhandled Esc closes the active entry rather than aborting a turn. Sessions panel/app
 navigation and eligible registered app/page-scoped plugin action shortcuts remain
 available under their existing scope rules. Native Side Questions retain their own
 close and dictation behavior. The separator uses Left/Right to resize.
@@ -207,9 +207,9 @@ File-path attachment chips and drag-and-drop keep their existing behavior.
 
 ## Search and menus
 
-- **Sessions search (Mod+Shift+F):** opens the sidebar if needed and focuses its
-  search field. **↑/↓** walk the filtered sessions with wrap; **Enter** opens the
-  walked row, or the first match if none was walked, then leaves the field.
+- **Sessions search (Mod+Shift+F):** opens the sessions panel if needed and focuses
+  its search field. **↑/↓** walk the filtered sessions with wrap; **Enter** opens the
+  walked row, or the first match (a course before a session) if none was walked, then leaves the field.
   **Esc** leaves the field without clearing the query.
 - **Model search menus:** focus stays in search. **↑/↓** walk filtered results
   without wrap; the first ↓ starts at the first result, the first ↑ at the last.
