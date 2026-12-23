@@ -78,6 +78,8 @@ export interface SketchWork {
 	onDropImages?: (files: File[]) => void;
 	/** The pictures waiting to go with the work. */
 	attachments?: React.ReactNode;
+	/** The same pictures in a tray outside the page, whichever surface is up; then nothing stands on the page. */
+	tray?: React.ReactNode;
 	hasAttachments?: boolean;
 	/** Something the dock has to say about the last send. */
 	note?: string | null;
@@ -639,11 +641,11 @@ export function SketchView({
 				e.preventDefault();
 				e.stopPropagation();
 				work.onDropImages!(files);
-				setSurface("type"); // images live on the typing page (D18): show where it went
+				if (work.attachments) setSurface("type"); // on the typing page (D18): show where it went
 			} : undefined}
 			onPaste={work?.onPasteImages ? (e) => {
 				work.onPasteImages!(e);
-				if (e.defaultPrevented) setSurface("type");
+				if (e.defaultPrevented && work.attachments) setSurface("type");
 			} : undefined}
 			className={cn(
 				"lh-no-drag fixed inset-0 z-50 flex flex-col pb-[var(--lh-safe-bottom)] pl-[var(--lh-safe-left)] pr-[var(--lh-safe-right)] pt-[var(--lh-safe-top)]",
@@ -674,6 +676,7 @@ export function SketchView({
 					onClose={onClose}
 					onSketch={work.canDraw ? () => setSurface("pen") : undefined}
 					onTablet={work.canDraw && companion.hasTablet ? () => drawOnTablet(inkKey) : undefined}
+					tray={work.tray}
 					drawing={tabletDrawing ? <InkPreview row strokes={ink.strokes} sent={keptShown} tone={tone} /> : undefined}
 					drawPending={work.drawPending && !work.canDraw}
 					onPhoto={work.onPhoto}
@@ -705,7 +708,7 @@ export function SketchView({
 					drawPending: work.drawPending,
 					code: work.code,
 					sendLabel: work.sendLabel,
-					otherPage: typing ? !empty : work.text.trim() !== "" || work.hasAttachments === true,
+					otherPage: typing ? !empty : work.text.trim() !== "" || (work.hasAttachments === true && !work.tray),
 					sure: <SureButtons onPick={sendWork} />,
 				}}
 				tool={tool}
@@ -782,7 +785,7 @@ export function SketchView({
 						<div ref={typedRef} className="w-full max-w-3xl flex-1 px-6 pb-8 sm:pl-10" onFocusCapture={tuck}>
 							{typedWork(layout === "computer")}
 							{work!.attachments}
-							{layout === "computer" && !work!.hasAttachments && work!.onDropImages && <p className="mt-5 pl-12 text-sm text-muted-foreground">Paste or drop images anywhere on the page.</p>}
+							{layout === "computer" && !work!.hasAttachments && work!.onDropImages && <p className="mt-5 pl-12 text-sm text-muted-foreground">Paste or drop images, like screenshots of handwritten work. They are sent to the tutor with your answer.</p>}
 						</div>
 					</div>
 				)}
@@ -880,6 +883,7 @@ export function SketchView({
 				)}</Leave>
 			</div>
 			</div>
+			{!(typing && layout === "phone") && work?.tray}
 		</div>
 		</FigureLockContext.Provider>
 		</FigureStageContext.Provider>,

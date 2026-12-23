@@ -21,6 +21,13 @@ export const upstreamSelectionTools = { current: false };
  */
 export const sessionFolders = { current: false };
 
+/**
+ * `imagesOnPage` (owner, 2026-12-23): the pictures of an answer laid out on the typing page itself, under the lines (the
+ * fork's own, kept because it may be useful later: `PageAttachments`). Off: pictures are attachments in a tray outside the
+ * page, whether typing or drawing (`AttachmentTray`), both in components/workspace/page-attachments.tsx.
+ */
+export const imagesOnPage = { current: false };
+
 /** A keyboard action that is not offered while its feature is off: not claimed, not listed, not rebindable. */
 export function isHiddenKeyAction(id: string): boolean {
 	return id === "toggle-question-thread" && !upstreamSelectionTools.current;

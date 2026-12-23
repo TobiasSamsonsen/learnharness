@@ -17,7 +17,7 @@ import { repairMathForDisplay } from "@/src/core";
  * screen, the lines under it, and the controls at the bottom by the thumb. Writing by hand is one tap away and uses the
  * ordinary sketch page.
  */
-export function PhonePage({ label, statement, parts, lessonText, startOpen, passage, hint, onClose, onSketch, drawPending = false, onTablet, onPhoto, onImage, code, onSteer, children, dock, tab, drawing, sendLabel, onSend, sendBlock }: {
+export function PhonePage({ label, statement, parts, lessonText, startOpen, passage, hint, onClose, onSketch, drawPending = false, onTablet, onPhoto, onImage, code, onSteer, children, dock, tab, tray, drawing, sendLabel, onSend, sendBlock }: {
 	label: string;
 	statement: string;
 	/** The problem's parts, under the statement. */
@@ -46,6 +46,8 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, pass
 	dock?: ReactNode;
 	/** A small line above the send row, which stays (the tutor's answer, made small). */
 	tab?: ReactNode;
+	/** The pictures attached to the answer, above the send row. */
+	tray?: ReactNode;
 	/** What is being drawn on the tablet, above the send row. */
 	drawing?: ReactNode;
 	sendLabel: string;
@@ -112,6 +114,7 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, pass
 				{hint?.error && <p role="alert" className="mt-3 px-1 text-sm text-destructive">{hint.error}</p>}
 			</div>
 			{!dock && tab && <div className="flex shrink-0 justify-end px-3 pb-2">{tab}</div>}
+			{!dock && tray}
 			{!dock && drawing && <div className="shrink-0 px-3 pb-2">{drawing}</div>}
 			<Leave>{dock && <div data-motion="up" className="z-10 max-h-[70%] shrink-0 overflow-y-auto data-leaving:absolute data-leaving:inset-x-0 data-leaving:bottom-0">{dock}</div>}</Leave>
 			{!dock && (

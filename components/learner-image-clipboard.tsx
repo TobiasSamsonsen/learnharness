@@ -29,6 +29,19 @@ export function useLearnerImageClipboard(enabled: boolean, owner?: ClipboardImag
 		window.addEventListener(ATTACH_IMAGES_EVENT, attach);
 		return () => window.removeEventListener(ATTACH_IMAGES_EVENT, attach);
 	}, [enabled, takesPickedImages, draft]);
+	// ⌘V with no field in focus, as right after the problem page opens: the pictures still go with the open answer
+	useEffect(() => {
+		if (!enabled || !takesPickedImages) return;
+		const paste = (event: ClipboardEvent) => {
+			const target = event.target as HTMLElement | null;
+			if (event.defaultPrevented || target?.closest?.('input, textarea, [contenteditable="true"]')) return;
+			// a dialog in front (settings, the clear question) is not the answer
+			if (document.querySelector('[aria-modal="true"]')) return;
+			claimClipboardImages(event, files => { draft.add(files); refresh(); });
+		};
+		window.addEventListener("paste", paste);
+		return () => window.removeEventListener("paste", paste);
+	}, [enabled, takesPickedImages, draft]);
 	const captureFrom = (source: ClipboardImageDraft): ReturnType<CaptureClipboardSubmission> => {
 		const captured = source.capture(refresh);
 		const preview = { draft: source, ids: captured.ids };

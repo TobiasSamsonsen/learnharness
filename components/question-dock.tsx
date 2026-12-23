@@ -31,7 +31,8 @@ import { useTakeOverCheck } from "@/components/companion-check";
 import { useCompanion } from "@/components/companion-provider";
 import { nativeInkBridge, nativeInkEnabled } from "@/components/sketch/use-native-ink";
 import type { SureMark } from "@/components/workspace/reply-card";
-import { PageAttachments } from "@/components/workspace/page-attachments";
+import { AttachmentTray, PageAttachments } from "@/components/workspace/page-attachments";
+import { imagesOnPage } from "@/components/fork-switches";
 import { useDeviceLayout } from "@/components/workspace/use-device-layout";
 import { cn } from "@/lib/utils";
 import { ChatActionsContext } from "@/components/chat";
@@ -1635,7 +1636,8 @@ function QuestionDockForm({
 						onPasteImages: clipboard.onPasteImages as unknown as React.ClipboardEventHandler<HTMLElement>,
 						onDropImages: onPrepareSubmission ? addImages : undefined,
 						hasAttachments: clipboard.images.length > 0 || photo !== null,
-						attachments: <PageAttachments clipboard={clipboard} photo={photo} onRemovePhoto={() => setPhoto(null)} />,
+						attachments: imagesOnPage.current ? <PageAttachments clipboard={clipboard} photo={photo} onRemovePhoto={() => setPhoto(null)} /> : undefined,
+						tray: imagesOnPage.current ? undefined : <AttachmentTray clipboard={clipboard} photo={photo} onRemovePhoto={() => setPhoto(null)} />,
 						canDraw: true,
 						askSure: placementRecall,
 						sendLabel: "Submit",

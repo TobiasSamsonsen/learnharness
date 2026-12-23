@@ -9,7 +9,8 @@ import { RichLine } from "@/components/rich-text";
 import { ClarifyWording } from "@/components/clarify-wording";
 import { Button } from "@/components/ui/button";
 import { FigureLockContext } from "@/components/figures/figure-stage";
-import { PageAttachments } from "@/components/workspace/page-attachments";
+import { AttachmentTray, PageAttachments } from "@/components/workspace/page-attachments";
+import { imagesOnPage } from "@/components/fork-switches";
 import { ProblemParts, type PartsView } from "@/components/workspace/problem-parts";
 import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
 import { useCamera } from "@/components/use-camera";
@@ -694,7 +695,8 @@ export function PracticeDock({
 						onPasteImages: clipboard.onPasteImages as unknown as ClipboardEventHandler<HTMLElement>,
 						onDropImages: onPrepareSubmission && sketchAvailable && layout !== "phone" ? addImages : undefined,
 						hasAttachments: clipboard.images.length > 0 || photo !== null,
-						attachments: <PageAttachments clipboard={clipboard} photo={photo} onRemovePhoto={() => setPhoto(null)} />,
+						attachments: imagesOnPage.current ? <PageAttachments clipboard={clipboard} photo={photo} onRemovePhoto={() => setPhoto(null)} /> : undefined,
+						tray: imagesOnPage.current ? undefined : <AttachmentTray clipboard={clipboard} photo={photo} onRemovePhoto={() => setPhoto(null)} />,
 						note: sketchError,
 					}}
 				/>
