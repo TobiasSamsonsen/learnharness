@@ -1,5 +1,6 @@
 import type { AnswerRequest, ChatInput, PluginSubmission, PluginSubmissionImages, QuestionData, SketchPayload } from "../src/core/index.ts";
 import type { ImageContent } from "@earendil-works/pi-ai";
+import { shrinkImage } from "./shrink-image.ts";
 import { MAX_IMPORT_BODY_BYTES } from "@/lib/notes-import-limits";
 
 export type CaptureClipboardSubmission = () => { files: readonly File[]; hide(): void; restore(): void; accepted(): void };
@@ -52,7 +53,9 @@ export function assertClipboardSubmissionFits(chatId: string, input: ChatInput):
 
 export async function encodeClipboardImages(files: readonly File[], signal: AbortSignal): Promise<ImageContent[]> {
 	const images: ImageContent[] = [];
-	for (const file of files) {
+	for (const original of files) {
+		signal.throwIfAborted();
+		const file = await shrinkImage(original);
 		signal.throwIfAborted();
 		const data = await new Promise<string>((resolve, reject) => {
 			const reader = new FileReader();

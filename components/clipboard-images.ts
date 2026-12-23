@@ -1,5 +1,6 @@
 import { isSubmissionImageMimeType } from "@/src/core";
 import { MAX_IMPORT_BODY_BYTES } from "@/lib/notes-import-limits";
+import { SHRINK_ABOVE_BYTES, willShrink } from "@/components/shrink-image";
 
 /** Clipboard files and items can expose the same native file through separate
  * JS wrappers. Keep one copy across the two lists and preserve repeats within
@@ -43,13 +44,14 @@ export class ClipboardImageDraft {
 		const next = [...this.images];
 		// The existing Next proxy limit also applies to /api/chat's JSON body.
 		// Check encoded size (not just original file size); the final request
-		// including other channels is checked after preparation.
-		const encodedSize = (file: File) => 4 * Math.ceil(file.size / 3);
+		// including other channels is checked after preparation. A large image is
+		// scaled down on the way out (shrink-image.ts), so it counts as that.
+		const encodedSize = (file: File) => 4 * Math.ceil((willShrink(file) ? SHRINK_ABOVE_BYTES : file.size) / 3);
 		let size = next.reduce((sum, image) => sum + encodedSize(image.file), 0);
 		const notices = new Set<string>();
 		for (const file of files) {
-			if (!file.size || !isSubmissionImageMimeType(file.type)) notices.add("Paste a PNG, JPEG, WebP, or GIF image.");
-			else if (size + encodedSize(file) >= MAX_IMPORT_BODY_BYTES) notices.add("The pasted images are too large to submit together. Remove an image or paste a smaller one.");
+			if (!file.size || !isSubmissionImageMimeType(file.type)) notices.add("Use a PNG, JPEG, WebP, or GIF image.");
+			else if (size + encodedSize(file) >= MAX_IMPORT_BODY_BYTES) notices.add("The images are too large to send together. Remove one or use a smaller one.");
 			else { next.push({ id: ++this.nextId, file }); size += encodedSize(file); }
 		}
 		this.images = next;

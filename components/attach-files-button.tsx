@@ -88,7 +88,7 @@ function AttachmentPopup({ anchorRef, rootRef, open, close, children }: {
  * The paperclip under an answer dock (owner, 2026-12-18): picks images from the device (gallery or files; on Android the
  * system picker) and hands them to the open dock's image strip, the same draft pasted images use. Every platform.
  */
-export function AttachImagesButton() {
+export function AttachImagesButton({ onFiles }: { onFiles?: (files: File[]) => void } = {}) {
 	const pickerRef = useRef<HTMLInputElement>(null);
 	return (
 		<div className="relative shrink-0">
@@ -101,7 +101,8 @@ export function AttachImagesButton() {
 				data-testid="attach-images-input"
 				onChange={(e) => {
 					const files = Array.from(e.currentTarget.files ?? []);
-					if (files.length) window.dispatchEvent(new CustomEvent(ATTACH_IMAGES_EVENT, { detail: files }));
+					if (files.length && onFiles) onFiles(files);
+					else if (files.length) window.dispatchEvent(new CustomEvent(ATTACH_IMAGES_EVENT, { detail: files }));
 					e.currentTarget.value = ""; // allow re-picking the same image
 				}}
 			/>
@@ -129,7 +130,7 @@ export function AttachImagesButton() {
  * folder choice returns the directory itself, including an empty directory.
  * aria-disabled, not disabled, so the tooltip still shows.
  */
-export function AttachFilesButton({ editorRef, edge = false }: { editorRef: React.RefObject<HTMLDivElement | null>; edge?: boolean }) {
+export function AttachFilesButton({ editorRef, edge = false, onImages }: { editorRef: React.RefObject<HTMLDivElement | null>; edge?: boolean; onImages?: (files: File[]) => void }) {
 	const controller = useOptionalInteractionLayers();
 	const pickerRef = useRef<HTMLInputElement>(null);
 	const desktop = useDesktopPaths();
@@ -194,6 +195,8 @@ export function AttachFilesButton({ editorRef, edge = false }: { editorRef: Reac
 		} catch { setNotice("Could not choose a folder. Try again."); }
 		finally { choosingFolder.current = false; }
 	};
+	// Without file paths (a browser, Android) the paperclip takes images instead, any number of them (owner, 2026-12-23).
+	if (!desktop && onImages) return <AttachImagesButton onFiles={onImages} />;
 	if (androidShell) return null;
 	return (
 		<div className="relative shrink-0"

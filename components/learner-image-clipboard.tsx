@@ -47,6 +47,7 @@ export function useLearnerImageClipboard(enabled: boolean, owner?: ClipboardImag
 		notice: draft.notice,
 		capture: () => captureFrom(draft),
 		captureFrom,
+		add: (files: readonly File[]) => { draft.add(files); refresh(); },
 		remove: (id: number) => { draft.remove(new Set([id])); onRemove?.(); refresh(); },
 		onPasteImages(event: ClipboardEvent) {
 			if (enabled && isInteractionScopeEligible(event.currentTarget as HTMLElement, controller)) {
@@ -66,13 +67,13 @@ function ClipboardThumbnail({ image, label, remove }: { image: ClipboardImage; l
 	}, [image.file]);
 	// eslint-disable-next-line @next/next/no-img-element -- An unsent local object URL is only available in this browser.
 	const thumbnail = url && <img src={url} alt={label} className="size-full object-contain" draggable={false} />;
-	return <li className="relative h-16 w-20 shrink-0 overflow-hidden rounded-lg border bg-background">
+	return <li className="relative h-20 w-24 shrink-0 overflow-hidden rounded-lg border bg-background">
 		{preview ? <button type="button" className="block size-full cursor-zoom-in" aria-label={`Preview ${label}`} onClick={event => {
 			const image = event.currentTarget.querySelector("img");
 			if (image?.naturalWidth && image.naturalHeight) preview({ src: url, width: image.naturalWidth, height: image.naturalHeight });
 		}}>{thumbnail}</button> : thumbnail}
 		<button type="button" aria-label={`Remove ${label}`} onClick={remove}
-			className="absolute top-0.5 right-0.5 grid size-6 place-items-center rounded-md border bg-card hover:bg-accent">
+			className="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-black/65 text-white hover:bg-black/80 touch:size-9">
 			<XIcon className="size-3.5" aria-hidden="true" />
 		</button>
 	</li>;

@@ -314,7 +314,7 @@ export function Composer({
 				 (click and Enter share one lane), and typing anything
 				 returns the regular send. In the theme's accent (owner,
 				 2026-12-22); it was green. */}
-				{edge ? <ComposerEdge chatId={edge.chatId} mic={edge.mic} trailing={submit} leading={<AttachFilesButton editorRef={editorRef} edge />} /> : <><AttachFilesButton editorRef={editorRef} />{submit}</>}
+				{edge ? <ComposerEdge chatId={edge.chatId} mic={edge.mic} trailing={submit} leading={<AttachFilesButton editorRef={editorRef} onImages={images?.add} edge />} /> : <><AttachFilesButton editorRef={editorRef} onImages={images?.add} />{submit}</>}
 			</div>
 		</form>
 	);
