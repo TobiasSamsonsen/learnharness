@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_PACE, isPace, type Pace } from "@/src/core";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
+import { Button } from "@/components/ui/button";
 import { PaceRadios } from "@/components/session-setup";
 import { useInteractionLayer } from "./interaction-layers";
 
@@ -35,33 +36,19 @@ export function LearnPaceBody({
 			aria-modal="true"
 			aria-label="How fast do you want to go?"
 			data-testid="learn-pace-dialog"
-			className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
+			data-lh-scrim=""
+			className="fixed inset-0 z-50 flex items-center justify-center"
 			{...backdropDismiss}
 		>
-			<div className="mx-4 w-full max-w-sm rounded-xl border bg-card p-5 shadow-lg" onClick={(e) => e.stopPropagation()}>
-				<h2 className="text-sm font-semibold text-card-foreground">How fast do you want to go?</h2>
+			<div data-lh-dialog="" className="mx-4 w-full max-w-sm p-6" onClick={(e) => e.stopPropagation()}>
+				<h2 className="text-xl font-semibold">How fast do you want to go?</h2>
 				<div className="mt-3">
 					<PaceRadios pace={pace} onPace={onPace} />
 				</div>
-				<p className="mt-2 text-xs text-muted-foreground/70">This lesson only. The course and Settings keep their own defaults.</p>
+				<p className="mt-3 text-sm text-muted-foreground">This lesson only. The course and Settings keep their own defaults.</p>
 				<div className="mt-4 flex justify-end gap-2">
-					<button
-						type="button"
-						data-testid="learn-pace-cancel"
-						onClick={onClose}
-						className="rounded-sm px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
-					>
-						Cancel
-					</button>
-					<button
-						type="button"
-						data-testid="learn-pace-start"
-						disabled={pace === null || busy}
-						onClick={onStart}
-						className="rounded-sm border border-foreground/30 bg-muted px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-muted/70 disabled:pointer-events-none disabled:opacity-50"
-					>
-						Start lesson
-					</button>
+					<Button type="button" variant="ghost" data-testid="learn-pace-cancel" onClick={onClose}>Cancel</Button>
+					<Button type="button" data-testid="learn-pace-start" disabled={pace === null || busy} onClick={onStart}>Start lesson</Button>
 				</div>
 			</div>
 		</div>

@@ -149,7 +149,7 @@ export function LanguageControl({ chatId, courseId, variant = "pill" }: { chatId
 							{l.id === current && <span aria-hidden>✓</span>}
 						</button>
 					))}
-					<div className="mt-1 border-t px-2 pt-1.5 text-xs text-muted-foreground/70">
+					<div className="mt-1 border-t px-2 pt-1.5 text-xs text-muted-foreground">
 						{courseId ? "This course's language — its skill map and sessions" : chatId ? "This lesson's language — teaching and dictation" : "Default for new lessons"}
 					</div>
 				</MenuShell>

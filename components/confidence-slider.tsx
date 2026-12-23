@@ -2,14 +2,14 @@
 
 import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
+import { DONT_KNOW } from "@/components/confidence-buttons";
 import {
 	CONFIDENCE_LEVELS,
 	CONFIDENCE_STOPS,
 	type ConfidenceControl,
 	type QuestionFormDraft,
 } from "@/src/core";
-import { confidenceColor, confidenceRailStyle } from "@/components/confidence-rail";
+import { CONFIDENCE_COLOR, confidenceRailStyle } from "@/components/confidence-rail";
 
 export const CONFIDENCE_SLIDER_MIN = 5;
 export const CONFIDENCE_SLIDER_MAX = 100;
@@ -117,7 +117,7 @@ export function ConfidenceSlider({
 	className,
 }: ConfidenceSliderProps) {
 	const visualPct = value ?? CONFIDENCE_DEFAULT_START;
-	const activeColor = value === null ? undefined : confidenceColor(value);
+	const activeColor = value === null ? undefined : CONFIDENCE_COLOR;
 
 	const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
 		if (disabled) return;
@@ -141,7 +141,7 @@ export function ConfidenceSlider({
 			disabled={dontKnowDisabled}
 			onClick={onDontKnow}
 			data-testid="dont-know-button"
-			className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "lh-touch text-muted-foreground hover:text-foreground")}
+			className={DONT_KNOW}
 		>
 			I don&apos;t know
 		</button>

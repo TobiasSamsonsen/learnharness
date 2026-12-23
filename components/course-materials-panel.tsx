@@ -218,7 +218,7 @@ export function CourseMaterialsPanel({
 								</button>
 							</form>
 						</div>
-						{hint && <p className="font-prose text-xs text-muted-foreground/85">{hint}</p>}
+						{hint && <p className="font-prose text-xs text-muted-foreground">{hint}</p>}
 					</div>
 				) : (
 					<>
@@ -400,7 +400,7 @@ export function CourseMaterialsPanel({
 
 			{loaded && materials.length === 0 && (
 				<p className="text-center text-xs text-muted-foreground" data-testid="course-materials-empty">
-					No sources added yet. Add at least one syllabus, note, or exam file to build your skill map.
+					No sources yet. Add slides, notes or old exams, and lessons can use them.
 				</p>
 			)}
 

@@ -653,7 +653,7 @@ describe("the exam plan on the page", () => {
 		assert.ok(!dated.includes("course-weigh-button"), "Weigh by exams is on the card until weighed");
 		const weighed = renderToStaticMarkup(<examUi.ExamSettings {...settings({ hasWeights: true, weightsSummary: "Used 3 past exams.", weightsAt: "2026-11-13T10:00:00Z" })} />);
 		assert.match(weighed, />Weigh again</);
-		assert.match(weighed, /Last weighing \(2026-11-13\): Used 3 past exams\./);
+		assert.match(weighed, /Last weighing \(13 Nov[^)]*\): Used 3 past exams\./);
 		assert.match(weighed, /<p class="truncate[^"]*" title="Used 3 past exams\."/, "one line, the whole text on a long press");
 		assert.ok(!weighed.includes("course-exam-date-clear"));
 	});
@@ -715,37 +715,6 @@ describe("the exam plan on the page", () => {
 describe("the sidebar's Today lines", () => {
 	const course = (title: string, over: Record<string, unknown> = {}) => ({ courseId: `c_${title}`, title, reviewDue: 0, reviewBatch: 0, lessons: [] as Array<{ skillId: string; name: string; weight: number }>, ...over });
 	const lesson = (name: string) => ({ skillId: `sk_${name}`, name, weight: 1 });
-
-	it("heads each course with its days, then the review, then the lessons", () => {
-		const lines = todayUi.todayLines([course("Matte 1", { daysLeft: 29, reviewDue: 4, reviewBatch: 4, lessons: [lesson("Taylor"), lesson("Rows")] })]);
-		assert.deepEqual(lines.map((l) => l.text), ["Matte 1 · 29 days", "Review (4 due)", "Learn: Taylor", "Learn: Rows"]);
-		assert.equal(todayUi.todayHead({ title: "A", daysLeft: 0 }), "A · exam today");
-		assert.equal(todayUi.todayHead({ title: "A", daysLeft: 1 }), "A · 1 day");
-		assert.equal(todayUi.todayHead({ title: "A", daysLeft: -2 }), "A · exam passed");
-		assert.equal(todayUi.todayHead({ title: "A" }), "A");
-	});
-
-	it("stops at five item lines and leaves out a course that does not fit at all", () => {
-		const lines = todayUi.todayLines([
-			course("One", { reviewDue: 2, lessons: [lesson("a"), lesson("b"), lesson("c")] }),
-			course("Two", { lessons: [lesson("d"), lesson("e"), lesson("f")] }),
-			course("Three", { lessons: [lesson("g")] }),
-		]);
-		assert.equal(lines.filter((l) => l.kind !== "head").length, 5);
-		assert.deepEqual(lines.filter((l) => l.kind === "head").map((l) => l.text), ["One", "Two"]);
-	});
-
-	it("the header counts the item lines, not the course headings", () => {
-		const lines = todayUi.todayLines([course("A", { daysLeft: 3, reviewDue: 2, lessons: [lesson("x")] }), course("B", { lessons: [lesson("y")] })]);
-		assert.equal(lines.length, 5);
-		assert.equal(todayUi.todayCount(lines), 3);
-		assert.equal(todayUi.todayCount([]), 0);
-	});
-
-	it("renders nothing until something is due (the section hides itself)", () => {
-		assert.deepEqual(todayUi.todayLines([]), []);
-		assert.deepEqual(todayUi.todayLines([course("Empty")]), []);
-	});
 
 	it("the sidebar row counts every item uncapped, as the Today page lists them (owner, 2026-11-16)", () => {
 		const many = [course("One", { reviewDue: 2, lessons: [lesson("a"), lesson("b"), lesson("c")] }), course("Two", { lessons: [lesson("d"), lesson("e"), lesson("f")] })];

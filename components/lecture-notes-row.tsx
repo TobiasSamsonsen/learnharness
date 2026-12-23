@@ -129,7 +129,7 @@ export function LectureNotesRow({
 											// eslint-disable-next-line @next/next/no-img-element
 											<img src={thumbnailUrl(courseId, n.id, n.inkAt)} alt="" loading="lazy" className="size-full object-cover" />
 										) : (
-											<div className="grid size-full place-items-center text-muted-foreground/50">
+											<div className="grid size-full place-items-center text-muted-foreground">
 												<PencilLineIcon className="size-6" />
 											</div>
 										)}
@@ -219,16 +219,17 @@ function NoteDialog({
 
 	return (
 		<div ref={rootRef} className="contents">
-			<div role="dialog" aria-modal="true" aria-label={editing ? "Edit lecture note" : "New lecture note"} data-testid="lecture-note-dialog" data-lh-scrim="" className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm" {...backdropDismiss}>
+			<div role="dialog" aria-modal="true" aria-label={editing ? "Edit lecture note" : "New lecture note"} data-testid="lecture-note-dialog" data-lh-scrim="" className="fixed inset-0 z-50 flex items-center justify-center" {...backdropDismiss}>
 				<form
-					className="mx-4 w-full max-w-sm rounded-xl border bg-card p-5 shadow-lg"
+					data-lh-dialog=""
+					className="mx-4 w-full max-w-sm p-6"
 					onClick={(e) => e.stopPropagation()}
 					onSubmit={(e) => {
 						e.preventDefault();
 						void save();
 					}}
 				>
-					<h2 className="text-sm font-semibold text-card-foreground">{editing ? "Edit lecture note" : "New lecture note"}</h2>
+					<h2 className="text-xl font-semibold">{editing ? "Edit lecture note" : "New lecture note"}</h2>
 					<label className="mt-3 block text-xs text-muted-foreground">
 						Title
 						<input
@@ -238,27 +239,27 @@ function NoteDialog({
 							placeholder={defaultNoteTitle(date)}
 							maxLength={120}
 							autoFocus
-							className="mt-1 w-full rounded-md border bg-background px-2.5 py-1.5 text-sm text-foreground"
+							className="mt-1.5 h-11 w-full rounded-xl border border-transparent bg-container-high px-3 text-base text-foreground outline-none focus:border-primary"
 						/>
 					</label>
 					<label className="mt-3 block text-xs text-muted-foreground">
 						Date
-						<input data-testid="lecture-note-date" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="mt-1 w-full rounded-md border bg-background px-2.5 py-1.5 text-sm text-foreground" />
+						<input data-testid="lecture-note-date" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-transparent bg-container-high px-3 text-base text-foreground outline-none focus:border-primary" />
 					</label>
 					{error && <p className="mt-2 text-xs text-destructive">{error}</p>}
 					<div className="mt-4 flex items-center justify-between gap-2">
 						{editing ? (
-							<button type="button" data-testid="lecture-note-delete" disabled={busy} onClick={() => (confirmDelete ? void remove() : setConfirmDelete(true))} className="rounded-sm px-3 py-1.5 text-xs text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50">
+							<button type="button" data-testid="lecture-note-delete" disabled={busy} onClick={() => (confirmDelete ? void remove() : setConfirmDelete(true))} className="lh-press min-h-10 rounded-full px-3 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
 								{confirmDelete ? "Delete lecture and its ink?" : "Delete"}
 							</button>
 						) : (
 							<span />
 						)}
 						<div className="flex gap-2">
-							<button type="button" onClick={onClose} className="rounded-sm px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
+							<button type="button" onClick={onClose} className="lh-press min-h-10 rounded-full px-4 text-sm font-semibold text-muted-foreground hover:bg-accent hover:text-foreground">
 								Cancel
 							</button>
-							<button type="submit" data-testid="lecture-note-save" disabled={busy} className="rounded-sm border border-foreground/30 bg-muted px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-muted/70 disabled:pointer-events-none disabled:opacity-50">
+							<button type="submit" data-testid="lecture-note-save" disabled={busy} className="lh-press min-h-10 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:brightness-110 disabled:pointer-events-none disabled:opacity-50">
 								{editing ? "Save" : "Start note"}
 							</button>
 						</div>

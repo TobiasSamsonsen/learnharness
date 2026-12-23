@@ -4,6 +4,18 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { CONFIDENCE_LEVELS } from "@/src/core";
 
+/** What the row asks, and that a press sends the answer: it stands over the buttons and the slider. */
+export function SureLabel({ slider = false }: { slider?: boolean }) {
+	return (
+		<p data-testid="sure-label" className="mb-2 text-sm font-semibold">
+			How sure are you? <span className="font-normal text-muted-foreground">{slider ? "Letting go sends your answer." : "Your answer is sent when you press."}</span>
+		</p>
+	);
+}
+
+/** "I don't know": the same height and rounding as the levels it stands beside. */
+export const DONT_KNOW = "lh-touch lh-press inline-flex min-h-11 items-center justify-center rounded-2xl bg-container-high px-4 text-sm font-semibold text-foreground active:rounded-xl hover:bg-container-highest disabled:cursor-not-allowed disabled:opacity-45";
+
 /**
  * The confidence buttons (owner, 2026-10-28; Anki style): the learner picks an answer, then presses how sure they are, and
  * that press submits. Five levels (CONFIDENCE_LEVELS), words only (owner, 2026-12-22: no percentages and no red-to-green ramp). `leading` is a slot

@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckIcon } from "lucide-react";
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEventHandler, type Ref } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { RichText } from "@/components/rich-text";
 import { cn } from "@/lib/utils";
 import { typedLineSource, workLines, type LineMark } from "@/src/core";
@@ -65,7 +65,7 @@ export function LineNumber({ n, mark }: { n: number | null; mark?: LineMark }) {
 	);
 }
 
-export function WorkLines({ value, onChange, sent, marks, disabled = false, autoFocus = false, onSubmit, onPasteImages, handleRef, className }: {
+export function WorkLines({ value, onChange, sent, marks, disabled = false, autoFocus = false, onSubmit, handleRef, className }: {
 	value: string;
 	onChange: (value: string) => void;
 	/** The text of the newest submission: the marks count its lines. */
@@ -74,7 +74,6 @@ export function WorkLines({ value, onChange, sent, marks, disabled = false, auto
 	disabled?: boolean;
 	autoFocus?: boolean;
 	onSubmit: () => void;
-	onPasteImages?: ClipboardEventHandler<HTMLElement>;
 	handleRef?: Ref<WorkLinesHandle>;
 	className?: string;
 }) {
@@ -147,7 +146,6 @@ export function WorkLines({ value, onChange, sent, marks, disabled = false, auto
 									setEditing(i);
 								}}
 								onBlur={() => setEditing((now) => (now === i ? null : now))}
-								onPaste={onPasteImages}
 								onChange={(e) => {
 									// a paste of several lines becomes several lines
 									const text = e.target.value.replace(/\r\n?/g, "\n");

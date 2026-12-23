@@ -46,7 +46,7 @@ export function LandedText({ children, streaming = false }: { children: string; 
 				const blockTop = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
 				scroller.scrollTo({
 					top: blockScrollTarget({ blockTop, viewportHeight: scroller.clientHeight, scrollHeight: scroller.scrollHeight }),
-					behavior: "smooth",
+					behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
 				});
 			});
 		};

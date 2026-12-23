@@ -11,18 +11,19 @@ import { courseUnits, unitMapOf, unitSkillsOf, type CourseView, type PathState }
 
 /**
  * The course's Map view (owner, 2026-12-22, E2): a course that fits readably is one map of its skills. A larger one opens on
- * its units, each a box with what is learned and due; a tap opens that unit's own skills, with small links to the skills of
- * other units they build on. The states are the path's: learned, due, next, not started.
+ * its units, each a box with what is known and due; a tap opens that unit's own skills, with small links to the skills of
+ * other units they build on. The states are the path's: known, learning, due, next, not started.
  */
 
 const LOOK: Record<PathState, NodeLook> = {
-	learned: { box: "fill-success-container stroke-success-container", text: "fill-on-success-container" },
+	known: { box: "fill-success-container stroke-success-container", text: "fill-on-success-container" },
+	learning: { box: "fill-primary-container stroke-primary-container", text: "fill-on-primary-container" },
 	due: { box: "fill-review-container stroke-review-container", text: "fill-on-review-container" },
 	next: { box: "fill-primary stroke-primary", text: "fill-primary-foreground" },
 	todo: { box: "fill-container-high stroke-container-high", text: "fill-foreground" },
 };
 const LINK: NodeLook = { box: "fill-background stroke-muted-foreground/60", text: "fill-muted-foreground", dashed: true };
-const WORD: Record<PathState, string | undefined> = { learned: "Learned", due: "Review due", next: "Up next", todo: undefined };
+const WORD: Record<PathState, string | undefined> = { known: "Known", learning: "Learning", due: "Review due", next: "Up next", todo: undefined };
 
 const UNIT = "unit:";
 const OUTSIDE = "link:";
@@ -37,9 +38,9 @@ export function fitsReadably(nodes: readonly LayoutNode[], edges: ReadonlyArray<
 }
 
 /** What a unit's box says under its name. Pure. */
-export function unitNote(unit: { learned: number; total: number; due: number }, matches?: number): string {
+export function unitNote(unit: { known: number; total: number; due: number }, matches?: number): string {
 	if (matches !== undefined) return matches === 1 ? "1 match" : `${matches} matches`;
-	return `${unit.learned} of ${unit.total} learned${unit.due > 0 ? ` · ${unit.due} due` : ""}`;
+	return `${unit.known} of ${unit.total} known${unit.due > 0 ? ` · ${unit.due} due` : ""}`;
 }
 
 export function CourseMap({ data, now, highlightedIds, onSelectSkill }: {
@@ -92,7 +93,7 @@ export function CourseMap({ data, now, highlightedIds, onSelectSkill }: {
 				highlighted: highlightedIds ? new Set(overview.nodes.filter((u) => matches(u.index)! > 0).map((u) => UNIT + u.index)) : undefined,
 				look: (id: string) => {
 					const u = overview.nodes[Number(id.slice(UNIT.length))]!;
-					return LOOK[u.next ? "next" : u.due > 0 ? "due" : u.learned === u.total ? "learned" : "todo"];
+					return LOOK[u.next ? "next" : u.due > 0 ? "due" : u.known === u.total ? "known" : "todo"];
 				},
 			};
 		}

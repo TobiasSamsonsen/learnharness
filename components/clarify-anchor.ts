@@ -15,6 +15,9 @@ export const PASSAGE_SELECTOR = ".lh-source-passage[data-source-message-id]";
 /** The wording of a question or practice problem is a passage too, tagged with the call it belongs to (ClarifyWording). */
 export const CALL_ATTRIBUTE = "data-source-call-id";
 
+/** The problem page while it is open: it covers the app, and what belongs to its text is drawn on it. */
+export const openPage = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-testid="sketch-view"]');
+
 /** The passages of one native message (a message can have several text parts). With `callId`, only the wording of that
  *  question; without, only the lesson prose: a question's words never answer for the lesson's, nor the other way round. */
 export function passagesOf(root: ParentNode, messageId: string, callId?: string): HTMLElement[] {
@@ -95,7 +98,8 @@ export function anchorFromSelection(root: ParentNode, range: Range): { anchor: C
 	const text = anchorText(quote);
 	if (!text) return null;
 	// which occurrence: the first match that starts inside the selection
-	const matches = anchorRanges(root, messageId, text, callId);
+	// (the problem page shows a wording the box under it holds too: count on the page alone)
+	const matches = anchorRanges(passage.closest('[data-testid="sketch-view"]') ?? root, messageId, text, callId);
 	const inside = typeof range.comparePoint === "function" ? matches.findIndex((m) => range.comparePoint(m.startContainer, m.startOffset) === 0) : -1;
 	return { anchor: { messageId, text, occurrence: Math.max(inside, 0), ...(callId ? { callId } : {}) }, quote };
 }

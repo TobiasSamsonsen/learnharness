@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { MessageSquareIcon, SendIcon, XIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import type { AskMark } from "@/components/ask-selection";
-import { findQuoteRanges, passagesOf, spreadBubbles } from "@/components/clarify-anchor";
+import { findQuoteRanges, openPage, passagesOf, spreadBubbles } from "@/components/clarify-anchor";
 import { clearLayerHighlights, injectAskStyles, setLayerHighlights } from "@/components/clarify-highlight";
 import { enterSends } from "@/components/enter-submits";
 import { DRAFT_KEY, type ClarifyTarget, type ClarifyThreads } from "@/components/use-clarify-threads";
@@ -211,7 +211,8 @@ export function ClarifyLayer({ threads, busyKey, error, ask, draft, onDraftDone,
 		if (!el) return setPlace(null);
 		const r = el.getBoundingClientRect();
 		const scroller = layerRef.current?.closest('[role="log"]');
-		const dock = document.querySelector("[data-dock-block]");
+		// on the problem page there is no question box to stay clear of
+		const dock = layerRef.current?.closest('[data-testid="sketch-view"]') ? null : document.querySelector("[data-dock-block]");
 		const next = placeCard(
 			{ left: r.left, top: r.top, bottom: r.bottom },
 			// the keyboard shrinks the visual viewport; the card must stay above it
@@ -338,7 +339,7 @@ export function ClarifyLayer({ threads, busyKey, error, ask, draft, onDraftDone,
 								return true;
 							}}
 						/>,
-						document.body,
+						(layerRef.current?.closest('[data-testid="sketch-view"]') ? openPage() : null) ?? document.body,
 					)
 				: null}
 		</>
@@ -402,6 +403,7 @@ function ClarifyCard({
 			role="group"
 			aria-label="Questions about the marked text"
 			data-clarify-card=""
+			data-ink-hole=""
 			data-session-find-exclude=""
 			data-testid="clarify-card"
 			style={{ position: "fixed", left: place.left, top: place.bottom === undefined || place.fill ? place.top : undefined, bottom: place.bottom, width: place.width, maxHeight: place.maxHeight }}

@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { filterChip } from "@/components/ui/styles";
 import { Leave } from "@/components/motion/leave";
 import { cn } from "@/lib/utils";
+import { shortDate } from "@/components/short-date";
 import { courseMatches, fuzzyScore, type ChatDeleteMode, type ChatListItem } from "@/src/core";
 
 /** A click this soon after a row's context menu opened is the release of the
@@ -44,11 +45,9 @@ function SessionStatus({ busy }: { busy: boolean }) {
 
 /** Compact "how long ago": "just now", "5m ago", "3h ago", "2d ago",
  *  then a plain date. How long a session has been WAITING matters more
- *  than an absolute timestamp. Beyond a week the date renders ISO
- *  (YYYY-MM-DD, zero-padded) — the international standard: unambiguous
- *  in any locale and it sorts (owner, typography round 5; the old
- *  M/D/YYYY was the US convention. A user-locale setting can come later
- *  — trivial, a format function swap). Pure — exported for tests. */
+ *  than an absolute timestamp. Beyond a week it is a short date in words
+ *  ("15 Dec", with the year when it is another one), like every other
+ *  date in the app. Pure — exported for tests. */
 export function timeAgo(iso: string, now = new Date()): string {
 	const ms = now.getTime() - new Date(iso).getTime();
 	if (ms < 60_000) return "just now";
@@ -58,11 +57,9 @@ export function timeAgo(iso: string, now = new Date()): string {
 	if (h < 24) return `${h}h ago`;
 	const d = Math.floor(h / 24);
 	if (d < 7) return `${d}d ago`;
-	const date = new Date(iso);
-	const mm = String(date.getMonth() + 1).padStart(2, "0");
-	const dd = String(date.getDate()).padStart(2, "0");
-	return `${date.getFullYear()}-${mm}-${dd}`;
+	return shortDate(iso, now);
 }
+
 
 /** The row's second line: the state when a state exists (waiting/working),
  *  otherwise just how long ago. The message count is DROPPED (owner,
@@ -154,7 +151,7 @@ export function SessionRow({
 			    was left of the name; right-aligned keeps the titles flush with
 			    the teaching rows and reads cleaner. */}
 			{!tile && practice && (
-				<DumbbellIcon className="size-4 shrink-0 text-muted-foreground/70" aria-label="Practice session" />
+				<DumbbellIcon className="size-4 shrink-0 text-muted-foreground" aria-label="Practice session" />
 			)}
 			{!tile && chat.finished && <CheckIcon className="size-4 shrink-0 text-success" aria-label="Finished" data-testid="session-finished" />}
 		</button>
@@ -320,7 +317,7 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 		>
 			<CheckIcon className="size-3" />
 			Finished
-			<span className="font-normal tabular-nums text-muted-foreground/60">{finishedCount}</span>
+			<span className="font-normal tabular-nums text-muted-foreground">{finishedCount}</span>
 			{finishedExpanded ? <ChevronDownIcon className="size-3" /> : <ChevronRightIcon className="size-3" />}
 		</div>
 	);
@@ -572,7 +569,7 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 	});
 
 	/** Courses that match the search, above the sessions: the old sidebar searched both. */
-	const courseHits = query.trim() === "" ? [] : courses.filter((c) => courseMatches(c, query)).slice(0, 4);
+	const courseHits = query.trim() === "" ? [] : courses.filter((c) => courseMatches(c, query));
 
 	return (
 		<>
@@ -596,6 +593,14 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 							}
 							if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
 							const n = shown?.length ?? 0;
+							// with no session chosen, Enter opens the first line shown: a course that matches stands above the sessions
+							if (e.key === "Enter" && kbdIndex === null && courseHits[0]) {
+								e.preventDefault();
+								router.push(`/course/${courseHits[0].id}`);
+								e.currentTarget.blur();
+								onPicked?.();
+								return;
+							}
 							if (n === 0) return;
 							if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 								e.preventDefault();
@@ -650,7 +655,7 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 				</div>
 			</div>
 			{courseHits.length > 0 && (
-				<div className={cn("shrink-0 pb-2", !page && "px-2")} data-testid="search-courses">
+				<div className={cn("shrink-0 pb-2", !page && "max-h-[40%] overflow-y-auto px-2")} data-testid="search-courses">
 					{courseHits.map((c) => (
 						<Link key={c.id} href={`/course/${c.id}`} onClick={onPicked} className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-accent">
 							<BookOpenIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -664,7 +669,7 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 					<div className="px-2 py-4 text-xs text-muted-foreground">Loading…</div>
 				) : (
 					<>
-						{matched!.length === 0 && (
+						{matched!.length === 0 && courseHits.length === 0 && (
 							<div className="px-2 py-4 text-xs text-muted-foreground">
 								{query.trim() ? "No sessions match." : "No sessions yet. Ask something on Schedule to start one."}
 							</div>
@@ -733,7 +738,7 @@ export function SessionList({ active = true, onPicked, page = false, focusSearch
 							if (target) setDeleting(target);
 							setCtxChatId(null);
 						}}
-						className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground [@media(pointer:coarse)]:min-h-11"
+						className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-muted-foreground transition-colors hover:bg-accent hover:text-foreground [@media(pointer:coarse)]:min-h-11"
 					>
 						Delete…
 					</button>

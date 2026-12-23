@@ -1,15 +1,16 @@
 "use client";
 
-import { BookOpenIcon, CheckIcon, ChevronDownIcon, Loader2Icon, PinIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
+import { BookOpenIcon, CheckIcon, ChevronDownIcon, Loader2Icon, PinIcon, PlayIcon, RotateCcwIcon, TrendingUpIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { RichText } from "@/components/rich-text";
 import { Leave } from "@/components/motion/leave";
 import { cn } from "@/lib/utils";
-import { courseUnits, type CourseView, type PathState, type PathUnit } from "@/src/core";
+import { courseUnits, openUnitOf, type CourseView, type PathState, type PathUnit } from "@/src/core";
 
 /**
- * A course drawn as a path (owner plan, 2026-12-21, D4): units with their skills on one winding line, what is learned, what
- * is due and the one skill that is next. Tapping a skill opens its sheet. A finished unit with nothing due starts folded.
+ * A course drawn as a path (owner plan, 2026-12-21, D4): units with their skills on one winding line, what is known, what is
+ * being learned, what is due and the one skill that is next. Tapping a skill opens its sheet. A green tick means known, the
+ * same as in the header and the list (owner, 2026-12-23). Only the unit to go on with starts open.
  */
 
 const ROW = 104;
@@ -19,7 +20,8 @@ const offsetOf = (i: number) => OFFSETS[i % OFFSETS.length]!;
 const CENTER = 44;
 
 const LOOK: Record<PathState, { word: string; Icon: typeof CheckIcon; disc: string; note: string }> = {
-	learned: { word: "Learned", Icon: CheckIcon, disc: "size-[72px] rounded-[36px] bg-success-container text-on-success-container", note: "text-muted-foreground" },
+	known: { word: "Known", Icon: CheckIcon, disc: "size-[72px] rounded-[36px] bg-success-container text-on-success-container", note: "text-muted-foreground" },
+	learning: { word: "Learning", Icon: TrendingUpIcon, disc: "size-[72px] rounded-[36px] bg-primary-container text-on-primary-container", note: "text-muted-foreground" },
 	due: { word: "Review due", Icon: RotateCcwIcon, disc: "size-[72px] rounded-[36px] bg-review-container text-on-review-container", note: "text-foreground" },
 	next: { word: "Up next", Icon: PlayIcon, disc: "size-[88px] rounded-[28px] bg-primary text-primary-foreground", note: "font-semibold text-primary" },
 	todo: { word: "Not started", Icon: BookOpenIcon, disc: "size-[72px] rounded-[36px] bg-container-high text-muted-foreground", note: "text-muted-foreground" },
@@ -32,8 +34,8 @@ export function pathSegment(i: number): string {
 	return `M${x0} ${y0}C${x0} ${y0 + ROW / 2} ${x1} ${y1 - ROW / 2} ${x1} ${y1}`;
 }
 
-function Unit({ unit, index, onSelect }: { unit: PathUnit; index: number; onSelect: (id: string) => void }) {
-	const [open, setOpen] = useState(() => unit.label === null || unit.skills.some((s) => s.state !== "learned"));
+function Unit({ unit, index, startOpen, onSelect }: { unit: PathUnit; index: number; startOpen: boolean; onSelect: (id: string) => void }) {
+	const [open, setOpen] = useState(unit.label === null || startOpen);
 	const total = unit.skills.length;
 	return (
 		<section data-testid={`path-unit-${index}`}>
@@ -47,10 +49,10 @@ function Unit({ unit, index, onSelect }: { unit: PathUnit; index: number; onSele
 					>
 						<span className="min-w-0 flex-1">
 							<span className="block text-lg leading-snug font-semibold">{unit.label}</span>
-							<span className="block text-sm font-normal text-muted-foreground">{unit.learned} of {total} learned</span>
+							<span className="block text-sm font-normal text-muted-foreground">{unit.known} of {total} known</span>
 						</span>
 						<span aria-hidden className="h-2 w-[72px] shrink-0 overflow-hidden rounded-full bg-container-highest">
-							<span className="lh-gauge block h-full rounded-full bg-success" style={{ width: `${(unit.learned / total) * 100}%` }} />
+							<span className="lh-gauge block h-full rounded-full bg-success" style={{ width: `${(unit.known / total) * 100}%` }} />
 						</span>
 						<ChevronDownIcon aria-hidden className={cn("size-5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
 					</button>
@@ -60,7 +62,7 @@ function Unit({ unit, index, onSelect }: { unit: PathUnit; index: number; onSele
 				<ol className="relative mx-auto max-w-[460px] py-2.5">
 					<svg aria-hidden className="pointer-events-none absolute top-2.5 left-0" width={offsetOf(2) + CENTER * 2} height={total * ROW} fill="none" strokeWidth={8} strokeLinecap="round">
 						{unit.skills.slice(1).map((s, i) => (
-							<path key={s.skill.id} d={pathSegment(i)} stroke={unit.skills[i]!.skill.learned && s.skill.learned ? "var(--m3-success-container)" : "var(--m3-surface-container-high)"} />
+							<path key={s.skill.id} d={pathSegment(i)} stroke={unit.skills[i]!.skill.known && s.skill.known ? "var(--m3-success-container)" : "var(--m3-surface-container-high)"} />
 						))}
 					</svg>
 					{unit.skills.map(({ skill, state }, i) => {
@@ -103,6 +105,7 @@ export function CoursePathView({ data, now, aside, onSelect }: {
 	onSelect: (skillId: string) => void;
 }) {
 	const units = useMemo(() => courseUnits(data, now), [data, now]);
+	const openUnit = openUnitOf(units);
 	return (
 		<div data-testid="course-path-view" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
 			<div className="min-w-0 lg:sticky lg:top-24 lg:order-2">{aside}</div>
@@ -113,7 +116,7 @@ export function CoursePathView({ data, now, aside, onSelect }: {
 						Sorting the skills into units…
 					</p>
 				)}
-				{units.map((u, i) => <Unit key={u.label ?? "all"} unit={u} index={i} onSelect={onSelect} />)}
+				{units.map((u, i) => <Unit key={u.label ?? "all"} unit={u} index={i} startOpen={i === openUnit} onSelect={onSelect} />)}
 			</div>
 		</div>
 	);

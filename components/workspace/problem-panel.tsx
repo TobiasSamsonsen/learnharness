@@ -3,6 +3,7 @@
 import { CheckIcon, ChevronRightIcon, PanelLeftCloseIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { ClarifyWording } from "@/components/clarify-wording";
 import { Leave } from "@/components/motion/leave";
 import { FigureFirst } from "@/components/workspace/figure-first";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,8 @@ export interface ProblemPanelProps {
 	/** What the tab says while the panel is away, when it is more than the label ("Problem · b"). */
 	tab?: string;
 	statement: string;
+	/** The message and call the wording belongs to: its text can be marked and asked about. */
+	passage?: { messageId: string; callId: string };
 	/** The teaching text the question was posed with (its `lead`), folded under the statement (owner, 2026-11-14). */
 	lessonText?: string;
 	open: boolean;
@@ -49,15 +52,13 @@ export interface ProblemPanelProps {
 	onOpen: (open: boolean) => void;
 	/** Hints already taken; they stay listed here. */
 	hints?: readonly { text: string }[];
-	/** Something new from the tutor is on the page (a dot on the tab). */
-	news?: boolean;
 	/** An option is picked (multiple choice): the tab says so while the panel is away. */
 	answered?: boolean;
 	/** The question's answer controls (multiple choice), under the statement. */
 	children?: ReactNode;
 }
 
-export function ProblemPanel({ label, tab, statement, lessonText, open, beside, paper, onOpen, hints = [], news = false, answered = false, children }: ProblemPanelProps) {
+export function ProblemPanel({ label, tab, statement, passage, lessonText, open, beside, paper, onOpen, hints = [], answered = false, children }: ProblemPanelProps) {
 	return (
 		<>
 			<Leave>
@@ -74,7 +75,6 @@ export function ProblemPanel({ label, tab, statement, lessonText, open, beside, 
 						>
 							{tab ?? label}
 							{answered && <CheckIcon data-testid="sketch-problem-answered" className="size-4" aria-label="Answer picked" />}
-							{news && <span className="size-2 rounded-full bg-primary" aria-label="New from the tutor" />}
 							<ChevronRightIcon className="size-4" aria-hidden />
 						</button>
 					</div>
@@ -108,7 +108,7 @@ export function ProblemPanel({ label, tab, statement, lessonText, open, beside, 
 						</button>
 					</header>
 					<div className="lh-prose min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pt-2 pb-6">
-						<FigureFirst text={statement} which="first" />
+						<ClarifyWording messageId={passage?.messageId} callId={passage?.callId} dock><FigureFirst text={statement} which="first" /></ClarifyWording>
 						{lessonText && lessonText.trim() !== "" && (
 							<details data-testid="sketch-lesson-text" className="rounded-2xl bg-container px-4 py-2 text-sm text-muted-foreground">
 								<summary className="lh-touch flex cursor-pointer items-center font-semibold">Lesson text</summary>

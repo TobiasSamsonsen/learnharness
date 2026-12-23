@@ -240,7 +240,7 @@ export function Vectors3dFigure({ source, copy }: { source: string; copy: ReactN
 	const state: FigureState = { view: view ?? spec.view, setView, value: (locked ? null : value) ?? spec.slider?.start ?? 0, still: locked };
 	const slider = spec.slider && !locked ? <SliderRow slider={spec.slider} value={state.value} onChange={setValue} /> : null;
 	const moved = view !== null || value !== null;
-	const corner = "flex size-6 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity [@media(hover:none)]:size-10 [@media(hover:none)]:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/md:opacity-100";
+	const corner = "flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity [@media(hover:none)]:size-10 [@media(hover:none)]:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/md:opacity-100";
 	const reset = moved && (
 		<Hint label="Back to the first view" side="bottom">
 			<button type="button" aria-label="Back to the first view" data-testid="vectors3d-reset" onClick={(e) => { blurAfterPointerClick(e); setView(null); setValue(null); }} className={corner}>

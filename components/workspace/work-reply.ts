@@ -5,7 +5,21 @@ import type { WorkReply } from "@/components/workspace/reply-card";
 /** The view messages as this module reads them (structural: the chat page's own type is wider). */
 interface ViewMessage {
 	role: string;
-	parts: ReadonlyArray<{ type: string; text?: string; state?: string; input?: unknown; data?: unknown; toolCallId?: string; reveal?: unknown; output?: unknown; problemInput?: unknown }>;
+	parts: ReadonlyArray<ViewPart>;
+}
+interface ViewPart { type: string; text?: string; state?: string; input?: unknown; data?: unknown; toolCallId?: string; reveal?: unknown; output?: unknown; problemInput?: unknown }
+
+/** What the tutor can show beside its words: pictures and demos. */
+const SHOWN_TOOLS = new Set(["tool-visual", "tool-demo", "tool-show_image", "tool-show_figure"]);
+
+/** The pictures and demos of the newest answer on `problem`, in order. Pure. */
+export function shownWithReply<P extends ViewPart>(messages: readonly { role: string; parts: readonly P[] }[], problem: string): P[] {
+	let shown: P[] = [];
+	for (const m of messages) for (const part of m.parts) {
+		if (workOf(part, problem)) shown = [];
+		else if (m.role === "assistant" && SHOWN_TOOLS.has(part.type) && part.state !== "input-streaming") shown.push(part);
+	}
+	return shown;
 }
 
 /** One submission on a practice problem, as the record keeps it. */
@@ -40,7 +54,7 @@ export function workReplyOf(messages: readonly ViewMessage[], problem: string, b
 	}));
 	const found = at as { m: number; p: number; work: SentWork } | null;
 	if (!found) return null;
-	const reply: WorkReply = { busy, text: "", marks: null, sent: found.work.text, sentInk: !!found.work.sketch || !!found.work.images?.length };
+	const reply: WorkReply = { busy, text: "", marks: null, sent: found.work.text, sentInk: !!found.work.sketch || !!found.work.images?.length, ...(found.work.sketch ? { sketchId: found.work.sketch.id } : {}) };
 	const words: string[] = [];
 	for (let i = found.m; i < messages.length; i++) {
 		messages[i]!.parts.forEach((part, pi) => {

@@ -1,11 +1,11 @@
 "use client";
 
 import { ChevronRightIcon } from "lucide-react";
-import { useContext, useRef, useState } from "react";
+import { useContext, useState } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { NotWhatIWrote } from "@/components/artifacts/not-what-i-wrote";
 import { ChatActionsContext } from "@/components/chat";
 import { SketchThumbnail } from "@/components/sketch/sketch-thumbnail";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { healReadSketchArguments, isHintPageId, repairMathForDisplay, type ArtifactPartProps } from "@/src/core";
 
@@ -71,10 +71,7 @@ function readingOf(part: ArtifactPartProps["part"], actions: ChatActions) {
 export function SketchReadingBody({ part, framed = false }: { part: ArtifactPartProps["part"]; framed?: boolean }) {
 	const actions = useContext(ChatActionsContext);
 	const { sketchId, reading, doubts, settled, dispute, open } = readingOf(part, actions);
-	const [asking, setAsking] = useState(false);
 	const [showReading, setShowReading] = useState(false);
-	// Uncontrolled: the words are read on submit, nothing renders from them.
-	const wroteRef = useRef<HTMLInputElement>(null);
 	if (!sketchId || !reading) return null;
 
 	return (
@@ -125,50 +122,11 @@ export function SketchReadingBody({ part, framed = false }: { part: ArtifactPart
 				</div>
 			)}
 			{dispute === "disputed" && (
-				<div data-testid="read-sketch-disputed" className="mt-2 text-xs text-muted-foreground/80">
+				<div data-testid="read-sketch-disputed" className="mt-2 text-xs text-muted-foreground">
 					You said this reading is wrong.
 				</div>
 			)}
-			{dispute === "available" && !asking && (
-				<button
-					type="button"
-					data-testid="read-sketch-dispute"
-					onClick={() => setAsking(true)}
-					className="mt-2 text-xs font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
-				>
-					That's not what I wrote
-				</button>
-			)}
-			{dispute === "available" && asking && (
-				<form
-					data-testid="read-sketch-dispute-form"
-					className="mt-2 flex items-center gap-2"
-					onSubmit={(e) => {
-						e.preventDefault();
-						actions?.sketchDispute?.send(sketchId, wroteRef.current?.value.trim() || undefined);
-						setAsking(false);
-					}}
-				>
-					<input
-						ref={wroteRef}
-						autoFocus
-						onKeyDown={(e) => {
-							// Esc closes this field only, never the page's chain.
-							if (e.key === "Escape") {
-								e.preventDefault();
-								e.stopPropagation();
-								setAsking(false);
-							}
-						}}
-						maxLength={2000}
-						placeholder="What did you write? (optional)"
-						className="lh-input h-8 min-w-0 flex-1 rounded-md border border-border/70 bg-background/60 px-2 text-sm outline-none focus:border-primary/50"
-					/>
-					<Button type="submit" size="sm" data-testid="read-sketch-dispute-send" className="h-8 px-3 text-xs">
-						Send
-					</Button>
-				</form>
-			)}
+			{dispute === "available" && <NotWhatIWrote onSend={(text) => actions?.sketchDispute?.send(sketchId, text)} />}
 		</div>
 	);
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEventHandler, type ReactNode } from "react";
 import type { ViewReaderRef } from "./session-view-readers";
-import { CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, PenLineIcon, TabletIcon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronRightIcon, CodeIcon, ImageIcon, LightbulbIcon, PenLineIcon, TabletIcon, XIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { appStands, growPage } from "@/components/motion/page-turn";
 import { RichLine } from "@/components/rich-text";
@@ -13,7 +13,8 @@ import { PageAttachments } from "@/components/workspace/page-attachments";
 import { ProblemParts, type PartsView } from "@/components/workspace/problem-parts";
 import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
 import { useCamera } from "@/components/use-camera";
-import { ConfidenceButtons } from "@/components/confidence-buttons";
+import { AnswerMore } from "@/components/answer-more";
+import { ConfidenceButtons, DONT_KNOW, SureLabel } from "@/components/confidence-buttons";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
 import { enterSends, useEnterSubmits } from "@/components/enter-submits";
 import { useOptionalInteractionLayers } from "./interaction-layers";
@@ -106,6 +107,8 @@ export interface PracticeDockProps {
 	/** The session's model reads images — "Open in sketch" shows only then
 	 *  (a text-only model would silently drop the pages). */
 	sketchAvailable?: boolean;
+	/** Whether it does is not known yet: the page keeps the room for its drawing buttons. */
+	sketchPending?: boolean;
 	/** Escape in the thinking field stops dictation (threaded from the page). */
 	onEscape?: () => void;
 	/** Compaction is running for this chat (owner round 14): the thinking
@@ -113,6 +116,8 @@ export interface PracticeDockProps {
 	 *  and say so in the hint row. The server registry is the real gate;
 	 *  this is the affordance. */
 	compactionRunning?: boolean;
+	/** The session's microphone, in the box's bottom row. */
+	mic?: ReactNode;
 	/** The tutor's answer to the newest submission, for the problem page (2026-12-22). */
 	reply?: WorkReply | null;
 	/** The page opened or was closed by the learner: the chat shows the solution where the page was. */
@@ -137,9 +142,11 @@ export function PracticeDock({
 	onEscape,
 	compactionRunning = false,
 	sketchAvailable = false,
+	sketchPending = false,
 	reply = null,
 	partsDone = NO_PARTS,
 	onPage,
+	mic,
 }: PracticeDockProps) {
 	// THE PARTS (owner, 2026-12-22): the check is for the part being worked on, the learner's choice while it is open
 	const partList = customInput ? [] : problemPartsOf(input);
@@ -162,7 +169,7 @@ export function PracticeDock({
 	const thinking = customInput ? customInput.thinking : nativeThinking;
 	const setThinking = (value: string) => { if (custom.current) custom.current.onThinkingChange(value); else { setNativeThinking(value); writeWorkDraft(problemCallId, value); } };
 	// Coming from another page, a waiting problem's page is there at once: the card that was pressed grows into it.
-	const [sketching, setSketchingState] = useState(() => appStands() && !customInput && expanded && !input.code?.trim());
+	const [sketching, setSketchingState] = useState(() => appStands() && !customInput && expanded);
 	const onPageRef = useRef(onPage); onPageRef.current = onPage;
 	const setSketching = (open: boolean) => {
 		if (open === sketching) return;
@@ -174,10 +181,10 @@ export function PracticeDock({
 	const layout = useDeviceLayout();
 	const closedFor = useRef<string | null>(null);
 	useEffect(() => {
-		if (customInput || !expanded || input.code?.trim() || closedFor.current === problemCallId) return;
+		if (customInput || !expanded || closedFor.current === problemCallId) return;
 		if (!sketching) void growPage(true, () => setSketchingState(true));
 		onPageRef.current?.(true);
-	}, [problemCallId, expanded, customInput, input.code]);
+	}, [problemCallId, expanded, customInput]);
 	const closePage = () => {
 		closedFor.current = problemCallId;
 		setSketching(false);
@@ -211,10 +218,15 @@ export function PracticeDock({
 	const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
 	useEffect(() => () => releasePhoto(photo), [photo]);
 	const camera = useCamera((files) => {
-		const file = files[0];
-		if (!file) return;
+		if (files.length === 0) return;
 		setSketchError(null);
-		preparePhoto(file).then(setPhoto, (err: unknown) => setSketchError(err instanceof PhotoError ? err.message : "The photo could not be used."));
+		Promise.all(files.map(preparePhoto)).then((taken) => {
+			// the first photo is the page the tutor reads; every later one goes beside it, never instead of it
+			const beside = onPrepareSubmission ? taken.slice(photo ? 0 : 1) : [];
+			if (!photo || !onPrepareSubmission) setPhoto(taken[0]!);
+			if (beside.length > 0) addImages(beside.map(photoFile));
+			beside.forEach(releasePhoto);
+		}).catch((err: unknown) => setSketchError(err instanceof PhotoError ? err.message : "The photo could not be used."));
 	});
 	const attach = sketchAvailable && !detached && (ink.strokes.length > 0 || keptSketch !== null);
 	// Ref MIRRORS the field ("nothing gets lost", the question-dock
@@ -390,17 +402,6 @@ export function PracticeDock({
 	});
 	const imageInput = useRef<HTMLInputElement>(null);
 	const addImages = (files: File[]) => window.dispatchEvent(new CustomEvent(ATTACH_IMAGES_EVENT, { detail: files }));
-	const submitSketch = async (sketch: SketchPayload, confidenceIndex?: number, onAccepted?: () => void): Promise<boolean> => {
-		if (compactionRunning) return false;
-		setSketching(false);
-		if (isDictationActive()) await finishDictation();
-		const text = outgoing(thinkingRef.current);
-		thinkingRef.current = "";
-		setThinking("");
-		const mark: ThinkingMark | undefined = confidenceIndex === undefined ? undefined : { confidence: CONFIDENCE_STOPS[confidenceIndex] };
-		return (await onSubmit(text, sketch, undefined, mark, onAccepted)) ?? true;
-	};
-
 	/* ENTER SUBMITS FROM ANYWHERE (owner round 6, 2026-10-05): dictation
 	 * means the field is often never focused — the window-level Enter
 	 * (typing surfaces and buttons excluded) submits the trace. Mounted
@@ -435,7 +436,7 @@ export function PracticeDock({
 			    (--dock-max-h; the old fixed 40vh cut long problems short). */}
 			<div data-dock-scroll-area="" className="max-h-[var(--dock-max-h,40vh)] overflow-y-auto px-4 pt-3 pb-2">
 				<div className="mb-1 text-xs font-medium lh-label text-muted-foreground">Problem</div>
-				<ClarifyWording messageId={messageId} callId={problemCallId} dock className="lh-prose text-base">
+				<ClarifyWording messageId={messageId} callId={problemCallId} dock={!sketching} className="lh-prose text-base">
 					<FigureLockContext.Provider value={true}><ToolContentResponse>{input.statement}</ToolContentResponse></FigureLockContext.Provider>
 				</ClarifyWording>
 				{parts && <div className="mx-1 mt-2"><FigureLockContext.Provider value={true}><ProblemParts {...parts} /></FigureLockContext.Provider></div>}
@@ -543,7 +544,7 @@ export function PracticeDock({
 								aria-label="Don't attach the photo"
 								title="Remove the photo"
 								onClick={() => setPhoto(null)}
-								className="m3-target flex size-5 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
+								className="m3-target flex size-7 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
 							>
 								<XIcon className="size-3" />
 							</button>
@@ -573,7 +574,7 @@ export function PracticeDock({
 										setSketchError(null);
 										setDetached(true);
 									}}
-								className="m3-target flex size-5 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
+								className="m3-target flex size-7 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
 							>
 								<XIcon className="size-3" />
 							</button>
@@ -585,7 +586,8 @@ export function PracticeDock({
 				    one p-1 row. Corner radii concentric: shell 16 − m-1.5 (6) =
 				    field 10 − p-1 (4) = button 6. */}
 				{asking ? (
-					<div className="p-1" data-testid="practice-confidence-row">
+					<div className="px-2 pt-1 pb-2" data-testid="practice-confidence-row">
+						<SureLabel />
 						<ConfidenceButtons
 							onPick={(index) => send({ confidence: CONFIDENCE_STOPS[index] })}
 							disabled={compactionRunning}
@@ -596,7 +598,7 @@ export function PracticeDock({
 									disabled={compactionRunning}
 									onClick={() => send({ dontKnow: true })}
 									data-testid="practice-dont-know"
-									className="lh-touch h-10 min-w-0 flex-[1.8] truncate rounded-full bg-container-high px-0 text-sm font-semibold text-muted-foreground transition-colors hover:bg-container-highest hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+									className={cn(DONT_KNOW, "min-w-0 flex-[1.8] whitespace-nowrap")}
 								>
 									I don't know
 								</button>
@@ -605,18 +607,15 @@ export function PracticeDock({
 					</div>
 				) : (
 					<div className="flex min-w-0 items-center gap-2 p-1">
-						{!customInput && sketchAvailable && camera.available && (
-							<Button
-								type="button"
-								variant="secondary"
-								data-testid="practice-add-photo"
-								aria-label="Camera"
-								onClick={camera.open}
-								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
-							>
-								<CameraIcon className="size-4" />
-								<span className="hidden @xl/dock:inline">Camera</span>
-							</Button>
+						{!customInput && (
+							<AnswerMore
+								chatId={chatId}
+								ways={[
+									...(sketchAvailable && camera.available ? [{ testid: "practice-add-photo", label: "Take a photo", icon: <CameraIcon />, onPick: camera.open }] : []),
+									...(onPrepareSubmission && sketchAvailable ? [{ testid: "practice-add-image", label: "Add an image", icon: <ImageIcon />, onPick: () => imageInput.current?.click() }] : []),
+									...(sketchAvailable && hasTablet ? [{ testid: "draw-on-tablet", label: "Draw on the tablet", icon: <TabletIcon />, onPick: () => drawOnTablet(problemCallId) }] : []),
+								]}
+							/>
 						)}
 						{!customInput && (
 							<Button
@@ -631,20 +630,7 @@ export function PracticeDock({
 								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
 							>
 								<PenLineIcon className="size-4" />
-								<span className="hidden @xl/dock:inline">Open the page</span>
-							</Button>
-						)}
-						{!customInput && sketchAvailable && hasTablet && (
-							<Button
-								type="button"
-								variant="secondary"
-								data-testid="draw-on-tablet"
-								aria-label="Draw on tablet"
-								onClick={() => drawOnTablet(problemCallId)}
-								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
-							>
-								<TabletIcon className="size-4" />
-								<span className="hidden @xl/dock:inline">Draw on tablet</span>
+								<span className="hidden @md/dock:inline">Open the page</span>
 							</Button>
 						)}
 						{hintCtl.offered && (
@@ -663,14 +649,15 @@ export function PracticeDock({
 							</Button>
 						)}
 						<span aria-hidden className="min-w-0 truncate pl-1.5 text-xs text-muted-foreground">
-							{compactionRunning ? "compacting session…" : (sketchError ?? <span className="lh-enter-hint hidden @xl/dock:inline [@media(pointer:coarse)]:hidden">{codeMode ? "Ctrl+↵ submits · ↵ newline" : "↵ submits · ⇧↵ newline"}</span>)}
+							{compactionRunning ? "Making room in the session…" : (sketchError ?? <span className="lh-enter-hint hidden @xl/dock:inline [@media(pointer:coarse)]:hidden">{codeMode ? "Ctrl+↵ submits · ↵ newline" : "↵ submits · ⇧↵ newline"}</span>)}
 						</span>
+						<div className="flex min-w-0 flex-1 items-center justify-end">{mic}</div>
 						<Button
 							type="button"
 							data-testid="practice-send"
 							disabled={(customInput ? !customInput.ready : (!thinking.trim() && !photo && !hasPendingInput && !clipboard.images.length)) || compactionRunning || preparing}
 							onClick={() => submit()}
-							className="ml-auto h-9 shrink-0 px-4"
+							className="shrink-0"
 						>
 							{customInput ? "Submit" : activePart ? `Check part ${activePart}` : "Check my work"}
 						</Button>
@@ -686,7 +673,7 @@ export function PracticeDock({
 					statement={typeof input.statement === "string" ? input.statement : ""}
 					inkKey={problemCallId}
 					hint={hintCtl.offered ? hintCtl : undefined}
-					onSubmit={submitSketch}
+					passage={messageId ? { messageId, callId: problemCallId } : undefined}
 					onClose={closePage}
 					onCancelDictation={onEscape}
 					disabled={compactionRunning}
@@ -698,6 +685,8 @@ export function PracticeDock({
 						reply,
 						parts,
 						canDraw: sketchAvailable,
+						drawPending: sketchPending,
+						code: { on: codeMode, language: codeLanguage, toggle: () => setCodeMode((on) => !on) },
 						askSure: true,
 						sendLabel: activePart ? `Check part ${activePart}` : "Check my work",
 						onImage: onPrepareSubmission && sketchAvailable ? () => imageInput.current?.click() : undefined,

@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
+import { ChevronDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MenuShell } from "@/components/menu-shell";
 import { useOptionalInteractionLayers } from "@/components/interaction-layers";
@@ -81,7 +82,7 @@ export function SettingsRow({
 			{/* on a phone a control that leaves the label under 6rem goes to its own line */}
 			<span className="min-w-0 max-sm:shrink max-sm:grow max-sm:basis-24">
 				<span className="block font-prose text-(length:--lh-prose-size)">{label}</span>
-				{hint && <span className="block text-xs text-muted-foreground/70">{hint}</span>}
+				{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
 			</span>
 			{children}
 		</div>
@@ -102,13 +103,13 @@ export function SettingsMenuTrigger({
 		{...props}
 		disabled={disabled}
 		className={cn(
-			"flex h-7 touch:h-10 items-center gap-1 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground transition-colors",
-			disabled || unavailable ? "cursor-not-allowed" : "hover:border-muted-foreground/50",
+			"flex h-10 items-center gap-1.5 rounded-full bg-container-high pr-3 pl-4 text-left text-sm font-medium text-foreground transition-colors",
+			disabled || unavailable ? "cursor-not-allowed" : "hover:bg-container-highest",
 			className,
 		)}
 	>
 		<span className="min-w-0 flex-1 truncate">{value}</span>
-		<span aria-hidden className="text-muted-foreground">▾</span>
+		<ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
 	</button>;
 }
 
@@ -120,12 +121,12 @@ export function SettingsSegmentedControl<T extends string>({ label, options, val
 	testidPrefix?: string;
 	onChange: (value: T) => void;
 }) {
-	return <div role="radiogroup" aria-label={label} className="flex rounded-lg border border-border/60 bg-muted/30 p-0.5">
+	return <div role="radiogroup" aria-label={label} className="inline-flex max-w-full rounded-full bg-container p-1">
 		{options.map(option => <button key={option.value} type="button" role="radio" aria-checked={option.value === value}
 			data-testid={testidPrefix ? `${testidPrefix}-${option.value}` : undefined} data-option-value={option.value}
 			disabled={disabled || option.disabled} onClick={() => onChange(option.value)}
-			className={cn("h-8 rounded-md px-3 text-sm font-medium transition-colors",
-				option.value === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+			className={cn("lh-press m3-target min-h-8 rounded-full px-4 text-sm font-semibold transition-colors disabled:opacity-45",
+				option.value === value ? "bg-primary-container text-on-primary-container" : "text-muted-foreground hover:text-foreground")}>
 			{option.label}
 		</button>)}
 	</div>;
@@ -164,11 +165,9 @@ export function Toggle({
 			onClick={() => onChange(!checked)}
 			className={cn(
 				// the hit area grows on touch screens (a 12px halo) without changing the switch's look
-					"relative h-4.5 w-8 shrink-0 rounded-full border border-border transition-colors touch:before:absolute touch:before:-inset-3 touch:before:content-['']",
-				// Owner (2026-09-20): on is a gray track with a WHITE disc (a full-white
-				// track was too loud); off stays the muted track. Theme wave: the on
-				// track is the theme accent (Default's accent IS that gray).
-				checked ? "bg-(--lh-accent)" : "bg-muted",
+					"relative h-7 w-12 shrink-0 rounded-full transition-colors touch:before:absolute touch:before:-inset-2 touch:before:content-['']",
+				// on is the theme's own accent, like every other chosen thing (Material 3 switch, 2026-12-23)
+				checked ? "bg-primary" : "bg-container-highest",
 				disabled && "cursor-not-allowed",
 			)}
 		>
@@ -177,8 +176,8 @@ export function Toggle({
 				// only the knob's face changes (the invert affordance).
 				<span
 					className={cn(
-						"absolute left-0 top-0.5 flex size-3 items-center justify-center rounded-full transition-transform",
-						checked ? "translate-x-4 text-foreground" : "translate-x-0.5 text-muted-foreground",
+						"absolute left-0 top-1 flex size-5 items-center justify-center rounded-full transition-transform",
+						checked ? "translate-x-6 text-primary-foreground" : "translate-x-1 text-muted-foreground",
 					)}
 				>
 					{discIcon}
@@ -186,10 +185,9 @@ export function Toggle({
 			) : (
 				<span
 					className={cn(
-						"absolute left-0 top-0.5 size-3 rounded-full transition-transform",
-						// 2px inset from each inner edge, both states (owner round: the on
-						// disc used to touch the pill's right edge).
-						checked ? "translate-x-4 bg-foreground" : "translate-x-0.5 bg-muted-foreground",
+						"absolute left-0 top-1 size-5 rounded-full transition-transform",
+						// 4px inset from each inner edge, both states
+						checked ? "translate-x-6 bg-primary-foreground" : "translate-x-1 bg-muted-foreground",
 					)}
 				/>
 			)}
@@ -258,11 +256,11 @@ export function ThinSelect<T extends string>({ value, options, onChange, ariaLab
 				}
 			}} />
 		{shown && <MenuShell anchorRef={triggerRef} menuId={menuId} menuLabel={ariaLabel} testid={testid ? `${testid}-menu` : "thin-select-menu"} preferredSide="down" fitViewport
-			menuClass="flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 rounded-xl border border-border bg-card p-2 text-xs shadow-xl"
+			menuClass="flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 rounded-2xl bg-container-high p-2 text-sm shadow-xl"
 			onTab={closeForTab}
 			onClose={reason => { setOpen(false); if (reason === "escape") triggerRef.current?.focus(); return "closed"; }}>
 			{options.map(option => <button type="button" key={option.value} value={option.value} role="menuitemradio" aria-checked={option === current} disabled={option.disabled}
-				className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 touch:py-2.5 text-left text-card-foreground disabled:cursor-not-allowed disabled:opacity-40", option === current && "bg-muted/60")}
+				className={cn("flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 touch:py-2.5 text-left text-foreground disabled:cursor-not-allowed disabled:opacity-40", option === current && "bg-primary-container text-on-primary-container")}
 				onClick={event => {
 					if (option.disabled || !controller?.isElementEligible(event.currentTarget)) return;
 					setOpen(false); triggerRef.current?.focus();
@@ -394,7 +392,7 @@ export function CommitInput({
 					e.currentTarget.blur();
 				}
 			}}
-			className="h-7 w-40 rounded-sm border border-border bg-background px-2 font-ui text-xs text-foreground outline-none placeholder:text-muted-foreground/60"
+			className="h-10 w-40 rounded-xl border border-transparent bg-container-high px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
 		/>
 	);
 }

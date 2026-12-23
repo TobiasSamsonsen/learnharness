@@ -24,6 +24,8 @@ import { validatePluginBuiltinSubmissionAnswer } from "@/src/core";
 import { derivePlanStatuses, resolveLessonLanguage, sessionProgress, type LessonLanguage } from "@/src/core";
 import { visibleQueuedSteers } from "@/components/session-core";
 import { SetupDialog } from "@/components/setup-dialog";
+import { useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
+import { useSidebar } from "@/components/sidebar";
 import { Hint } from "@/components/ui/hint";
 import { cn } from "@/lib/utils";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
@@ -89,7 +91,7 @@ import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/comp
 import { DemoOverlay } from "@/components/demo-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
 import { upstreamSelectionTools } from "@/components/fork-switches";
-import { ArrowRightIcon, CheckIcon, ClipboardCheckIcon, DumbbellIcon, EllipsisIcon, FlagIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ClipboardCheckIcon, DumbbellIcon, EllipsisIcon, FlagIcon, GaugeIcon, MessageCircleQuestionIcon, MessagesSquareIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { PluginQuestionDockContent } from "./plugin-question-dock";
@@ -119,7 +121,7 @@ import { PracticeDock, type ThinkingMark } from "@/components/practice-dock";
 import { BoxTurn } from "@/components/motion/box-turn";
 import { heldAt, holdsResult, QuestionResult, type HeldResult } from "@/components/question-result";
 import { SolutionScreen } from "@/components/workspace/solution-screen";
-import { solvedProblemOf, workReplyOf } from "@/components/workspace/work-reply";
+import { shownWithReply, solvedProblemOf, workReplyOf } from "@/components/workspace/work-reply";
 import type { WorkReply } from "@/components/workspace/reply-card";
 import { DockHandle } from "@/components/dock-handle";
 import { PluginProblemDockContent, type PluginProblemDockProps } from "./plugin-problem-dock";
@@ -176,7 +178,7 @@ import {
 import { ReadingThinkingField } from "@/components/reading-thinking";
 import { FinishLessonButton, LessonFinishedLine, courseOfView } from "@/components/lesson-finish";
 import { EndingPage, SessionResultCard } from "@/components/session-ending";
-import { RetryOnFallback, TurnErrorText } from "@/components/turn-error";
+import { RetryOnFallback, TurnFailure } from "@/components/turn-error";
 import { ComposerEdge } from "@/components/composer-edge";
 import { AttachImagesButton } from "@/components/attach-files-button";
 import { toggleAllDisclosures } from "@/components/disclosure-store";
@@ -317,7 +319,7 @@ export function PendingTurnIndicator({ evaluating, label = "Thinking", quiet = f
 			className={cn("flex items-center gap-2 font-ui text-xs font-medium lh-label text-muted-foreground", quiet && "invisible")}
 		>
 			<BrailleSpinner label={text} />
-			<Shimmer duration={1}>{`${text.toUpperCase()}…`}</Shimmer>
+			<Shimmer duration={1}>{`${text}…`}</Shimmer>
 		</span>
 	);
 }
@@ -342,8 +344,11 @@ export function Chat({
 	initiallyCompacting = false,
 	initialConfigured = false,
 	kind = "teach",
+	courseId,
 }: {
 	chatId: string;
+	/** The course the session belongs to: its X goes back there. */
+	courseId?: string;
 	title: string;
 	initialMessages: LhMessage[];
 	/** Dispatch status from disk for the first paint, before the live feed. */
@@ -811,6 +816,9 @@ export function Chat({
 		[sessionModel, modelCatalog],
 	);
 
+	/** Not known yet: the problem page keeps the room for its drawing buttons, so its bar does not jump. */
+	const sketchPending = !sessionModel || !modelCatalog;
+
 	// Teach-phase check (W5, vision §2): a pending QUIZ that lands once a
 	// plan node is OCCUPIED (phaseAt3 "teach") starts collapsed behind a
 	// "Check your understanding" reveal button; probe- and plan-phase
@@ -916,6 +924,21 @@ export function Chat({
 	catalogRef.current = catalog;
 	const recordSelectedModel = useCallback((model: string | undefined) => { submissionModel.observe(model); setSelectedModel(model); }, [submissionModel]);
 	const [setupOpen, setSetupOpen] = useState(false);
+	const sessionsPanel = useSidebar();
+	const { open: openSettings } = useSettingsDialog();
+	/* Model, tokens and cost stand behind the ⋮ menu (owner, D10): the row under the box shows when asked for, and when a
+	 * model has to be picked (its picker hangs there). */
+	const [statsShown, setStatsShownState] = useState(false);
+	const setStatsShown = (shown: boolean) => {
+		setStatsShownState(shown);
+		try { window.localStorage.setItem("lh:session-stats", shown ? "1" : "0"); } catch { /* remembering is a convenience */ }
+	};
+	useEffect(() => {
+		try { setStatsShownState(window.localStorage.getItem("lh:session-stats") === "1"); } catch { /* hidden */ }
+		const show = () => setStatsShownState(true);
+		window.addEventListener("lh:kbd-open-model-picker", show);
+		return () => window.removeEventListener("lh:kbd-open-model-picker", show);
+	}, []);
 	/** The last explicitly-sent draft (composer send): the
 	 *  refusal flow restores it into the composer, where it waits for the
 	 *  learner to re-send (Save never auto-sends, owner 2026-10-09).
@@ -1506,7 +1529,23 @@ export function Chat({
 	 * the solution where the page was. `pageProblem` is the problem whose page is (or was last) open. */
 	const [pageProblem, setPageProblem] = useState<string | null>(null);
 	const partsDone = useMemo(() => (activeProblem ? partsDoneOf(nativeMessages, activeProblem.toolCallId) : undefined), [nativeMessages, activeProblem?.toolCallId]);
-	const workReply = useMemo(() => (activeProblem ? workReplyOf(messages, activeProblem.toolCallId, busy) : null), [messages, activeProblem, busy]);
+	const answeredWork = useMemo(() => (activeProblem ? workReplyOf(messages, activeProblem.toolCallId, busy) : null), [messages, activeProblem, busy]);
+	/** Why the last turn failed, with the way to try again: in the conversation, and on the problem page, which covers it. */
+	const turnFailure = error ? (
+		<TurnFailure message={error.message} onRetry={retryable ? retryFailedTurn : undefined}>
+			{retryable && fallbackTarget && (
+				<RetryOnFallback
+					chatId={chatId}
+					target={fallbackTarget}
+					onSwitched={(model) => {
+						setSessionModel(model);
+						recordSelectedModel(model);
+						retryFailedTurn();
+					}}
+				/>
+			)}
+		</TurnFailure>
+	) : null;
 	const solved = useMemo(() => (pageProblem !== null && activeProblem === null ? solvedProblemOf(messages, pageProblem) : null), [messages, activeProblem, pageProblem]);
 	/* THE ENDING (owner, 2026-12-22, E4): a session that finishes while it is open here ends on a page of its own, once the
 	 * tutor's last turn is done and nothing else is still on show. A session that was already finished opens on its
@@ -1533,16 +1572,28 @@ export function Chat({
 			}
 		}
 		const idle = !busy && !compacting;
+		// A waiting question does not hide it (owner, 2026-11-29): the dispute withdraws that question.
+		const newestState = (sketchId: string): "available" | "disputed" | "none" =>
+			!newestRead.has(sketchId) ? "none" : states.get(sketchId)?.disputed ? "disputed" : idle ? "available" : "none";
 		return {
 			isNewest: (sketchId: string, toolCallId: string): boolean => newestRead.get(sketchId) === toolCallId,
+			newestState,
 			state: (sketchId: string, toolCallId: string): "available" | "disputed" | "none" =>
-				// A waiting question does not hide it (owner, 2026-11-29): the dispute withdraws that question.
-				newestRead.get(sketchId) !== toolCallId ? "none" : states.get(sketchId)?.disputed ? "disputed" : idle ? "available" : "none",
+				newestRead.get(sketchId) !== toolCallId ? "none" : newestState(sketchId),
 			send: (sketchId: string, text?: string) => {
 				void send(text ? { type: "dispute", sketchId, text } : { type: "dispute", sketchId });
 			},
 		};
 	}, [nativeMessages, busy, pending, compacting, send]);
+
+	const shownParts = activeProblem ? shownWithReply(messages, activeProblem.toolCallId) : [];
+	const readSketchId = answeredWork?.sketchId;
+	const workReply: WorkReply | null = answeredWork && {
+		...answeredWork,
+		...(turnFailure && !busy ? { failed: turnFailure } : {}),
+		...(shownParts.length > 0 ? { shown: shownParts.map((part, i) => <ToolPartRenderer key={part.toolCallId ?? i} part={part} />) } : {}),
+		...(readSketchId && sketchDispute.newestState(readSketchId) === "available" ? { onDispute: (text?: string) => sketchDispute.send(readSketchId, text) } : {}),
+	};
 
 	// One box per sketch (owner, 2026-10-29): see sketch-readings.ts.
 	const sketchReadings = useMemo(() => buildSketchReadings(messages), [messages]);
@@ -1562,7 +1613,7 @@ export function Chat({
 	 * self-guards on nextReady, so the listener is inert outside the
 	 * pause — the dock-mounted listeners are gone by then (docks unmount
 	 * when nothing is active; the two never overlap). */
-	useEnterSubmits(sendNext, sessionFindScopeRef);
+	useEnterSubmits(sendNext, sessionFindScopeRef, nextReady && !held);
 
 	const syncFromServer = useCallback(async () => {
 		const record = await readRecord().catch(() => undefined);
@@ -1798,7 +1849,7 @@ export function Chat({
 			animation = content.animate([
 				{ minHeight: `${dockExitFloor}px` },
 				{ minHeight: `${Math.max(clientHeight, naturalHeight)}px` },
-			], { duration: 120, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "forwards" });
+			], { duration: 120, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards" });
 			animation.onfinish = clearFloor;
 		};
 		const observer = new ResizeObserver(updateFloor);
@@ -2457,14 +2508,14 @@ export function Chat({
 
 	const transcriptTail: TranscriptEntry[] = [];
 	if (messages.length === 0 && !busy) transcriptTail.push({ key: "empty", kind: "block", node: <ConversationEmptyState
-		title="New session" description="The teacher will open by probing what you already know." /> });
+		title="New session" description="The tutor starts by finding out what you already know." /> });
 	// The submitted cue bridges the provider-connect gap until the first
 	// applied event supplies the streaming Thinking row. Compaction is the
 	// same temporary cue, before beginTurn or after settle. Neither commits a rule.
 	if (compacting) transcriptTail.push({ key: "compacting", kind: "transient", node: (
 		<span className="flex items-center gap-2 font-ui text-xs font-medium lh-label text-muted-foreground">
 			<BrailleSpinner label="Compacting context" />
-			<Shimmer duration={1}>COMPACTING CONTEXT…</Shimmer>
+			<Shimmer duration={1}>Compacting context…</Shimmer>
 		</span>
 	) });
 	// FORK: the live line names what the agent is doing for the whole running turn (owner, 2026-11-17).
@@ -2473,28 +2524,8 @@ export function Chat({
 		transcriptTail.push({ key: "stopped", kind: "transient", node: <TranscriptNote align="center" testId="turn-stopped">Stopped</TranscriptNote> });
 	}
 	if (openingError) transcriptTail.push({ key: "opening-error", kind: "block", node: <p role="alert" className="text-sm text-destructive">{openingError}</p> });
-	if (error) transcriptTail.push({ key: "error", kind: "block", node: (
-		<div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm">
-			<div className="min-w-0 flex-1 [overflow-wrap:anywhere]"><TurnErrorText message={error.message} /></div>
-			{retryable && (
-				<span className="flex shrink-0 flex-wrap items-center gap-2">
-					<button type="button" data-testid="retry-failed-turn" onClick={retryFailedTurn} className="lh-press m3-button m3-label m3-target border border-border bg-transparent px-4 text-foreground hover:bg-accent">
-						Retry
-					</button>
-					{fallbackTarget && (
-						<RetryOnFallback
-							chatId={chatId}
-							target={fallbackTarget}
-							onSwitched={(model) => {
-								setSessionModel(model);
-								recordSelectedModel(model);
-								retryFailedTurn();
-							}}
-						/>
-					)}
-				</span>
-			)}
-		</div>
+	if (turnFailure) transcriptTail.push({ key: "error", kind: "block", node: (
+		<div className="rounded-2xl bg-error-container px-4 py-3 text-base text-on-error-container">{turnFailure}</div>
 	) });
 
 	return (
@@ -2556,6 +2587,7 @@ export function Chat({
 				    LH wordmark band, so the header's border-b continues that
 				    band's bottom edge as one line across the app (owner, round 6). */}
 				<TopBar
+					courseId={courseId}
 					companionReveal={<RightPanelRevealButton target={surfaceTarget} />}
 					// While renaming the bar is NOT a drag surface: app-region:drag
 					// would eat the mousedown, so click-to-escape (below) could
@@ -2615,7 +2647,7 @@ export function Chat({
 								setRenaming(true);
 							}}
 							data-plugin-chrome-title
-							className="lh-no-drag -mx-1.5 min-w-4 shrink cursor-text truncate rounded-md px-1.5 text-left font-title text-xl tracking-tight sm:text-3xl transition-colors hover:bg-accent"
+							className="lh-no-drag -mx-1.5 min-h-10 min-w-4 shrink cursor-text truncate rounded-md px-1.5 text-left font-title text-xl tracking-tight sm:text-3xl transition-colors hover:bg-accent"
 						>
 							{titleText}
 							</button>
@@ -2633,11 +2665,12 @@ export function Chat({
 							: activeProblem
 								? "Finish or dismiss the open problem first"
 								: busy
-									? `Wait for the ${isLesson ? "teacher" : "agent"}'s turn to end`
+									? "Wait for the tutor to finish"
 									: null;
 						const currentPhase = phases.at(-1) ?? "probe";
-						const phaseLabel =
-							course?.mode === "placement"
+						const phaseLabel = sessionFinished
+							? "Finished"
+							: course?.mode === "placement"
 								? "Placement test"
 								: kind === "practice"
 									? "Practice"
@@ -2679,7 +2712,8 @@ export function Chat({
 										/>
 									</div>
 								)}
-								<div className="hidden sm:flex">
+								{/* a finished session says Finished beside it (FinishLessonButton), not the phase it ended in */}
+								{!sessionFinished && <div className="hidden sm:flex">
 									{course?.mode === "placement" ? (
 										<span
 											data-testid="phase-chip"
@@ -2703,7 +2737,7 @@ export function Chat({
 									) : (
 										<PhaseChip phase={currentPhase} />
 									)}
-								</div>
+								</div>}
 								<button
 									ref={headerMenuTriggerRef}
 									type="button"
@@ -2715,7 +2749,7 @@ export function Chat({
 										blurAfterPointerClick(e);
 										setHeaderMenuOpen((open) => !open);
 									}}
-									className="m3-target lh-no-drag flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:hidden"
+									className="m3-target lh-no-drag flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 								>
 									<EllipsisIcon className="size-4" aria-hidden />
 								</button>
@@ -2730,9 +2764,11 @@ export function Chat({
 										}}
 										preferredSide="down"
 										align="right"
-										menuClass="lh-no-drag w-60 rounded-xl border border-border bg-popover p-1 shadow-lg"
+										menuClass="lh-no-drag w-80 max-w-[calc(100vw-1rem)] rounded-2xl bg-container-high p-2 shadow-xl"
 									>
 										<div role="menu" aria-label="Session controls" className="flex flex-col gap-0.5">
+											{/* On a wide screen the phase, the plan and Finish stand in the bar itself. */}
+											<div className="flex flex-col gap-0.5 sm:hidden">
 											<div className="flex items-center gap-2 px-2.5 py-2 text-xs font-medium lh-label text-muted-foreground">
 												{course?.mode === "placement" && <ClipboardCheckIcon className="size-3.5 shrink-0" aria-hidden />}
 												{course?.mode !== "placement" && kind === "practice" && <DumbbellIcon className="size-3.5 shrink-0" aria-hidden />}
@@ -2782,6 +2818,39 @@ export function Chat({
 													</button>
 												)
 											)}
+											<Separator className="my-0.5" />
+											</div>
+											<button
+												type="button"
+												role="menuitem"
+												data-testid="session-header-menu-sessions"
+												onClick={() => { setHeaderMenuOpen(false); sessionsPanel.toggle(); }}
+												className="m3-target flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
+											>
+												<MessagesSquareIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+												<span>Switch session</span>
+											</button>
+											<button
+												type="button"
+												role="menuitemcheckbox"
+												aria-checked={statsShown}
+												data-testid="session-header-menu-stats"
+												onClick={() => { setHeaderMenuOpen(false); setStatsShown(!statsShown); }}
+												className="m3-target flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
+											>
+												<GaugeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+												<span>{statsShown ? "Hide model, tokens and cost" : "Show model, tokens and cost"}</span>
+											</button>
+											<button
+												type="button"
+												role="menuitem"
+												data-testid="session-header-menu-settings"
+												onClick={() => { setHeaderMenuOpen(false); openSettings(); }}
+												className="m3-target flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
+											>
+												<SettingsIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+												<span>Settings</span>
+											</button>
 										</div>
 									</MenuShell>
 								)}
@@ -2879,6 +2948,8 @@ export function Chat({
 					partsDone={partsDone}
 					onProblemPage={(open) => setPageProblem(open ? (activeProblemRef.current?.toolCallId ?? null) : null)}
 					sketchAvailable={sketchAvailable}
+					sketchPending={sketchPending}
+					statsShown={statsShown}
 					onModelChange={(model) => {
 						setSessionModel(model);
 						recordSelectedModel(model);
@@ -3234,7 +3305,7 @@ export function DockOverlay({
 	compactionRunning,
 	onSubmitThinking,
 	keptSketch,
-	sketchAvailable, workReply, partsDone, onProblemPage,
+	sketchAvailable, sketchPending, statsShown, workReply, partsDone, onProblemPage,
 	onModelChange,
 	requiresReveal,
 	readingThinking,
@@ -3312,6 +3383,10 @@ export function DockOverlay({
 	onProblemPage: (open: boolean) => void;
 	/** The session's model reads images — the docks offer "Open in sketch". */
 	sketchAvailable: boolean;
+	/** Whether it does is not known yet. */
+	sketchPending: boolean;
+	/** The row with model, tokens and cost is on. */
+	statsShown: boolean;
 	/** The stats bar's model control reports the session's effective model. */
 	onModelChange: (model: string | undefined) => void;
 	/** Teach-phase pending question: arrives collapsed behind the reveal button (W5). */
@@ -3818,7 +3893,7 @@ export function DockOverlay({
 		prevExpandedForFadeRef.current = expanded;
 		if (!lessMotion()) contentRef.current?.animate(
 			[{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "translateY(0)" }],
-			{ duration: 160, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+			{ duration: 160, easing: "cubic-bezier(0.2, 0, 0, 1)" },
 		);
 	}, [expanded]);
 	// The height-morph key (components/dock-state-key.ts): the expanded
@@ -3859,7 +3934,10 @@ export function DockOverlay({
 					    teach-phase check waits — the same cue that collapses it. It
 					    claims dictated speech until the learner reveals the check
 					    (the dock reclaims then). Rides the check answer on submit. */}
+					{/* Once the question is open there is one field, "Your thinking" (owner, 2026-12-23): this one is only hidden, so
+					    what was written in it is kept and still goes along. */}
 					{(pending || pluginQuestion) && requiresReveal && (
+						<div className={expanded ? "hidden" : undefined}>
 						<ReadingThinkingField
 							inputRef={readingInputRef}
 							value={readingThinking}
@@ -3877,6 +3955,7 @@ export function DockOverlay({
 							}
 							claim={revealPending}
 						/>
+						</div>
 					)}
 					<div ref={shellRef} data-attachment-composer="" data-dock-box="" className="pointer-events-auto overflow-hidden rounded-2xl border bg-card shadow-lg">
 						{(held || pending || practice) && <DockHandle expanded={expanded} onCollapse={collapseByUser} onExpand={pending ? expandAndReveal : expandPractice} />}
@@ -3924,6 +4003,8 @@ export function DockOverlay({
 									sketchAvailable={sketchAvailable}
 									layoutRequest={layoutRequest}
 									onLayout={setQuestionLayout}
+									chatId={chatId}
+									mic={dictationSlot}
 								/>
 							) : pluginPractice ? (
 								<PluginProblemDockContent {...pluginPractice} viewReader={customViewReader} widthPreference={widthPreference} registration={problemRegistration} expanded={expanded} onExpand={() => { setExpanded(true); void suppressFoldDuringReveal(); }} />
@@ -3945,19 +4026,19 @@ export function DockOverlay({
 									onEscape={dictationCancel}
 									compactionRunning={compactionRunning}
 									sketchAvailable={sketchAvailable}
+									sketchPending={sketchPending}
 									reply={workReply}
 									partsDone={partsDone}
 									onPage={onProblemPage}
+									mic={dictationSlot}
 								/>
 							) : (
 								composer
 							)}
 						</div>
-						{/* The shell's bottom edge under a dock (owner, 2026-10-25):
-						    the composer renders its own; a question or problem keeps
-						    the same sources/language/mic row beneath it, so the mic
-						    never moves while an answer is dictated. */}
-						{(pending || practice) && (
+						{/* The shell's bottom edge under a folded question or problem, and under a plugin's problem: an open one has
+						    its own row with the + and the microphone (owner, 2026-12-23). */}
+						{((pending || practice) && (!expanded || (!pending && pluginPractice))) && (
 							<div className={wordingOnly ? "hidden" : "px-1.5 pb-1.5"}>
 								<ComposerEdge chatId={chatId} mic={dictationSlot} leading={<AttachImagesButton />} />
 							</div>
@@ -3970,6 +4051,7 @@ export function DockOverlay({
 					    morphing shell so it never joins a height animation. */}
 					<StatsBar
 						portalHostRef={statsPortalHostRef}
+						hidden={!statsShown}
 						turns={turns}
 						contextTokens={contextTokens}
 						cliContextWindow={cliContextWindow}

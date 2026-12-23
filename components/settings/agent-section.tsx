@@ -707,7 +707,7 @@ export function AgentSection({
 											if (e.key === "Escape") { e.stopPropagation(); setProfileEdit(null); setProfileError(null); }
 											if (e.key === "Enter") void saveProfileName();
 										}}
-										className="h-7 touch:h-10 w-40 rounded-sm border border-border bg-background px-1.5 text-xs"
+										className="h-10 w-40 rounded-xl border border-transparent bg-container-high px-3 text-sm"
 									/>
 									<button type="button" data-testid="profile-name-save" className="lh-touch text-xs text-foreground hover:underline" onClick={() => void saveProfileName()}>Save</button>
 									<button type="button" data-testid="profile-name-cancel" className="lh-touch text-xs text-muted-foreground hover:text-foreground" onClick={() => { setProfileEdit(null); setProfileError(null); }}>Cancel</button>

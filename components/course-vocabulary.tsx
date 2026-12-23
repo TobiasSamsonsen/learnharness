@@ -54,7 +54,7 @@ function EntryLine({ entry, extra }: { entry: CoverageEntryView; extra?: React.R
 	return (
 		<div className="leading-relaxed" data-testid={`term-${entry.key}`}>
 			<span className="font-medium text-foreground">{entry.name}</span>
-			{entry.tier === "supporting" && <span className="ml-1 text-muted-foreground/80">({L.supporting})</span>}
+			{entry.tier === "supporting" && <span className="ml-1 text-muted-foreground">({L.supporting})</span>}
 			{extra}
 			<span className="block text-muted-foreground">
 				{entry.definition ?? L.noDefinition}
@@ -176,7 +176,7 @@ export function DraftTerms({ draftKey }: { draftKey: string }) {
 	if (terms.length === 0) return null;
 	const L = lessonLabels(ctx!.view.language).coverage;
 	return (
-		<p className="mt-0.5 text-xs text-muted-foreground/80" data-testid={`draft-terms-${draftKey}`}>
+		<p className="mt-0.5 text-xs text-muted-foreground" data-testid={`draft-terms-${draftKey}`}>
 			{L.termsHeading}: {terms.map((t) => t.name).join(", ")}
 		</p>
 	);

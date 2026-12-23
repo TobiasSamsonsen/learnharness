@@ -117,7 +117,7 @@ export function ReadingThinkingField({
 					}
 				}}
 				placeholder="Thinking while reading: whatever comes to mind."
-				className="field-sizing-content lh-input max-h-40 w-full resize-none bg-transparent py-0.5 outline-none placeholder:text-muted-foreground/70"
+				className="field-sizing-content lh-input max-h-40 w-full resize-none bg-transparent py-0.5 outline-none placeholder:text-muted-foreground"
 			/>
 		</div>
 	);

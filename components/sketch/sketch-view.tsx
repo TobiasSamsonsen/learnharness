@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { askComputerToCheck } from "@/components/companion-check";
 import { drawOnTablet, isCompanionTablet, subscribeSketchOpen, takeSketchRequest } from "@/components/companion-client";
 import { useCompanion } from "@/components/companion-provider";
+import { CodeAnswerField } from "@/components/code-answer-field";
 import { isDictationActive } from "@/components/dictation";
 import { Leave } from "@/components/motion/leave";
 import { comeIn, slideFrom, useOnChange } from "@/components/motion/slide";
@@ -63,6 +64,10 @@ export interface SketchWork {
 	parts?: PartsView;
 	/** The model reads images; else the page is for typing only. */
 	canDraw: boolean;
+	/** Whether it does is not known yet. */
+	drawPending?: boolean;
+	/** The typed work is written in a code editor, or can be. */
+	code?: { on: boolean; language: string; toggle: () => void };
 	/** Ask how sure the learner is before sending (practice); a lesson answer just goes. */
 	askSure: boolean;
 	sendLabel: string;
@@ -84,13 +89,15 @@ export interface SketchViewProps {
 	label: string;
 	/** The statement (markdown + LaTeX). */
 	statement: string;
+	/** The message and call the wording belongs to: its text can be marked and asked about. */
+	passage?: { messageId: string; callId: string };
 	/** The teaching text the question came with, offered folded in the problem panel (workspace/problem-panel.tsx). */
 	lessonText?: string;
 	/** The question's or problem's tool-call id: unsent ink is kept per key. */
 	inkKey: string;
 	/** The sketch is ready; the caller finishes dictation and sends, and
-	 *  resolves to whether the server accepted it. */
-	onSubmit: (sketch: SketchPayload, confidenceIndex?: number, onAccepted?: () => void) => Promise<boolean>;
+	 *  resolves to whether the server accepted it. A problem page sends through `work` instead. */
+	onSubmit?: (sketch: SketchPayload, confidenceIndex?: number, onAccepted?: () => void) => Promise<boolean>;
 	onClose: () => void;
 	/** Cancel a live dictation run (the page's Esc behaviour). */
 	onCancelDictation?: () => void;
@@ -140,6 +147,7 @@ function focusVisible(el: HTMLElement): boolean {
 export function SketchView({
 	label,
 	statement,
+	passage,
 	lessonText,
 	inkKey,
 	onSubmit,
@@ -481,6 +489,7 @@ export function SketchView({
 			setAsking(true);
 			return;
 		}
+		if (!onSubmit) return;
 		let payload: SketchPayload;
 		try {
 			payload = pagePayload(kept, unsent, native.active ? "android-ink" : "web-canvas", state.thawed !== undefined);
@@ -516,6 +525,8 @@ export function SketchView({
 	// (strokes that arrive while typing come from another device: they do not take the question away)
 	const ownStrokes = typing ? -1 : strokeCount;
 	useEffect(() => setAsking(false), [ownStrokes, blocked, disabled, confidenceLevels, workText]);
+	// one card under the bar at a time
+	useEffect(() => { if (asking) setPanel(null); }, [asking]);
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			const mod = e.metaKey || e.ctrlKey;
@@ -589,6 +600,10 @@ export function SketchView({
 		if (line !== null) linesRef.current?.focusLine(line);
 		else linesRef.current?.focusEnd();
 	};
+	/** The typed work: numbered lines, or a code editor. */
+	const typedWork = (autoFocus: boolean) => work && (work.code?.on
+		? <div className="rounded-2xl bg-container px-2 pt-2"><CodeAnswerField value={work.text} onChange={work.onText} onSubmit={() => submit()} language={work.code.language} disabled={disabled} autoFocus={autoFocus} /></div>
+		: <WorkLines handleRef={linesRef} value={work.text} onChange={work.onText} sent={work.reply?.sent ?? null} marks={work.reply?.marks ?? null} disabled={disabled} autoFocus={autoFocus} onSubmit={() => submit()} />);
 	if (typeof document === "undefined") return null;
 	const submitBlock = work
 		? (handedOver ? "Your computer is sending your work." : null) ?? submitBlockReason({ empty: empty && work.text.trim() === "" && !work.hasAttachments, disabled, blocked, keptStatus: empty ? "ready" : keptStatus }) ?? (work.reply?.busy ? "The tutor is reading your work." : null)
@@ -653,22 +668,27 @@ export function SketchView({
 					statement={statement}
 					parts={parts}
 					lessonText={lessonText}
+					passage={passage}
 					startOpen={fresh || activePart !== firstPart.current}
 					hint={hint}
 					onClose={onClose}
 					onSketch={work.canDraw ? () => setSurface("pen") : undefined}
 					onTablet={work.canDraw && companion.hasTablet ? () => drawOnTablet(inkKey) : undefined}
 					drawing={tabletDrawing ? <InkPreview row strokes={ink.strokes} sent={keptShown} tone={tone} /> : undefined}
+					drawPending={work.drawPending && !work.canDraw}
 					onPhoto={work.onPhoto}
+					onImage={work.onImage}
+					code={work.code}
+					onSteer={onSteer}
 					sendLabel={work.sendLabel}
 					onSend={() => submit()}
 					sendBlock={submitBlock}
 					dock={asking
 						? <div className="rounded-t-xxl bg-container px-5 pt-5 pb-6"><SureButtons onPick={sendWork} /></div>
-						: work.reply && replyOpen ? <ReplyCard reply={work.reply} onCollapse={() => setReplyOpen(false)} onFix={fixLine} className="rounded-b-none" /> : undefined}
+						: work.reply && replyOpen ? <ReplyCard reply={work.reply} showLines={work.code?.on} onCollapse={() => setReplyOpen(false)} onFix={fixLine} className="rounded-b-none" /> : undefined}
 					tab={work.reply && !replyOpen ? <ReplyTab reply={work.reply} onOpen={() => setReplyOpen(true)} /> : undefined}
 				>
-					<div ref={typedRef}><WorkLines handleRef={linesRef} value={work.text} onChange={work.onText} sent={work.reply?.sent ?? null} marks={work.reply?.marks ?? null} disabled={disabled} onSubmit={() => submit()} /></div>
+					<div ref={typedRef}>{typedWork(false)}</div>
 					{work.attachments}
 					{status && <p role={status.kind === "error" ? "alert" : "status"} className={cn("px-1 pt-2 text-sm", status.kind === "error" ? "text-destructive" : "text-muted-foreground")}>{status.text}</p>}
 				</PhonePage>
@@ -681,6 +701,9 @@ export function SketchView({
 					canDraw: work.canDraw,
 					onTablet: work.canDraw && companion.hasTablet ? () => drawOnTablet(inkKey) : undefined,
 					onImage: work.onImage,
+					onPhoto: work.onPhoto,
+					drawPending: work.drawPending,
+					code: work.code,
 					sendLabel: work.sendLabel,
 					otherPage: typing ? !empty : work.text.trim() !== "" || work.hasAttachments === true,
 					sure: <SureButtons onPick={sendWork} />,
@@ -734,6 +757,7 @@ export function SketchView({
 						label={label}
 						tab={partsLabel(label, work?.parts)}
 						statement={statement}
+						passage={passage}
 						lessonText={lessonText}
 						open={panelOpen}
 						beside={beside}
@@ -751,20 +775,24 @@ export function SketchView({
 						data-testid="typed-page"
 						// a click on the empty page goes on writing
 						onClick={(e) => { if (e.target === e.currentTarget) { tuck(); linesRef.current?.focusEnd(); } }}
-						className={cn("lh-dotted-page absolute inset-0 z-10 flex flex-col overflow-y-auto", panelOpen && beside ? "pt-[5.25rem] pl-[23rem]" : "pt-[8.75rem]")}
+						className={cn("lh-dotted-page absolute inset-0 z-10 flex flex-col overflow-y-auto", panelOpen && beside ? "pt-[5.25rem] pl-[23rem]" : "pt-[8.75rem]",
+							// where the answer stands at the bottom, the last lines can be scrolled clear of it
+							work?.reply && replyOpen && !asking && (panelOpen && beside ? "max-[1199px]:pb-[45vh]" : "max-[899px]:pb-[45vh]"))}
 					>
 						<div ref={typedRef} className="w-full max-w-3xl flex-1 px-6 pb-8 sm:pl-10" onFocusCapture={tuck}>
-							<WorkLines handleRef={linesRef} value={work!.text} onChange={work!.onText} sent={work!.reply?.sent ?? null} marks={work!.reply?.marks ?? null} disabled={disabled} autoFocus={layout === "computer"} onSubmit={() => submit()} />
+							{typedWork(layout === "computer")}
 							{work!.attachments}
-							{layout === "computer" && !work!.hasAttachments && work!.onDropImages && <p className="mt-5 pl-12 text-sm text-muted-foreground">Paste or drop an image anywhere on the page.</p>}
+							{layout === "computer" && !work!.hasAttachments && work!.onDropImages && <p className="mt-5 pl-12 text-sm text-muted-foreground">Paste or drop images anywhere on the page.</p>}
 						</div>
 					</div>
 				)}
 				{((work?.reply && !asking) || tabletDrawing) && !(layout === "phone" && typing) && (
-					<div className="pointer-events-none absolute top-[4.75rem] right-3 bottom-3 z-20 flex w-[min(24rem,calc(100%-1.5rem))] flex-col gap-3">
+					// beside the lines where there is room for both; else at the bottom, so it never covers the lines it marks (2026-12-23)
+					<div className={cn("pointer-events-none absolute top-[4.75rem] right-3 bottom-3 z-20 flex w-[min(24rem,calc(100%-1.5rem))] flex-col gap-3",
+						panelOpen && beside ? "max-[1199px]:top-auto max-[1199px]:max-h-[45%]" : "max-[899px]:top-auto max-[899px]:max-h-[45%]")}>
 						<Leave>{work?.reply && !asking && replyOpen && (
 							<div data-motion="unroll" className="flex min-h-0 flex-col data-leaving:absolute data-leaving:inset-x-0 data-leaving:top-0 data-leaving:max-h-full">
-								<ReplyCard reply={work.reply} showLines={!typing} onCollapse={() => setReplyOpen(false)} onFix={fixLine} className="min-h-0" />
+								<ReplyCard reply={work.reply} showLines={!typing || work.code?.on} onCollapse={() => setReplyOpen(false)} onFix={fixLine} className="min-h-0" />
 							</div>
 						)}</Leave>
 						{work?.reply && !asking && !replyOpen && <ReplyTab reply={work.reply} onOpen={() => setReplyOpen(true)} />}
@@ -802,13 +830,13 @@ export function SketchView({
 					/>
 				)}
 {empty && ink.strokes.length === 0 && !keptShown?.length && (
-					<p aria-hidden data-testid="sketch-empty-hint" className="pointer-events-none absolute inset-x-0 bottom-[20%] text-center text-sm text-muted-foreground/70">
+					<p aria-hidden data-testid="sketch-empty-hint" className="pointer-events-none absolute inset-x-0 bottom-[20%] text-center text-sm text-muted-foreground">
 						Write or draw here
 					</p>
 				)}
 				{note ? (
 					<>
-						<div className="pointer-events-none absolute left-3 top-2 flex max-w-[40%] items-center gap-2 text-xs text-muted-foreground/80">
+						<div className="pointer-events-none absolute left-3 top-2 flex max-w-[40%] items-center gap-2 text-xs text-muted-foreground">
 							<p data-testid="note-title" className="truncate">
 								{titleShowsDate(note) ? note.title : `${note.title} · ${note.date}`}
 							</p>

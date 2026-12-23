@@ -62,7 +62,7 @@ export const SKILL_STATUS_TEXT: Record<SkillStatusKey, string> = {
 	known: "Known",
 	learning: "Learning",
 	ready: "Ready",
-	locked: "Has prereqs",
+	locked: "Not started",
 	check: "Quick check",
 	"not-examined": "Not examined",
 };

@@ -4,6 +4,7 @@ import { useCallback, useContext, useMemo, useRef, useState, type ReactNode, typ
 import { createPortal } from "react-dom";
 import { ANTIGRAVITY_PROVIDER, CLAUDE_CODE_PROVIDER, sessionCacheHitRate, subscriptionLabels, subscriptionLabel, type cliContextWindowOf, type SessionPricing, type TurnUsage } from "@/src/core";
 import { formatTokens, formatUsd, planCostLabel, prettyModel } from "@/components/usage-format";
+import { cn } from "@/lib/utils";
 import { ComposerModelSeed, ModelControl, catalogLimits, useModelCatalog } from "@/components/model-picker";
 import { PlanUsage } from "@/components/plan-usage";
 import { usePopoverDismiss } from "@/components/popover-dismiss";
@@ -56,6 +57,7 @@ export function StatsBar({
 	leadingSlot,
 	onModelChange,
 	portalHostRef,
+	hidden = false,
 }: {
 	turns: TurnUsage[];
 	contextTokens?: number | null;
@@ -73,6 +75,8 @@ export function StatsBar({
 	 *  composer's teach | practice switch rides here — before the session
 	 *  data (which renders nothing pre-chat on that surface). */
 	leadingSlot?: ReactNode;
+	/** Out of sight but working: in a session the ⋮ menu shows it (D10). */
+	hidden?: boolean;
 	/** The session's effective model ("provider:id"), as the model control
 	 *  resolves it — chat.tsx gates sketch answers on its image input. */
 	onModelChange?: (model: string | undefined) => void;
@@ -120,7 +124,7 @@ export function StatsBar({
 			// must re-enable events or every control on it is dead (the model-
 			// control wave caught this live: buttons rendered, clicks never landed).
 			// One row, always (owner 2026-12-20): the model pill never wraps under the mode switch; its name truncates instead.
-			className="pointer-events-auto relative flex flex-nowrap items-center justify-between gap-x-3 px-3 pt-2 text-xs text-muted-foreground"
+			className={cn("pointer-events-auto relative flex flex-nowrap items-center justify-between gap-x-3 px-3 pt-2 text-xs text-muted-foreground", hidden && "hidden")}
 		>
 			{/* The summary button + its popover: the popover anchors to this
 			    wrapper, CENTERED over the button itself (owner, stats round 2)

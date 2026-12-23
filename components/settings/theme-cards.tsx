@@ -128,7 +128,7 @@ export function ThemeCards({
 			<div className="flex items-end justify-between gap-4">
 				<span className="min-w-0">
 					<span className="block font-prose text-(length:--lh-prose-size)">Theme</span>
-					<span data-testid="theme-hint" className="block text-xs text-muted-foreground/70">
+					<span data-testid="theme-hint" className="block text-xs text-muted-foreground">
 						{active.name} · {active.mode} · sets every color below
 					</span>
 				</span>
@@ -136,7 +136,7 @@ export function ThemeCards({
 					type="button"
 					data-testid="theme-export"
 					onClick={() => downloadJson(`${active.id}.json`, exportThemeFile(active, appearance))}
-					className="flex h-7 shrink-0 items-center gap-2 rounded-sm border border-border bg-background px-2 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50"
+					className="flex h-10 shrink-0 items-center gap-2 rounded-xl border border-transparent bg-container-high px-3 text-sm text-foreground transition-colors hover:border-muted-foreground/50"
 				>
 					<DownloadIcon className="size-3.5" />
 					Export JSON
@@ -158,7 +158,7 @@ export function ThemeCards({
 								)}
 							>
 								<Preview theme={theme} />
-								<span className={cn("flex items-center justify-between gap-2", !theme.builtin && "pr-6")}>
+								<span className={cn("flex items-center justify-between gap-2", !theme.builtin && "pr-8")}>
 									<span className="flex min-w-0 items-center gap-1.5 font-prose text-base">
 										{selected && <CheckIcon className="size-3.5 shrink-0" strokeWidth={2.5} />}
 										<span className="truncate">{theme.name}</span>
@@ -174,7 +174,7 @@ export function ThemeCards({
 									aria-label={`Remove ${theme.name}`}
 									data-testid={`theme-remove-${theme.id}`}
 									onClick={() => void remove(theme)}
-									className="absolute right-3 bottom-3 flex size-5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-error"
+									className="absolute right-1.5 bottom-1.5 flex size-9 items-center justify-center rounded-full hover:bg-accent touch:size-11 text-muted-foreground transition-colors hover:text-error"
 								>
 									<Trash2Icon className="size-3.5" />
 								</button>
@@ -194,7 +194,7 @@ export function ThemeCards({
 					{importError ? (
 						<span data-testid="theme-import-error" className="text-error">{importError}</span>
 					) : (
-						<span className="text-muted-foreground/70">name · mode · colors</span>
+						<span className="text-muted-foreground">name · mode · colors</span>
 					)}
 				</button>
 				<input

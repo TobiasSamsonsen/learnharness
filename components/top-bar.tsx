@@ -52,6 +52,7 @@ export function TopBar({
 	progress = 0,
 	companionReveal,
 	wrapMobile = false,
+	courseId,
 }: {
 	drag?: boolean;
 	onMouseDown?: React.MouseEventHandler<HTMLElement>;
@@ -64,6 +65,8 @@ export function TopBar({
 	companionReveal?: ReactNode;
 	/** Allow the bar to wrap onto a second sub-bar row on narrow phones (<sm). */
 	wrapMobile?: boolean;
+	/** The course a session belongs to: its X goes back there. */
+	courseId?: string;
 }) {
 	const header = useRef<HTMLElement>(null);
 	const flow = useRef<HTMLDivElement>(null);
@@ -113,9 +116,9 @@ export function TopBar({
 			className={`${drag ? "lh-drag " : ""}${sidebarToggle ? "" : "lh-native-window-clearance "}lh-wco-gutter lh-safe-bar ${wrapMobile ? "lh-safe-bar-wrap max-sm:flex-wrap max-sm:gap-y-1.5 " : ""}relative flex h-15 shrink-0 select-none items-center gap-3 border-b border-border px-3${companionReveal ? " w-full min-w-0 max-w-full" : ""}`}
 		>
 			{companionReveal ? <>
-				<div ref={flow} data-top-bar-flow="" className="contents">{sidebarToggle && <SidebarToggle />}{children}</div>
+				<div ref={flow} data-top-bar-flow="" className="contents">{sidebarToggle && <SidebarToggle courseId={courseId} />}{children}</div>
 				{companionReveal}
-			</> : <>{sidebarToggle && <SidebarToggle />}{children}</>}
+			</> : <>{sidebarToggle && <SidebarToggle courseId={courseId} />}{children}</>}
 			<CompanionBarButton />
 			{progress > 0 && (
 				<div

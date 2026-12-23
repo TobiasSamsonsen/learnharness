@@ -535,12 +535,12 @@ export function SettingsDialogBody({
 					type="button"
 					aria-label="Close settings"
 					data-testid="settings-close"
-					className="ml-auto size-7 rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground [@media(pointer:coarse)]:size-11"
+					className="lh-press ml-auto grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
 					onClick={onClose}
 				>
 					<svg
 						viewBox="0 0 16 16"
-						className="mx-auto size-3.5"
+						className="size-4"
 						fill="none"
 						stroke="currentColor"
 						strokeWidth="1.5"
@@ -562,7 +562,7 @@ export function SettingsDialogBody({
 				>
 					{navGroups.map((group) => (
 						<div key={group.name} role="group" aria-label={group.name} className="flex shrink-0 flex-col gap-1 pb-2">
-							<p aria-hidden className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground/80">{group.name}</p>
+							<p aria-hidden className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">{group.name}</p>
 							{group.sections.map((s) => (
 							<button
 								key={s.id}
@@ -646,11 +646,11 @@ export function SettingsDialogBody({
 						: activePlugin ? <PluginSettingsPage key={`${activePlugin.info.id}/${activePlugin.info.revision}`} plugin={activePlugin} />
 							: activePluginId !== null ? <p role="status" className="px-6 py-5 text-xs text-muted-foreground">Loading plugins…</p>
 								: record === undefined ? (
-						<p className="px-6 py-5 text-xs text-muted-foreground/70">
+						<p className="px-6 py-5 text-xs text-muted-foreground">
 							Loading settings…
 						</p>
 					) : record === null ? (
-						<p className="px-6 py-5 text-xs text-muted-foreground/70">
+						<p className="px-6 py-5 text-xs text-muted-foreground">
 							Settings could not be loaded — refresh to retry.
 						</p>
 					) : (

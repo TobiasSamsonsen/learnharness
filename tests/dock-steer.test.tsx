@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
+import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
 import { QuestionDock } from "../components/question-dock.tsx";
 import type { QuestionAnswerData } from "../src/core/index.ts";
 
@@ -12,7 +13,7 @@ import type { QuestionAnswerData } from "../src/core/index.ts";
 
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element,
-	HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+	HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, cancelAnimationFrame: clearTimeout, IS_REACT_ACT_ENVIRONMENT: true });
 
 const input = { question: "Which planet is closest to the sun?", options: [{ label: "Venus" }, { label: "Mercury" }], correctAnswer: "Mercury", explanation: "Mercury is the innermost planet." };
 
@@ -25,11 +26,11 @@ async function mount(phase: "probe" | "teach", toolName: "quiz" | "ask_user_ques
 	document.body.append(host);
 	root = createRoot(host);
 	sent = [];
-	await act(async () => root.render(<QuestionDock toolName={toolName} toolCallId={`steer-${phase}`} input={input} expanded phase={phase}
-		dictationClaim={false} onExpand={() => {}} onSubmit={(answer) => { sent.push(answer); }} />));
+	await act(async () => root.render(<InteractionLayersProvider><QuestionDock toolName={toolName} toolCallId={`steer-${phase}`} input={input} expanded phase={phase}
+		dictationClaim={false} onExpand={() => {}} onSubmit={(answer) => { sent.push(answer); }} /></InteractionLayersProvider>));
 }
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
-const el = <T extends HTMLElement = HTMLButtonElement>(testid: string) => host.querySelector<T>(`[data-testid="${testid}"]`);
+const el = <T extends HTMLElement = HTMLButtonElement>(testid: string) => document.querySelector<T>(`[data-testid="${testid}"]`);
 // linkedom does not carry a textarea's input event into React's onChange, so the change handler is called as React would call it
 const type = (node: HTMLTextAreaElement, value: string) => act(async () => {
 	const propsKey = Object.keys(node).find((k) => k.startsWith("__reactProps$"))!;
@@ -39,16 +40,20 @@ const click = (testid: string) => act(async () => el(testid)!.dispatchEvent(new 
 
 test("a lesson check offers it; a probe question does not", async () => {
 	await mount("teach");
-	assert.ok(el("question-steer"), "the button is there in the teach phase");
+	assert.equal(el("question-steer"), null, "behind the +");
+	await click("answer-more");
+	assert.ok(el("question-steer"), "it is in the menu in the teach phase");
 	await act(async () => root.unmount());
 	host.remove();
 	await mount("probe");
+	assert.equal(el("answer-more"), null, "nothing to offer: no +");
 	assert.equal(el("question-steer"), null);
 });
 
 test("the button opens the box; sending sets the question aside with his words, nothing graded", async () => {
 	await mount("teach");
 	assert.equal(el("question-steer-box"), null);
+	await click("answer-more");
 	await click("question-steer");
 	assert.ok(el("question-steer-box"));
 	assert.equal(el("question-steer-send")!.disabled, true, "nothing to send yet");
@@ -65,6 +70,7 @@ test("the button opens the box; sending sets the question aside with his words, 
 
 test("cancel closes the box and sends nothing", async () => {
 	await mount("teach");
+	await click("answer-more");
 	await click("question-steer");
 	await type(el<HTMLTextAreaElement>("question-steer-input")!, "never mind");
 	await click("question-steer-cancel");

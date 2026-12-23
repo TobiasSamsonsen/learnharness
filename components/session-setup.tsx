@@ -24,7 +24,7 @@ export function PaceRadios({ pace, onPace }: { pace: Pace | null; onPace: (pace:
 					>
 						<span className="flex flex-col">
 							<span className="text-xs font-medium sm:text-sm sm:font-normal">{p.label}</span>
-							<span className="hidden text-xs text-muted-foreground/80 sm:inline">{p.blurb}</span>
+							<span className="hidden text-xs text-muted-foreground sm:inline">{p.blurb}</span>
 						</span>
 						{p.id === pace && <span aria-hidden className="hidden sm:inline">✓</span>}
 					</button>
@@ -56,7 +56,7 @@ export function SessionSetup({
 				<h4 className="text-xs font-medium text-muted-foreground">How fast do you want to go?</h4>
 				<PaceRadios pace={pace} onPace={onPace} />
 			</div>
-			<p className="hidden text-xs text-muted-foreground/70 sm:block">
+			<p className="hidden text-xs text-muted-foreground sm:block">
 				Your pace is the default for new sessions.
 			</p>
 		</section>

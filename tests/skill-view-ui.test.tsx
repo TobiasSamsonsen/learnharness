@@ -245,7 +245,7 @@ test("the due figure reads now, tomorrow, days, or a dash", () => {
 	assert.equal(dueShort({ learned: false, reviewAt: null }, at), "—");
 	assert.equal(dueShort({ learned: true, reviewAt: "2026-11-14T10:00:00Z" }, at), "now");
 	assert.equal(dueShort({ learned: true, reviewAt: "2026-11-15T10:00:00Z" }, at), "tomorrow");
-	assert.equal(dueShort({ learned: true, reviewAt: "2026-11-17T12:00:00Z" }, at), "3 d");
+	assert.equal(dueShort({ learned: true, reviewAt: "2026-11-17T12:00:00Z" }, at), "in 3 days");
 });
 
 test("direct 1-click actions on skill rows and inside the detail sheet", async () => {
@@ -369,7 +369,7 @@ test("the path opens a skill's sheet, and the chosen view is remembered on this 
 	await mount();
 	assert.ok(has("course-path-view") && !has("course-skills-list"));
 	assert.equal(byTestId("path-node-b")?.getAttribute("data-state"), "due");
-	assert.equal(byTestId("path-node-d")?.getAttribute("data-state"), "learned");
+	assert.equal(byTestId("path-node-d")?.getAttribute("data-state"), "known");
 	await click("path-node-b");
 	assert.ok(has("course-skill-sheet"));
 	await click("skill-sheet-close");

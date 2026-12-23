@@ -32,7 +32,7 @@ const { CONFIDENCE_STOPS, resolveTheme } = await import("../src/core/index.ts");
 const { DEFAULT_CONFIDENCE_CONTROL, isConfidenceControl, sanitizeUserSettings } = await import("../src/core/settings.ts");
 const { parseAppearanceSettingsBody } = await import("../src/server/settings-body.ts");
 const { AppearanceProvider, resolveAppearance } = await import("../components/settings/appearance.tsx");
-const { CONFIDENCE_COLORS, confidenceColor } = await import("../components/confidence-rail.tsx");
+const { confidenceRailStyle } = await import("../components/confidence-rail.tsx");
 const { clampConfidenceStep, CONFIDENCE_SLIDER_MIN, sliderFraction } = await import("../components/confidence-slider.tsx");
 const { QuestionDock } = await import("../components/question-dock.tsx");
 
@@ -50,16 +50,9 @@ function setRangeValue(input: HTMLInputElement, value: number) {
 	input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
 }
 
-describe("confidenceColor and the slider's clamp helpers", () => {
-	it("confidenceColor is exact at every stop and interpolates between them", () => {
-		for (let i = 0; i < CONFIDENCE_STOPS.length; i++) {
-			assert.equal(confidenceColor(CONFIDENCE_STOPS[i]!), CONFIDENCE_COLORS[i]);
-		}
-		// Halfway between the 50 stop (#eab308) and the 70 stop (#84cc16).
-		assert.equal(confidenceColor(60), "#b7c00f");
-		assert.notEqual(confidenceColor(65), CONFIDENCE_COLORS[2]);
-		assert.notEqual(confidenceColor(65), CONFIDENCE_COLORS[3]);
-		assert.match(confidenceColor(65), /^#[0-9a-f]{6}$/);
+describe("the rail's colour and the slider's clamp helpers", () => {
+	it("every value has the theme's one colour: being unsure is not red", () => {
+		for (const stop of CONFIDENCE_STOPS) assert.match(String(confidenceRailStyle(stop).backgroundImage), /^linear-gradient\(90deg, var\(--primary\) 0%/);
 	});
 
 	it("clampConfidenceStep keeps the 5–100 scale in steps of 5 and never returns 0", () => {

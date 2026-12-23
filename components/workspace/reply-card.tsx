@@ -1,7 +1,9 @@
 "use client";
 
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { NotWhatIWrote } from "@/components/artifacts/not-what-i-wrote";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { RichText } from "@/components/rich-text";
 import { Button } from "@/components/ui/button";
@@ -21,17 +23,25 @@ export interface WorkReply {
 	sentInk: boolean;
 	/** The part this answer finished, when it finished one. */
 	partDone?: string;
+	/** The page of handwriting that was sent. */
+	sketchId?: string;
+	/** The tutor's reading of it can be corrected now. */
+	onDispute?: (text?: string) => void;
+	/** Pictures and demos that came with the words. */
+	shown?: ReactNode;
+	/** The check did not get through (the provider failed): why, and Retry. The work is still there. */
+	failed?: ReactNode;
 }
 
 /** The colours of an answer: what its marks add up to. */
-const toneOf = (sum: ReturnType<typeof marksSummary> | null) => !sum ? "bg-container text-foreground" : sum.tone === "slip" ? "bg-error-container text-on-error-container" : sum.tone === "right" ? "bg-success-container text-on-success-container" : "bg-review-container text-on-review-container";
+const toneOf = (sum: ReturnType<typeof marksSummary> | null, failed: boolean) => failed ? "bg-error-container text-on-error-container" : !sum ? "bg-container text-foreground" : sum.tone === "slip" ? "bg-error-container text-on-error-container" : sum.tone === "right" ? "bg-success-container text-on-success-container" : "bg-review-container text-on-review-container";
 
 /** The answer made small, so the page is free: one line that says what it was about, and opens it again. */
 export function ReplyTab({ reply, onOpen, className }: { reply: WorkReply; onOpen: () => void; className?: string }) {
 	const sum = reply.marks ? marksSummary(reply.marks) : null;
-	const line = !sum ? "From the tutor" : sum.tone === "slip" ? sum.detail.replace(/\.$/, "") : reply.partDone ? `Part ${reply.partDone} is done` : sum.title;
+	const line = reply.failed ? "The check failed" : !sum ? "From the tutor" : sum.tone === "slip" ? sum.detail.replace(/\.$/, "") : reply.partDone ? `Part ${reply.partDone} is done` : sum.title;
 	return (
-		<button type="button" data-ink-hole="" data-testid="work-reply-tab" aria-expanded={false} onClick={onOpen} className={cn("lh-press pointer-events-auto flex h-12 items-center gap-2 self-end rounded-full pr-3.5 pl-5 text-base font-semibold shadow-lg", toneOf(sum), className)}>
+		<button type="button" data-ink-hole="" data-testid="work-reply-tab" aria-expanded={false} onClick={onOpen} className={cn("lh-press pointer-events-auto flex h-12 items-center gap-2 self-end rounded-full pr-3.5 pl-5 text-base font-semibold shadow-lg", toneOf(sum, !!reply.failed), className)}>
 			{line}
 			<ChevronDownIcon className="size-5" aria-hidden />
 		</button>
@@ -47,7 +57,7 @@ export function ReplyCard({ reply, showLines = false, onCollapse, onFix, classNa
 	const sum = marks ? marksSummary(marks) : null;
 	const slip = marks?.find((m) => m.mark === "slip")?.n ?? null;
 	return (
-		<section data-ink-hole="" data-testid="work-reply" role="status" className={cn("pointer-events-auto flex max-h-full flex-col rounded-xxl shadow-2xl", toneOf(sum), className)}>
+		<section data-ink-hole="" data-testid="work-reply" role="status" className={cn("pointer-events-auto flex max-h-full flex-col rounded-xxl shadow-2xl", toneOf(sum, !!reply.failed), className)}>
 			<div className="flex items-start gap-2 pt-4 pr-2 pl-5">
 				<div className="min-w-0 flex-1">
 					{sum ? (
@@ -58,7 +68,7 @@ export function ReplyCard({ reply, showLines = false, onCollapse, onFix, classNa
 					) : (
 						<h3 className="flex items-center gap-2.5 py-1 text-base font-semibold">
 							{busy && <BrailleSpinner label="The tutor is reading your work" />}
-							{busy ? "Reading your work…" : "From the tutor"}
+							{busy ? "Reading your work…" : reply.failed ? "The check did not get through" : "From the tutor"}
 						</h3>
 					)}
 				</div>
@@ -69,6 +79,12 @@ export function ReplyCard({ reply, showLines = false, onCollapse, onFix, classNa
 				)}
 			</div>
 			<div className="min-h-0 overflow-y-auto px-5 pb-4 text-base">
+				{reply.failed && (
+					<div role="alert" data-testid="work-reply-failed" className="grid gap-2">
+						<p>Your work is still here.</p>
+						{reply.failed}
+					</div>
+				)}
 				{marks && (sentInk || showLines) && (
 					<ol data-testid="marked-copy" className="mt-3 grid gap-1 rounded-2xl bg-container-low p-2 text-foreground">
 						{marks.map((m) => {
@@ -90,6 +106,8 @@ export function ReplyCard({ reply, showLines = false, onCollapse, onFix, classNa
 						<MessageResponse>{repairMathForDisplay(text)}</MessageResponse>
 					</div>
 				)}
+				{reply.shown && <div data-testid="work-reply-shown" className="mt-3 text-foreground">{reply.shown}</div>}
+				{reply.onDispute && !busy && <NotWhatIWrote onSend={reply.onDispute} />}
 				{sum && !busy && (
 					<div className="mt-3.5 flex justify-end">
 						<Button type="button" data-testid="work-reply-next" onClick={() => onFix(slip)} className={slip !== null ? "bg-error text-on-error hover:bg-error/90" : undefined}>
@@ -113,7 +131,7 @@ export function SureButtons({ onPick, className }: { onPick: (mark: SureMark) =>
 			<p className="mb-3 text-base font-semibold">How sure are you of your answer?</p>
 			<div className="grid grid-cols-2 gap-1.5">
 				<button type="button" data-testid="sure-unfinished" onClick={() => onPick({ unfinished: true })} className={cn(btn, "bg-primary-container text-on-primary-container")}>Still working</button>
-				<button type="button" data-testid="sure-dont-know" onClick={() => onPick({ dontKnow: true })} className={cn(btn, "bg-container-highest")}>I don’t know</button>
+				<button type="button" data-testid="sure-dont-know" onClick={() => onPick({ dontKnow: true })} className={cn(btn, "bg-container-highest text-foreground")}>I don’t know</button>
 			</div>
 			<div className="mt-1.5 grid grid-cols-5 gap-1.5 max-[420px]:grid-cols-3">
 				{CONFIDENCE_LEVELS.map((level) => (

@@ -157,7 +157,7 @@ export function composeFontFamily(
 const COLOR_LABELS: Record<ThemeColorKey, { label: string; note?: string }> = {
 	background: { label: "Background" },
 	accent: { label: "Accent", note: "Focus rings, toggles, selection" },
-	surface: { label: "Surface", note: "Cards, inputs, sidebar" },
+	surface: { label: "Surface", note: "Cards, inputs, menus" },
 	bold: { label: "Bold" },
 	border: { label: "Border" },
 	italic: { label: "Italic" },
@@ -358,7 +358,7 @@ export function AppearanceSection({
 				<div className="flex items-end justify-between gap-4">
 					<p className="text-sm font-medium text-muted-foreground">
 						Colors{" "}
-						<span className="text-xs font-normal text-muted-foreground/70">
+						<span className="text-xs font-normal text-muted-foreground">
 							· overrides on top of the theme, kept when you switch
 						</span>
 					</p>
@@ -509,8 +509,8 @@ export function AppearanceSection({
 			<SettingsRow label="Transcript width" testid="row-transcript-width">
 				<TranscriptWidthSlider
 					value={resolved.transcriptMaxWidth}
-					// Full = absence (the unset representation for numbers).
-					onCommit={(rem) => { void onSectionChange({ ...appearance, transcriptMaxWidth: rem ?? undefined }); }}
+					// Full is the largest width: unset means the default width, not Full
+					onCommit={(rem) => { void onSectionChange({ ...appearance, transcriptMaxWidth: rem ?? TRANSCRIPT_WIDTH_MAX_REM }); }}
 				/>
 			</SettingsRow>
 			<SettingsRow label="Adapt question layout" testid="row-adaptive-questions">

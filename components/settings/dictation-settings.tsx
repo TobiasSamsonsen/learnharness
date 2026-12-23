@@ -139,7 +139,7 @@ export function ParakeetDictationSettings() {
 		</SettingsRow>
 		{model?.state === "downloading" && <progress aria-label="Speech model download" className="h-1 w-full" max={model.totalBytes} value={model.receivedBytes} />}
 		<SettingsRow label="Dictation language" hint="25 European languages"><span className="text-xs text-muted-foreground">Automatic</span></SettingsRow>
-		<p className="text-xs text-muted-foreground/70">Audio is processed on the machine running LearnHarness, without a cloud transcription service.</p>
+		<p className="text-xs text-muted-foreground">Audio is processed on the machine running LearnHarness, without a cloud transcription service.</p>
 		{(error || (model?.state === "missing" && model.error)) && <p role="alert" className="text-xs text-destructive">{error || (model?.state === "missing" && model.error)}</p>}
 	</>;
 }
@@ -230,7 +230,7 @@ export function CustomDictationSettings({ shown, expanded, onToggle, onFold }: {
 		<button ref={triggerRef} type="button" data-testid="dictation-custom-editor-toggle" aria-expanded={editing} onClick={onToggle}
 			className="flex w-full items-center justify-between gap-3 rounded-sm px-1 py-1.5 text-left text-xs transition-colors hover:bg-accent/50">
 			<span className="font-ui text-foreground">Transcription server</span>
-			<span className="max-w-[60%] truncate font-mono text-xs text-muted-foreground">{savedUrl || "Not configured"}</span>
+			<span className="max-w-[60%] truncate text-sm text-muted-foreground">{savedUrl || "Not configured"}</span>
 		</button>
 		{editing && <div data-testid="dictation-custom-editor" className="flex flex-col gap-2">
 			<SettingsRow label="Base URL" hint="OpenAI-compatible API base, including /v1 if required">
@@ -250,7 +250,7 @@ export function CustomDictationSettings({ shown, expanded, onToggle, onFold }: {
 				</div>
 			</>}
 			<div className="flex justify-end"><button type="button" className={actionClass} disabled={locked} onClick={cancel}>Cancel</button></div>
-			<p className="text-xs text-muted-foreground/70">Audio is sent to this server. Localhost refers to the machine running LearnHarness.</p>
+			<p className="text-xs text-muted-foreground">Audio is sent to this server. Localhost refers to the machine running LearnHarness.</p>
 			{error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 		</div>}
 	</div>;

@@ -1289,7 +1289,7 @@ export function DictationBar({ dictation, compact = false, disabled = false }: {
 								: "lh-press m3-icon-button m3-target flex shrink-0 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
 							: // Same blurring as the floating chrome (owner, fix wave round 3),
 								// but lower opacity — the mic stays quieter than the model pills.
-								"flex min-h-7 w-full items-center justify-center gap-1.5 rounded-md border border-border/50 bg-card/50 px-2 py-1 text-xs text-muted-foreground/70 shadow-lg backdrop-blur transition-colors hover:border-border hover:text-muted-foreground"
+								"flex min-h-7 w-full items-center justify-center gap-1.5 rounded-md border border-border/50 bg-card/50 px-2 py-1 text-xs text-muted-foreground shadow-lg backdrop-blur transition-colors hover:border-border hover:text-muted-foreground"
 					}
 				>
 					<MicIcon className={compact && !error ? "size-4" : "size-3.5 shrink-0"} />

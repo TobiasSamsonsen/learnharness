@@ -4,6 +4,7 @@ import { createContext, useContext, useState } from "react";
 import { CheckIcon, Loader2Icon } from "lucide-react";
 import { examDateLabel, forecastLine, readinessBasis, readinessStep, understandingColor, type Readiness, SKILL_WEIGHTS, type CoursePlan, type CourseMode, type CourseSkillView, type SkillWeightValue } from "@/src/core";
 import { cn } from "@/lib/utils";
+import { shortDate } from "@/components/short-date";
 import { PAGE_HEAD, SECTION_HEAD } from "@/components/section-heads";
 import { LectureNotesRow } from "@/components/lecture-notes-row";
 import { priorityHint, priorityLabel, priorityShort } from "@/components/course-labels";
@@ -270,7 +271,7 @@ export function ExamPlanSection(props: ExamPlanSectionProps) {
 				{names.get(id) ?? id}
 				{weightOf(id) !== 1 && <span className="ml-2 text-xs text-muted-foreground">w{weightOf(id)}</span>}
 			</span>
-			<CheckIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Done" />
+			<CheckIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Done" />
 		</div>
 	);
 	return (
@@ -303,7 +304,7 @@ export function ExamPlanSection(props: ExamPlanSectionProps) {
 						{reviewDone && (
 							<div className="flex items-center justify-between gap-2 text-sm text-muted-foreground" data-testid="course-today-review-done">
 								<span className="line-through">Review</span>
-								<CheckIcon className="size-3.5 shrink-0 text-muted-foreground/70" aria-label="Done" />
+								<CheckIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Done" />
 							</div>
 						)}
 						{more.length > 0 && (
@@ -430,7 +431,7 @@ export function ExamSettings(props: Pick<ExamPlanSectionProps, "courseId" | "exa
 			</div>
 			{hasWeights && weightsSummary && (
 				<p className="truncate text-xs text-muted-foreground" title={weightsSummary} data-testid="course-weights-found">
-					Last weighing{weightsAt ? ` (${weightsAt.slice(0, 10)})` : ""}: {weightsSummary}
+					Last weighing{weightsAt ? ` (${shortDate(weightsAt)})` : ""}: {weightsSummary}
 				</p>
 			)}
 			{error && <p className="text-xs text-error">{error}</p>}

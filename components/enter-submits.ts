@@ -116,7 +116,23 @@ export function enterSends(
  *  themselves data-lh-menu; Radix poppers/dialogs carry their own attrs). */
 const OVERLAY_ROOTS = '[data-lh-menu], [data-radix-popper-content-wrapper], [role="menu"], [role="dialog"]';
 
+/** The control whose focus came from the pointer. :focus-visible cannot tell: Chrome turns it on for the focused control at the
+ *  very keydown that is being judged, so a clicked option looked keyboard-focused and kept Enter (2026-12-23). */
+let pointerFocused: Element | null = null;
+let lastInput: "pointer" | "keyboard" = "keyboard";
+
+/** Follows what brings the focus where it is; attached to the window below, and by tests to theirs. */
+export function trackFocusOrigin(win: Pick<Window, "addEventListener" | "document">): void {
+	win.addEventListener("pointerdown", () => { lastInput = "pointer"; }, true);
+	win.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== " ") lastInput = "keyboard"; }, true);
+	win.addEventListener("focusin", (e) => { pointerFocused = lastInput === "pointer" ? (e.target as Element | null) : null; }, true);
+	// a click on a control that already had the focus brings no focusin
+	win.addEventListener("click", (e) => { if (e.detail > 0) pointerFocused = win.document.activeElement; }, true);
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") trackFocusOrigin(window);
+
 function hasKeyboardFocus(el: HTMLElement): boolean {
+	if (el === pointerFocused) return false;
 	// A selector engine without the pseudo (linkedom in tests) degrades
 	// to pointer focus rather than throwing on every Enter.
 	try { return el.matches(":focus-visible"); }
@@ -139,13 +155,17 @@ export function toolPayloadOwnsEnter(el: HTMLElement | null): boolean {
 }
 
 /** Mount-scoped: while the dock is mounted (a problem/question is active),
- *  plain Enter submits unless a focused control owns it. */
-export function useEnterSubmits(submit: () => void, scopeRef?: RefObject<HTMLElement | null>): void {
+ *  plain Enter submits unless a focused control owns it. A listener with nothing to do right now passes `enabled: false`:
+ *  it must leave the key alone, or it takes it from the box that is waiting for it (2026-12-23: Continue and Submit). */
+export function useEnterSubmits(submit: () => void, scopeRef?: RefObject<HTMLElement | null>, enabled = true): void {
 	const controller = useOptionalInteractionLayers();
 	const submitRef = useRef(submit);
 	submitRef.current = submit;
+	const enabledRef = useRef(enabled);
+	enabledRef.current = enabled;
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
+			if (!enabledRef.current) return;
 			if (e.key !== "Enter" || e.defaultPrevented || rightPanelOrigin(e.target) || pluginQuestionKeySuppressed(e) || composingQuestionKey(e)) return;
 			if (!isInteractionScopeEligible(scopeRef ? scopeRef.current : document.body, controller)) return;
 			if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;

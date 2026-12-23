@@ -21,15 +21,9 @@ import { SwipeRow } from "@/components/swipe-row";
 import { examDaysLabel, filterGroups, folderKey, folderNames, groupCourses, splitArchivedCourses } from "@/src/core";
 
 /**
- * The sidebar's Courses tab (fork addition, 2026-10-24 — docs/courses.md §6):
- * compact 2-line course rows grouped by optional semester folders, with tree
- * guide rails, subtle ⋯ action menus, and a collapsed "Archived · N" section
- * for past semesters. Freshness rides the events channel (courses-changed,
- * turn-settled, chats-changed).
- *
- * When `visible` is false (the Sessions tab is active), the component stays
- * mounted and subscribed so `onCourses` keeps session row course titles and
- * inactive-tab search match badges up to date, rendering nothing.
+ * The course list on the Courses page (fork addition, 2026-10-24 — docs/courses.md §6): course rows grouped by optional
+ * semester folders, with ⋯ action menus and a folded "Archived · N" section for past semesters. Freshness rides the events
+ * channel (courses-changed, turn-settled, chats-changed).
  */
 
 const CLOSED_FOLDERS_KEY = "lh:courses-closed-folders";
@@ -170,7 +164,7 @@ export function CourseRow({
 							<span
 								className={cn(
 									"truncate",
-									meta.days === "passed" ? "text-muted-foreground/55" : meta.days === "today" ? "font-medium text-primary" : "",
+									meta.days === "passed" ? "text-muted-foreground" : meta.days === "today" ? "font-medium text-primary" : "",
 								)}
 							>
 								{meta.days === "passed" ? "Exam passed" : meta.days === "today" ? "Exam today" : `Exam in ${meta.days}`}
@@ -208,14 +202,9 @@ let lastCourses: CourseSummary[] | null = null;
 export function CoursesSection({
 	onCourses,
 	query = "",
-	visible = true,
-	page = false,
 }: {
-	/** On the Courses page: the page scrolls and has its own New button. */
-	page?: boolean;
 	onCourses?: (courses: CourseSummary[]) => void;
 	query?: string;
-	visible?: boolean;
 }) {
 	const router = useRouter();
 	const pathname = usePathname();
@@ -257,6 +246,7 @@ export function CoursesSection({
 	// Drag and drop: mouse and stylus only, so it never collides with touch swipe or long-press menu.
 	const [canDrag, setCanDrag] = useState(false);
 	const [dropTarget, setDropTarget] = useState<string | null>(null);
+	const [dragging, setDragging] = useState(false);
 	useEffect(() => setCanDrag(!globalThis.matchMedia?.("(pointer: coarse)").matches), []);
 
 	const refresh = useCallback(async () => {
@@ -375,7 +365,6 @@ export function CoursesSection({
 	};
 	const courseAnchor = (id: string) => document.querySelector(`[data-course-id="${CSS.escape(id)}"]`);
 
-	if (!visible) return null;
 
 	const searching = query.trim() !== "";
 	const { active: activeCourses, archived: archivedCourses } = splitArchivedCourses(courses ?? []);
@@ -483,8 +472,10 @@ export function CoursesSection({
 					onDragStart={(e) => {
 						e.dataTransfer.setData(DRAG_TYPE, c.id);
 						e.dataTransfer.effectAllowed = "move";
+						// after the drag has begun: a page that moves during dragstart ends the drag
+						setTimeout(() => setDragging(true), 0);
 					}}
-					onDragEnd={() => setDropTarget(null)}
+					onDragEnd={() => { setDropTarget(null); setDragging(false); }}
 				/>
 			</SwipeRow>
 		);
@@ -527,14 +518,14 @@ export function CoursesSection({
 							)}
 						>
 							{open ? (
-								<ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground/70" />
+								<ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
 							) : (
-								<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/70" />
+								<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
 							)}
 							{open ? (
-								<FolderOpenIcon className="size-3.5 shrink-0 text-muted-foreground/75" />
+								<FolderOpenIcon className="size-3.5 shrink-0 text-muted-foreground" />
 							) : (
-								<FolderIcon className="size-3.5 shrink-0 text-muted-foreground/75" />
+								<FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
 							)}
 							<span className="min-w-0 flex-1 truncate">{f.name}</span>
 							{!open && folderDue > 0 && (
@@ -542,7 +533,7 @@ export function CoursesSection({
 									{folderDue} due
 								</span>
 							)}
-							<span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground/60">{f.courses.length}</span>
+							<span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">{f.courses.length}</span>
 						</button>
 						<button
 							type="button"
@@ -552,7 +543,7 @@ export function CoursesSection({
 								e.stopPropagation();
 								openMenu({ kind: "folder", name: f.name, archived: isArchived }, e.currentTarget);
 							}}
-							className="m3-target inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground/60 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 [@media(pointer:coarse)]:opacity-70"
+							className="m3-target inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 [@media(pointer:coarse)]:opacity-70"
 						>
 							<MoreHorizontalIcon className="size-3.5" />
 						</button>
@@ -570,7 +561,7 @@ export function CoursesSection({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-testid="courses-section">
-			<div className={cn("mb-1.5 flex shrink-0 items-center justify-between gap-2", page ? "empty:hidden" : "mx-3")}>
+			<div className="mb-1.5 flex shrink-0 items-center justify-between gap-2 empty:hidden">
 				{!searching && activeGroupsAll.folders.length >= 2 ? (
 					<button
 						type="button"
@@ -589,28 +580,16 @@ export function CoursesSection({
 						data-testid="courses-toggle"
 						{...dropProps("section", null)}
 						className={cn(
-							"rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground/75 transition-colors",
+							"rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors",
 							dropTarget === "section" && "bg-accent text-foreground ring-1 ring-primary/50",
 						)}
 					>
-						{searching ? `${activeMatchCount + archivedMatchCount} matching` : page ? null : activeCourses.length > 0 ? "Active" : "Courses"}
+						{searching ? `${activeMatchCount + archivedMatchCount} matching` : activeGroupsAll.folders.length > 0 && dragging ? "Drop here to take it out of its folder" : null}
 					</span>
-				)}
-				{!page && (
-				<button
-					type="button"
-					data-testid="new-course"
-					title="New course"
-					onClick={() => void newCourse()}
-					className="m3-target lh-press inline-flex items-center gap-1 rounded-full bg-container-high px-2.5 py-1 text-sm font-semibold text-muted-foreground transition-colors hover:bg-container-highest hover:text-foreground"
-				>
-					<PlusIcon className="size-3.5 shrink-0" />
-					New
-				</button>
 				)}
 			</div>
 
-			<div className={page ? "pb-2" : "min-h-0 flex-1 overflow-y-auto px-2 pb-2"} data-testid="courses-list">
+			<div className="pb-2" data-testid="courses-list">
 				{courses !== null && courses.length === 0 && (
 					<div className="px-2 py-4 text-xs text-muted-foreground">No courses yet.</div>
 				)}
@@ -636,7 +615,7 @@ export function CoursesSection({
 						>
 							<ArchiveIcon className="size-3.5 shrink-0" />
 							Archived
-							<span className="text-xs font-normal tabular-nums text-muted-foreground/60">
+							<span className="text-xs font-normal tabular-nums text-muted-foreground">
 								{searching ? archivedMatchCount : archivedCourses.length}
 							</span>
 							{archivedExpanded ? (

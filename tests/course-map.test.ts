@@ -8,10 +8,10 @@ import { unitMapOf, unitSkillsOf, type CourseSkillView, type PathState, type Pat
 
 const skill = (id: string, requires: string[] = []) => ({ id, name: `Skill ${id}`, requires }) as unknown as CourseSkillView;
 const unit = (label: string | null, ...skills: Array<[CourseSkillView, PathState]>): PathUnit =>
-	({ label, skills: skills.map(([s, state]) => ({ skill: s, state })), learned: skills.filter(([, s]) => s === "learned" || s === "due").length });
+	({ label, skills: skills.map(([s, state]) => ({ skill: s, state })), known: skills.filter(([, s]) => s === "known" || s === "due").length });
 
 const units = [
-	unit("One", [skill("a"), "learned"], [skill("b", ["a"]), "due"]),
+	unit("One", [skill("a"), "known"], [skill("b", ["a"]), "due"]),
 	unit("Two", [skill("c", ["b"]), "next"], [skill("d", ["c", "a", "elsewhere"]), "todo"]),
 	unit("Three", [skill("e", ["d"]), "todo"]),
 ];
@@ -19,7 +19,7 @@ const units = [
 describe("units as a map", () => {
 	it("each box counts its own; one arrow between two units, however many skills lean on each other", () => {
 		const map = unitMapOf(units);
-		assert.deepEqual(map.nodes.map((n) => [n.label, n.learned, n.total, n.due, n.next]), [["One", 2, 2, 1, false], ["Two", 0, 2, 0, true], ["Three", 0, 1, 0, false]]);
+		assert.deepEqual(map.nodes.map((n) => [n.label, n.known, n.total, n.due, n.next]), [["One", 2, 2, 1, false], ["Two", 0, 2, 0, true], ["Three", 0, 1, 0, false]]);
 		assert.deepEqual(map.edges, [{ from: 0, to: 1 }, { from: 1, to: 2 }]);
 	});
 
@@ -38,11 +38,11 @@ describe("units as a map", () => {
 		assert.deepEqual(unitSkillsOf(units, 9), { skills: [], outside: [], edges: [] });
 	});
 
-	it("says what is learned and due, or how many match a search", () => {
-		assert.equal(unitNote({ learned: 3, total: 8, due: 0 }), "3 of 8 learned");
-		assert.equal(unitNote({ learned: 3, total: 8, due: 2 }), "3 of 8 learned · 2 due");
-		assert.equal(unitNote({ learned: 3, total: 8, due: 2 }, 1), "1 match");
-		assert.equal(unitNote({ learned: 3, total: 8, due: 2 }, 0), "0 matches");
+	it("says what is known and due, or how many match a search", () => {
+		assert.equal(unitNote({ known: 3, total: 8, due: 0 }), "3 of 8 known");
+		assert.equal(unitNote({ known: 3, total: 8, due: 2 }), "3 of 8 known · 2 due");
+		assert.equal(unitNote({ known: 3, total: 8, due: 2 }, 1), "1 match");
+		assert.equal(unitNote({ known: 3, total: 8, due: 2 }, 0), "0 matches");
 	});
 });
 

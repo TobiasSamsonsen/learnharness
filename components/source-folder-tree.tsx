@@ -5,6 +5,7 @@ import { FolderIcon, FolderOpenIcon, FolderPlusIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { canMoveFolder, folderIsEmpty, fuzzyScore, placementOf, folderEntryCheck, type SourceEntrySelection, type OrganizationAction, type SourceDirectory } from "@/src/core";
 import type { ChainSort } from "./chain-table";
+import { shortDate } from "@/components/short-date";
 import { chainRow } from "./chain-navigation";
 import { TreeCell, TreeCheckbox, TreeDisclosure, TreeGuide, TreeSeparator, treeBranchLayout, treeRowLayout } from "./tree-presentation";
 
@@ -91,7 +92,7 @@ export function EditableSourceName({ name, onSave, onCancel, initiallyEditing = 
 				if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelled.current = true; setEditing(false); setFailure(""); onCancel?.(); }
 				if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); void commit(); }
 			}} onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }} />
-			: <button type="button" className={`block max-w-full truncate rounded-sm text-left text-sm font-medium leading-5 transition-colors hover:bg-accent${muted ? " text-muted-foreground/60" : ""}`} title="Rename"
+			: <button type="button" className={`block max-w-full truncate rounded-sm text-left text-sm font-medium leading-5 transition-colors hover:bg-accent${muted ? " text-muted-foreground" : ""}`} title="Rename"
 				onClick={() => { cancelled.current = false; setDraft(name); setEditing(true); }}>{name}</button>}
 		{failure && <span role="alert" className="block text-xs text-error">{failure}</span>}
 	</span>;
@@ -208,11 +209,11 @@ export function SourceFolderTree<T extends TreeSource>({ groups, directory, quer
 					{onAction && <button type="button" data-testid={`folder-new-subfolder-${folder.id}`}
 						aria-label={`New subfolder in ${folder.name}`} title="New subfolder"
 						onClick={() => { if (!open) onToggleExpanded(folder.id); setCreatingIn(folder.id); }}
-						className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring">
+						className="flex size-8 shrink-0 items-center justify-center touch:size-11 rounded text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring">
 						<FolderPlusIcon aria-hidden="true" className="size-3.5" />
 					</button>}
 					<TreeCell widthClassName="w-14" align="right" className="text-xs tabular-nums text-muted-foreground">{members.length}</TreeCell>
-					<TreeCell widthClassName="w-20" align="right" className="text-xs tabular-nums text-muted-foreground">{folder.createdAt.slice(0, 10)}</TreeCell>
+					<TreeCell widthClassName="w-20" align="right" className="text-xs tabular-nums text-muted-foreground">{shortDate(folder.createdAt)}</TreeCell>
 				</SourceDragRow>
 				{open && hasChildren && <TreeGuide selectionColumn through depth={depth} data-testid={`folder-thread-${folder.id}`} />}
 				{creatingHere && onAction && <div data-testid={`new-subfolder-row-${folder.id}`} className="flex items-center py-2 pr-3" style={{ paddingLeft: 12 + (depth + 1) * 36 }}>

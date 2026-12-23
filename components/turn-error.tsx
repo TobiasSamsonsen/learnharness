@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CLAUDE_SIGNED_OUT_EVENT, NOT_SIGNED_IN } from "@/components/claude-signin-popup";
 import type { ChatSettings, FallbackTarget } from "@/src/core";
 import { turnErrorDisplay } from "@/src/core";
@@ -16,15 +16,47 @@ export function TurnErrorText({ message }: { message: string }) {
 	useEffect(() => {
 		if (message === NOT_SIGNED_IN) window.dispatchEvent(new Event(CLAUDE_SIGNED_OUT_EVENT));
 	}, [message]);
-	if (!phrase) return <span>Something went wrong: {message}</span>;
+	const said = phrase ? null : providerMessage(message);
+	if (!phrase && said === null) return <span>Something went wrong: {message}</span>;
 	return (
 		<span data-testid="turn-error-text">
-			Something went wrong: the model provider reports {phrase}.
-			<details className="mt-1 text-xs text-muted-foreground">
+			{phrase ? `Something went wrong: the model provider reports ${phrase}.` : `Something went wrong: ${said}`}
+			<details className="mt-1 text-xs opacity-80">
 				<summary className="cursor-pointer">Details</summary>
 				<span className="[overflow-wrap:anywhere]">{detail}</span>
 			</details>
 		</span>
+	);
+}
+
+/** The sentence inside a provider's JSON error ("400 {"error":{"message":"…"}}"), or null when there is none. Pure. */
+export function providerMessage(message: string): string | null {
+	const start = message.indexOf("{");
+	const end = message.lastIndexOf("}");
+	if (start < 0 || end <= start) return null;
+	try {
+		const body = JSON.parse(message.slice(start, end + 1)) as { message?: unknown; error?: { message?: unknown } | string } | null;
+		const text = typeof body?.error === "string" ? body.error : (body?.error?.message ?? body?.message);
+		return typeof text === "string" && text.trim() !== "" ? text.trim() : null;
+	} catch {
+		return null;
+	}
+}
+
+/** A failed turn: what went wrong and Retry. `children` is the other way out (another model). */
+export function TurnFailure({ message, onRetry, children }: { message: string; onRetry?: () => void; children?: ReactNode }) {
+	return (
+		<div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+			<div className="min-w-40 flex-1 [overflow-wrap:anywhere]"><TurnErrorText message={message} /></div>
+			{onRetry && (
+				<span className="flex shrink-0 flex-wrap items-center gap-2">
+					<button type="button" data-testid="retry-failed-turn" onClick={onRetry} className="lh-press m3-button m3-label m3-target border border-current/30 bg-transparent px-4 text-current hover:bg-current/10">
+						Retry
+					</button>
+					{children}
+				</span>
+			)}
+		</div>
 	);
 }
 

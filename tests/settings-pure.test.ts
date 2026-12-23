@@ -351,22 +351,22 @@ describe("classifyKeys — the Keys section's two-group projection", () => {
 });
 
 describe("keyStatusLine — the minimal at-a-glance state", () => {
-	it("present file key: tail + chars, no source suffix", () => {
+	it("a stored key says so and shows its tail", () => {
 		assert.equal(
 			keyStatusLine({ id: "X", info: null, present: true, masked: "…ab12 (64 chars)", source: "file", shadowedByEnv: false }),
-			"…ab12 · 64",
+			"Added, ends in ab12",
 		);
 	});
 
-	it("env-owned key carries the 'env' marker (the row renders read-only)", () => {
+	it("env-owned key says it is set outside the app (the row renders read-only)", () => {
 		assert.equal(
 			keyStatusLine({ id: "X", info: null, present: true, masked: "…ca10 (73 chars)", source: "env", shadowedByEnv: false }),
-			"…ca10 · 73 · env",
+			"Set outside the app, ends in ca10",
 		);
 	});
 
 	it("absent key reads 'not set'", () => {
-		assert.equal(keyStatusLine({ id: "X", info: null, present: false, masked: null, source: "none", shadowedByEnv: false }), "not set");
+		assert.equal(keyStatusLine({ id: "X", info: null, present: false, masked: null, source: "none", shadowedByEnv: false }), "Not set");
 	});
 });
 

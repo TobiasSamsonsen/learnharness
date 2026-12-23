@@ -54,7 +54,7 @@ export function OnboardingSteps({ active }: { active: 1 | 2 | 3 | 4 }) {
 										? "border-primary/50 bg-primary/15 text-foreground"
 										: done
 											? "border-border/60 bg-muted/40 text-muted-foreground"
-											: "border-border/40 text-muted-foreground/60",
+											: "border-border/40 text-muted-foreground",
 								)}
 							>
 								<span
@@ -187,7 +187,7 @@ export function NewCourseOnboarding({
 								</label>
 
 								<label className="block space-y-1.5 text-xs font-medium text-muted-foreground">
-									Exam date <span className="font-normal text-muted-foreground/70">(optional)</span>
+									Exam date <span className="font-normal text-muted-foreground">(optional)</span>
 									<input
 										type="date"
 										value={examDate}
@@ -200,7 +200,7 @@ export function NewCourseOnboarding({
 
 							<div className="space-y-1.5 text-xs font-medium text-muted-foreground">
 								<label htmlFor="onboarding-folder">
-									Folder <span className="font-normal text-muted-foreground/70">(optional)</span>
+									Folder <span className="font-normal text-muted-foreground">(optional)</span>
 								</label>
 								{!addingFolder ? (
 									<select
@@ -359,7 +359,7 @@ export function CourseDraftReview({
 						? `${readingCount} source${readingCount === 1 ? " is" : "s are"} still being read. As soon as reading finishes, the planner extracts skills and prerequisites.`
 						: "Extracting skills, prerequisites, and connections to what you already know."}
 				</p>
-				<p className="mt-3 text-xs text-muted-foreground/80">
+				<p className="mt-3 text-xs text-muted-foreground">
 					Runs in the background — you can leave this page and come back anytime.
 				</p>
 			</section>
@@ -500,7 +500,7 @@ export function CourseDraftReview({
 
 			<div className="space-y-3 rounded-2xl bg-container-low p-5 sm:p-6">
 				<label className="block space-y-1.5 text-xs font-medium text-muted-foreground">
-					Want any changes? <span className="font-normal text-muted-foreground/70">(optional)</span>
+					Want any changes? <span className="font-normal text-muted-foreground">(optional)</span>
 					<textarea
 						value={feedback}
 						onChange={(e) => setFeedback(e.target.value)}

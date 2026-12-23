@@ -55,6 +55,7 @@
  */
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { shortDate } from "@/components/short-date";
 import {
 	ChevronDownIcon,
 	ChevronUpIcon,
@@ -306,7 +307,8 @@ export function ChainTableBody({
 
 	const fullySelectedFolders = directory ? new Set([...selectedFolders].filter((id) => folderEntryCheck(directory, id, { sources: selectedSources, folders: selectedFolders }).checked)) : selectedFolders;
 	const nameOf = (id: string) => byId.get(id)?.name ?? id;
-	const dateOf = (id: string) => byId.get(id)?.createdAt.slice(0, 10) ?? "";
+	const shownDate = (iso: string | undefined) => (iso ? shortDate(iso) : "");
+	const dateOf = (id: string) => shownDate(byId.get(id)?.createdAt);
 	const dirIcon = (col: ChainSortCol) =>
 		sort.col !== col ? null : sort.dir === 1 ? <ChevronUpIcon className="size-3" /> : <ChevronDownIcon className="size-3" />;
 
@@ -439,18 +441,18 @@ export function ChainTableBody({
 								/>
 								<Expander open={open} onClick={() => toggleCluster(group.key)} testid={`cluster-toggle-${group.key}`} label={`Expand cluster ${group.label ?? "unlabeled"}`} />
 								<button type="button" data-source-icon data-testid={`source-icon-${group.key}`} aria-expanded={open} aria-label={`Expand source ${group.label ?? "unlabeled"}`}
-									onClick={() => toggleCluster(group.key)} className={`flex h-5 w-3.5 shrink-0 items-center justify-center rounded ${empty ? "text-muted-foreground/60" : "text-muted-foreground"} transition-colors hover:bg-accent hover:text-foreground`}>
+									onClick={() => toggleCluster(group.key)} className={`flex h-5 w-3.5 shrink-0 items-center justify-center rounded ${empty ? "text-muted-foreground" : "text-muted-foreground"} transition-colors hover:bg-accent hover:text-foreground`}>
 									{open ? <BookOpenIcon className="size-3.5 shrink-0" /> : <BookIcon className="size-3.5 shrink-0" />}
 								</button>
 								{onOrganizationChange && group.birth && group.kind !== null
 									? <EditableSourceName name={group.label ?? ""} muted={empty} onSave={(name) => onOrganizationChange({ action: "rename-source", id: group.birth!, name })} />
-									: <span className={`min-w-0 flex-1 truncate text-sm font-medium${empty ? " text-muted-foreground/60" : ""}`}>{group.label ?? <span className="text-muted-foreground/60">unlabeled</span>}</span>}
-								{group.kind === "notes" && <span className="text-xs lh-label text-muted-foreground/60">notes</span>}
+									: <span className={`min-w-0 flex-1 truncate text-sm font-medium${empty ? " text-muted-foreground" : ""}`}>{group.label ?? <span className="text-muted-foreground">unlabeled</span>}</span>}
+								{group.kind === "notes" && <span className="text-xs lh-label text-muted-foreground">notes</span>}
 								<TreeCell widthClassName="w-14" align="right" className="text-xs tabular-nums text-muted-foreground">
 									{group.nodeIds.length}
 								</TreeCell>
 								<TreeCell widthClassName="w-20" align="right" className="text-xs tabular-nums text-muted-foreground">
-									{group.newestCreatedAt.slice(0, 10)}
+									{shownDate(group.newestCreatedAt)}
 								</TreeCell>
 							</SourceDragRow>
 

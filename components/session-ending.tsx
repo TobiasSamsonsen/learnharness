@@ -216,7 +216,7 @@ export function EndingPageView({ result, now, busy = false, onNext, onPractice, 
 	const root = useRef<HTMLDivElement>(null);
 	useInteractionLayer({ kind: "view", enabled: true, rootRef: root, onClose: () => { onClose(); return "closed"; } });
 	const quiet = (label: string, testid: string, onClick: () => void): ReactNode => (
-		<Button type="button" variant="ghost" size="lg" data-testid={testid} disabled={busy} onClick={onClick}>{label}</Button>
+		<Button type="button" variant="ghost" size="lg" data-testid={testid} disabled={busy} onClick={onClick} className="whitespace-nowrap max-[699px]:px-2.5 max-[699px]:text-sm">{label}</Button>
 	);
 	return (
 		<div ref={root} data-testid="ending-page" role="dialog" aria-label={endingTitle(result)} className="lh-no-drag absolute inset-0 z-30 flex flex-col bg-background">
@@ -234,7 +234,9 @@ export function EndingPageView({ result, now, busy = false, onNext, onPractice, 
 					<EndingBody result={result} now={now} />
 				</div>
 			</div>
-			<footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-container-low px-4 pt-3 pb-[calc(0.875rem+var(--lh-safe-bottom))] min-[700px]:px-8">
+			<footer className="shrink-0 bg-container-low pt-3 pb-[calc(0.875rem+var(--lh-safe-bottom))]">
+				{/* in line with the text above it, not at the window's edges */}
+				<div className="mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 min-[700px]:px-8">
 				<div className="flex flex-wrap items-center gap-1 max-[699px]:order-2 max-[699px]:w-full max-[699px]:justify-center">
 					{quiet("Look back", "ending-look-back", onClose)}
 					{result.next.kind !== "course" && quiet("Back to course", "ending-course", toCourse)}
@@ -243,6 +245,7 @@ export function EndingPageView({ result, now, busy = false, onNext, onPractice, 
 				<Button type="button" size="lg" data-testid="ending-next" disabled={busy} onClick={onNext} className="min-w-44 max-w-full max-[699px]:w-full">
 					<span className="truncate">{nextLabel(result.next)}</span>
 				</Button>
+				</div>
 			</footer>
 		</div>
 	);

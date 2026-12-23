@@ -498,7 +498,7 @@ function ActivityBlobRow({
 								{blob.activity}
 							</span>
 						) : (
-							<span className="block truncate text-muted-foreground/80">{label}</span>
+							<span className="block truncate text-muted-foreground">{label}</span>
 						)}
 					</span>
 					<span className="flex shrink-0 items-center gap-2 tabular-nums text-muted-foreground">
@@ -517,7 +517,7 @@ function ActivityBlobRow({
 					title={abortState === "failed" ? "Abort failed — try again" : "End this background process"}
 					aria-label={`End ${label} in ${blob.title}`}
 					style={{ position: "absolute" }}
-					className="m3-target right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+					className="m3-target right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
 				>
 					<SquareIcon className="size-3" />
 				</button>
@@ -569,7 +569,7 @@ function ActivityBlobRow({
 							</a>
 						)}
 					</div>
-					<div className="mt-2 text-muted-foreground/80">
+					<div className="mt-2 text-muted-foreground">
 					{abortState === "failed" && "Abort failed — try again"}
 					{abortState === "pending" && "Stopping…"}
 				</div>

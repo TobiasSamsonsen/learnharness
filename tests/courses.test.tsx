@@ -39,7 +39,7 @@ const { composeInstructions, createPlacementAgent } = await import("../src/agent
 const { inputAppends } = await import("../src/core/input-events.ts");
 const { draftCourse } = await import("../src/agent/subagents/course-planner.ts");
 const { CourseRow, courseMeta } = await import("../components/courses-section.tsx");
-const { CourseBody, courseProgress, MISSED_SHOWN, oneLineStatement, reviewLabel, skillStateLabel } = await import("../components/course-page.tsx");
+const { CourseBody, courseProgress, MISSED_SHOWN, oneLineStatement, skillStateLabel } = await import("../components/course-page.tsx");
 const { GraphContextCard } = await import("../components/graph-context-card.tsx");
 const { FinishLessonButton, LessonFinishedLine, courseOfView } = await import("../components/lesson-finish.tsx");
 const { DictationBar } = await import("../components/dictation.tsx");
@@ -1386,7 +1386,7 @@ describe("the UI", () => {
 	it("an open miss is listed on the Progress tab with a retry button; a course without misses shows the empty message", () => {
 		const missed = [{ id: "chat_1:1", at: "2026-11-12T10:00:00.000Z", statement: "Differentiate x^2 sin x", how: "gave up", skills: [{ id: "a", name: "Product rule" }] }];
 		const html = body(payload({ missed }), "progress");
-		assert.match(html, /data-testid="course-missed"[\s\S]*Missed problems<span[^>]*>1<[\s\S]*Differentiate x\^2 sin x[\s\S]*Product rule · gave up · 2026-11-12[\s\S]*aria-label="Retry as a new variant"[^>]*>Retry</);
+		assert.match(html, /data-testid="course-missed"[\s\S]*Missed problems<span[^>]*>1<[\s\S]*Differentiate x\^2 sin x[\s\S]*Product rule · gave up · [^<]+[\s\S]*aria-label="Retry as a new variant"[^>]*>Retry</);
 		assert.doesNotMatch(html, /course-missed-all/, "one miss: no Show all");
 		const empty = body(payload(), "progress");
 		assert.match(empty, /No open missed problems/);
@@ -1428,22 +1428,6 @@ describe("the UI", () => {
 		assert.match(html, /data-testid="skill-bar"/);
 		assert.match(html, /data-testid="skills-view-map"/);
 		assert.doesNotMatch(html, /data-testid="course-map"/, "map hidden until toggled");
-	});
-
-	it("the reviewLabel helper formats batch counts cleanly", () => {
-		const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
-		const many = payload({
-			skills: ids.map((id) => skillView(id, { understanding: 2, learned: true })),
-			review: ids,
-			reviewBatch: 6,
-			nextUp: [],
-			known: [],
-			learning: ids,
-		});
-		const few = payload({ skills: ids.slice(0, 3).map((id) => skillView(id, { understanding: 2, learned: true })), review: ids.slice(0, 3), reviewBatch: 3, nextUp: [], known: [], learning: ids.slice(0, 3) });
-		assert.equal(reviewLabel(many), "Review · 6 of 8");
-		assert.equal(reviewLabel(few), "Review · 3");
-		assert.equal(reviewLabel(payload()), "Review", "nothing to review: no count");
 	});
 
 	it("the Progress strip shows each band's label and count", () => {
@@ -1521,8 +1505,8 @@ describe("the UI", () => {
 		assert.equal(skillStateLabel({ understanding: 8, learned: true, known: true, missing: [] }), "Known · understanding 8/10 · lasts about 4 months");
 		assert.equal(skillStateLabel({ understanding: 0, learned: false, known: false, missing: ["x"] }), "Not started · builds on 1 not learned yet");
 		assert.equal(skillStateLabel({ understanding: 0, learned: false, known: false, missing: [] }), "Not started");
-		assert.equal(skillStateLabel({ understanding: 4, learned: true, known: false, missing: [] }), "Learned · understanding 4/10 · lasts about 10 days");
-		assert.equal(skillStateLabel({ understanding: 2, learned: true, known: false, missing: ["x"] }), "Learned · understanding 2/10 · lasts about 2 days", "learned outranks unlearned prerequisites");
+		assert.equal(skillStateLabel({ understanding: 4, learned: true, known: false, missing: [] }), "Learning · understanding 4/10 · lasts about 10 days");
+		assert.equal(skillStateLabel({ understanding: 2, learned: true, known: false, missing: ["x"] }), "Learning · understanding 2/10 · lasts about 2 days", "learned outranks unlearned prerequisites");
 	});
 
 	it("Finish lesson: the button, its blocked state, the finished chip, and the divider", () => {

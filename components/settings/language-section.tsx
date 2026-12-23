@@ -118,7 +118,7 @@ export function DictationEngineRows({
 					testid={`row-stt-model-${m.language}`}
 				>
 					<span className="flex items-center gap-2">
-						<span className="font-mono text-xs text-muted-foreground" data-testid={`stt-model-${m.language}-status`}>
+						<span className="text-sm text-muted-foreground" data-testid={`stt-model-${m.language}-status`}>
 							{localModelLine(m)}
 						</span>
 						{(m.state === "absent" || m.state === "error") && (
@@ -150,7 +150,7 @@ export function LanguageSection({
 		<SettingsGroup label="Language" testid="group-language">
 			<SettingsRow
 				label="Default lesson language"
-				hint="New lessons start in this language; each lesson can change its own from the bar under the composer"
+				hint="New lessons start in this language; each lesson can change its own in its settings"
 				testid="row-default-language"
 			>
 				<ThinSelect

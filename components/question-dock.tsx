@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ViewReaderRef, NativeQuestionViewState } from "./session-view-readers";
-import { ArrowDownIcon, CameraIcon, ChevronRightIcon, CodeIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlayIcon, TabletIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, CameraIcon, ChevronRightIcon, CodeIcon, ImageIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlayIcon, TabletIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { growPage } from "@/components/motion/page-turn";
 import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
@@ -69,14 +69,15 @@ import {
 	type SketchPayload,
 	type Phase3,
 } from "@/src/core";
-import { ConfidenceButtons } from "@/components/confidence-buttons";
+import { AnswerMore } from "@/components/answer-more";
+import { ConfidenceButtons, DONT_KNOW, SureLabel } from "@/components/confidence-buttons";
 import { ConfidenceSlider } from "@/components/confidence-slider";
 import { useAppearance } from "@/components/settings/appearance";
 import { captureWith, type CarriedSketch, type PrepareBuiltinSubmission } from "./plugin-submission-adapters";
 import { ATTACH_IMAGES_EVENT, LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
 import type { ClipboardImageDraft } from "./clipboard-images";
 import { ConfidenceControl, QC_CONFIDENCE_ROW, QC_CONFIDENCE_LABEL, QC_CONFIDENCE_TRACK, QC_CONFIDENCE_VALUE } from "@/components/confidence-rail";
-import { QuestionOptionRow, QuestionOptionMark, QC_OPTION_LIST, QC_OPTION_ROW, QC_OPTION_MARK, QC_OPTION_LABEL, QC_OPTION_LETTER, QC_NUMBER_HINT } from "@/components/question-option-presentation";
+import { QuestionOptionRow, QuestionOptionMark, QC_OPTION_LIST, QC_OPTION_ROW, QC_OPTION_MARK, QC_OPTION_LABEL, QC_OPTION_LETTER } from "@/components/question-option-presentation";
 import {
 	ANSWER_COLUMN_FRAME,
 	ANSWER_OPTIONS_PAD,
@@ -149,23 +150,17 @@ export function questionCardStandIn(doc: Document, c: QuestionCardContent): { qu
 	if (c.context) question.append(el("div", QC_CONTEXT, ...contents(c.context)));
 	const mark = (round: boolean) => el("span", cn(QC_OPTION_MARK, round ? "rounded-full" : "rounded-sm", "border-muted-foreground/40"));
 	const list = el("div", QC_OPTION_LIST);
-	// Number hints mirror the live rows exactly: the same classes, one per
-	// option up to 9, and the trailing rows only while options are under 9.
-	const hint = (n: number, last: boolean) => el("kbd", cn(last && "order-last", QC_NUMBER_HINT), String(n));
-	const trailingHint = c.options.length < 9;
 	for (const [i, option] of c.options.entries()) {
 		const icon = mark(!c.multiSelect);
 		const letter = c.optionLetters?.[i];
 		if (letter) icon.append(el("span", QC_OPTION_LETTER, letter));
-		const numbered = i < 9 ? [hint(i + 1, true)] : [];
-		list.append(el("button", QC_OPTION_ROW, icon, ...numbered, el("span", QC_OPTION_LABEL, ...contents(option))));
+		list.append(el("button", QC_OPTION_ROW, icon, el("span", QC_OPTION_LABEL, ...contents(option))));
 	}
 	if (c.kind === "ask") {
 		const input = el("div", cn(pathInputClassName(true), QC_OTHER_INPUT));
 		input.dataset.empty = "true";
 		input.dataset.placeholder = OTHER_PLACEHOLDER;
-		list.append(el("div", cn(QC_OPTION_ROW, "border-dashed"), mark(!c.multiSelect),
-			...(trailingHint ? [hint(c.options.length + 1, true)] : []), input));
+		list.append(el("div", cn(QC_OPTION_ROW, "border-dashed"), mark(!c.multiSelect), input));
 	}
 	const options = el("div", "", list);
 	// No "I don't know" row and no confidence row: the fork's dock keeps both in the button row below the answer area.
@@ -246,6 +241,9 @@ export interface QuestionDockProps {
 	 *  during the reading; the dock reclaims on reveal. Default true (probe
 	 *  questions, predictions, old callers). */
 	dictationClaim?: boolean;
+	/** The session (its settings are behind the box's +) and its microphone, which stays in the box's bottom row. */
+	chatId?: string;
+	mic?: ReactNode;
 	/** Compaction is running for this chat (owner round 14): the answer
 	 *  POST would block on the server's compaction gate — disable submit
 	 *  and say so in the hint row. The server registry is the real gate;
@@ -282,6 +280,8 @@ export function QuestionDock({
 	workingRef,
 	layoutRequest,
 	onLayout,
+	chatId,
+	mic,
 }: QuestionDockProps) {
 	// The probe-phase names (owner, 2026-10-09) canonicalize onto their
 	// teach twins for every dock concern — parse dispatch, labels, kinds:
@@ -352,6 +352,8 @@ export function QuestionDock({
 					sketchAvailable={sketchAvailable}
 					layoutRequest={layoutRequest}
 					onLayout={onLayout}
+					chatId={chatId}
+					mic={expanded ? mic : undefined}
 				/>
 			</div>
 		</>
@@ -451,6 +453,8 @@ function QuestionDockForm({
 	workingRef,
 	layoutRequest,
 	onLayout,
+	chatId,
+	mic,
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
 	const controller = useOptionalInteractionLayers();
@@ -559,10 +563,15 @@ function QuestionDockForm({
 	const [photoError, setPhotoError] = useState<string | null>(null);
 	useEffect(() => () => releasePhoto(photo), [photo]);
 	const camera = useCamera((files) => {
-		const file = files[0];
-		if (!file) return;
+		if (files.length === 0) return;
 		setPhotoError(null);
-		preparePhoto(file).then(setPhoto, (err: unknown) => setPhotoError(err instanceof PhotoError ? err.message : "The photo could not be used."));
+		Promise.all(files.map(preparePhoto)).then((taken) => {
+			// the first photo is the page the tutor reads; every later one goes beside it, never instead of it
+			const beside = onPrepareSubmission ? taken.slice(photo ? 0 : 1) : [];
+			if (!photo || !onPrepareSubmission) setPhoto(taken[0]!);
+			if (beside.length > 0) addImages(beside.map(photoFile));
+			beside.forEach(releasePhoto);
+		}).catch((err: unknown) => setPhotoError(err instanceof PhotoError ? err.message : "The photo could not be used."));
 	});
 	// A switch to a text-only model closes an open sketch (its ink stays).
 	useEffect(() => {
@@ -1117,7 +1126,7 @@ function QuestionDockForm({
 				{qd.mode === "multi-select" && " · select all that apply"}
 			</div>
 			{/* The wording is markable for "Ask about this" (owner, 2026-11-06): the stem and the context, not the options. */}
-			<ClarifyWording messageId={messageId} callId={toolCallId} dock>
+			<ClarifyWording messageId={messageId} callId={toolCallId} dock={!sketching}>
 				<div className={QC_QUESTION}>
 					<ToolContentResponse>{qd.question}</ToolContentResponse>
 				</div>
@@ -1137,7 +1146,7 @@ function QuestionDockForm({
 					const letter = displayedOptionLetter(qd.optionOrder, i + 1);
 					return (
 						<QuestionOptionRow key={opt.value} multiple={qd.mode === "multi-select"} selected={isSel}
-							highlighted={i === kbdIdx} letter={letter} numberHint={i < 9 ? i + 1 : undefined} data-kbdrow={i} onClick={() => toggle(i)}>
+							highlighted={i === kbdIdx} letter={letter} data-kbdrow={i} onClick={() => toggle(i)}>
 								<ToolContentResponse>{opt.label}</ToolContentResponse>
 								{kind !== "quiz" && opt.description && (
 									// Option subtext renders in Source Sans 3 (owner's mockup);
@@ -1171,7 +1180,6 @@ function QuestionDockForm({
 						)}
 					>
 						<QuestionOptionMark multiple={qd.mode === "multi-select"} selected={sel.otherSelected} />
-						{optionCount < 9 && <kbd aria-hidden="true" className={cn("order-last", QC_NUMBER_HINT)}>{optionCount + 1}</kbd>}
 						<PathInput
 							ref={otherInputRef}
 							singleLine
@@ -1274,6 +1282,7 @@ function QuestionDockForm({
 			    levels wait for one. Keys: 1-5 press the levels, 0 presses "I don't know", ←/→ move the highlight, Enter presses it. */}
 			{showConfidence && (
 				<div className={cn("border-t border-border/60 px-4 py-2.5", wordingOnly && "hidden")} data-testid="confidence-row">
+					{answerPicked && <SureLabel slider={confidenceControl === "slider"} />}
 					{/* How sure comes after the pick (owner, 2026-12-22, D10); until then only "I don't know" is there. */}
 					{!answerPicked ? (
 						<button
@@ -1281,7 +1290,7 @@ function QuestionDockForm({
 							disabled={compactionRunning || preparing}
 							onClick={pressDontKnow}
 							data-testid="dont-know-button"
-							className="lh-touch lh-press min-h-11 w-full rounded-2xl bg-container-high px-4 text-sm font-semibold text-muted-foreground active:rounded-xl hover:bg-container-highest hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+							className={cn(DONT_KNOW, "w-full")}
 						>
 							I don't know
 						</button>
@@ -1304,7 +1313,7 @@ function QuestionDockForm({
 								disabled={compactionRunning || preparing}
 								onClick={pressDontKnow}
 								data-testid="dont-know-button"
-								className="lh-touch h-10 min-w-0 flex-[1.8] truncate rounded-full bg-container-high px-0 text-sm font-semibold text-muted-foreground transition-colors hover:bg-container-highest hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+								className={cn(DONT_KNOW, "min-w-0 flex-[1.8] whitespace-nowrap")}
 							>
 								I don't know
 							</button>
@@ -1344,7 +1353,7 @@ function QuestionDockForm({
 						disabled={compactionRunning || preparing}
 						onClick={pressDontKnow}
 						data-testid="dont-know-button"
-						className="lh-touch h-9 shrink-0 rounded-full bg-container-high px-3 text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+						className={cn(DONT_KNOW, "shrink-0")}
 					>
 						I don't know
 					</button>
@@ -1451,7 +1460,7 @@ function QuestionDockForm({
 							}}
 							placeholder="Why this answer? Whatever comes to mind."
 							className={cn(
-								"field-sizing-content lh-input max-h-48 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground/70",
+								"field-sizing-content lh-input max-h-48 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground",
 								// Phase-scaled prominence: teaching invites depth,
 								// probing stays quick.
 								// One line until focused (owner, 2026-11-10): the empty field took ~130px of a tablet's height; it opens up
@@ -1479,7 +1488,7 @@ function QuestionDockForm({
 										setInkNote(null);
 										setSkipInk(true);
 									}}
-									className="flex size-4 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
+									className="m3-target flex size-7 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
 								>
 									<XIcon className="size-3" />
 								</button>
@@ -1504,7 +1513,7 @@ function QuestionDockForm({
 										aria-label="Don't attach the photo"
 										title="Remove the photo"
 										onClick={() => setPhoto(null)}
-										className="flex size-4 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
+										className="m3-target flex size-7 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
 									>
 										<XIcon className="size-3" />
 									</button>
@@ -1539,7 +1548,7 @@ function QuestionDockForm({
 									}
 								}}
 								placeholder="What should the tutor do differently?"
-								className="field-sizing-content lh-input max-h-40 min-h-[4.5rem] w-full resize-none rounded-md bg-background px-2.5 py-2 outline-none placeholder:text-muted-foreground/70"
+								className="field-sizing-content lh-input max-h-40 min-h-[4.5rem] w-full resize-none rounded-md bg-background px-2.5 py-2 outline-none placeholder:text-muted-foreground"
 							/>
 							<div className="flex justify-end gap-2">
 								<Button type="button" variant="ghost" data-testid="question-steer-cancel" onClick={() => setSteerOpen(false)} className="h-9 rounded-pill px-4 text-sm">
@@ -1552,45 +1561,17 @@ function QuestionDockForm({
 						</div>
 					)}
 					<div className="flex min-w-0 items-center gap-2 p-1">
-						{sketchAvailable && camera.available && (
-							<Button
-								type="button"
-								variant="secondary"
-								data-testid="question-add-photo"
-								aria-label="Camera"
-								onClick={camera.open}
-								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
-							>
-								<CameraIcon className="size-4" />
-								<span className="hidden @xl/dock:inline">Camera</span>
-							</Button>
-						)}
-						{sketchAvailable && !hasTablet && (
-							<Button
-								type="button"
-								variant="secondary"
-								data-testid="question-open-sketch"
-								aria-label="Open in sketch"
-								onClick={() => void setSketching(true)}
-								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
-							>
-								<PenLineIcon className="size-4" />
-								<span className="hidden @xl/dock:inline">Open in sketch</span>
-							</Button>
-						)}
-						{sketchAvailable && hasTablet && (
-							<Button
-								type="button"
-								variant="secondary"
-								data-testid="draw-on-tablet"
-								aria-label="Draw on tablet"
-								onClick={() => drawOnTablet(toolCallId)}
-								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
-							>
-								<TabletIcon className="size-4" />
-								<span className="hidden @xl/dock:inline">Draw on tablet</span>
-							</Button>
-						)}
+						<AnswerMore
+							chatId={chatId}
+							ways={[
+								...(sketchAvailable && camera.available ? [{ testid: "question-add-photo", label: "Take a photo", icon: <CameraIcon />, onPick: camera.open }] : []),
+								...(onPrepareSubmission ? [{ testid: "question-add-image", label: "Add an image", icon: <ImageIcon />, onPick: () => imageInput.current?.click() }] : []),
+								...(sketchAvailable ? [hasTablet
+									? { testid: "draw-on-tablet", label: "Draw on the tablet", icon: <TabletIcon />, onPick: () => drawOnTablet(toolCallId) }
+									: { testid: "question-open-sketch", label: "Sketch", icon: <PenLineIcon />, onPick: () => void setSketching(true) }] : []),
+								...(steerOffered ? [{ testid: "question-steer", label: "Tell the tutor something else", icon: <MessageSquareIcon />, onPick: () => setSteerOpen(true) }] : []),
+							]}
+						/>
 						{hintsOffered && (
 							<Button
 								type="button"
@@ -1606,33 +1587,19 @@ function QuestionDockForm({
 								)}
 							>
 								<LightbulbIcon className="size-4" />
-								<span className="hidden @xl/dock:inline">{hintLabel(hintCtl)}</span>
-							</Button>
-						)}
-						{steerOffered && (
-							<Button
-								type="button"
-								variant="secondary"
-								data-testid="question-steer"
-								aria-label="Tell the tutor"
-								aria-expanded={steerOpen}
-								title="Set this question aside and write to the tutor instead"
-								onClick={() => setSteerOpen((open) => !open)}
-								className="lh-press h-9 shrink-0 gap-1.5 rounded-pill px-2.5 text-sm active:rounded-lg @xl/dock:px-4"
-							>
-								<MessageSquareIcon className="size-4" />
-								<span className="hidden @xl/dock:inline">Tell the tutor</span>
+								<span className="@max-xs/dock:hidden">{hintLabel(hintCtl)}</span>
 							</Button>
 						)}
 						<span aria-hidden className={cn("min-w-0 truncate pl-1.5 text-xs text-muted-foreground", !compactionRunning && "hidden @xl/dock:inline")}>
-							{compactionRunning ? "compacting session…" : <span className="lh-enter-hint [@media(pointer:coarse)]:hidden">↵ submits · ⇧↵ newline</span>}
+							{compactionRunning ? "Making room in the session…" : <span className="lh-enter-hint [@media(pointer:coarse)]:hidden">↵ submits · ⇧↵ newline</span>}
 						</span>
+						<div className="flex min-w-0 flex-1 items-center justify-end">{mic}</div>
 						{!showConfidence && (
 							<Button
 								type="submit"
 								aria-label="Submit answer"
 								disabled={!canSubmit || compactionRunning || preparing}
-								className="ml-auto h-9 shrink-0 px-4"
+								className="shrink-0"
 							>
 								<span className="@xl/dock:hidden">Submit</span>
 								<span className="hidden @xl/dock:inline">Submit answer</span>
@@ -1648,6 +1615,7 @@ function QuestionDockForm({
 					label="Question"
 					statement={qd.context ? `${qd.question}\n\n${qd.context}` : qd.question}
 					lessonText={typeof (input as { lead?: unknown }).lead === "string" ? (input as { lead: string }).lead : undefined}
+					passage={messageId ? { messageId, callId: toolCallId } : undefined}
 					inkKey={toolCallId}
 					hint={hintsOffered ? hintCtl : undefined}
 					onSteer={steerOffered ? () => { void setSketching(false); setSteerOpen(true); } : undefined}
@@ -1663,6 +1631,7 @@ function QuestionDockForm({
 						onSend: sendWork,
 						reply: null,
 						onImage: onPrepareSubmission ? () => imageInput.current?.click() : undefined,
+						onPhoto: camera.available ? camera.open : undefined,
 						onPasteImages: clipboard.onPasteImages as unknown as React.ClipboardEventHandler<HTMLElement>,
 						onDropImages: onPrepareSubmission ? addImages : undefined,
 						hasAttachments: clipboard.images.length > 0 || photo !== null,

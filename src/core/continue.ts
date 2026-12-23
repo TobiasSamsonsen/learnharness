@@ -47,7 +47,8 @@ export function pickContinue(input: {
 		return {
 			kind: "session", chatId: c.id, title: c.title, waiting,
 			...(c.course ? { courseId: c.course.courseId, courseTitle: input.courseTitles.get(c.course.courseId)! } : {}),
-			...(c.course?.mode === "learn" && c.course.skillIds[0] ? { lessonOn: c.course.skillIds[0] } : {}),
+			// about one skill: its lesson is not offered beside it as well
+			...(c.course?.skillIds[0] && (c.course.mode === "learn" || c.course.skillIds.length === 1) ? { lessonOn: c.course.skillIds[0] } : {}),
 		};
 	}
 	const review = input.today.find((c) => c.reviewDue > 0);

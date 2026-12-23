@@ -5,7 +5,7 @@ import Link from "next/link";
 import { BookOpenIcon, CheckIcon, ChevronRightIcon, FlagIcon, RotateCcwIcon } from "lucide-react";
 import { dayOfMonth, examDateLabel, formatScheduleDayHeading, WEEKDAY_SHORT, type ForecastStatus, type ScheduleCourseWeek, type ScheduleDay, type ScheduleWeek } from "@/src/core";
 import { priorityShort } from "@/components/course-labels";
-import { DayGroup, DayRow, examDaysLine, plural } from "@/components/day-rows";
+import { DayGroup, DayRow, examDaysLine, plural, reviewSub } from "@/components/day-rows";
 import { RichLine } from "@/components/rich-text";
 import { useFadeThrough } from "@/components/motion/slide";
 import { cn } from "@/lib/utils";
@@ -24,18 +24,24 @@ export interface DayActions {
 /** Things to do on a day, counted as Today counts them: a course's reviews are one, each lesson is one. Pure. */
 export const dayItemCount = (day: ScheduleDay) => day.courses.reduce((n, c) => n + (c.reviewsDue > 0 ? 1 : 0) + c.lessons.length, 0);
 
+/** The reviews of a day: one a course, however many skills it covers. Pure. */
+const reviewRounds = (day: ScheduleDay) => day.courses.filter((c) => c.reviewsDue > 0).length;
+
+/** Things done on a day, counted the same way, and as the day lists them. Pure. */
+export const dayDoneCount = (day: ScheduleDay) => day.courses.reduce((n, c) => n + ((day.relation === "today" ? c.reviewsDue === 0 && c.reviewDoneToday : c.reviewsDone > 0) ? 1 : 0) + c.doneLessons.length, 0);
+
 /** What the whole week adds up to; `items` is counted as Today counts. Pure. */
 export function weekTotals(week: ScheduleWeek | undefined): { items: number; reviews: number; lessons: number; done: number; exams: number } {
 	const sum = (of: (d: ScheduleDay) => number) => (week?.days ?? []).reduce((n, d) => n + of(d), 0);
-	return { items: sum(dayItemCount), reviews: sum((d) => d.reviewsDue), lessons: sum((d) => d.lessonsPlanned), done: sum((d) => d.reviewsDone + d.lessonsDone), exams: sum((d) => d.exams.length) };
+	return { items: sum(dayItemCount), reviews: sum(reviewRounds), lessons: sum((d) => d.lessonsPlanned), done: sum(dayDoneCount), exams: sum((d) => d.exams.length) };
 }
 
 /** "3 reviews due, 1 lesson, 2 done": what a day adds up to. Pure. */
 export function dayLine(day: ScheduleDay): string {
-	const done = day.reviewsDone + day.lessonsDone;
+	const done = dayDoneCount(day), reviews = reviewRounds(day);
 	return [
 		day.exams.length > 0 && plural(day.exams.length, "exam"),
-		day.reviewsDue > 0 && `${plural(day.reviewsDue, "review")} due`,
+		reviews > 0 && `${plural(reviews, "review")} due`,
 		day.lessonsPlanned > 0 && plural(day.lessonsPlanned, "lesson"),
 		done > 0 && `${done} done`,
 	].filter(Boolean).join(", ");
@@ -51,7 +57,7 @@ const FORECAST: Partial<Record<ForecastStatus, { label: string; className: strin
 function DayButton({ day, picked, todayDate, onPick }: { day: ScheduleDay; picked: boolean; todayDate: string; onPick: () => void }) {
 	const today = day.relation === "today";
 	const todo = dayItemCount(day);
-	const done = day.reviewsDone + day.lessonsDone;
+	const done = dayDoneCount(day);
 	return (
 		<button
 			type="button"
@@ -79,8 +85,8 @@ function dayRows(day: ScheduleDay, { busy, onReview, onLearn }: DayActions) {
 	const exams = day.exams.map((e) => <DayRow key={`e-${e.courseId}`} testid="week-day-exam" tone="plain" icon={<FlagIcon />} title={`${e.title} exam`} sub={day.relation === "today" ? "Today" : "Exam day"} href={`/course/${e.courseId}`} />);
 	const open = day.courses.flatMap((c) => [
 		...(c.reviewsDue > 0 ? [day.relation === "today"
-			? <DayRow key={`r-${c.courseId}`} testid="week-day-review" tone="review" icon={<RotateCcwIcon />} title={`Review ${plural(c.reviewsDue, "skill")}`} sub={c.title} disabled={busy} opens={`review:${c.courseId}`} onClick={() => onReview(c.courseId)} />
-			: <DayRow key={`r-${c.courseId}`} testid="week-day-review" tone="review" icon={<RotateCcwIcon />} title={`${plural(c.reviewsDue, "review")} due`} sub={c.title} />] : []),
+			? <DayRow key={`r-${c.courseId}`} testid="week-day-review" tone="review" icon={<RotateCcwIcon />} title={`Review ${plural(c.reviewBatch ?? c.reviewsDue, "skill")}`} sub={reviewSub(c.title, c.reviewsDue, c.reviewBatch)} disabled={busy} opens={`review:${c.courseId}`} onClick={() => onReview(c.courseId)} />
+			: <DayRow key={`r-${c.courseId}`} testid="week-day-review" tone="review" icon={<RotateCcwIcon />} title={`${plural(c.reviewsDue, "skill")} to review`} sub={c.title} />] : []),
 		...c.lessons.map((l) => (
 			<DayRow key={`l-${c.courseId}-${l.skillId}`} testid={day.relation === "future" ? `week-day-ahead-${c.courseId}-${l.skillId}` : "week-day-learn"} tone="lesson" icon={<BookOpenIcon />} title={<RichLine>{l.name}</RichLine>} sub={[day.relation === "future" ? "Get ahead" : "Lesson", c.title, l.weight !== 1 ? priorityShort(l.weight) : null].filter(Boolean).join(" · ")} disabled={busy} opens={`learn:${l.skillId}`} onClick={() => onLearn(c.courseId, l.skillId)} />
 		)),
@@ -117,7 +123,7 @@ function CourseCard({ c, wide, busy, onLearn }: { c: ScheduleCourseWeek; wide: b
 			<ul className="space-y-1 text-[15px] leading-snug">
 				{exam && <li className={cn(c.examThisWeek && "font-semibold")}>{exam.charAt(0).toUpperCase() + exam.slice(1)}</li>}
 				<li>{line(`${plural(c.lessonsPlannedWeek, "lesson")} planned`, c.lessonsDoneWeek)}</li>
-				<li>{line(`${plural(c.reviewsDueWeek, "review")} due`, c.reviewsDoneWeek)}</li>
+				<li>{line(`${plural(c.reviewsDueWeek, "skill")} to review`, c.reviewsDoneWeek)}</li>
 				{c.dailyPace > 0 && <li>Pace: {plural(c.dailyPace, "lesson")} a day</li>}
 			</ul>
 			{c.nextSkill && (

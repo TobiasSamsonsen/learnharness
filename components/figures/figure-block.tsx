@@ -92,7 +92,7 @@ export function FigureInline({ lang, source, copy }: { lang: Exclude<FigureLang,
 									type="button"
 									aria-label="Expand figure"
 									data-testid="md-figure-expand"
-									className="flex size-6 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity [@media(hover:none)]:opacity-100 hover:bg-accent hover:text-foreground group-hover/md:opacity-100"
+									className="flex size-8 items-center justify-center touch:size-11 rounded-md text-muted-foreground opacity-0 transition-opacity [@media(hover:none)]:opacity-100 hover:bg-accent hover:text-foreground group-hover/md:opacity-100"
 									onClick={(e) => {
 										blurAfterPointerClick(e);
 										if (staged) setLarge(true);

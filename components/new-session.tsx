@@ -17,6 +17,7 @@ import { SidebarToggle } from "@/components/sidebar";
 import { SetupDialog } from "@/components/setup-dialog";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
 import { StatsBar } from "@/components/stats-bar";
+import { Segmented } from "@/components/ui/segmented";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
@@ -96,6 +97,7 @@ export function DraftShell({
 	startError = false,
 	setupCta,
 	mode = "teach",
+	onMode,
 	picks = [],
 	onOpenPicker,
 	onClearPicks,
@@ -111,6 +113,8 @@ export function DraftShell({
 	 *  created session carries kind:"practice" and the copy changes
 	 *  (the practice agent opens; no probing). */
 	mode?: "teach" | "practice";
+	/** Switch between the two; the text stays. */
+	onMode?: (mode: "teach" | "practice") => void;
 	/** The first-run CTA (fix wave chunk B): the same "Set up your models"
 	 *  affordance home carries, rendered above the draft shell — passed by
 	 *  NewSession, which owns the configured state and the SetupDialog. */
@@ -168,8 +172,8 @@ export function DraftShell({
 	const emptyTitle = mode === "practice" ? "New practice session" : "New session";
 	const emptyDescription =
 		mode === "practice"
-			? "Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem."
-			: "The teacher will open by probing what you already know.";
+			? "Pick skills from your graph, describe what you want to practice, or bring your own problem."
+			: "The tutor starts by finding out what you already know.";
 /* FINISH DICTATION FIRST (owner, 2026-10-01): stop the run, let the
 	 * last finals land through onChange, THEN call the parent's send —
 	 * which reads its REF mirror, so the post-await timing of React's
@@ -217,15 +221,11 @@ export function DraftShell({
 						<Conversation className="h-full min-w-0 flex-1" initial="instant">
 							<ConversationContent className="min-h-full gap-0 p-0">
 								<ConversationEmptyState title={emptyTitle} description={emptyDescription}>
-									{setup ? (
-										<>
-											<div className="space-y-1">
-												<h3 className="font-medium text-sm">{emptyTitle}</h3>
-												<p className="text-muted-foreground text-sm">{emptyDescription}</p>
-											</div>
-											<div className="pointer-events-auto mt-2 flex w-full justify-center">{setup}</div>
-										</>
-									) : undefined}
+									<div className="max-w-md space-y-1.5">
+										<h1 className="font-title text-3xl tracking-tight">{emptyTitle}</h1>
+										<p className="text-base text-muted-foreground">{emptyDescription}</p>
+									</div>
+									{setup && <div className="pointer-events-auto mt-2 flex w-full justify-center">{setup}</div>}
 								</ConversationEmptyState>
 							</ConversationContent>
 						</Conversation>
@@ -260,7 +260,18 @@ export function DraftShell({
 										edge={{ mic: <DictationBar dictation={dictation} compact disabled={busy} /> }}
 									/>
 								</div>
-								<StatsBar turns={[]} />
+								<StatsBar
+									turns={[]}
+									leadingSlot={onMode && (
+										<Segmented
+											testid="draft-mode"
+											label="What kind of session"
+											value={mode}
+											onChange={onMode}
+											options={[{ value: "teach", label: "Teach me" }, { value: "practice", label: "Practice" }]}
+										/>
+									)}
+								/>
 							</div>
 						</div>
 					</div>
@@ -361,17 +372,18 @@ const [startError, setStartError] = useState(false);
 
 	// First-run gate (model-slots wave, owner 2026-09-20): the send
 	// INTERCEPTS into the setup flow while unconfigured — no defaults for
-	// 33 providers, chats cannot start. The draft stays in the textarea;
-	// Save stores the slots and never sends (owner ruling 2026-10-09) —
-	// the learner sends the draft themselves.
+	// 33 providers, chats cannot start. The draft stays in the textarea and goes out by itself
+	// once setup is saved, as on the start screen (docs/ui-overhaul-plan.md, stage 6).
 	const { catalog, configured, zeroKeys } = useModelSetup(initialConfigured);
 	const [setupOpen, setSetupOpen] = useState(false);
+	const sendAfterSetup = useRef(false);
 
 	const send = useCallback((captureImages?: CaptureClipboardSubmission) => {
 		if (startingRef.current) return;
 		const draft = textRef.current.trim();
 		const files = captureImages?.().files ?? [];
 		if (!draft && !files.length) return;
+		if (!configured || zeroKeys) sendAfterSetup.current = files.length === 0;
 		if (!configured) {
 			setSetupOpen(true);
 			return;
@@ -409,6 +421,11 @@ const [startError, setStartError] = useState(false);
 				if (!start.signal.aborted) setStartError(true);
 			});
 	}, [router, configured, zeroKeys, catalog, mode]);
+	useEffect(() => {
+		if (setupOpen || !configured || zeroKeys || !sendAfterSetup.current) return;
+		sendAfterSetup.current = false;
+		send();
+	}, [setupOpen, configured, zeroKeys, send]);
 
 	return (
 		<>
@@ -419,6 +436,7 @@ const [startError, setStartError] = useState(false);
 				onChange={applyText}
 				onSend={send}
 				mode={mode}
+				onMode={(next) => router.replace(next === "practice" ? "/chat/new?mode=practice" : "/chat/new")}
 				picks={picks}
 				onOpenPicker={openPicker}
 				onClearPicks={() => applyPicks([])}
@@ -476,13 +494,12 @@ overlay={
 			    1 is the self-contained first-key screen (zero-keys wave). */}
 			<SetupDialog
 				open={setupOpen}
-				onClose={() => setSetupOpen(false)}
-				onDone={() => {
+				onClose={() => {
+					sendAfterSetup.current = false;
 					setSetupOpen(false);
-					// Save only saves (owner ruling 2026-10-09): the draft
-					// waits in the composer; the learner sends it.
 				}}
-				/>
+				onDone={() => setSetupOpen(false)}
+			/>
 		</>
 	);
 }

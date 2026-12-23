@@ -22,7 +22,7 @@ export function PracticeSection({
 		<SettingsGroup label="Practice" testid="group-practice">
 			<SettingsRow
 				label="Default problem difficulty"
-				hint={`${difficultyInfo(current).blurb}. New practice and review sessions start here; each session can change its own from the bar under the composer`}
+				hint={`${difficultyInfo(current).blurb}. New practice and review sessions start here; each session can change its own in its settings`}
 				testid="row-default-difficulty"
 			>
 				<ThinSelect

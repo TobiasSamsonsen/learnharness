@@ -40,8 +40,11 @@ export function FitTitleInput({ value, className, style, ...rest }: React.Textar
 				setPx(fitFontPx(ctx.measureText(text).width, available));
 			}
 			// grow to the wrapped height (one line unless the title is too long even at the smallest size), capped
+			// (no scrollbar while measuring: it takes width, wraps the title and leaves an empty second line)
+			el.style.overflowY = "hidden";
 			el.style.height = "auto";
 			el.style.height = `${el.scrollHeight}px`;
+			el.style.overflowY = "";
 		};
 		fit();
 		const observer = new ResizeObserver(fit);

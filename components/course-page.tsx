@@ -22,6 +22,7 @@ import {
 	DUE_BUCKET_LABEL,
 	SKILL_BAND_LABEL,
 	examDateLabel,
+	dueBucket,
 	examReadiness,
 	forecastLine,
 	isDue,
@@ -48,6 +49,7 @@ import { ReadinessStrip, WeightChip, WeightEditContext, examCountdown, skillsLef
 import { CourseMap } from "@/components/course/course-map";
 import { CoursePathView } from "@/components/course/course-path-view";
 import { Segmented } from "@/components/ui/segmented";
+import { timeAgo } from "@/components/sessions/session-list";
 import { SidebarToggle } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { useServerEvent, useServerResync } from "@/components/server-events";
@@ -70,7 +72,7 @@ import { ACTION, ACTION_MD, ACTION_PRIMARY, filterChip } from "@/components/ui/s
  * Overhauled Course Page (/course/[id]):
  *   - Unfinished courses open in the 4-step CourseOnboarding wizard (Steps 2–4).
  *   - Active courses re-drafting show CourseDraftReview with Cancel & keep current map.
- *   - Active courses show 3 tabs (owner, 2026-12-21): Path (the drawn path, or its skills as a list or a map), Progress
+ *   - Active courses show 3 tabs (owner, 2026-12-21; named 2026-12-23): Skills (as a path, a list or a map), Progress
  *     (readiness, reviews, missed problems, sessions) and Materials, plus a slide-over CourseSettingsSheet and shared CourseSkillSheet (List + Map).
  *   - 1-click Learn uses the course default pace (pace override lives in CourseSkillSheet).
  *   - Zero vocabulary/glossary UI.
@@ -79,7 +81,7 @@ import { ACTION, ACTION_MD, ACTION_PRIMARY, filterChip } from "@/components/ui/s
 export type CoursePayload = CourseView & { drafting: boolean; weighing?: boolean };
 
 export type CourseTab = "path" | "progress" | "materials";
-/** How the Path tab shows the skills. */
+/** How the Skills tab shows them. */
 export type SkillsView = "path" | "list" | "map";
 const VIEW_KEY = "lh:course-view";
 type SkillFilter = "all" | "due" | "ready" | "learning" | "known" | "locked" | "not-examined" | "check";
@@ -94,27 +96,21 @@ export const MISSED_SHOWN = 3;
 /** A skill's state word. Pure — exported for render tests. */
 export function skillStateLabel(skill: Pick<CourseSkillView, "understanding" | "learned" | "known" | "missing">): string {
 	if (skill.known) return `Known · understanding ${skill.understanding}/${MAX_UNDERSTANDING} · lasts ${lastsLabel(skill.understanding)}`;
-	if (skill.learned) return `Learned · understanding ${skill.understanding}/${MAX_UNDERSTANDING} · lasts ${lastsLabel(skill.understanding)}`;
+	if (skill.learned) return `Learning · understanding ${skill.understanding}/${MAX_UNDERSTANDING} · lasts ${lastsLabel(skill.understanding)}`;
 	if (skill.missing.length > 0) return `Not started · builds on ${skill.missing.length} not learned yet`;
 	return "Not started";
 }
 
-/** The due figure of the opened skill: "now", "tomorrow", "3 d", or a dash before it is learned. Pure. */
+/** When a skill's review is due: "now", "tomorrow", "in 3 days", or a dash before it is started. Pure. */
 export function dueShort(skill: Pick<CourseSkillView, "learned" | "reviewAt">, now = Date.now()): string {
 	if (!skill.learned || !skill.reviewAt) return "—";
 	const ms = Date.parse(skill.reviewAt) - now;
 	if (ms <= 0) return "now";
 	const days = Math.ceil(ms / 86_400_000);
-	return days === 1 ? "tomorrow" : `${days} d`;
+	return days === 1 ? "tomorrow" : `in ${days} days`;
 }
 
 export { oneLineStatement };
-
-/** The Review buttons' label. Pure. */
-export function reviewLabel(data: Pick<CourseView, "review" | "reviewBatch">): string {
-	if (data.review.length === 0) return "Review";
-	return data.reviewBatch < data.review.length ? `Review · ${data.reviewBatch} of ${data.review.length}` : `Review · ${data.review.length}`;
-}
 
 export function courseProgress(data: Pick<CourseView, "skills" | "known">): string | null {
 	if (data.skills.length === 0) return null;
@@ -144,17 +140,6 @@ const MODE_BADGE_STYLE: Record<CourseMode, string> = {
 	placement: "border-transparent bg-container-high text-warning",
 	check: "border-transparent bg-container-high text-muted-foreground",
 };
-
-function relativeTimeLabel(iso: string, now: number): string {
-	const ms = Math.max(0, now - Date.parse(iso));
-	const min = Math.floor(ms / 60_000);
-	if (min < 1) return "just now";
-	if (min < 60) return `${min}m ago`;
-	const hrs = Math.floor(min / 60);
-	if (hrs < 24) return `${hrs}h ago`;
-	const days = Math.floor(hrs / 24);
-	return days === 1 ? "yesterday" : `${days}d ago`;
-}
 
 // ─── Overview Tab ────────────────────────────────────────────────────────────
 
@@ -270,14 +255,7 @@ function ExamCard({
 	);
 }
 
-/** What the Path buttons show after "Path": how many skills are pinned, else the track My path is on. */
-function PathBadge({ pinned, track }: { pinned: number; track?: string }) {
-	if (pinned > 0) return <span className="rounded-full bg-primary/15 px-1.5 text-xs tabular-nums text-primary">{pinned}</span>;
-	if (track) return <span className="max-w-[8rem] truncate text-muted-foreground">· {track}</span>;
-	return null;
-}
-
-/** The one My path / Exam priority switch (owner, 2026-12-21: in the Overview's Up next header, always shown). */
+/** The one My path / Exam priority switch (owner, 2026-12-21: in Up next, always shown). */
 function OrderModeSwitch({ mode, busy, onSetMode }: { mode: OrderMode; busy: boolean; onSetMode: (mode: OrderMode) => void }) {
 	const options: Array<{ id: OrderMode; label: string; title: string }> = [
 		{ id: "path", label: "My path", title: "Your pinned skills first, then the subject you are on" },
@@ -309,9 +287,11 @@ function OrderModeSwitch({ mode, busy, onSetMode }: { mode: OrderMode; busy: boo
 	);
 }
 
-/** What to do now, and the few other things today asks for. It stands over the path on a phone and beside it on a wide screen. */
+/** What to do now, and the few other things today asks for. It stands over the path on a phone and beside it on a wide screen;
+ *  over the list and the map it is one low bar (`compact`), with the same actions. */
 function UpNext({
 	data,
+	compact = false,
 	busy,
 	onStart,
 	onRetest,
@@ -319,6 +299,7 @@ function UpNext({
 	onOpenPath,
 }: {
 	data: CoursePayload;
+	compact?: boolean;
 	busy: boolean;
 	onStart: (mode: CourseMode, skillId?: string) => void;
 	onRetest: () => void;
@@ -344,16 +325,57 @@ function UpNext({
 					: "caught-up";
 
 	const remainingToday = primaryKind === "learn" && topLesson ? plan.lessons.filter((id) => id !== topLesson.id) : plan.lessons;
+	const start = () => (primaryKind === "learn" ? onStart("learn", topLesson!.id) : onStart(primaryKind === "review" ? "review" : "practice"));
+	const startWord = primaryKind === "review" ? "Start review" : primaryKind === "learn" ? "Start lesson" : "Start practice";
+	const practiceButton = primaryKind !== "practice" && learning.length > 1 && (
+		<button type="button" className={BTN} disabled={busy} data-testid="course-next-practice" onClick={() => onStart("practice")}>
+			Practice {learning.length} skills
+		</button>
+	);
+	// it asks about what is not learned yet and about what is due, so it is not "known skills" (audit, 2026-12-23)
+	const retestButton = (plan.retestCount ?? 0) > 0 && (
+		<button type="button" className={BTN} disabled={busy} data-testid="course-next-retest" title="A short test of the skills you have not learned yet and those due for review" onClick={onRetest}>
+			Retest {plan.retestCount} {plan.retestCount === 1 ? "skill" : "skills"}
+		</button>
+	);
+	const pathButton = (
+		<button type="button" className={BTN} onClick={onOpenPath} data-testid="course-path-open" title="Choose what comes next: pinned skills and the units">
+			<RouteIcon className="size-4" />
+			Edit path
+			{pinnedCount > 0 && <span className="rounded-full bg-primary/15 px-1.5 text-xs tabular-nums text-primary" title={`${pinnedCount} pinned`}>{pinnedCount}</span>}
+		</button>
+	);
+	const title = (
+		<>
+			{primaryKind === "review" && (`Review ${reviewBatch} ${reviewBatch === 1 ? "skill" : "skills"}`)}
+			{primaryKind === "learn" && topLesson && <RichTitle>{topLesson.name}</RichTitle>}
+			{primaryKind === "practice" && `Practice ${learning.length} ${learning.length === 1 ? "skill" : "skills"}`}
+			{primaryKind === "caught-up" && "You’re all caught up"}
+		</>
+	);
+	if (compact) {
+		return (
+			<section className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[24px] bg-container-low p-4 sm:px-5" data-opens="next-up" data-testid="course-next-up">
+				<div className="min-w-[min(100%,14rem)] flex-1">
+					<p className="text-sm font-semibold text-muted-foreground">Up next</p>
+					<h2 className="line-clamp-2 text-lg leading-snug font-semibold">{title}</h2>
+				</div>
+				<div className="flex flex-wrap items-center gap-2">
+					{practiceButton}
+					{retestButton}
+					{pathButton}
+					{primaryKind !== "caught-up" && <Button type="button" disabled={busy} data-testid="course-hero-cta" onClick={start}>{startWord}</Button>}
+				</div>
+			</section>
+		);
+	}
 	return (
 		<section className="rounded-[28px] bg-container-low p-5 sm:p-6" data-opens="next-up" data-testid="course-next-up">
 			<p className="text-sm font-semibold text-muted-foreground">
 				{primaryKind === "learn" && data.order.mode === "path" && data.order.activeTrack ? <>Up next in <span data-testid="course-active-track">{data.order.activeTrack}</span></> : "Up next"}
 			</p>
 			<h2 className="mt-1 line-clamp-3 font-title text-2xl leading-tight font-bold text-balance">
-				{primaryKind === "review" && (`Review ${reviewBatch} ${reviewBatch === 1 ? "skill" : "skills"}`)}
-				{primaryKind === "learn" && topLesson && <RichTitle>{topLesson.name}</RichTitle>}
-				{primaryKind === "practice" && `Practice ${learning.length} ${learning.length === 1 ? "skill" : "skills"}`}
-				{primaryKind === "caught-up" && "You’re all caught up"}
+				{title}
 			</h2>
 			<p className="mt-1.5 text-base text-muted-foreground">
 				{primaryKind === "review" && (reviewBatch < review.length ? `${review.length} are due. This round takes ${reviewBatch}.` : "A few quick questions, before they fade.")}
@@ -371,9 +393,9 @@ function UpNext({
 					disabled={busy}
 					data-testid="course-hero-cta"
 					className="mt-4 w-full"
-					onClick={() => (primaryKind === "learn" ? onStart("learn", topLesson!.id) : onStart(primaryKind))}
+					onClick={start}
 				>
-					{primaryKind === "review" ? "Start review" : primaryKind === "learn" ? "Start lesson" : "Start practice"}
+					{startWord}
 				</Button>
 			)}
 				{/* Compact secondary queue */}
@@ -404,20 +426,7 @@ function UpNext({
 							</div>
 						)}
 
-						{(primaryKind !== "practice" && learning.length > 1) || (plan.retestCount ?? 0) > 0 ? (
-							<div className="flex flex-wrap items-center gap-2 pt-0.5">
-								{primaryKind !== "practice" && learning.length > 1 && (
-									<button type="button" className={BTN} disabled={busy} data-testid="course-next-practice" onClick={() => onStart("practice")}>
-										Practice {learning.length} skills
-									</button>
-								)}
-								{(plan.retestCount ?? 0) > 0 && (
-									<button type="button" className={BTN} disabled={busy} data-testid="course-next-retest" onClick={onRetest}>
-										Retest {plan.retestCount} known
-									</button>
-								)}
-							</div>
-						) : null}
+						{(practiceButton || retestButton) && <div className="flex flex-wrap items-center gap-2 pt-0.5">{practiceButton}{retestButton}</div>}
 
 						{(reviewDone || doneLessons.length > 0) && (
 							<div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5 font-prose text-xs text-muted-foreground">
@@ -442,17 +451,65 @@ function UpNext({
 				)}
 			<div className="mt-5 flex flex-wrap items-center gap-2">
 				<OrderModeSwitch mode={data.order.mode} busy={busy} onSetMode={onSetMode} />
-				<button type="button" className={BTN} onClick={onOpenPath} data-testid="course-path-open" title="Choose what comes next: pinned skills and the units">
-					<RouteIcon className="size-4" />
-					Edit
-					<PathBadge pinned={pinnedCount} />
-				</button>
+				{pathButton}
 				{data.order.auto && (
 					<p className="w-full text-sm text-muted-foreground" data-testid="course-order-auto">
 						Exam first, because it is in {data.order.auto.daysLeft} {data.order.auto.daysLeft === 1 ? "day" : "days"} and you are {Math.round(data.order.auto.readiness * 100)}% ready.
 					</p>
 				)}
 			</div>
+		</section>
+	);
+}
+
+/** What the week still brings when today is light: reviews on their way and the lessons after today's. */
+function ComingUp({ data, now, busy, onStart, onSelect }: {
+	data: CoursePayload;
+	now: number;
+	busy: boolean;
+	onStart: (mode: CourseMode, skillId?: string) => void;
+	onSelect: (skillId: string) => void;
+}) {
+	const { plan, nextUp, review, skills } = data;
+	if (review.length > 0 || plan.lessons.length > 1) return null;
+	const first = plan.lessons[0] ?? nextUp[0];
+	const ahead = nextUp.filter((id) => id !== first && !plan.lessons.includes(id)).slice(0, 3).flatMap((id) => skills.find((s) => s.id === id) ?? []);
+	const due = skills
+		.filter((s) => { const bucket = dueBucket(s, now); return bucket === "today" || bucket === "week"; })
+		.sort((a, b) => Date.parse(a.reviewAt!) - Date.parse(b.reviewAt!));
+	if (due.length === 0 && ahead.length === 0) return null;
+	const row = "flex min-h-11 w-full items-center justify-between gap-3 text-left text-sm";
+	return (
+		<section className="mt-4 rounded-[28px] bg-container-low p-5 sm:p-6" data-testid="course-coming-up-week">
+			<h2 className="text-base font-semibold">Coming up this week</h2>
+			{due.length > 0 && (
+				<>
+					<h3 className="mt-3 text-sm font-semibold text-muted-foreground">{due.length === 1 ? "1 review" : `${due.length} reviews`}</h3>
+					<ul>
+						{due.slice(0, 4).map((s) => (
+							<li key={s.id}>
+								<button type="button" className={cn(row, "hover:text-primary")} onClick={() => onSelect(s.id)}>
+									<span className="min-w-0 truncate font-medium"><RichLine>{s.name}</RichLine></span>
+									<span className="shrink-0 text-muted-foreground">{dueShort(s, now)}</span>
+								</button>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
+			{ahead.length > 0 && (
+				<>
+					<h3 className="mt-3 text-sm font-semibold text-muted-foreground">Get ahead</h3>
+					<ul>
+						{ahead.map((s) => (
+							<li key={s.id} className={row} data-testid={`course-next-more-${s.id}`}>
+								<span className="min-w-0 truncate font-medium"><RichLine>{s.name}</RichLine></span>
+								<button type="button" className={BTN} disabled={busy} onClick={() => onStart("learn", s.id)}>Learn</button>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
 		</section>
 	);
 }
@@ -488,7 +545,7 @@ function ProgressTab({
 								{Math.round(share * 100)}% known
 							</span>
 							<span className="text-xs tabular-nums text-muted-foreground">
-								{data.known.length}/{skills.length} at 6+
+								{data.known.length} of {skills.length} skills
 							</span>
 						</div>
 					</div>
@@ -501,7 +558,7 @@ function ProgressTab({
 					<div className="border-t border-border/35 pt-4" data-testid="course-due">
 						<div className="mb-2 flex items-baseline justify-between gap-2">
 							<div className={cn(SECTION_HEAD, "mb-0")}>Reviews due</div>
-							<span className="font-prose text-xs text-muted-foreground/75">Tap to filter</span>
+							<span className="font-prose text-xs text-muted-foreground">Tap to filter</span>
 						</div>
 						<DueTimeline
 							skills={skills}
@@ -585,7 +642,7 @@ function SkillsTab({
 		{ id: "ready", label: "Ready to learn", count: counts.ready },
 		{ id: "learning", label: "Learning", count: counts.learning },
 		{ id: "known", label: "Known", count: counts.known },
-		{ id: "locked", label: "Builds on others", count: counts.locked },
+		{ id: "locked", label: "Needs others first", count: counts.locked },
 		...(counts["not-examined"] > 0 ? [{ id: "not-examined" as const, label: "Not examined", count: counts["not-examined"] }] : []),
 		...(counts.check > 0 ? [{ id: "check" as const, label: "From another course", count: counts.check }] : []),
 	];
@@ -688,7 +745,7 @@ function SkillsTab({
 							className={filterChip(filter === p.id)}
 						>
 							<span>{p.label}</span>
-							<span className="tabular-nums opacity-65">{p.count}</span>
+							<span className="tabular-nums">{p.count}</span>
 						</button>
 					))}
 
@@ -830,10 +887,10 @@ function SkillsTab({
 														)}
 														{!s.learned && s.missing.length > 0 && (
 															<span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground" data-testid={`builds-on-${s.id}`} title="Builds on unlearned prerequisites — you can still start anytime">
-																Builds on {s.missing.length}
+																Needs {s.missing.length} first
 															</span>
 														)}
-														{s.trackLabel && <span className="min-w-0 truncate text-xs text-muted-foreground">· {s.trackLabel}</span>}
+														{s.trackLabel && <span className="min-w-0 truncate text-xs text-muted-foreground">{s.trackLabel}</span>}
 													</div>
 
 											{!choosing && (
@@ -1004,7 +1061,7 @@ function ActivityTab({
 										<RichLine>{oneLineStatement(m.statement)}</RichLine>
 									</div>
 									<RichLine className="truncate font-prose text-xs text-muted-foreground">
-										{`${m.skills.map((s) => s.name).join(", ")} · ${m.how} · ${m.at.slice(0, 10)}`}
+										{`${m.skills.map((s) => s.name).join(", ")} · ${m.how} · ${timeAgo(m.at, new Date(now))}`}
 									</RichLine>
 								</div>
 								<button
@@ -1052,7 +1109,7 @@ function ActivityTab({
 									</span>
 									<span className="truncate font-prose text-sm font-medium text-foreground">{s.title}</span>
 								</div>
-								<span className="shrink-0 tabular-nums text-xs text-muted-foreground">{relativeTimeLabel(s.updatedAt, now)}</span>
+								<span className="shrink-0 tabular-nums text-xs text-muted-foreground">{timeAgo(s.updatedAt, new Date(now))}</span>
 							</Link>
 						))
 					)}
@@ -1085,7 +1142,7 @@ function ActivityTab({
 											</span>
 											<span className="truncate font-prose text-sm">{s.title}</span>
 										</div>
-										<span className="shrink-0 tabular-nums text-xs">{relativeTimeLabel(s.updatedAt, now)}</span>
+										<span className="shrink-0 tabular-nums text-xs">{timeAgo(s.updatedAt, new Date(now))}</span>
 									</Link>
 								))}
 							</div>
@@ -1193,6 +1250,17 @@ export function CourseBody({
 	const skillsById = useMemo(() => new Map(data.skills.map((s) => [s.id, s])), [data.skills]);
 	const learnedSet = useMemo(() => new Set(data.skills.filter((s) => s.learned).map((s) => s.id)), [data.skills]);
 	const hasSkills = data.skills.length > 0;
+	const upNext = (compact: boolean) => (
+		<UpNext
+			data={data}
+			compact={compact}
+			busy={busy || pathBusy}
+			onStart={(mode, skillId) => onStart(mode, skillId)}
+			onRetest={() => onRetest?.()}
+			onSetMode={onSetMode}
+			onOpenPath={() => setPathOpen(true)}
+		/>
+	);
 	const isRedrafting = hasSkills && (data.drafting || data.course.status === "drafting" || Boolean(data.course.draft));
 
 	if (isRedrafting) {
@@ -1225,7 +1293,7 @@ export function CourseBody({
 
 	const missedCount = data.missed?.length ?? 0;
 	const tabs: Array<{ id: CourseTab; label: string; badge?: number }> = [
-		{ id: "path", label: "Path" },
+		{ id: "path", label: "Skills" },
 		{ id: "progress", label: "Progress", ...(missedCount > 0 ? { badge: missedCount } : {}) },
 		{ id: "materials", label: "Notes and materials" },
 	];
@@ -1297,18 +1365,11 @@ export function CourseBody({
 							data={data}
 							now={now}
 							onSelect={setPathSkillId}
-							aside={
-								<UpNext
-									data={data}
-									busy={busy || pathBusy}
-									onStart={(mode, skillId) => onStart(mode, skillId)}
-									onRetest={() => onRetest?.()}
-									onSetMode={onSetMode}
-									onOpenPath={() => setPathOpen(true)}
-								/>
-							}
+							aside={<>{upNext(false)}<ComingUp data={data} now={now} busy={busy || pathBusy} onStart={onStart} onSelect={setPathSkillId} /></>}
 						/>
 					) : (
+						<>
+						{upNext(true)}
 						<SkillsTab
 							data={data}
 							now={now}
@@ -1320,6 +1381,7 @@ export function CourseBody({
 							onPracticeSet={(ids) => onPracticeSet?.(ids)}
 							onTogglePin={onTogglePin}
 						/>
+						</>
 					)}
 				</div>
 			)}
@@ -1602,7 +1664,7 @@ export function CoursePage({
 		// its host's own text-* size instead, so a skill name in a text-sm row is text-sm (UI pass 2026-12-21).
 		<div className="relative h-full overflow-y-auto [scrollbar-gutter:stable] bg-background text-foreground [--lh-prose-size:1em]">
 			<header className="lh-drag sticky top-0 z-10 border-b border-border/60 bg-background/90 pb-2 pl-[var(--lh-safe-left)] pr-[var(--lh-safe-right)] pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
-				<div className="mx-auto flex min-h-[56px] max-w-5xl items-center gap-3 px-4 sm:px-6">
+				<div className="mx-auto flex min-h-[56px] max-w-5xl items-center gap-3 px-4 sm:px-6 [&_textarea]:block">
 					<SidebarToggle />
 					<FitTitleInput
 						value={title}
@@ -1682,7 +1744,7 @@ export function CoursePage({
 								<div className="flex min-w-0 items-center gap-2.5 text-muted-foreground">
 									<ArchiveIcon className="size-4 shrink-0" aria-hidden />
 									<p className="font-prose text-sm">
-										This course is archived. It&apos;s hidden from Today and the Knowledge Graph, while your learned skills stay saved.
+										This course is archived. It&apos;s hidden from Schedule and Graph, and your skills stay saved.
 									</p>
 								</div>
 								<button

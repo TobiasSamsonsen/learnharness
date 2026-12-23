@@ -355,7 +355,8 @@ html[data-nav="keyboard"] :is(a, button, summary, [role="button"], [role="tab"],
    (M3 Expressive), chips 32dp with 8dp corners, labels in the M3 label-large
    style (14px medium, sentence case). The visible size never changes on
    touch; .m3-target pads the hit area to the 48dp minimum instead. */
-.m3-target {
+/* an absolute or fixed button already holds its hit area; relative would take it out of its place */
+.m3-target:not(.absolute, .fixed, .sticky) {
 	position: relative;
 }
 .m3-target::after {
@@ -1546,12 +1547,6 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
    graph's deliberately non-wrapping row can overflow its cap at high zoom. */
 .lh-wco-reveal {
 	margin-right: var(--lh-wco-right, 0px);
-}
-
-/* A closed graph rail starts below the floating toggle/native lights band.
-   Like the existing light gutter, its physical clearance survives desktop zoom. */
-.lh-electron[data-lh-platform="darwin"] .lh-plugin-graph-closed {
-	top: max(2.75rem, calc(44px / var(--lh-zoom)));
 }
 
 /* The chrome-less Home keeps its existing graph/chain controls beside the

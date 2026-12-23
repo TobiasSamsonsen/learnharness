@@ -8,6 +8,7 @@ import { useInteractionLayer } from "@/components/interaction-layers";
 import { CoursePace } from "@/components/course-pace";
 import { DeleteCourseDialog } from "@/components/course-row-actions";
 import { useExamActions } from "@/components/exam-plan";
+import { shortDate } from "@/components/short-date";
 import { Sheet, SheetHeader } from "@/components/ui/sheet";
 import { ACTION } from "@/components/ui/styles";
 
@@ -264,9 +265,9 @@ export function CourseSettingsSheet({
 											</span>
 										) : hasWeights ? (
 											<div className="space-y-0.5">
-												<div>Last weighed {course.weightsAt?.slice(0, 10) ?? ""}</div>
+												<div>Last weighed {course.weightsAt ? shortDate(course.weightsAt) : ""}</div>
 												{course.pastExams !== undefined && (
-													<div className="text-muted-foreground/80">
+													<div className="text-muted-foreground">
 														{course.pastExams} past exam{course.pastExams === 1 ? "" : "s"}
 													</div>
 												)}
@@ -339,7 +340,7 @@ export function CourseSettingsSheet({
 								)}
 							</div>
 							{materialCount === 0 && (
-								<p className="text-xs text-muted-foreground">Add curriculum sources in the Notes &amp; Sources tab to draft or re-draft the skill map.</p>
+								<p className="text-xs text-muted-foreground">Add curriculum sources under Notes and materials to draft the skill map again.</p>
 							)}
 						</section>
 
@@ -354,8 +355,8 @@ export function CourseSettingsSheet({
 							<h3 className="text-sm font-medium text-muted-foreground">Archive</h3>
 							<p className="font-prose text-xs text-muted-foreground">
 								{course.archived
-									? "Archived courses stay accessible here and in your sidebar's Archived section, with all learned skills preserved."
-									: "Move this course out of Today, the Knowledge Graph, and your active sidebar list. You can unarchive it any time."}
+									? "This course is under Archived on the Courses page. Its skills stay saved."
+									: "Moves this course out of Schedule and Graph, and under Archived on the Courses page. You can unarchive it any time."}
 							</p>
 							<button
 								type="button"

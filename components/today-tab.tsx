@@ -5,7 +5,7 @@ import { BookOpenIcon, CalendarIcon, CheckIcon, RotateCcwIcon } from "lucide-rea
 import type { ContinueItem, TodayCourse, TodayOverview } from "@/src/core";
 import { AskBox } from "@/components/ask-box";
 import { priorityShort } from "@/components/course-labels";
-import { DayGroup, DayRow, plural } from "@/components/day-rows";
+import { DayGroup, DayRow, plural, reviewSub } from "@/components/day-rows";
 import { RichLine, RichTitle } from "@/components/rich-text";
 import { todayDoneCount, todayItemCount } from "@/components/today-section";
 import type { DayActions } from "@/components/week-tab";
@@ -24,9 +24,9 @@ export function waitingLine(waiting: "problem" | "question" | "lesson"): string 
 
 function ContinueCard({ item, busy, onReview, onLearn }: { item: ContinueItem; busy: boolean; onReview: (courseId: string) => void; onLearn: (courseId: string, skillId: string) => void }) {
 	const kicker = item.kind === "session" ? (item.courseTitle ?? "Your session") : item.kind === "lesson" && item.track ? `${item.courseTitle}, ${item.track}` : item.courseTitle;
-	const title = item.kind === "session" ? item.title : item.kind === "review" ? `Review ${plural(item.due, "skill")}` : item.name;
+	const title = item.kind === "session" ? item.title : item.kind === "review" ? `Review ${plural(item.batch, "skill")}` : item.name;
 	const line = item.kind === "session" ? waitingLine(item.waiting) : item.kind === "review"
-		? (item.batch < item.due ? `${item.batch} in this round. A short review keeps them from fading.` : "A short review keeps them from fading.")
+		? (item.batch < item.due ? `${item.due} are due. This round takes ${item.batch}.` : "A short review keeps them from fading.")
 		: "Your next lesson.";
 	return (
 		<section data-testid="today-continue" data-opens={item.kind === "session" ? `/chat/${item.chatId}` : item.kind === "review" ? `review:${item.courseId}` : `learn:${item.skillId}`} data-kind={item.kind} className="grid gap-5 rounded-xxl bg-primary-container p-6 text-on-primary-container sm:p-7">
@@ -67,7 +67,7 @@ export function TodayTab({ overview, busy, onReview, onLearn, initialConfigured,
 
 	const open = courses.flatMap((c) => [
 		...(c.reviewDue > 0 && !onCard(item, c)
-			? [<DayRow key={`r-${c.courseId}`} testid="today-review" tone="review" icon={<RotateCcwIcon />} title={`Review ${plural(c.reviewDue, "skill")}`} sub={c.title} disabled={busy} opens={`review:${c.courseId}`} onClick={() => onReview(c.courseId)} />]
+			? [<DayRow key={`r-${c.courseId}`} testid="today-review" tone="review" icon={<RotateCcwIcon />} title={`Review ${plural(c.reviewBatch ?? c.reviewDue, "skill")}`} sub={reviewSub(c.title, c.reviewDue, c.reviewBatch)} disabled={busy} opens={`review:${c.courseId}`} onClick={() => onReview(c.courseId)} />]
 			: []),
 		...c.lessons.filter((l) => !onCard(item, c, l.skillId)).map((l) => (
 			<DayRow key={`l-${c.courseId}-${l.skillId}`} testid="today-learn" tone="lesson" icon={<BookOpenIcon />} title={<RichLine>{l.name}</RichLine>} sub={["Lesson", c.title, c.activeTrack, l.weight !== 1 ? priorityShort(l.weight) : null].filter(Boolean).join(" · ")} disabled={busy} opens={`learn:${l.skillId}`} onClick={() => onLearn(c.courseId, l.skillId)} />

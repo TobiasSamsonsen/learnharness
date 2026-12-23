@@ -389,9 +389,9 @@ describe("SchedulePage UI rendering", () => {
 	it("This week shows the seven days, the picked day's rows and one card per course", () => {
 		const week = (date?: string) => renderToStaticMarkup(wrap(<SchedulePage initial={sampleOverview} view="week" initialDate={date} />));
 		const future = week("2026-12-23");
-		assert.match(future, /data-testid="week-summary"[\s\S]*5 reviews due, 2 lessons planned, 3 done, 1 exam/);
+		assert.match(future, /data-testid="week-summary"[\s\S]*2 reviews due, 2 lessons planned, 2 done, 1 exam/);
 		assert.equal(future.match(/data-testid="week-day-2026-12-\d\d"/g)?.length, 7);
-		assert.match(future, /2 reviews due/);
+		assert.match(future, /2 skills to review/);
 		assert.match(future, /data-testid="week-day-ahead-c1-sk_2"[\s\S]*Integration[\s\S]*Get ahead · Calc/);
 		assert.match(future, /data-testid="week-course-c1"[\s\S]*On track[\s\S]*4 of 10 skills known[\s\S]*Exam 24 Dec 2026[\s\S]*Pace: 2 lessons a day/);
 		assert.match(future, /data-testid="week-ahead-c1"[\s\S]*Get ahead[\s\S]*Chain rule/);

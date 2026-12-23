@@ -18,8 +18,8 @@ import { loadSyncState, previewReplace, removeSyncToken, replaceFromRepo, runSyn
  */
 
 const FIELD =
-	"h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50";
-const LINK = "shrink-0 text-xs text-foreground underline-offset-2 hover:underline disabled:text-muted-foreground/40 disabled:no-underline";
+	"h-10 min-w-40 flex-1 rounded-xl border border-transparent bg-container-high px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary";
+const LINK = "lh-press inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:brightness-110 disabled:pointer-events-none disabled:opacity-40";
 
 export function SyncSection() {
 	const [status, setStatus] = useState<SyncStatus | null>(null);
@@ -188,7 +188,7 @@ export function SyncSection() {
 							onClick={() => void removeToken()}
 							disabled={busy}
 							data-testid="sync-token-remove"
-							className="shrink-0 text-xs text-muted-foreground/70 underline-offset-2 hover:text-error hover:underline"
+							className="lh-press inline-flex h-10 shrink-0 items-center rounded-full px-3 text-sm font-medium text-error hover:bg-error/10"
 						>
 							Remove
 						</button>
@@ -228,7 +228,7 @@ export function SyncSection() {
 					onClick={() => void openReplace()}
 					disabled={busy || replacing || !status?.configured || status.running || confirm !== null}
 					data-testid="sync-replace-open"
-					className="shrink-0 text-xs text-muted-foreground/70 underline-offset-2 hover:text-error hover:underline disabled:text-muted-foreground/40 disabled:no-underline"
+					className="lh-press inline-flex h-10 shrink-0 items-center rounded-full px-3 text-sm font-medium text-error hover:bg-error/10 disabled:text-muted-foreground/40 disabled:no-underline"
 				>
 					Replace this device with the repo…
 				</button>
@@ -260,7 +260,7 @@ export function SyncSection() {
 							onClick={() => setConfirm(null)}
 							disabled={replacing}
 							data-testid="sync-replace-cancel"
-							className="shrink-0 text-xs text-muted-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
+							className="lh-press inline-flex h-10 shrink-0 items-center rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
 						>
 							Cancel
 						</button>
@@ -272,7 +272,7 @@ export function SyncSection() {
 					{line}
 				</p>
 			))}
-			<p className="text-xs leading-relaxed text-muted-foreground/70">
+			<p className="text-xs leading-relaxed text-muted-foreground">
 				Syncs on start, every few minutes, and a little after you stop working. Settings that belong to this device (custom provider, Claude Code, dictation,
 				appearance) and original source files stay here. Chats are stored readable in the repo.
 			</p>

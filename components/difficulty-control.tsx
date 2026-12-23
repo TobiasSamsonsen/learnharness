@@ -109,12 +109,12 @@ export function DifficultyControl({ chatId, variant = "edge" }: { chatId: string
 						>
 							<span className="flex flex-col">
 								<span>{d.label}</span>
-								<span className="text-xs text-muted-foreground/70">{d.blurb}</span>
+								<span className="text-xs text-muted-foreground">{d.blurb}</span>
 							</span>
 							{d.id === current && <span aria-hidden>✓</span>}
 						</button>
 					))}
-					<div className="px-2 pt-1 text-xs text-muted-foreground/70">This practice session only — takes effect on the next problem</div>
+					<div className="px-2 pt-1 text-xs text-muted-foreground">This practice session only — takes effect on the next problem</div>
 				</MenuShell>
 			)}
 		</div>

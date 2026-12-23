@@ -212,7 +212,7 @@ describe("the UI surfaces", () => {
 		const withPanel = renderToStaticMarkup(<DraftShell {...base} setup={<span data-testid="the-panel" />} />);
 		assert.match(withPanel, /New session[\s\S]*data-testid="the-panel"/);
 		const plain = renderToStaticMarkup(<DraftShell {...base} />);
-		assert.match(plain, /The teacher will open by probing what you already know\./);
+		assert.match(plain, /The tutor starts by finding out what you already know\./);
 		assert.doesNotMatch(plain, /the-panel/);
 		const practice = renderToStaticMarkup(<DraftShell {...base} mode="practice" />);
 		assert.doesNotMatch(practice, /session-setup/, "practice sessions are not paced");

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { MessageSquareIcon } from "lucide-react";
 import { nativeSelectionAction, type SelectionAction } from "@/components/selection-action-registry";
 import type { ClarifyAnchor } from "@/src/core";
-import { anchorFromSelection } from "@/components/clarify-anchor";
+import { anchorFromSelection, openPage } from "@/components/clarify-anchor";
 
 /**
  * The floating "Ask" button (owner design, 2026-11-01; margin threads 2026-11-02): marking text in the learning text offers
@@ -106,9 +107,12 @@ export function AskSelection({ enabled, onAsk, exclude }: { enabled: boolean; on
 	}, [enabled, exclude]);
 
 	if (!enabled || !mark) return null;
-	return (
+	// the problem page covers everything else: there the button belongs to the page
+	const page = openPage();
+	const button = (
 		<button
 			type="button"
+			data-ink-hole=""
 			data-testid="ask-selection-button"
 			// keep the selection alive through the press
 			onPointerDown={(e) => e.preventDefault()}
@@ -125,4 +129,5 @@ export function AskSelection({ enabled, onAsk, exclude }: { enabled: boolean; on
 			Ask about this
 		</button>
 	);
+	return page ? createPortal(button, page) : button;
 }

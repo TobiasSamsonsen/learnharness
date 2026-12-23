@@ -9,7 +9,7 @@ import { Button } from "./ui/button";
 
 type Action = { key: number; button: HTMLButtonElement; label: string; disabled: boolean; dockOnly?: boolean };
 export type DockOnlyTranscriptAction = { id: string; open: (anchor: HTMLButtonElement) => void };
-export const TRANSCRIPT_QUIET_ACTION_INK = "text-muted-foreground/40 hover:text-muted-foreground focus-visible:text-foreground";
+export const TRANSCRIPT_QUIET_ACTION_INK = "text-muted-foreground hover:text-muted-foreground focus-visible:text-foreground";
 const NO_OVERFLOW: Action[] = [];
 const overflowInvocations = new WeakMap<HTMLButtonElement, (origin: HTMLButtonElement, anchor: HTMLButtonElement) => boolean>();
 

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDownIcon, ChevronUpIcon, EllipsisIcon, EraserIcon, ImagePlusIcon, LassoSelectIcon, KeyboardIcon, LightbulbIcon, MessageSquareIcon, MicIcon, MoonIcon, PenLineIcon, Redo2Icon, SunIcon, TabletIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, EllipsisIcon, EraserIcon, ImagePlusIcon, LassoSelectIcon, KeyboardIcon, LightbulbIcon, MessageSquareIcon, MoonIcon, PenLineIcon, Redo2Icon, SunIcon, TabletIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
 import { CompanionIcon, CompanionPanel, companionState } from "@/components/companion-status";
 import { useCompanion } from "@/components/companion-provider";
 import { ConfidenceButtons } from "@/components/confidence-buttons";
-import { isDictationActive } from "@/components/dictation";
+import { DictateButton } from "@/components/dictate-button";
 import { Leave } from "@/components/motion/leave";
 import { useGrowOrigin } from "@/components/ui/grow-origin";
 import { usePalmGuard } from "@/components/sketch/palm-guard";
@@ -112,6 +112,11 @@ onClose: () => void;
 		/** A tablet is connected (owner, 2026-12-22, G4): drawing happens there, so this takes the place of Sketch. */
 		onTablet?: () => void;
 		onImage?: () => void;
+		onPhoto?: () => void;
+		/** Whether drawing is offered is not known yet: the room for its buttons is kept, so the bar does not jump. */
+		drawPending?: boolean;
+		/** Write the answer in a code editor. */
+		code?: { on: boolean; toggle: () => void };
 		sendLabel: string;
 		/** There is unsent work on the page that is not showing; it goes with the check. */
 		otherPage: boolean;
@@ -140,6 +145,11 @@ export function SketchToolbar(p: SketchToolbarProps) {
 	}, [panel, onPanel]);
 
 	const typing = p.work?.surface === "type";
+	const drawPending = typing && p.work?.drawPending === true && !p.work.canDraw;
+	/** In the More menu only where the bar has no room for them. */
+	const narrowOnly = "min-[481px]:hidden";
+	const moreRow = "lh-touch inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium hover:bg-accent disabled:pointer-events-none disabled:opacity-40";
+	const typedMore = p.onSteer || p.work?.code ? "" : p.work?.onImage || p.work?.onPhoto || companion.tablet ? narrowOnly : null;
 	const toolButton = (which: "pen" | "eraser" | "lasso") => {
 		const active = p.tool === which;
 		const name = which === "pen" ? "Pen" : which === "eraser" ? "Eraser" : "Lasso";
@@ -235,19 +245,25 @@ export function SketchToolbar(p: SketchToolbarProps) {
 							})}
 						</span>
 					)}
-					{typing && p.work?.onImage && (
-						<button type="button" data-testid="sketch-image" aria-label="Add an image" title="Add an image" onClick={p.work.onImage} className={cn(barButton, "max-[480px]:hidden")}>
+					{typing && <DictateButton testid="page-mic" className={barButton} />}
+					{typing && p.work?.onPhoto && (
+						<button type="button" data-testid="sketch-photo" aria-label="Take a photo" title="Take a photo of your work" onClick={p.work.onPhoto} className={cn(barButton, "max-[480px]:hidden")}>
+							<CameraIcon className="size-[18px]" />
+						</button>
+					)}
+					{typing && (p.work?.onImage || drawPending) && (
+						<button type="button" data-testid="sketch-image" aria-label="Add an image" title="Add an image" onClick={p.work?.onImage} className={cn(barButton, "max-[480px]:hidden", !p.work?.onImage && "invisible")}>
 							<ImagePlusIcon className="size-[18px]" />
 						</button>
 					)}
-					{(!typing || p.onSteer) && (
+					{(!typing || typedMore !== null) && (
 					<button
 						type="button"
 						data-testid="sketch-more"
 						aria-label="More"
 						aria-expanded={panel === "more"}
 						onClick={() => onPanel(panel === "more" ? null : "more")}
-						className={cn(barButton, panel === "more" && "bg-accent")}
+						className={cn(barButton, typing && typedMore, panel === "more" && "bg-accent")}
 					>
 						<EllipsisIcon className="size-4" />
 					</button>
@@ -278,14 +294,14 @@ export function SketchToolbar(p: SketchToolbarProps) {
 							<span aria-hidden className="hidden min-[700px]:inline">Draw on tablet</span>
 						</button>
 					)}
-					{p.work && (typing ? p.work.canDraw && !p.work.onTablet : true) && (
+					{p.work && (typing ? (p.work.canDraw || drawPending) && !p.work.onTablet : true) && (
 						<button
 							type="button"
 							data-testid={typing ? "sketch-to-pen" : "sketch-type"}
 							aria-label={typing ? "Sketch instead" : "Type instead"}
 							title={p.work.otherPage ? (typing ? "Your sketch goes with the check too" : "Your typed work goes with the check too") : typing ? "Sketch instead" : "Type instead"}
 							onClick={() => { onPanel(null); p.work!.onSurface(typing ? "pen" : "type"); }}
-							className={cn(barButton, "min-[900px]:flex min-[900px]:w-auto min-[900px]:items-center min-[900px]:gap-2 min-[900px]:px-4 min-[900px]:text-[15px] min-[900px]:font-semibold")}
+							className={cn(barButton, "min-[900px]:flex min-[900px]:w-auto min-[900px]:items-center min-[900px]:gap-2 min-[900px]:px-4 min-[900px]:text-[15px] min-[900px]:font-semibold", drawPending && "invisible")}
 						>
 							{typing ? <PenLineIcon className="size-[18px]" /> : <KeyboardIcon className="size-[18px]" />}
 							<span aria-hidden className="hidden min-[900px]:inline">{typing ? "Sketch" : "Type"}</span>
@@ -411,6 +427,13 @@ export function SketchToolbar(p: SketchToolbarProps) {
 							<>
 								{!typing && (
 								<>
+								<div data-testid="sketch-more-tools" className={narrowOnly}>
+									<PanelSection title="Tools">
+										<button type="button" disabled={!p.canUndo} onClick={p.onUndo} className={moreRow}><Undo2Icon className="size-4" />Undo</button>
+										<button type="button" disabled={!p.canRedo} onClick={p.onRedo} className={moreRow}><Redo2Icon className="size-4" />Redo</button>
+										<button type="button" aria-pressed={p.tool === "lasso"} onClick={() => { onPanel(null); p.onTool("lasso"); }} className={cn(moreRow, p.tool === "lasso" && "bg-accent")}><LassoSelectIcon className="size-4" />Lasso</button>
+									</PanelSection>
+								</div>
 								<PanelSection title="Paper">
 									{SKETCH_BACKGROUNDS.map((b) => (
 										<button
@@ -501,9 +524,32 @@ export function SketchToolbar(p: SketchToolbarProps) {
 											Clear
 										</button>
 									)}
-									<SketchMic />
+									<DictateButton named testid="sketch-mic" className={moreRow} />
 								</PanelSection>
 								</>
+								)}
+								{typing && (p.work?.onPhoto || p.work?.onImage) && (
+									<div className={narrowOnly}>
+										<PanelSection title="Add">
+											{p.work.onPhoto && <button type="button" onClick={() => { onPanel(null); p.work!.onPhoto!(); }} className={moreRow}><CameraIcon className="size-4" />Take a photo</button>}
+											{p.work.onImage && <button type="button" onClick={() => { onPanel(null); p.work!.onImage!(); }} className={moreRow}><ImagePlusIcon className="size-4" />Add an image</button>}
+										</PanelSection>
+									</div>
+								)}
+								{companion.tablet && (
+									<div className={narrowOnly}>
+										<PanelSection title="Device">
+											<button type="button" onClick={() => onPanel("computer")} className={moreRow}><CompanionIcon className="size-4" />Computer</button>
+										</PanelSection>
+									</div>
+								)}
+								{typing && p.work?.code && (
+									<PanelSection title="Write">
+										<button type="button" data-testid="page-code" aria-pressed={p.work.code.on} onClick={() => { onPanel(null); p.work!.code!.toggle(); }} className={moreRow}>
+											<CodeIcon className="size-4" />
+											{p.work.code.on ? "Write as text" : "Write as code"}
+										</button>
+									</PanelSection>
 								)}
 								{p.onSteer && (
 									<PanelSection title="Tutor">
@@ -551,27 +597,5 @@ export function SketchToolbar(p: SketchToolbarProps) {
 				)}
 			</div>
 		</div>
-	);
-}
-
-/** The mic: the app's own dictation toggle (⌘D), no new claim; the text lands in the dock's field exactly as with the key. */
-function SketchMic() {
-	const [live, setLive] = useState(isDictationActive());
-	useEffect(() => {
-		const t = window.setInterval(() => setLive(isDictationActive()), 250);
-		return () => window.clearInterval(t);
-	}, []);
-	return (
-		<button
-			type="button"
-			data-testid="sketch-mic"
-			aria-label={live ? "Stop dictation" : "Start dictation"}
-			aria-pressed={live}
-			onClick={() => window.dispatchEvent(new CustomEvent("lh:kbd-toggle-dictation"))}
-			className={cn("lh-touch inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium hover:bg-accent", live && "bg-destructive/10 text-destructive hover:bg-destructive/20")}
-		>
-			<MicIcon className="size-4" />
-			{live ? "Stop dictation" : "Dictate"}
-		</button>
 	);
 }

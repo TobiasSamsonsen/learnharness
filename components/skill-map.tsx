@@ -259,9 +259,9 @@ export function SkillMap({
 				{/* Outside the pan/zoom transform: the probe measures the labels at the real font size (plan-block.tsx PlanLayoutProbe). */}
 				<PlanLayoutProbe probe={probe} />
 				<div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
-					<span className="truncate font-prose text-xs text-muted-foreground/75">
+					<span className="truncate font-prose text-xs text-muted-foreground">
 						<span className="[@media(hover:none)]:hidden">
-							{atFloor ? "Zoom in to pan" : expanded ? "Drag to pan · scroll to zoom" : "Drag to pan · Ctrl+scroll to zoom"}
+							{atFloor ? (expanded ? "Scroll to zoom in" : "Ctrl+scroll to zoom in") : expanded ? "Drag to pan · scroll to zoom" : "Drag to pan · Ctrl+scroll to zoom"}
 						</span>
 						<span className="hidden [@media(hover:none)]:inline">
 							{expanded ? "Drag to pan · pinch to zoom" : "Two fingers to pan and pinch"}

@@ -6,19 +6,19 @@ import { isDue } from "./skill-visual.ts";
  * There are no locks: a skill that builds on something unlearned is "not started" like any other.
  */
 
-export type PathState = "learned" | "due" | "next" | "todo";
+export type PathState = "known" | "learning" | "due" | "next" | "todo";
 
 export interface PathUnit {
 	/** Null when the course has no tracks: one line without a heading. */
 	label: string | null;
 	skills: Array<{ skill: CourseSkillView; state: PathState }>;
-	/** Skills learned (due ones included: they were learned). */
-	learned: number;
+	/** Skills known, counted as the course's header counts them (due ones included). */
+	known: number;
 }
 
 /** The map of a large course (owner, 2026-12-22, E2): its units as boxes. */
 export interface UnitMap {
-	nodes: Array<{ index: number; label: string; learned: number; total: number; due: number; /** The next lesson is in it. */ next: boolean }>;
+	nodes: Array<{ index: number; label: string; known: number; total: number; due: number; /** The next lesson is in it. */ next: boolean }>;
 	/** One arrow between two units whose skills build on each other, by index. When they do so both ways it follows the
 	 *  units' order. */
 	edges: Array<{ from: number; to: number }>;
@@ -39,7 +39,7 @@ export function unitMapOf(units: readonly PathUnit[]): UnitMap {
 		nodes: units.map((u, index) => ({
 			index,
 			label: u.label ?? "Skills",
-			learned: u.learned,
+			known: u.known,
 			total: u.skills.length,
 			due: u.skills.filter((s) => s.state === "due").length,
 			next: u.skills.some((s) => s.state === "next"),
@@ -72,6 +72,12 @@ export function nextLessonOf(data: Pick<CourseView, "plan" | "nextUp">): string 
 	return data.plan.lessons[0] ?? data.nextUp[0];
 }
 
+/** The one unit that starts open: where the next lesson is, else the first with something due. -1: none. Pure. */
+export function openUnitOf(units: readonly PathUnit[]): number {
+	const next = units.findIndex((u) => u.skills.some((s) => s.state === "next"));
+	return next >= 0 ? next : units.findIndex((u) => u.skills.some((s) => s.state === "due"));
+}
+
 export function courseUnits(data: Pick<CourseView, "skills" | "review" | "nextUp" | "plan" | "order">, now: number): PathUnit[] {
 	const byId = new Map(data.skills.map((s) => [s.id, s]));
 	const due = new Set(data.review);
@@ -82,10 +88,10 @@ export function courseUnits(data: Pick<CourseView, "skills" | "review" | "nextUp
 			const skill = byId.get(id);
 			if (!skill || placed.has(id)) return [];
 			placed.add(id);
-			const state: PathState = skill.learned ? (due.has(id) || isDue(skill, now) ? "due" : "learned") : id === next ? "next" : "todo";
+			const state: PathState = skill.learned ? (due.has(id) || isDue(skill, now) ? "due" : skill.known ? "known" : "learning") : id === next ? "next" : "todo";
 			return [{ skill, state }];
 		});
-		return { label, skills, learned: skills.filter((s) => s.skill.learned).length };
+		return { label, skills, known: skills.filter((s) => s.skill.known).length };
 	};
 	const units = (data.order.path.tracks ?? []).map((t) => unit(t.label, t.skillIds));
 	const rest = data.skills.filter((s) => !placed.has(s.id)).map((s) => s.id);

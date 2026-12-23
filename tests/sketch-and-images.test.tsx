@@ -17,7 +17,7 @@ import { parseChatInput, sketchRefOf, validatePluginBuiltinSubmissionAnswer, typ
 
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element,
-	HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true,
+	HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, cancelAnimationFrame: clearTimeout, IS_REACT_ACT_ENVIRONMENT: true,
 	ResizeObserver: class { observe() {} disconnect() {} } });
 Object.assign(dom.window.HTMLTextAreaElement.prototype, { attachEvent() {}, detachEvent() {} });
 URL.createObjectURL ??= () => "blob:x";
@@ -151,6 +151,7 @@ test("a typed answer sent from the question's page is taken: the dock has the fo
 	await act(async () => root.unmount());
 	host.remove();
 	await show();
+	await act(async () => el("answer-more")!.click());
 	await act(async () => el("question-open-sketch")!.click());
 	assert.ok(el("sketch-view"));
 	await act(async () => el("sketch-submit")!.click());

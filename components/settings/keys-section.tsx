@@ -24,6 +24,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { PlusIcon } from "lucide-react";
 import {
 	AUTH_KEYS,
 	CUSTOM_MODEL_DEFAULT_CONTEXT_WINDOW,
@@ -158,13 +159,11 @@ export function providerKeyLabel(id: string, providers: readonly ProviderKeyInfo
 	return matches?.[0]?.label;
 }
 
-/** The minimal status line, e.g. "…ab12 · 64 chars" (" · env" marks an
- *  environment-owned value — the row itself is read-only then). Pure. */
+/** The status in words: "Added, ends in ab12"; a value the environment owns is read-only here. Pure. */
 export function keyStatusLine(status: AuthKeyStatus): string {
-	if (!status.present || !status.masked) return "not set";
-	const tail = status.masked.replace(/ \((\d+) chars\)$/, "");
-	const chars = status.masked.match(/\((\d+) chars\)$/)?.[1] ?? "?";
-	return `${tail} · ${chars}${status.source === "env" ? " · env" : ""}`;
+	if (!status.present || !status.masked) return "Not set";
+	const tail = status.masked.replace(/ \(\d+ chars\)$/, "").replace(/^…/, "");
+	return `${status.source === "env" ? "Set outside the app" : "Added"}, ends in ${tail}`;
 }
 
 /** One table row: label left, tiny docs link + status right. Writable
@@ -233,8 +232,8 @@ function KeyTableRow({
 	if (expanded && !envOwned) {
 		return (
 			<div data-testid={testid}>
-				<div className="flex items-center gap-2 rounded-sm px-1 py-1.5" data-testid={`${testid}-editor`}>
-					<span className="shrink-0 font-ui text-xs text-foreground">{label}</span>
+				<div className="flex flex-wrap items-center gap-2 min-h-11 rounded-xl px-2 py-1.5" data-testid={`${testid}-editor`}>
+					<span className="shrink-0 text-sm font-medium text-foreground">{label}</span>
 					<input
 						type="text"
 						value={value}
@@ -247,14 +246,14 @@ function KeyTableRow({
 						data-testid={`${testid}-input`}
 						disabled={busy}
 						autoFocus
-						className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+						className="h-10 min-w-40 flex-1 rounded-xl border border-transparent bg-container-high px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
 					/>
 					<button
 						type="button"
 						onClick={() => void save()}
 						disabled={busy || !value.trim()}
 						data-testid={`${testid}-save`}
-						className="shrink-0 text-xs text-foreground underline-offset-2 hover:underline disabled:text-muted-foreground/40 disabled:no-underline"
+						className="lh-press inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:brightness-110 disabled:pointer-events-none disabled:opacity-40"
 					>
 						Save
 					</button>
@@ -263,7 +262,7 @@ function KeyTableRow({
 						onClick={onCancel}
 						disabled={busy}
 						data-testid={`${testid}-cancel`}
-						className="shrink-0 text-xs text-muted-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
+						className="lh-press inline-flex h-10 shrink-0 items-center rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
 					>
 						Cancel
 					</button>
@@ -273,7 +272,7 @@ function KeyTableRow({
 							onClick={() => void remove()}
 							disabled={busy}
 							data-testid={`${testid}-delete`}
-							className="shrink-0 text-xs text-muted-foreground/70 underline-offset-2 hover:text-error hover:underline"
+							className="lh-press inline-flex h-10 shrink-0 items-center rounded-full px-3 text-sm font-medium text-error hover:bg-error/10"
 						>
 							Delete
 						</button>
@@ -290,17 +289,17 @@ function KeyTableRow({
 	}
 
 	return (
-		<div data-testid={testid} className={envOwned ? "opacity-40" : undefined}>
+		<div data-testid={testid} className={envOwned ? "opacity-70" : undefined}>
 			<button
 				type="button"
 				aria-expanded={expanded}
 				data-testid={`${testid}-row`}
 				onClick={() => !envOwned && onToggle()}
-				className={`lh-touch flex w-full items-center justify-between gap-3 rounded-sm px-1 py-1.5 text-left ${
+				className={`lh-touch flex w-full items-center justify-between gap-3 min-h-11 rounded-xl px-2 py-1.5 text-left ${
 					envOwned ? "cursor-default" : "cursor-pointer transition-colors hover:bg-accent/50"
 				}`}
 			>
-				<span className="font-ui text-xs text-foreground">{label}</span>
+				<span className="text-sm font-medium text-foreground">{label}</span>
 				<span className="flex items-center gap-2">
 					{docsUrl && (
 						<a
@@ -308,12 +307,12 @@ function KeyTableRow({
 							target="_blank"
 							rel="noreferrer"
 							onClick={(e) => e.stopPropagation()}
-							className="text-xs text-muted-foreground/60 underline-offset-2 hover:text-foreground hover:underline"
+							className="m3-target text-sm font-medium text-primary underline-offset-2 hover:underline"
 						>
-							key ↗
+							Get a key
 						</a>
 					)}
-					<span data-testid={`${testid}-status`} className="font-mono text-xs text-muted-foreground">
+					<span data-testid={`${testid}-status`} className="text-sm text-muted-foreground">
 						{keyStatusLine(status)}
 					</span>
 				</span>
@@ -360,10 +359,9 @@ function AddProviderRow({
 				aria-expanded={open}
 				data-testid="add-provider"
 				onClick={() => setOpen((v) => !v)}
-				className="lh-touch flex w-full items-center justify-between gap-3 rounded-sm px-1 py-1.5 text-left font-ui text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+				className="lh-touch flex w-full items-center justify-between gap-3 min-h-11 rounded-xl px-2 py-1.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
 			>
-				<span>+ Add a provider</span>
-				{addable.length > 0 && <span className="font-mono text-xs">{addable.length}</span>}
+				<span className="inline-flex items-center gap-2"><PlusIcon className="size-4" aria-hidden />Add a provider</span>
 			</button>
 			{open && (
 				<MenuShell
@@ -540,7 +538,7 @@ export function KeysSection({
 	}
 
 	if (loading || statuses === null) {
-		return <p className="px-6 py-5 text-xs text-muted-foreground/70">Loading keys…</p>;
+		return <p className="px-6 py-5 text-xs text-muted-foreground">Loading keys…</p>;
 	}
 
 	const { providerRows, toolRows, unknownRows, addable } = classifyKeys(statuses, providers);
@@ -634,15 +632,15 @@ export function KeysSection({
 				{addingEditors.map(provider => (
 					<div key={provider.id} hidden={adding?.id !== provider.id} inert={adding?.id !== provider.id}
 						style={{ display: adding?.id === provider.id ? undefined : "none" }}
-						className="flex items-center gap-2 rounded-sm px-1 py-1.5" data-testid={`key-${provider.id}-editor`}>
-						<span className="shrink-0 font-ui text-xs text-foreground">{provider.label}</span>
+						className="flex flex-wrap items-center gap-2 min-h-11 rounded-xl px-2 py-1.5" data-testid={`key-${provider.id}-editor`}>
+						<span className="shrink-0 text-sm font-medium text-foreground">{provider.label}</span>
 						<AddProviderEditor provider={provider} active={adding?.id === provider.id} onSave={(v) => void saveNewProvider(provider, v)} onCancel={() => discardProviderEditor(provider.id)} error={addError} />
 					</div>
 				))}
 				{unknownRows.length > 0 && <div data-testid="group-unknown-keys">
 					{unknownRows.map((status) => <div key={status.id} data-testid={`unknown-${status.id}`} className="flex items-center justify-between gap-3 px-1 py-1.5 opacity-40">
-						<span className="font-mono text-xs text-foreground">{status.id}</span>
-						<span className="font-mono text-xs text-muted-foreground">{status.masked}</span>
+						<span className="font-mono text-sm text-foreground">{status.id}</span>
+						<span className="text-sm text-muted-foreground">{status.masked}</span>
 					</div>)}
 				</div>}
 			</SettingsGroup>
@@ -652,9 +650,9 @@ export function KeysSection({
 					<div
 						data-testid="key-claude-code"
 						title="Turns run through the local claude CLI on your Claude subscription — no key needed"
-						className="flex w-full items-center justify-between gap-3 rounded-sm px-1 py-1.5"
+						className="flex w-full items-center justify-between gap-3 min-h-11 rounded-xl px-2 py-1.5"
 					>
-						<span className="font-ui text-xs text-foreground">Claude Code (subscription)</span>
+						<span className="text-sm font-medium text-foreground">Claude Code (subscription)</span>
 						<span className="text-xs text-muted-foreground">CLI detected · no key</span>
 					</div>
 				)}
@@ -687,10 +685,10 @@ export function KeysSection({
 				{engine === "parakeet" ? <ParakeetDictationSettings /> : engine != null && engine !== "local" && <>
 					{engine === "groq" && <GroqDictationModelSetting />}
 					<DictationLanguageSetting />
-					{engine === "deepgram" && <p data-testid="dictation-setup-hint" className="px-1 text-xs leading-relaxed text-muted-foreground/70">
+					{engine === "deepgram" && <p data-testid="dictation-setup-hint" className="px-1 text-xs leading-relaxed text-muted-foreground">
 						Create a <a href="https://console.deepgram.com/" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">Deepgram API key</a> with the Member role or higher, then add it above.
 					</p>}
-					{(engine === "openai" || engine === "groq") && <p className="text-xs text-muted-foreground/70">Audio is sent to {engine === "openai" ? "OpenAI" : "Groq"} using your API key.</p>}
+					{(engine === "openai" || engine === "groq") && <p className="text-xs text-muted-foreground">Audio is sent to {engine === "openai" ? "OpenAI" : "Groq"} using your API key.</p>}
 				</>}
 			</SettingsGroup>}
 			{scope === "providers" && <SettingsGroup label="Search" testid="group-search">
@@ -755,14 +753,14 @@ function AddProviderEditor({
 				aria-label={`${provider.label} key`}
 				data-testid={`key-${provider.id}-input`}
 				autoFocus={active}
-				className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+				className="h-10 min-w-40 flex-1 rounded-xl border border-transparent bg-container-high px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
 			/>
 			<button
 				type="button"
 				onClick={() => value.trim() && onSave(value)}
 				disabled={!value.trim()}
 				data-testid={`key-${provider.id}-save`}
-				className="shrink-0 text-xs text-foreground underline-offset-2 hover:underline disabled:text-muted-foreground/40 disabled:no-underline"
+				className="lh-press inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:brightness-110 disabled:pointer-events-none disabled:opacity-40"
 			>
 				Save
 			</button>
@@ -770,7 +768,7 @@ function AddProviderEditor({
 				type="button"
 				onClick={onCancel}
 				data-testid={`key-${provider.id}-cancel`}
-				className="shrink-0 text-xs text-muted-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
+				className="lh-press inline-flex h-10 shrink-0 items-center rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
 			>
 				Cancel
 			</button>
@@ -816,10 +814,10 @@ function CustomEndpointRow({
 				data-testid="custom-endpoint-row-btn"
 				aria-expanded={expanded}
 				onClick={onToggle}
-				className="flex w-full items-center justify-between gap-3 rounded-sm px-1 py-1.5 text-left cursor-pointer transition-colors hover:bg-accent/50"
+				className="flex w-full items-center justify-between gap-3 min-h-11 rounded-xl px-2 py-1.5 text-left cursor-pointer transition-colors hover:bg-accent/50"
 			>
-				<span className="font-ui text-xs text-foreground">Custom endpoint</span>
-				<span data-testid="custom-endpoint-status" className="max-w-[60%] truncate font-mono text-xs text-muted-foreground">
+				<span className="text-sm font-medium text-foreground">Custom endpoint</span>
+				<span data-testid="custom-endpoint-status" className="max-w-[60%] truncate text-sm text-muted-foreground">
 					{line}
 				</span>
 			</button>
@@ -996,9 +994,9 @@ function CustomEndpointEditor({
 	}
 
 	return (
-		<div data-testid="custom-endpoint-editor" className="flex flex-col gap-2 rounded-sm px-1 py-1.5">
+		<div data-testid="custom-endpoint-editor" className="flex flex-col gap-2 min-h-11 rounded-xl px-2 py-1.5">
 			<div className="flex items-center gap-2">
-				<span className="shrink-0 font-ui text-xs text-foreground">Custom endpoint</span>
+				<span className="shrink-0 text-sm font-medium text-foreground">Custom endpoint</span>
 				<input
 					ref={baseUrlRef}
 					type="text"
@@ -1009,7 +1007,7 @@ function CustomEndpointEditor({
 					data-testid="custom-baseurl-input"
 					disabled={busy}
 					autoFocus={active}
-					className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+					className="h-10 min-w-40 flex-1 rounded-xl border border-transparent bg-container-high px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
 				/>
 			</div>
 			<input
@@ -1020,7 +1018,7 @@ function CustomEndpointEditor({
 				aria-label="Custom endpoint model IDs"
 				data-testid="custom-models-input"
 				disabled={busy}
-				className="h-7 min-w-0 rounded-sm border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+				className="h-10 min-w-0 rounded-xl border border-transparent bg-container-high px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
 			/>
 			<div className="flex items-center gap-2 text-xs">Authentication
 				<ThinSelect ariaLabel="Custom endpoint authentication" testid="custom-auth-mode" value={authMode} disabled={busy || pinsBusy}
@@ -1041,14 +1039,14 @@ function CustomEndpointEditor({
 					aria-label="Custom endpoint API key"
 					data-testid="custom-key-input"
 					disabled={busy || pinsBusy || keySource === "env"}
-					className="h-7 min-w-0 flex-1 rounded-sm border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+					className="h-10 min-w-40 flex-1 rounded-xl border border-transparent bg-container-high px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
 				/>}
 				<button
 					type="button"
 					onClick={() => void save()}
 					disabled={busy || pinsBusy || !canConnect}
 					data-testid="custom-save"
-					className="shrink-0 text-xs text-foreground underline-offset-2 hover:underline disabled:text-muted-foreground/40 disabled:no-underline"
+					className="lh-press inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:brightness-110 disabled:pointer-events-none disabled:opacity-40"
 				>
 					{busy ? "Connecting…" : "Connect"}
 				</button>
@@ -1057,7 +1055,7 @@ function CustomEndpointEditor({
 					onClick={onCancel}
 					disabled={busy}
 					data-testid="custom-cancel"
-					className="shrink-0 text-xs text-muted-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
+					className="lh-press inline-flex h-10 shrink-0 items-center rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
 				>
 					Cancel
 				</button>
@@ -1070,7 +1068,7 @@ function CustomEndpointEditor({
 						onClick={async () => { setBusy(true); const err = await onDelete(revision); if (err) setError(err); setBusy(false); }}
 						disabled={busy || pinsBusy}
 						data-testid="custom-delete"
-						className="shrink-0 text-xs text-muted-foreground/70 underline-offset-2 hover:text-error hover:underline"
+						className="lh-press inline-flex h-10 shrink-0 items-center rounded-full px-3 text-sm font-medium text-error hover:bg-error/10"
 					>
 						Disconnect
 					</button>
@@ -1083,7 +1081,7 @@ function CustomEndpointEditor({
 							const d = draftOf(m);
 							return (
 								<div key={m.id} className="flex items-center gap-2" data-testid={pinTestid("custom-pin-row", m.id)}>
-									<span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground" title={m.id}>
+									<span className="min-w-0 flex-1 truncate font-mono text-sm text-foreground" title={m.id}>
 										{m.id}
 										<span className="block text-xs text-muted-foreground">Context: {d.context.trim() ? "user pin" : m.context ? `reported ${m.context}` : `fallback ${CUSTOM_MODEL_DEFAULT_CONTEXT_WINDOW}`} · Output: {d.maxTokens.trim() ? "user pin" : m.maxTokens ? `reported ${m.maxTokens}` : `fallback ${CUSTOM_MODEL_DEFAULT_MAX_TOKENS}`}</span>
 									</span>
@@ -1096,7 +1094,7 @@ function CustomEndpointEditor({
 										aria-label={`${m.id} context window in tokens`}
 										data-testid={pinTestid("custom-pin-context", m.id)}
 										disabled={pinsBusy}
-										className="h-7 w-20 shrink-0 rounded-sm border border-border bg-background px-1.5 text-right font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+										className="h-10 w-24 shrink-0 rounded-xl border border-transparent bg-container-high px-3 text-right font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
 									/>
 									<input
 										type="text"
@@ -1107,7 +1105,7 @@ function CustomEndpointEditor({
 										aria-label={`${m.id} max output tokens`}
 										data-testid={pinTestid("custom-pin-maxtokens", m.id)}
 										disabled={pinsBusy}
-										className="h-7 w-20 shrink-0 rounded-sm border border-border bg-background px-1.5 text-right font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-muted-foreground/50"
+										className="h-10 w-24 shrink-0 rounded-xl border border-transparent bg-container-high px-3 text-right font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
 									/>
 									<ThinSelect value={d.reasoning} onChange={reasoning => setDraft(m, { reasoning })}
 										ariaLabel={`${m.id} reasoning effort support`} testid={pinTestid("custom-pin-reasoning", m.id)} disabled={pinsBusy}
@@ -1127,7 +1125,7 @@ function CustomEndpointEditor({
 							onClick={() => void savePins()}
 							disabled={pinsBusy || !dirty}
 							data-testid="custom-pins-save"
-							className="ml-auto shrink-0 text-xs text-foreground underline-offset-2 hover:underline disabled:text-muted-foreground/40 disabled:no-underline"
+							className="ml-auto lh-press inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:brightness-110 disabled:pointer-events-none disabled:opacity-40"
 						>
 							{pinsBusy ? "Saving…" : "Save limits"}
 						</button>

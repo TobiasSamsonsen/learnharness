@@ -5,55 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { TodayCourse, TodayOverview } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 
-/**
- * The sidebar's Today list (owner, 2026-11-13 — core/exam-plan.ts): above Courses, so the next step is one tap away on
- * the home screen and inside every session. Per course with something to do, soonest exam first: the reviews that are
- * due (a tap starts the review) and the lessons to take today (a tap opens the course page on that lesson's pace
- * dialog). At most five lines in all. Freshness rides the same events as the course list.
- *
- * CLOSED BY DEFAULT (owner, 2026-11-14): open, it took a third of a tablet's sidebar and pushed the sessions out of view.
- * A PAGE SINCE 2026-11-16 (owner): the sidebar keeps one row that opens /today (components/today-page.tsx), which lists
- * every course's plan uncapped. todayLines / todayHead stay the pure line model (render tests).
- */
-
-/** The header's count: the item lines (reviews and lessons), not the course headings. Pure. */
-export function todayCount(lines: readonly TodayLine[]): number {
-	return lines.filter((l) => l.kind !== "head").length;
-}
-
-/** Most item lines the list shows. */
-export const TODAY_MAX_LINES = 5;
-
-export type TodayLine =
-	| { kind: "head"; courseId: string; text: string }
-	| { kind: "review"; courseId: string; text: string }
-	| { kind: "learn"; courseId: string; skillId: string; text: string };
-
-/** "Matte 1 · 29 days": the course line. Pure. */
-export function todayHead(c: Pick<TodayCourse, "title" | "daysLeft">): string {
-	if (c.daysLeft === undefined) return c.title;
-	if (c.daysLeft < 0) return `${c.title} · exam passed`;
-	return `${c.title} · ${c.daysLeft === 0 ? "exam today" : c.daysLeft === 1 ? "1 day" : `${c.daysLeft} days`}`;
-}
-
-/** The lines to show: a course line, then its review and lessons, until `max` item lines are used; a course whose items
- *  do not fit at all is left out. Pure. */
-export function todayLines(courses: readonly TodayCourse[], max = TODAY_MAX_LINES): TodayLine[] {
-	const lines: TodayLine[] = [];
-	let used = 0;
-	for (const c of courses) {
-		const items: TodayLine[] = [];
-		if (c.reviewDue > 0) items.push({ kind: "review", courseId: c.courseId, text: `Review (${c.reviewDue} due)` });
-		for (const l of c.lessons) items.push({ kind: "learn", courseId: c.courseId, skillId: l.skillId, text: `Learn: ${l.name}` });
-		const room = max - used;
-		if (room <= 0) break;
-		const shown = items.slice(0, room);
-		if (shown.length === 0) continue;
-		lines.push({ kind: "head", courseId: c.courseId, text: todayHead(c) }, ...shown);
-		used += shown.length;
-	}
-	return lines;
-}
+/** The day's counts, its data and the ways to start its work, shared by the Schedule page's tabs. */
 
 /** Every item line across the courses, uncapped: the Today page's count. Pure. */
 export function todayItemCount(courses: readonly TodayCourse[]): number {
@@ -102,12 +54,6 @@ export function useTodayOverview(initial: TodayOverview | null = null): TodayOve
 	useServerResync(() => void refresh());
 	useEffect(() => () => debounceRef.current && clearTimeout(debounceRef.current), []);
 	return overview;
-}
-
-/** The Today data, fresh on the same events as the course list (the sidebar row and the Today page). */
-export function useTodayCourses(initial: TodayCourse[] | null = null) {
-	const seed: TodayOverview | null = initial ? { courses: initial, upcoming: [], totalActive: initial.length } : null;
-	return useTodayOverview(seed)?.courses ?? null;
 }
 
 /** Start a course's review session and open it; on any failure, open the course page instead. */

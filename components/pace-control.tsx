@@ -110,12 +110,12 @@ export function PaceControl({ chatId, variant = "edge" }: { chatId: string; vari
 						>
 							<span className="flex flex-col">
 								<span>{p.label}</span>
-								<span className="text-xs text-muted-foreground/70">{p.blurb}</span>
+								<span className="text-xs text-muted-foreground">{p.blurb}</span>
 							</span>
 							{p.id === current && <span aria-hidden>✓</span>}
 						</button>
 					))}
-					<div className="px-2 pt-1 text-xs text-muted-foreground/70">This lesson only — takes effect on the next turn</div>
+					<div className="px-2 pt-1 text-xs text-muted-foreground">This lesson only — takes effect on the next turn</div>
 				</MenuShell>
 			)}
 		</div>

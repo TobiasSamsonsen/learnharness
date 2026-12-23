@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils";
 
 export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** Under a review: its course, and how many are due when this round does not take them all. Pure. */
+export const reviewSub = (title: string, due: number, batch: number | undefined) => (batch !== undefined && batch < due ? `${title} · ${due} due` : title);
+
 /** "15 days to the exam", "exam today", "exam passed", or nothing without a date. Pure. */
 export function examDaysLine(daysLeft: number | undefined): string | null {
 	if (daysLeft === undefined) return null;
