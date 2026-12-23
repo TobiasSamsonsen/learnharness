@@ -457,15 +457,15 @@ describe("sectionedSegments — actual per-agent prompt membership", () => {
 
 	it("labels each shared fragment from actual membership, independently of override state", () => {
 		const shared = sectionedSegments(view).at(-1)!;
-		assert.equal(shared.segments[0]!.usageHint, "Used by Teacher and Prober");
-		assert.equal(shared.segments[2]!.usageHint, "Used by Teacher, Prober and Practice");
+		assert.equal(shared.segments[0]!.usageHint, "Used by Tutor and Prober");
+		assert.equal(shared.segments[2]!.usageHint, "Used by Tutor, Prober and Practice");
 		assert.equal(shared.segments[2]!.enabled, true, "in-use state is not replaced by usage");
 		// A synthetic new path/membership proves there is no duplicated allowlist.
 		const fragment = { path: "shared/99-new.md", sourceText: "new", overrideText: null, enabled: false, shared: true };
 		const changed = { teacher: [fragment], prober: [fragment], practice: [fragment] };
-		assert.equal(sectionedSegments(changed).at(-1)!.segments[0]!.usageHint, "Used by Teacher, Prober and Practice");
+		assert.equal(sectionedSegments(changed).at(-1)!.segments[0]!.usageHint, "Used by Tutor, Prober and Practice");
 		changed.practice = [];
-		assert.equal(sectionedSegments(changed).at(-1)!.segments[0]!.usageHint, "Used by Teacher and Prober");
+		assert.equal(sectionedSegments(changed).at(-1)!.segments[0]!.usageHint, "Used by Tutor and Prober");
 		assert.equal(sectionedSegments({ teacher: [], prober: [], practice: [fragment] }).at(-1)!.segments[0]!.usageHint, "Used by Practice");
 	});
 
