@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import type { ImageContent } from "@earendil-works/pi-ai";
-import { ANSWER_MAX_CHARS, ANSWER_MAX_PHOTOS, attemptMessages, clampPoints, isAnswered, isMiss, looksLikePaper, countsTask, minutesFor, paperMinutes, pausedFor, posedTaskMessages, ranOut, reviewPrompt, scoreOf, solutionFor, takenTasks, timeLeft, type ExamPaper, type PaperAttempt, type PaperList, type PaperView, type PaperTask, type TaskAnswer, type TaskResult } from "../core/exam-paper.ts";
+import { ANSWER_MAX_CHARS, ANSWER_MAX_PHOTOS, attemptMessages, clampPoints, isAnswered, isMiss, looksLikePaper, countsTask, isBetween, minutesFor, noTimeLeft, paperMinutes, posedTaskMessages, ranOut, reviewPrompt, scoreOf, solutionFor, takenTasks, timeLeft, unpaused, type ExamPaper, type PaperAttempt, type PaperList, type PaperView, type PaperTask, type TaskAnswer, type TaskResult } from "../core/exam-paper.ts";
 import { sanitizeExamRules, sanitizeExamSetup, type ExamSetup } from "../core/exam-setup.ts";
 import type { ChatCourseLink } from "../core/contracts.ts";
 import { newCourseContextMessage } from "../core/course-session.ts";
@@ -251,6 +251,8 @@ export function paperView(courseId: string, paperId: string): PaperView | null {
 	const paper = settle.paper(stored);
 	const attempts = attemptsOf(courseId, paperId);
 	const taken = takenTasks(attempts);
+	// a solution is shown once its task has its points, also in the middle of one taken a problem at a time
+	const earned = new Set([...taken, ...attempts.flatMap((a) => Object.keys(a.results ?? {}))]);
 	const material = materialOf(courseId, paper.materialId);
 	const grading = attempts.find((a) => a.status === "grading");
 	return {
@@ -259,7 +261,7 @@ export function paperView(courseId: string, paperId: string): PaperView | null {
 		...(material && !material.originalElsewhere ? { source: { owner: courseId, id: material.id, name: material.name, kind: material.kind, ...(material.pages ? { pages: material.pages } : {}) } } : {}),
 		skills: Object.fromEntries(courseSkills(courseId).map((s) => [s.id, s.name])),
 		attempts, taken: [...taken],
-		solutions: Object.fromEntries(paper.tasks.filter((t) => taken.has(t.id) && t.solution).map((t) => [t.id, { text: t.solution!, by: t.solutionBy ?? "model" }])),
+		solutions: Object.fromEntries(paper.tasks.filter((t) => earned.has(t.id) && t.solution).map((t) => [t.id, { text: t.solution!, by: t.solutionBy ?? "model" }])),
 		...(grading ? { grading: { done: Object.keys(grading.results ?? {}).length, of: grading.taskIds.length } } : {}),
 		setup: readExamSetup(),
 	};
@@ -283,7 +285,10 @@ export function startAttempt(courseId: string, paperId: string, input: { taskIds
 	const taskIds = paper.tasks.filter((t) => !asked || asked.has(t.id)).map((t) => t.id);
 	if (taskIds.length === 0) return fail(400, "Choose at least one task");
 	const minutes = typeof input.minutes === "number" && input.minutes >= 5 && input.minutes <= 720 ? Math.round(input.minutes) : minutesFor(paper, taskIds);
-	const attempt: PaperAttempt = { id: newId("att"), paperId, courseId, taskIds, minutes, startedAt: now(), updatedAt: now(), answers: {}, status: "running", rules: sanitizeExamRules(input.rules ?? readExamSetup()) };
+	const rules = sanitizeExamRules(input.rules ?? readExamSetup());
+	const startedAt = now();
+	// one problem at a time: the clock starts with the first problem
+	const attempt: PaperAttempt = { id: newId("att"), paperId, courseId, taskIds, minutes, startedAt, updatedAt: startedAt, answers: {}, status: "running", rules, ...(rules.oneByOne ? { pausedAt: startedAt } : {}) };
 	paperStore.saveAttempt(attempt);
 	emit("courses-changed", {});
 	return { ok: true, value: attempt };
@@ -302,13 +307,54 @@ export function pauseAttempt(courseId: string, attemptId: string, on: boolean): 
 	if (!open.ok) return open;
 	const attempt = open.value;
 	if (attempt.submittedAt) return fail(409, "This attempt is handed in");
+	if (isBetween(attempt)) return fail(409, "The clock is stopped until you open a problem");
 	if (on === (attempt.pausedAt !== undefined)) return open;
 	if (on && (!attempt.rules?.pause || !attempt.rules.clock || timeLeft(attempt, Date.now()) <= 0)) return fail(409, "This clock cannot be paused");
-	const { pausedAt: _paused, ...rest } = attempt;
-	const next: PaperAttempt = { ...rest, ...(on ? { pausedAt: now() } : { pausedMs: pausedFor(attempt, Date.now()) }), updatedAt: now() };
+	const next: PaperAttempt = { ...(on ? { ...attempt, pausedAt: now() } : unpaused(attempt, Date.now())), updatedAt: now() };
 	paperStore.saveAttempt(next);
 	emit("courses-changed", {});
 	return { ok: true, value: next };
+}
+
+/** An attempt taken one problem at a time, and one of its problems that is not closed. */
+function openProblem(courseId: string, attemptId: string, taskId: string): Result<PaperAttempt> {
+	const open = running(courseId, attemptId);
+	if (!open.ok) return open;
+	const attempt = open.value;
+	if (attempt.submittedAt) return fail(409, "This attempt is handed in");
+	if (!attempt.rules?.oneByOne) return fail(409, "This exam is handed in as a whole");
+	if (!attempt.taskIds.includes(taskId)) return fail(404, "This task is not part of the attempt");
+	if (attempt.pausedAt && !isBetween(attempt)) return fail(409, "The clock is paused");
+	return open;
+}
+
+/** One problem at a time: work on this one. The clock goes from here. */
+export function openTask(courseId: string, attemptId: string, taskId: string): Result<PaperAttempt> {
+	const open = openProblem(courseId, attemptId, taskId);
+	if (!open.ok) return open;
+	if (open.value.handed?.[taskId]) return fail(409, "This problem is handed in");
+	const next: PaperAttempt = { ...unpaused(open.value, Date.now()), current: taskId, updatedAt: now() };
+	paperStore.saveAttempt(next);
+	emit("courses-changed", {});
+	return { ok: true, value: next };
+}
+
+/** One problem at a time: hand this one in, and stop the clock while it is graded. Again after a failure, it is only graded. The last
+ *  one hands the whole attempt in. */
+export function handInTask(courseId: string, attemptId: string, taskId: string): Result<PaperAttempt> {
+	const open = openProblem(courseId, attemptId, taskId);
+	if (!open.ok) return open;
+	const { error: _error, current: _current, ...rest } = open.value;
+	if (rest.results?.[taskId]) return fail(409, "This problem is handed in");
+	const blankLate = !isAnswered(rest.answers[taskId]) && noTimeLeft(open.value, Date.now());
+	const handed = { ...rest.handed, [taskId]: rest.handed?.[taskId] ?? { at: now(), ...(blankLate ? { outOfTime: true as const } : {}) } };
+	const last = rest.taskIds.every((id) => handed[id]);
+	const stopped: PaperAttempt = { ...rest, handed, pausedAt: rest.pausedAt ?? now(), updatedAt: now() };
+	const attempt: PaperAttempt = last ? { ...unpaused(stopped, Date.now()), status: "grading", submittedAt: now() } : { ...stopped, status: "grading" };
+	paperStore.saveAttempt(attempt);
+	inBackground(attempt.id, () => gradeAttempt(courseId, attempt.id, last ? undefined : taskId));
+	emit("courses-changed", {});
+	return { ok: true, value: attempt };
 }
 
 /** Save one task's work: the typed text, a handwritten page (it replaces the one before) or a photo (added), or take a photo away. */
@@ -318,7 +364,9 @@ export async function saveAnswer(courseId: string, attemptId: string, input: { t
 	const taskId = String(input.taskId ?? "");
 	if (!open.value.taskIds.includes(taskId)) return fail(404, "This task is not part of the attempt");
 	if (open.value.submittedAt) return fail(409, "This attempt is handed in");
-	if (open.value.pausedAt) return fail(409, "The clock is paused");
+	if (open.value.handed?.[taskId]) return fail(409, "This problem is handed in");
+	// between problems nothing is open, but a page drawn on before may still be on its way
+	if (open.value.pausedAt && !isBetween(open.value)) return fail(409, "The clock is paused");
 	let page: ReturnType<typeof sketchRefOf> | undefined;
 	if (input.sketch !== undefined) {
 		const normal = await normalizePhotoSketch({ type: "thinking", sketch: input.sketch });
@@ -335,6 +383,7 @@ export async function saveAnswer(courseId: string, attemptId: string, input: { t
 	const fresh = running(courseId, attemptId);
 	if (!fresh.ok) return fresh;
 	if (fresh.value.submittedAt) return fail(409, "This attempt is handed in");
+	if (fresh.value.handed?.[taskId]) return fail(409, "This problem is handed in");
 	const before = fresh.value.answers[taskId];
 	const photos = (before?.photos ?? []).filter((p) => p.id !== input.removePhoto);
 	if (page?.producer === "photo" && !photos.some((p) => p.id === page!.id)) {
@@ -379,7 +428,8 @@ async function gradeOne(paper: ExamPaper, attempt: PaperAttempt, taskId: string)
 	const task = await withSolution(paper, found);
 	const answer = attempt.answers[taskId];
 	const skills = courseSkills(paper.courseId).filter((s) => task.skillIds.includes(s.id));
-	if (!isAnswered(answer) && ranOut(attempt)) return { points: 0, max: task.points, verdict: "Left blank when the time ran out.", grades: [], outOfTime: true };
+	const handed = attempt.handed?.[taskId];
+	if (!isAnswered(answer) && (handed ? handed.outOfTime : ranOut(attempt))) return { points: 0, max: task.points, verdict: "Left blank when the time ran out.", grades: [], outOfTime: true };
 	if (!isAnswered(answer)) return { points: 0, max: task.points, verdict: "Left blank.", grades: skills.map((s) => ({ skill: s.id, grade: "again" as const })) };
 	const image = sketchImagesFor(attempt.id);
 	const work = [...(answer!.ink ? [answer!.ink] : []), ...(answer!.photos ?? [])].flatMap((ref) => ref.pages.flatMap((_, i) => { const page = image(ref.id, i); return page ? [{ type: "image" as const, ...page }] : []; }));
@@ -396,13 +446,14 @@ async function gradeOne(paper: ExamPaper, attempt: PaperAttempt, taskId: string)
 	return { points: clampPoints(graded.points, task.points), max: task.points, verdict: graded.verdict, ...(graded.reading ? { reading: graded.reading } : {}), grades: graded.grades };
 }
 
-async function gradeAttempt(courseId: string, attemptId: string): Promise<void> {
+/** Grade what has no points yet, or `only` one problem, after which the attempt goes on. */
+async function gradeAttempt(courseId: string, attemptId: string, only?: string): Promise<void> {
 	const paper = paperStore.paper(courseId, paperStore.attempt(courseId, attemptId)?.paperId ?? "");
 	const attempt = paperStore.attempt(courseId, attemptId);
 	if (!paper || !attempt) return;
 	await ensureSketchPngs(attempt.id);
 	const errors: string[] = [];
-	await eachOf(attempt.taskIds.filter((id) => !attempt.results?.[id]), async (taskId) => {
+	await eachOf(attempt.taskIds.filter((id) => !attempt.results?.[id] && (only === undefined || id === only)), async (taskId) => {
 		try {
 			const result = await gradeOne(paper, attempt, taskId);
 			const fresh = paperStore.attempt(courseId, attemptId);
@@ -419,6 +470,10 @@ async function gradeAttempt(courseId: string, attemptId: string): Promise<void> 
 		paperStore.saveAttempt({ ...done, status: "running", error: `${errors.length === 1 ? "One task" : `${errors.length} tasks`} could not be graded: ${errors[0]}. Your work is saved` , updatedAt: now() });
 		return;
 	}
+	if (only !== undefined) {
+		paperStore.saveAttempt({ ...done, status: "running", updatedAt: now() });
+		return;
+	}
 	const graded: PaperAttempt = { ...done, status: "graded", updatedAt: now() };
 	const chatId = writeSession(paperStore.paper(courseId, paper.id) ?? paper, graded);
 	paperStore.saveAttempt({ ...graded, ...(chatId ? { chatId } : {}) });
@@ -429,10 +484,10 @@ export function submitAttempt(courseId: string, attemptId: string): Result<Paper
 	const open = running(courseId, attemptId);
 	if (!open.ok) return open;
 	if (!open.value.results && !open.value.taskIds.some((id) => isAnswered(open.value.answers[id]))) return fail(400, "There is nothing to grade yet");
-	const { error: _error, pausedAt, ...rest } = open.value;
+	const { error: _error, current: _current, ...rest } = unpaused(open.value, Date.now());
 	// one that hands itself in was over when its time was, also when the app was closed then
 	const late = rest.rules?.autoHandIn ? Math.min(0, timeLeft(open.value, Date.now())) : 0;
-	const attempt: PaperAttempt = { ...rest, ...(pausedAt ? { pausedMs: pausedFor(open.value, Date.now()) } : {}), status: "grading", submittedAt: rest.submittedAt ?? new Date(Date.now() + late).toISOString(), updatedAt: now() };
+	const attempt: PaperAttempt = { ...rest, status: "grading", submittedAt: rest.submittedAt ?? new Date(Date.now() + late).toISOString(), updatedAt: now() };
 	paperStore.saveAttempt(attempt);
 	inBackground(attempt.id, () => gradeAttempt(courseId, attempt.id));
 	emit("courses-changed", {});

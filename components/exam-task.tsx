@@ -16,9 +16,9 @@ const NO_CHECKS = null;
 
 /**
  * One exam task on the problem page (components/sketch/sketch-view.tsx): the pen, the typed lines and photos, as for any problem,
- * but nobody answers. The page is saved as it is worked on; Done only closes it.
+ * but nobody answers. The page is saved as it is worked on; Done only closes it, and one problem at a time it is handed in there.
  */
-export function ExamTaskPage({ attempt, task, statement, figure, minutesLeft, answer, flushRef: outerFlush, onSave, onClose }: {
+export function ExamTaskPage({ attempt, task, statement, figure, minutesLeft, answer, flushRef: outerFlush, onSave, onClose, onHandIn }: {
 	attempt: PaperAttempt;
 	task: PaperTask;
 	statement: string;
@@ -31,6 +31,8 @@ export function ExamTaskPage({ attempt, task, statement, figure, minutesLeft, an
 	flushRef?: RefObject<(() => Promise<boolean>) | null>;
 	onSave: SaveTask;
 	onClose: () => void;
+	/** One problem at a time: the page's main button hands this one in. Null when it went, else why not. */
+	onHandIn?: () => Promise<string | null>;
 }) {
 	const key = taskKey(attempt.id, task.id);
 	const [text, setText] = useState(answer?.text ?? "");
@@ -125,7 +127,10 @@ export function ExamTaskPage({ attempt, task, statement, figure, minutesLeft, an
 							if ("error" in saved) { setError(saved.error); return false; }
 							accepted?.();
 						}
-						if (await flush()) onClose();
+						if (!(await flush())) return true;
+						const refused = onHandIn ? await onHandIn() : null;
+						if (refused !== null) setError(refused);
+						else onClose();
 						return true;
 					},
 					reply: NO_CHECKS,
@@ -133,7 +138,7 @@ export function ExamTaskPage({ attempt, task, statement, figure, minutesLeft, an
 					askSure: false,
 					figure,
 					alone: true,
-					sendLabel: "Done",
+					sendLabel: onHandIn ? "Hand in" : "Done",
 					onImage: () => input.current?.click(),
 					onPhoto: camera.available ? camera.open : undefined,
 					onPasteImages: (e) => {

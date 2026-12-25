@@ -273,6 +273,75 @@ describe("from a source to points", () => {
 		assert.equal(attempt.results!.t2!.outOfTime, true);
 	});
 
+	const back = (courseId: string, id: string) => settled(() => paperStore.attempt(courseId, id)!.status !== "grading");
+	const rewind = (courseId: string, id: string, change: (a: PaperAttempt) => Partial<PaperAttempt>) => { const a = paperStore.attempt(courseId, id)!; paperStore.saveAttempt({ ...a, ...change(a) }); };
+	const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+	const minutesLeft = (courseId: string, id: string) => Math.round(paper.timeLeft(paperStore.attempt(courseId, id)!, Date.now()) / 60_000);
+
+	it("one problem at a time: each has its points before the next, and the clock stops in between", async () => {
+		const { courseId, paperId, id } = await begin({ oneByOne: true, pause: true }, 0);
+		rewind(courseId, id, () => ({ startedAt: ago(30), pausedAt: ago(30) }));
+		assert.equal(minutesLeft(courseId, id), 60, "the clock starts with the first problem");
+		assert.equal(exam.pauseAttempt(courseId, id, false).ok, false, "only opening a problem starts it");
+		assert.ok(exam.openTask(courseId, id, "t1").ok);
+		rewind(courseId, id, (a) => ({ startedAt: ago(40), pausedMs: a.pausedMs! })); // ten minutes of work
+		await exam.saveAnswer(courseId, id, { taskId: "t1", text: "x = 3" });
+		assert.deepEqual(exam.paperView(courseId, paperId)!.solutions, {}, "no solution before it is handed in");
+		assert.ok(exam.handInTask(courseId, id, "t1").ok);
+		await back(courseId, id);
+		const first = paperStore.attempt(courseId, id)!;
+		assert.deepEqual([first.status, first.submittedAt, first.chatId, Object.keys(first.results!)], ["running", undefined, undefined, ["t1"]]);
+		assert.deepEqual(Object.keys(exam.paperView(courseId, paperId)!.solutions), ["t1"]);
+		assert.equal((await exam.saveAnswer(courseId, id, { taskId: "t1", text: "late" })).ok, false);
+		assert.equal(exam.openTask(courseId, id, "t1").ok, false);
+		rewind(courseId, id, () => ({ startedAt: ago(100), pausedAt: ago(60) })); // an hour with the solution
+		assert.equal(minutesLeft(courseId, id), 50);
+		assert.equal(courses.courseView(courseId)!.skills.find((s) => s.id === "sk_a")!.learned, false, "nothing counts before the end");
+
+		assert.ok(exam.openTask(courseId, id, "t2").ok);
+		assert.equal(minutesLeft(courseId, id), 50);
+		assert.ok(exam.handInTask(courseId, id, "t2").ok, "a blank one too");
+		await back(courseId, id);
+		assert.equal(paperStore.attempt(courseId, id)!.results!.t2!.outOfTime, undefined);
+		assert.ok(exam.openTask(courseId, id, "t3").ok);
+		await exam.saveAnswer(courseId, id, { taskId: "t3", text: "wrong" });
+		assert.ok(exam.handInTask(courseId, id, "t3").ok);
+		await settled(() => paperStore.attempt(courseId, id)!.status === "graded");
+		const attempt = paperStore.attempt(courseId, id)!;
+		assert.ok(attempt.submittedAt && attempt.betweenMs! >= 60 * 60_000 && attempt.betweenMs! <= attempt.pausedMs!);
+		const problems = concludedProblemsOf(chatStore.getChat(attempt.chatId!)!.messages, attempt.chatId!);
+		assert.deepEqual(openMisses(problems).flatMap((m) => m.skills), ["sk_b"]);
+	});
+
+	it("one problem at a time can end early, and a problem that fails is graded again", async () => {
+		const { courseId, id } = await begin({ oneByOne: true }, 0);
+		const whole = await begin({}, 0);
+		assert.equal(exam.handInTask(whole.courseId, whole.id, "t1").ok, false, "a whole exam is handed in as one");
+		assert.ok(exam.openTask(courseId, id, "t1").ok);
+		await exam.saveAnswer(courseId, id, { taskId: "t1", text: "x = 3" });
+		failing = 2;
+		assert.ok(exam.handInTask(courseId, id, "t1").ok);
+		await back(courseId, id);
+		assert.match(paperStore.attempt(courseId, id)!.error!, /could not be graded/);
+		assert.equal(paperStore.attempt(courseId, id)!.results?.t1, undefined);
+		assert.equal((await exam.saveAnswer(courseId, id, { taskId: "t1", text: "better" })).ok, false, "it stays closed");
+		failing = 0;
+		assert.ok(exam.handInTask(courseId, id, "t1").ok);
+		await back(courseId, id);
+		assert.ok(paperStore.attempt(courseId, id)!.results!.t1);
+		const { attempt, problems } = await grade(courseId, id);
+		assert.deepEqual(Object.keys(attempt.results!).sort(), ["t1", "t2", "t3"]);
+		assert.deepEqual(openMisses(problems).flatMap((m) => m.skills), ["sk_b"], "there was time for the rest");
+	});
+
+	it("two devices keep what each of them handed in", () => {
+		const base: PaperAttempt = { id: "a", paperId: "p", courseId: "c", taskIds: ["t1", "t2"], minutes: 60, startedAt: "2026-01-01T10:00:00Z", updatedAt: "2026-01-01T10:10:00Z", status: "running", answers: { t1: { text: "handed in", at: "2026-01-01T10:01:00Z" } }, handed: { t1: { at: "2026-01-01T10:02:00Z" } }, results: { t1: { points: 1, max: 1, verdict: "" } }, pausedAt: "2026-01-01T10:02:00Z" };
+		const { handed: _h, results: _r, pausedAt: _p, ...plain } = base;
+		const other: PaperAttempt = { ...plain, updatedAt: "2026-01-01T10:20:00Z", current: "t1", answers: { t1: { text: "later", at: "2026-01-01T10:15:00Z" } } };
+		const merged = paper.mergeAttempts(base, other);
+		assert.deepEqual([merged.answers.t1!.text, merged.current, Object.keys(merged.results!), merged.pausedAt !== undefined], ["handed in", undefined, ["t1"], true]);
+	});
+
 	it("one exact task is a posed problem with its solution", async () => {
 		const { courseId, paperId } = await ready();
 		const made = await exam.practiceTask(courseId, paperId, "t2");

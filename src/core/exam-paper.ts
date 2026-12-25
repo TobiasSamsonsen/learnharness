@@ -92,8 +92,14 @@ export interface PaperAttempt {
 	rules?: ExamRules;
 	/** The clock is stopped since then. */
 	pausedAt?: string;
-	/** All pauses that are over. */
+	/** All pauses that are over, the stops between problems included. */
 	pausedMs?: number;
+	/** One problem at a time: the problems that are handed in, and so closed. One without a result waits for its points. */
+	handed?: Record<string, { at: string; outOfTime?: true }>;
+	/** One problem at a time: the problem being worked on. Without one the clock is stopped. */
+	current?: string;
+	/** The part of `pausedMs` that was between problems. */
+	betweenMs?: number;
 }
 
 export const DEFAULT_EXAM_MINUTES = 240;
@@ -138,12 +144,23 @@ export function tasksThatFit(paper: Pick<ExamPaper, "kind" | "minutes" | "tasks"
 type Clock = Pick<PaperAttempt, "startedAt" | "minutes" | "rules" | "pausedAt" | "pausedMs">;
 /** Milliseconds paused so far, a pause that is on included. */
 export const pausedFor = (attempt: Pick<Clock, "pausedAt" | "pausedMs">, now: number): number => (attempt.pausedMs ?? 0) + (attempt.pausedAt ? Math.max(0, now - Date.parse(attempt.pausedAt)) : 0);
+/** One problem at a time, and none of them open: the clock waits for the next. */
+export const isBetween = (attempt: Pick<PaperAttempt, "rules" | "pausedAt" | "current" | "submittedAt">): boolean => attempt.rules?.oneByOne === true && attempt.pausedAt !== undefined && attempt.current === undefined && attempt.submittedAt === undefined;
+/** The attempt with its clock going again. */
+export function unpaused(attempt: PaperAttempt, now: number): PaperAttempt {
+	const { pausedAt, ...rest } = attempt;
+	if (pausedAt === undefined) return attempt;
+	const between = isBetween(attempt) ? Math.max(0, now - Date.parse(pausedAt)) : 0;
+	return { ...rest, pausedMs: pausedFor(attempt, now), ...(between > 0 || rest.betweenMs ? { betweenMs: (rest.betweenMs ?? 0) + between } : {}) };
+}
 /** Milliseconds left of an attempt; negative once the time is up, and endless without a clock. */
 export const timeLeft = (attempt: Clock, now: number): number => (attempt.rules?.clock === false ? Infinity : Date.parse(attempt.startedAt) + attempt.minutes * 60_000 + pausedFor(attempt, now) - now);
 /** Less than this left at the hand-in is as good as nothing. */
 const NO_TIME_MS = 60_000;
+/** There is no time left to speak of. */
+export const noTimeLeft = (attempt: Clock, now: number): boolean => timeLeft(attempt, now) < NO_TIME_MS;
 /** The time had run out when it was handed in. */
-export const ranOut = (attempt: Clock & Pick<PaperAttempt, "submittedAt">): boolean => attempt.submittedAt !== undefined && timeLeft(attempt, Date.parse(attempt.submittedAt)) < NO_TIME_MS;
+export const ranOut = (attempt: Clock & Pick<PaperAttempt, "submittedAt">): boolean => attempt.submittedAt !== undefined && noTimeLeft(attempt, Date.parse(attempt.submittedAt));
 
 export const isAnswered = (a: TaskAnswer | undefined): boolean => a !== undefined && (a.text.trim() !== "" || a.ink !== undefined || (a.photos?.length ?? 0) > 0);
 
@@ -235,10 +252,10 @@ export const countsTask = (attempt: Pick<PaperAttempt, "rules" | "results">, tas
 export function attemptMessages(paper: ExamPaper, attempt: PaperAttempt, sourceName?: string): LhMessage[] {
 	const start = Date.parse(attempt.startedAt);
 	const end = Date.parse(attempt.submittedAt ?? attempt.updatedAt);
-	const at = (id: string) => { const t = Date.parse(attempt.answers[id]?.at ?? ""); return Number.isFinite(t) ? Math.min(end, Math.max(start, t)) : end; };
+	const at = (id: string) => { const t = Date.parse(attempt.handed?.[id]?.at ?? attempt.answers[id]?.at ?? ""); return Number.isFinite(t) ? Math.min(end, Math.max(start, t)) : end; };
 	const tasks = paper.tasks.filter((t) => attempt.taskIds.includes(t.id) && attempt.results?.[t.id]).sort((a, b) => at(a.id) - at(b.id));
 	const score = scoreOf(attempt);
-	const out: LhMessage[] = [{ id: newMessageId(), role: "user", content: `I took ${tasks.length === paper.tasks.length ? "" : "part of "}${paper.title} on my own, without hints${score ? `: ${score.points} of ${score.max} points` : ""}.`, timestamp: start } as unknown as LhMessage];
+	const out: LhMessage[] = [{ id: newMessageId(), role: "user", content: `I took ${tasks.length === paper.tasks.length ? "" : "part of "}${paper.title} on my own, without hints${attempt.rules?.oneByOne ? ", one problem at a time, and saw each solution before the next" : ""}${score ? `: ${score.points} of ${score.max} points` : ""}.`, timestamp: start } as unknown as LhMessage];
 	let clock = start;
 	for (const task of tasks) {
 		const answer = attempt.answers[task.id];
@@ -276,13 +293,22 @@ export const isGrade = (v: unknown): v is Grade => (GRADES as readonly unknown[]
 
 /** Two devices' copies of one attempt: every task keeps its newest answer until it is handed in, and the copy that is furthest wins. */
 export function mergeAttempts(a: PaperAttempt, b: PaperAttempt): PaperAttempt {
-	const rank = (x: PaperAttempt) => (x.status === "graded" ? 3 : x.status === "grading" ? 2 : x.submittedAt ? 1 : 0);
+	const rank = (x: PaperAttempt) => (x.status === "graded" ? 3 : x.status === "grading" && x.submittedAt ? 2 : x.submittedAt ? 1 : 0);
 	const [first, second] = rank(a) !== rank(b) ? (rank(a) > rank(b) ? [a, b] : [b, a]) : a.updatedAt >= b.updatedAt ? [a, b] : [b, a];
 	if (rank(first) > 0) return first;
 	const answers = { ...second.answers };
 	for (const [id, answer] of Object.entries(first.answers)) if (!answers[id] || answers[id].at <= answer.at) answers[id] = answer;
+	// a problem that is handed in keeps the answer it was handed in with
+	const handed = { ...second.handed, ...first.handed };
+	for (const id of Object.keys(handed)) { const kept = (first.handed?.[id] ? first : second).answers[id]; if (kept) answers[id] = kept; else delete answers[id]; }
+	const results = { ...second.results, ...first.results };
 	const pausedMs = Math.max(first.pausedMs ?? 0, second.pausedMs ?? 0);
-	return { ...first, answers, ...(pausedMs > 0 ? { pausedMs } : {}) };
+	const { current, ...rest } = first;
+	const open = current !== undefined && !handed[current];
+	return {
+		...rest, answers, ...(pausedMs > 0 ? { pausedMs } : {}), ...(Object.keys(handed).length > 0 ? { handed } : {}), ...(Object.keys(results).length > 0 ? { results } : {}),
+		...(open ? { current } : current !== undefined ? { pausedAt: first.pausedAt ?? first.updatedAt } : {}),
+	};
 }
 
 // ─── what the pages are given ───────────────────────────────────────────────

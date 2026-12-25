@@ -2,8 +2,9 @@
 
 import { useState, type ReactNode } from "react";
 import { PlusIcon, Trash2Icon } from "lucide-react";
-import { Toggle } from "@/components/settings/controls";
-import { ACTION, filterChip } from "@/components/ui/styles";
+import { ThinSelect, Toggle } from "@/components/settings/controls";
+import { Segmented } from "@/components/ui/segmented";
+import { ACTION } from "@/components/ui/styles";
 import { GRADE_SCALES, GRADE_STEPS_MAX, SCALE_NAMES, scaleOf, scaleProblem, STANDARD_SCALES, type ExamSetup, type GradeScale, type GradeScaleId } from "@/src/core";
 
 /** HOW AN EXAM IS TAKEN AND GRADED (docs/student-tools.md 1; core/exam-setup.ts): the rows of the setup page, and the grading scale,
@@ -28,7 +29,11 @@ export function ExamRulesCard({ setup, onChange, time }: { setup: ExamSetup; onC
 		<section data-testid="exam-setup">
 			<h2 className="mb-2.5 px-1 text-base font-semibold">Setup</h2>
 			<div className="grid grid-cols-1 gap-[3px] overflow-hidden rounded-[24px]">
-				{row("clock", "Clock", "The time counts down while you work", "No time limit")}
+				<div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-md bg-container-low px-5 py-3.5">
+					<div className="min-w-0"><p className="text-base font-semibold">How to take it</p><p className="text-sm text-muted-foreground">{setup.oneByOne ? "Hand in each problem, and see its points and solution before the next" : "Hand it all in when you are done, then see the points"}</p></div>
+					<Segmented label="How to take it" testid="exam-way" value={setup.oneByOne ? "one" : "whole"} onChange={(v) => onChange({ ...setup, oneByOne: v === "one" })} options={[{ value: "whole", label: "Whole exam" }, { value: "one", label: "One problem at a time" }]} className="max-[420px]:[&>button]:px-3" />
+				</div>
+				{row("clock", "Clock", setup.oneByOne ? "The time counts down while you work, and stops between problems" : "The time counts down while you work", "No time limit")}
 				{setup.clock && <Row title="Time" hint="Suggested from the tasks you chose. Change it as you like">{time}</Row>}
 				{setup.clock && row("pause", "Allow pauses", "The tasks are hidden while the clock is paused", "The clock runs until you hand in, as in a real exam")}
 				{setup.clock && row("autoHandIn", "Hand in when the time is up", "It is handed in by itself", "You can go on, and see how far over time you were")}
@@ -44,8 +49,9 @@ export function GradeScaleCard({ setup, onChange }: { setup: ExamSetup; onChange
 		<section data-testid="exam-grading">
 			<h2 className="mb-2.5 px-1 text-base font-semibold">Grades</h2>
 			<div className="grid gap-4 rounded-[24px] bg-container-low p-5">
-				<div role="group" aria-label="Grading scale" className="flex flex-wrap gap-1.5">
-					{GRADE_SCALES.map((id) => <button key={id} type="button" data-testid={`exam-scale-${id}`} aria-pressed={setup.scale === id} onClick={() => onChange({ ...setup, scale: id })} className={filterChip(setup.scale === id)}>{SCALE_NAMES[id]}</button>)}
+				<div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+					<p className="text-base font-semibold">Grading scale</p>
+					<ThinSelect ariaLabel="Grading scale" testid="exam-scale" value={setup.scale} onChange={(id) => onChange({ ...setup, scale: id })} options={GRADE_SCALES.map((id) => ({ value: id, label: SCALE_NAMES[id] }))} />
 				</div>
 				{setup.scale === "percent"
 					? <p className="text-sm text-muted-foreground">Points and percent, without a grade.</p>

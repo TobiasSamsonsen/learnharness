@@ -41,6 +41,8 @@ export interface ExamRules {
 	autoHandIn: boolean;
 	/** The result changes the skills and brings misses back. */
 	counts: boolean;
+	/** One problem at a time: each is handed in and graded before the next, and the clock stops in between (owner, 2026-12-25). */
+	oneByOne: boolean;
 }
 
 export interface ExamSetup extends ExamRules {
@@ -49,7 +51,7 @@ export interface ExamSetup extends ExamRules {
 	scales?: Partial<Record<GradeScaleId, GradeScale>>;
 }
 
-export const DEFAULT_EXAM_SETUP: ExamSetup = { clock: true, pause: false, autoHandIn: false, counts: true, scale: "percent" };
+export const DEFAULT_EXAM_SETUP: ExamSetup = { clock: true, pause: false, autoHandIn: false, counts: true, oneByOne: false, scale: "percent" };
 export const GRADE_STEPS_MAX = 20;
 const NAME_MAX = 24;
 
@@ -78,7 +80,7 @@ const flag = (raw: unknown, otherwise: boolean): boolean => (typeof raw === "boo
 export function sanitizeExamRules(raw: unknown): ExamRules {
 	const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
 	const clock = flag(r.clock, DEFAULT_EXAM_SETUP.clock);
-	return { clock, pause: flag(r.pause, DEFAULT_EXAM_SETUP.pause), autoHandIn: flag(r.autoHandIn, DEFAULT_EXAM_SETUP.autoHandIn), counts: flag(r.counts, DEFAULT_EXAM_SETUP.counts) };
+	return { clock, pause: flag(r.pause, DEFAULT_EXAM_SETUP.pause), autoHandIn: flag(r.autoHandIn, DEFAULT_EXAM_SETUP.autoHandIn), counts: flag(r.counts, DEFAULT_EXAM_SETUP.counts), oneByOne: flag(r.oneByOne, DEFAULT_EXAM_SETUP.oneByOne) };
 }
 
 /** A setup from a file or a request. What cannot be read is the standard. */
