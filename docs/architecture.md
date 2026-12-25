@@ -243,6 +243,8 @@ Upstream's v0.4.1 rewrite of this document dropped the numbered sections the for
 
 Spec and owner decisions: [`courses.md`](courses.md). A course turns a curriculum into **skills** — the graph's second node kind, in their own append-only ledger `data/graph/skills.jsonl` (`SkillStore` port, `src/store/skills.ts`; first line defines, later lines link-append `requires`/`restsOn`; merged in `core/skills.ts`). Course records live in `data/courses/*.json` (`CourseStore`, `src/store/courses.ts`); a course's curriculum rides the existing `materialStore` keyed by the course id.
 
+**Student tools** (fork addition, 2026-12-25): old exams on the clock, a study plan over all courses with calendars, the last week before an exam, sources beside the chat, checked solutions and grade objections, plain maths typing. Decisions and code map: [`student-tools.md`](student-tools.md).
+
 **GitHub sync** (fork addition, 2026-11-02): the learner's data can be kept in step across devices through a private GitHub repo. Pure planning and merge rules in `core/sync-plan.ts` / `core/sync-merge.ts`; the engine, GitHub client and service in `src/server/sync/`; started from `instrumentation.ts`. Design, scope and merge rules: [`sync.md`](sync.md).
 
 - **Writers.** Course approval (`src/server/courses.ts approveCourse`) is the skills ledger's ONLY writer; the extraction pipeline stays the sole writer of nodes/chains/coverage. The course planner (`src/agent/subagents/course-planner.ts`, role `coursePlanner`, strong slot) only drafts — its output is parked on the course record until the owner approves.
