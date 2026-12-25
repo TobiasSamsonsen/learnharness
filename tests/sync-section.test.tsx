@@ -91,13 +91,14 @@ async function mount(ui: React.ReactElement, routes: Record<string, (call: Call)
 	};
 	const all = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
 	const text = () => document.body.textContent ?? "";
-	const press = async (label: string) => {
+	/** Let a picked version stand for its moment, so the next question comes. */
+	const settle = async () => {
 		await act(async () => {
-			[...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label)!.click();
+			await new Promise((r) => setTimeout(r, 500));
 		});
 	};
 	const off = (id: string) => q<HTMLButtonElement>(id)!.hasAttribute("disabled");
-	return { q, all, text, click, press, off, calls, cleanup };
+	return { q, all, text, click, settle, off, calls, cleanup };
 }
 
 const settings = { json: { settings: { sync: { repo: "me/sync" } } } };
@@ -130,30 +131,35 @@ describe("Settings → Sync", () => {
 
 describe("the guided setup", () => {
 	it("asks for each difference, chooses nothing itself, and changes nothing before the last button", async () => {
+		let ran = false;
 		const ui = await mount(<SyncPage />, {
-			"GET /api/sync": () => ({ json: { ...ready, setupNeeded: true } }),
+			"GET /api/sync": () => ({ json: { ...ready, setupNeeded: !ran } }),
 			"GET /api/settings": () => settings,
 			"GET /api/sync/backups": () => ({ json: { backups: [] } }),
-			"POST /api/sync/setup": (c) => ({ json: (c.body as { action: string }).action === "compare" ? { comparison, error: null } : { status: ready, changed: false, error: null } }),
+			"POST /api/sync/setup": (c) => {
+				if ((c.body as { action: string }).action === "compare") return { json: { comparison, error: null } };
+				ran = true;
+				return { json: { status: ready, changed: false, error: null } };
+			},
 		});
 		try {
 			await ui.click("sync-connect");
-			assert.match(ui.text(), /Nothing has been changed/);
-			await ui.click("sync-to-choose");
-			assert.equal(ui.off("sync-to-review"), true, "no way of starting is chosen for the learner");
+			assert.match(ui.q("sync-picture")!.textContent ?? "", /1 only here.*1 differ.*0 only there/);
+			assert.match(ui.text(), /Nothing changes until you confirm/);
 			await ui.click("sync-mode-combine");
 			assert.equal(ui.all("version-recommended").length, 1);
 			assert.match(ui.q("version-repo")!.textContent ?? "", /Recommended/);
-			assert.equal(document.querySelectorAll('[data-testid^="version-"][aria-checked="true"]').length, 0, "marked, not chosen");
-			assert.match(ui.text(), /2 left to choose/);
-			assert.match(ui.text(), /Deleted from the repo/);
+			assert.equal(document.querySelectorAll('[aria-checked="true"]').length, 0, "marked, not chosen");
+			assert.equal(ui.q("sync-next"), null, "no way past a question without an answer");
 			await ui.click("version-repo");
-			assert.equal(ui.off("sync-to-review"), true);
-			await ui.press("Send to repo");
-			assert.equal(ui.off("sync-to-review"), false);
-			await ui.click("sync-to-review");
-			assert.match(ui.text(), /Matte 1: the repo's version is used. This device's version goes to Backups./);
-			assert.match(ui.text(), /LU-faktorisering is sent to the repo/);
+			await ui.settle();
+			assert.match(ui.text(), /Deleted from the repo/);
+			assert.equal(ui.off("sync-next"), true);
+			await ui.click("only-send");
+			await ui.click("sync-next");
+			assert.equal(ui.q("sync-counts")!.textContent, "1come here1go to the repo1to Backups");
+			assert.match(ui.q("sync-details")!.textContent ?? "", /Matte 1: the repo's version is used. This device's version goes to Backups./);
+			assert.match(ui.q("sync-details")!.textContent ?? "", /LU-faktorisering is sent to the repo/);
 			assert.deepEqual(ui.calls.filter((c) => c.method !== "GET").map((c) => (c.body as { action: string }).action), ["compare"]);
 			await ui.click("sync-run-setup");
 			assert.deepEqual(ui.calls.filter((c) => c.method !== "GET").at(-1)?.body, { action: "run", mode: "combine", choices: { matte: "repo", lu: "send" }, fingerprint: "f1" });
@@ -172,10 +178,12 @@ describe("the guided setup", () => {
 			"POST /api/sync/setup": (c) => ({ json: (c.body as { action: string }).action === "compare" ? { comparison, error: null } : { status: ready, changed: true, error: { code: "changed", message: "x" } } }),
 		});
 		try {
-			for (const id of ["sync-connect", "sync-to-choose", "sync-mode-repo", "sync-to-review", "sync-run-setup"]) await ui.click(id);
-			assert.match(ui.q("sync-setup-error")!.textContent ?? "", /nothing was done/);
-			await ui.click("sync-to-choose");
-			assert.equal(ui.off("sync-to-review"), true);
+			for (const id of ["sync-connect", "sync-mode-combine", "version-repo"]) await ui.click(id);
+			await ui.settle();
+			for (const id of ["only-send", "sync-next", "sync-run-setup"]) await ui.click(id);
+			assert.match(ui.q("sync-setup-error")!.textContent ?? "", /Nothing was done/);
+			await ui.click("sync-mode-combine");
+			assert.equal(document.querySelectorAll('[aria-checked="true"]').length, 0);
 		} finally {
 			ui.cleanup();
 		}
@@ -210,7 +218,7 @@ describe("the Sync page", () => {
 		try {
 			assert.equal(ui.off("sync-answer"), true);
 			await ui.click("version-repo");
-			assert.equal(ui.q("sync-answer")!.textContent, "Use the repo's version here");
+			assert.equal(ui.q("sync-answer")!.textContent, "Use the repo's");
 			await ui.click("sync-answer");
 			assert.deepEqual(ui.calls.at(-2)?.body, { key: "matte", side: "repo", stamp: "a:b" });
 			assert.equal(ui.q("sync-held"), null);
@@ -227,7 +235,7 @@ describe("the Sync page", () => {
 			"POST /api/sync/backups": () => ({ json: { status: ready, error: null } }),
 		});
 		try {
-			assert.match(ui.q("sync-backup")!.textContent ?? "", /LU-faktorisering.*28 messages/);
+			assert.match(ui.q("sync-backups")!.textContent ?? "", /LU-faktorisering.*28 messages/);
 			await ui.click("sync-restore");
 			assert.equal(ui.calls.some((c) => c.method === "POST"), false);
 			await ui.click("sync-restore-run");
@@ -253,7 +261,7 @@ describe("the Sync page", () => {
 	});
 
 	it("words the notice, and counts a new version of a question as news", () => {
-		assert.match(noticeText([held]), /something from Matte 1, so it is waiting/);
+		assert.match(noticeText([held]), /^Matte 1: which version/);
 		assert.match(noticeText([held, held]), /Matte 1 and 1 more/);
 		assert.notEqual(heldId([held]), heldId([{ ...held, stamp: "a:c" }]));
 	});

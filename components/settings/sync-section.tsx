@@ -31,7 +31,6 @@ export function SyncSection({ onLeave }: { onLeave?: () => void }) {
 
 	return (
 		<div className="flex flex-col gap-3" data-testid="sync-section">
-			<p className="text-xs leading-relaxed text-muted-foreground">Keeps your courses, sessions, sketches and knowledge graph the same on all your devices, through a private GitHub repo.</p>
 			<p role="status" data-testid="sync-status" className={`text-sm ${status?.error ? "text-error" : ""}`}>{error ? "Could not load the sync status." : syncStatusLine(status)}</p>
 			<div>
 				<Button asChild size="sm"><Link href="/sync" onClick={onLeave} data-testid="sync-open">{ready ? "Open sync" : "Set up sync"}</Link></Button>

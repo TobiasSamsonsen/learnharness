@@ -22,8 +22,7 @@ export const heldId = (held: readonly HeldItem[]): string => held.map((h) => `${
 
 export function noticeText(held: readonly HeldItem[]): string {
 	const first = held[0]?.title ?? "";
-	if (held.length === 1) return `Sync would remove something from ${first}, so it is waiting for you.`;
-	return `Sync would remove something from ${first} and ${held.length - 1} more, so they are waiting for you.`;
+	return held.length === 1 ? `${first}: which version?` : `${first} and ${held.length - 1} more: which version?`;
 }
 
 export function SyncNotice() {
@@ -54,12 +53,12 @@ export function SyncNotice() {
 			<div data-motion="notice" className="max-w-full">
 				<div data-testid="sync-notice" className="pointer-events-auto w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-popover px-4 py-3 text-sm shadow-lg">
 					<div className="flex items-start justify-between gap-3">
-						<p>{noticeText(held)}</p>
+						<p><span className="block text-xs text-muted-foreground">Sync is waiting</span><span className="font-semibold">{noticeText(held)}</span></p>
 						<button type="button" aria-label="Close" onClick={() => setClosed(heldId(held))} className="lh-hit shrink-0 text-muted-foreground transition-colors hover:text-foreground">
 							<XIcon className="size-4" />
 						</button>
 					</div>
-					<Link href="/sync" data-testid="sync-notice-open" className="lh-press mt-2.5 inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground">Look at it</Link>
+					<Link href="/sync" data-testid="sync-notice-open" className="lh-press mt-2.5 inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground">Choose</Link>
 				</div>
 			</div>
 		)}</Leave>

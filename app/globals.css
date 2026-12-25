@@ -786,6 +786,11 @@ blockquote[data-streamdown="blockquote"] { padding: calc(var(--spacing) * 3) var
 [data-lh-menu-panel][data-lh-menu-options] button {
 	border-radius: var(--radius-lg);
 }
+/* Something travels along a line (the Sync page's picture): dashes that move towards the end, or back. */
+@keyframes lh-flow { to { background-position-x: 14px; } }
+.lh-flow { height: 4px; border-radius: 2px; background: repeating-linear-gradient(90deg, currentColor 0 7px, transparent 7px 14px) 0 0 / 14px 100%; animation: lh-flow 0.7s linear infinite; }
+.lh-flow[data-back] { animation-direction: reverse; }
+@media (prefers-reduced-motion: reduce) { .lh-flow { animation: none; } }
 @keyframes lh-fade-in { from { opacity: 0; } }
 @keyframes lh-fade-out { to { opacity: 0; } }
 @keyframes lh-dialog-in { from { opacity: 0; transform: translateY(18px) scale(0.95); } }

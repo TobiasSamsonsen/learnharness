@@ -204,6 +204,13 @@ const countItems = (items: readonly CompareItem[]): string => {
 	return join([courses > 0 && plural(courses, "course"), chats > 0 && plural(chats, "session")].filter((p): p is string => !!p));
 };
 
+/** The choice in numbers, for the picture: courses and sessions arriving here, sent to the repo, and put in Backups. */
+export function setupCounts(c: SetupComparison, mode: SetupMode, choices: SetupChoices): { arriving: number; sent: number; backups: number } {
+	const n = (state: CompareItem["state"], choice?: SetupChoice) => c.items.filter((i) => i.state === state && (choice === undefined || choices[i.key] === choice)).length;
+	if (mode === "repo") return { arriving: n("repo") + n("differs"), sent: 0, backups: n("differs") + n("device") };
+	return { arriving: n("repo") + n("differs", "repo"), sent: n("device", "send") + n("differs", "device"), backups: n("differs") };
+}
+
 export interface SetupReview {
 	/** What happens on this device. */
 	device: string[];

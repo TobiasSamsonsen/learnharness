@@ -1,87 +1,83 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { openChoices, reviewSetup, type CompareItem, type SetupChoice, type SetupComparison, type SetupMode, type SyncStatus } from "@/src/core";
+import { ArchiveIcon, ArrowLeftRightIcon, ArrowRightIcon, BookOpenIcon, ChevronDownIcon, CloudDownloadIcon, CloudIcon, CloudUploadIcon, LockIcon, MessageSquareIcon, ShieldCheckIcon, type LucideIcon } from "lucide-react";
+import { openChoices, reviewSetup, setupCounts, type CompareItem, type SetupChoice, type SetupComparison, type SetupMode, type SyncStatus } from "@/src/core";
 import { notifySettingsSaved } from "@/components/settings-signal";
 import { compareSync, runSetup, saveSyncRepo, saveSyncToken } from "@/components/settings/sync-client";
 import { Button } from "@/components/ui/button";
-import { Segmented } from "@/components/ui/segmented";
-import { Steps } from "@/components/ui/steps";
 import { cn } from "@/lib/utils";
-import { VersionPair, day, factLine } from "./versions.tsx";
+import { Badge, SyncPicture, ToBackups, useDeviceIcon, type Line } from "./picture.tsx";
+import { VersionPair, day, sizeOf } from "./versions.tsx";
 
 /**
- * Setting up sync, one step at a time (owner, 2026-12-26): connect, compare,
- * choose, review, done. Nothing is changed on either side before the button
- * of the review step, and the server refuses to run on anything but the
- * versions compared here (src/server/sync/setup.ts).
+ * Setting up sync (owner, 2026-12-26: visual, one question at a time):
+ * connect, pick a way to start, answer each difference, confirm. The picture
+ * on top shows what each choice moves. Nothing is changed on either side
+ * before the button of the confirm step, and the server refuses to run on
+ * anything but the versions compared here (src/server/sync/setup.ts). The
+ * exact sentences are one tap away, under Details.
  */
 
-const FIELD = "h-11 w-full rounded-xl border border-transparent bg-container-high px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary";
-const STEPS = ["Connect", "Compare", "Choose", "Review", "Done"] as const;
-type Step = 1 | 2 | 3 | 4 | 5;
+const FIELD = "h-12 w-full rounded-2xl border-2 border-transparent bg-container-high px-4 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary";
+/** How long a picked version stays in view before the next question. */
+const NEXT_MS = 420;
 
-const countOf = (items: readonly CompareItem[]): string => {
-	const courses = items.filter((i) => i.kind === "course").length;
-	const chats = items.length - courses;
-	return [courses > 0 && `${courses} ${courses === 1 ? "course" : "courses"}`, chats > 0 && `${chats} ${chats === 1 ? "session" : "sessions"}`].filter(Boolean).join(" and ") || "None";
-};
+type Step = "connect" | "start" | "differs" | "only" | "confirm" | "done";
+const PROGRESS: Record<Step, number> = { connect: 1, start: 2, differs: 3, only: 3, confirm: 4, done: 5 };
 
-export function Card({ children, className, testid }: { children: ReactNode; className?: string; testid?: string }) {
-	return <section data-testid={testid} className={cn("flex flex-col gap-3 rounded-2xl bg-container-low p-4", className)}>{children}</section>;
-}
+export const kindIcon = (kind: CompareItem["kind"]): LucideIcon => (kind === "course" ? BookOpenIcon : MessageSquareIcon);
 
-function Group({ title, note, items, show }: { title: string; note: string; items: readonly CompareItem[]; show: (i: CompareItem) => string }) {
+export function Fold({ label, children, testid }: { label: string; children: ReactNode; testid?: string }) {
 	return (
-		<Card>
-			<div className="flex items-baseline justify-between gap-3">
-				<h3 className="text-base font-semibold">{title}</h3>
-				<span className="shrink-0 text-sm text-muted-foreground tabular-nums">{countOf(items)}</span>
-			</div>
-			{items.length > 0 && (
-				<>
-					<p className="text-sm text-muted-foreground">{note}</p>
-					<details open={items.length <= 6}>
-						<summary className="cursor-pointer py-1 text-sm font-medium text-primary">Show them</summary>
-						<ul className="mt-1 flex flex-col gap-1.5">
-							{items.map((i) => (
-								<li key={i.key} className="text-sm">
-									<span className="font-medium">{i.title}</span> <span className="text-muted-foreground">{show(i)}</span>
-								</li>
-							))}
-						</ul>
-					</details>
-				</>
-			)}
-		</Card>
+		<details data-testid={testid} className="group rounded-2xl">
+			<summary className="mx-auto flex h-10 w-fit cursor-pointer list-none items-center gap-1 rounded-full px-3 text-sm font-semibold text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+				{label} <ChevronDownIcon className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+			</summary>
+			<div className="mt-1 rounded-2xl bg-container-low p-4 text-sm">{children}</div>
+		</details>
 	);
 }
 
-function Sentences({ title, lines }: { title: string; lines: readonly string[] }) {
-	return (
-		<Card>
-			<h3 className="text-base font-semibold">{title}</h3>
-			<ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm leading-relaxed">
-				{lines.map((l) => <li key={l}>{l}</li>)}
-			</ul>
-		</Card>
-	);
+function Title({ children }: { children: ReactNode }) {
+	return <h2 className="text-center font-title text-2xl leading-tight font-bold">{children}</h2>;
 }
 
-function ModeCard({ on, title, children, disabled, onPick, testid }: { on: boolean; title: string; children: ReactNode; disabled?: boolean; onPick: () => void; testid: string }) {
+function Way({ icon: Icon, title, note, onPick, disabled, testid }: { icon: LucideIcon; title: string; note: string; onPick: () => void; disabled?: boolean; testid: string }) {
 	return (
-		<button
-			type="button"
-			role="radio"
-			aria-checked={on}
-			disabled={disabled}
-			data-testid={testid}
-			onClick={onPick}
-			className={cn("lh-press flex flex-col gap-1 rounded-2xl border p-4 text-left disabled:opacity-45", on ? "border-primary bg-primary/10" : "border-border hover:bg-accent")}
-		>
-			<span className="text-base font-semibold">{title}</span>
-			<span className="text-sm leading-relaxed text-muted-foreground">{children}</span>
+		<button type="button" data-testid={testid} disabled={disabled} onClick={onPick} className="lh-press flex items-center gap-4 rounded-3xl bg-container-low p-4 text-left hover:bg-container disabled:opacity-40 min-[560px]:flex-col min-[560px]:p-6 min-[560px]:text-center">
+			<span className="grid size-16 shrink-0 place-items-center rounded-3xl bg-primary-container text-on-primary-container"><Icon className="size-8" strokeWidth={1.7} aria-hidden /></span>
+			<span className="flex flex-col gap-0.5">
+				<span className="text-lg font-semibold">{title}</span>
+				<span className="text-sm text-muted-foreground">{note}</span>
+			</span>
 		</button>
+	);
+}
+
+function Count({ icon: Icon, n, label, tone }: { icon: LucideIcon; n: number; label: string; tone: string }) {
+	return (
+		<div className={cn("flex flex-col items-center gap-1 rounded-3xl bg-container-low px-2 py-4 text-center", n === 0 && "opacity-45")}>
+			<Icon className={cn("size-6", tone)} strokeWidth={1.8} aria-hidden />
+			<span className="text-3xl leading-none font-bold tabular-nums">{n}</span>
+			<span className="text-xs text-muted-foreground">{label}</span>
+		</div>
+	);
+}
+
+function Names({ title, items, note }: { title: string; items: readonly CompareItem[]; note?: (i: CompareItem) => string | null }) {
+	if (items.length === 0) return null;
+	return (
+		<div className="flex flex-col gap-1.5 not-first:mt-4">
+			<h3 className="font-semibold">{title} <span className="text-muted-foreground tabular-nums">{items.length}</span></h3>
+			<ul className="flex flex-col gap-1">
+				{items.map((i) => {
+					const Icon = kindIcon(i.kind);
+					const extra = note?.(i);
+					return <li key={i.key} className="flex items-center gap-2"><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 truncate">{i.title}</span>{extra && <span className="shrink-0 text-muted-foreground">{extra}</span>}</li>;
+				})}
+			</ul>
+		</div>
 	);
 }
 
@@ -90,45 +86,68 @@ export function SyncSetup({ savedRepo, sources, hasToken, onDone, onCancel }: {
 	sources: boolean;
 	hasToken: boolean;
 	/** The setup has run: the page takes over with the new status. */
-	onDone: (status: SyncStatus | null, open: "overview" | "backups") => void;
+	onDone: (status: SyncStatus | null) => void;
 	/** Set when sync already works and this is a second look: leave without changing anything. */
 	onCancel?: () => void;
 }) {
-	const [step, setStep] = useState<Step>(1);
+	const [step, setStep] = useState<Step>("connect");
 	const [repo, setRepo] = useState(savedRepo);
 	const [token, setToken] = useState("");
 	const [tokenSaved, setTokenSaved] = useState(hasToken);
 	const [comparison, setComparison] = useState<SetupComparison | null>(null);
-	const [mode, setMode] = useState<SetupMode | null>(null);
+	const [mode, setMode] = useState<SetupMode>("combine");
 	const [choices, setChoices] = useState<Record<string, SetupChoice>>({});
+	const [at, setAt] = useState(0);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [done, setDone] = useState<SyncStatus | null>(null);
+	const Device = useDeviceIcon();
 	const top = useRef<HTMLDivElement>(null);
+	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const stay = () => {
+		if (timer.current) clearTimeout(timer.current);
+		timer.current = null;
+	};
+	useEffect(() => stay, []);
 	// a new step starts at its top, also for a screen reader
 	useEffect(() => {
-		if (step > 1) {
-			top.current?.focus({ preventScroll: true });
-			top.current?.closest("main")?.scrollTo?.({ top: 0 });
-		}
-	}, [step]);
+		if (step === "connect") return;
+		top.current?.focus({ preventScroll: true });
+		top.current?.closest("main")?.scrollTo?.({ top: 0 });
+	}, [step, at]);
+
+	const items = comparison?.items ?? [];
+	const of = (state: CompareItem["state"]) => items.filter((i) => i.state === state);
+	const differs = of("differs");
+	const only = of("device");
+	const go = (next: Step, index = 0) => {
+		stay();
+		setAt(index);
+		setStep(next);
+	};
+	const afterDiffers = (): Step => (only.length > 0 ? "only" : "confirm");
 
 	async function compare(): Promise<void> {
 		const r = await compareSync();
-		if (!r.comparison) {
-			setError(r.error ?? "Could not compare this device with the repo.");
-			return;
-		}
+		if (!r.comparison) return setError(r.error ?? "Could not compare this device with the repo.");
 		setComparison(r.comparison);
-		setMode(r.comparison.emptyRepo ? "combine" : null);
 		setChoices({});
-		setStep(2);
+		go("start");
 	}
 
-	async function connect(): Promise<void> {
+	/** Run one step's request with the busy flag and error line around it. */
+	async function working(job: () => Promise<void>): Promise<void> {
 		setBusy(true);
 		setError(null);
 		try {
+			await job();
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	const connect = () =>
+		working(async () => {
 			if (repo.trim() !== savedRepo) {
 				const failed = await saveSyncRepo(repo, sources);
 				if (failed) return setError(failed);
@@ -142,184 +161,209 @@ export function SyncSetup({ savedRepo, sources, hasToken, onDone, onCancel }: {
 				notifySettingsSaved("keys");
 			}
 			await compare();
-		} finally {
-			setBusy(false);
-		}
-	}
+		});
 
-	async function run(): Promise<void> {
-		if (!comparison || !mode) return;
-		setBusy(true);
-		setError(null);
-		try {
+	const run = () =>
+		working(async () => {
+			if (!comparison) return;
 			const r = await runSetup(mode, choices, comparison.fingerprint);
 			if (r.changed) {
 				await compare();
-				setError("Something changed on this device or in the repo while you were choosing, so nothing was done. Here is the new comparison.");
+				setError("Something changed while you were choosing. Nothing was done. Please choose again.");
 				return;
 			}
 			if (r.error) return setError(r.error);
 			setDone(r.status);
-			setStep(5);
-		} finally {
-			setBusy(false);
-		}
+			go("done");
+		});
+
+	function start(way: SetupMode): void {
+		setError(null);
+		setMode(way);
+		go(way === "repo" ? "confirm" : differs.length > 0 ? "differs" : afterDiffers());
 	}
+	function pick(item: CompareItem, side: "device" | "repo"): void {
+		setChoices((c) => ({ ...c, [item.key]: side }));
+		stay();
+		timer.current = setTimeout(() => (at + 1 < differs.length ? go("differs", at + 1) : go(afterDiffers())), NEXT_MS);
+	}
+	const choose = (list: readonly CompareItem[], choice: SetupChoice) => setChoices((c) => ({ ...c, ...Object.fromEntries(list.map((i) => [i.key, choice])) }));
+	const back = () => {
+		setError(null);
+		if (step === "start") return go("connect");
+		if (step === "differs") return at > 0 ? go("differs", at - 1) : go("start");
+		if (step === "only") return differs.length > 0 ? go("differs", differs.length - 1) : go("start");
+		if (mode === "repo") return go("start");
+		return only.length > 0 ? go("only") : differs.length > 0 ? go("differs", differs.length - 1) : go("start");
+	};
 
-	const items = comparison?.items ?? [];
-	const of = (state: CompareItem["state"]) => items.filter((i) => i.state === state);
-	const only = of("device");
-	const open = comparison ? openChoices(comparison, choices) : [];
-	const choose = (keys: readonly string[], choice: SetupChoice) => setChoices((c) => ({ ...c, ...Object.fromEntries(keys.map((k) => [k, choice])) }));
-	const review = comparison && mode ? reviewSetup(comparison, mode, choices) : null;
-	const deletedNote = (i: CompareItem) => (i.deletedAt ? `Deleted from the repo ${day(i.deletedAt)}.` : "");
+	const ready = comparison !== null && (mode === "repo" || openChoices(comparison, choices).length === 0);
+	const counts = comparison ? setupCounts(comparison, mode, choices) : null;
+	const review = comparison && step === "confirm" && ready ? reviewSetup(comparison, mode, choices) : null;
+	const current = differs[at];
+	const line: Line = step === "done" ? "ok" : step === "confirm" && counts ? (counts.sent > 0 ? (counts.arriving > 0 ? "both" : "there") : "here") : busy ? "both" : comparison && step !== "connect" ? "ask" : "off";
+	const name = comparison?.repo ?? repo;
 
 	return (
-		<div ref={top} tabIndex={-1} className="flex flex-col gap-4 outline-none" data-testid={`sync-setup-${step}`}>
-			<Steps steps={STEPS} active={step} label="Sync setup steps" testid="sync-steps" />
+		<div ref={top} tabIndex={-1} className="mx-auto flex max-w-xl flex-col gap-5 outline-none" data-testid={`sync-step-${step}`}>
+			<div role="progressbar" aria-label="Sync setup" aria-valuemin={1} aria-valuemax={5} aria-valuenow={PROGRESS[step]} className="flex gap-1.5">
+				{[1, 2, 3, 4, 5].map((n) => <span key={n} className={cn("h-1.5 flex-1 rounded-full transition-colors", n <= PROGRESS[step] ? "bg-primary" : "bg-container-highest")} />)}
+			</div>
 
-			{error && <p role="alert" data-testid="sync-setup-error" className="rounded-xl bg-error-container p-3 text-sm text-on-error-container">{error}</p>}
+			{error && <p role="alert" data-testid="sync-setup-error" className="rounded-2xl bg-error-container p-3 text-center text-sm text-on-error-container">{error}</p>}
 
-			{step === 1 && (
-				<>
-					<p className="text-sm leading-relaxed text-muted-foreground">
-						Sync keeps your courses, sessions, sketches and knowledge graph the same on all your devices, through a private GitHub repo that only you can see. Connecting changes nothing yet.
-					</p>
-					<Card>
-						<h3 className="text-base font-semibold">1. Your private repo</h3>
-						<p className="text-sm text-muted-foreground">
-							Already syncing another device? Use the same repo. Otherwise{" "}
-							<a href="https://github.com/new" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">create an empty one ↗</a>{" "}
-							and set it to Private.
-						</p>
+			{(step === "connect" || step === "start" || step === "confirm" || step === "done") && (
+				<SyncPicture
+					line={line}
+					repo={name}
+					here={step === "start" ? <><b className="text-foreground">{only.length}</b> only here</> : undefined}
+					there={step === "start" ? <><b className="text-foreground">{of("repo").length}</b> only there</> : undefined}
+					middle={step === "start" ? (differs.length > 0 ? <Badge className="bg-warning text-background">{differs.length} differ</Badge> : <Badge className="bg-success text-background">Match</Badge>) : undefined}
+				/>
+			)}
+
+			{step === "connect" && (
+				<form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy && repo.trim() && (tokenSaved || token.trim())) void connect(); }}>
+					<label className="flex flex-col gap-1.5">
+						<span className="flex items-center justify-between text-sm font-semibold">
+							<span className="flex items-center gap-1.5"><LockIcon className="size-4" aria-hidden /> Private repo</span>
+							<a href="https://github.com/new" target="_blank" rel="noreferrer" className="font-medium text-primary">New repo ↗</a>
+						</span>
 						<input type="text" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="you/learnharness-sync" aria-label="Sync repository" data-testid="sync-repo-input" disabled={busy} spellCheck={false} autoCapitalize="off" className={FIELD} />
-					</Card>
-					<Card>
-						<h3 className="text-base font-semibold">2. A token for that repo</h3>
-						<ol className="flex list-decimal flex-col gap-1 pl-5 text-sm leading-relaxed text-muted-foreground">
-							<li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">Open GitHub&apos;s token page ↗</a></li>
-							<li>Under Repository access, choose Only select repositories and pick this repo.</li>
-							<li>Under Permissions, set Contents to Read and write.</li>
-							<li>Generate the token, copy it and paste it here.</li>
-						</ol>
-						<input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={tokenSaved ? "A token is saved. Paste a new one to replace it." : "Paste the token"} aria-label="GitHub token" data-testid="sync-token-input" disabled={busy} autoComplete="off" className={FIELD} />
-					</Card>
-					<Footer>
-						{onCancel && <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>}
-						<Button type="button" data-testid="sync-connect" disabled={busy || !repo.trim() || (!tokenSaved && !token.trim())} onClick={() => void connect()}>
-							{busy ? "Checking and comparing…" : "Check and compare"}
-						</Button>
-					</Footer>
-				</>
+					</label>
+					<label className="flex flex-col gap-1.5">
+						<span className="flex items-center justify-between text-sm font-semibold">
+							Token
+							<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer" className="font-medium text-primary">Get a token ↗</a>
+						</span>
+						<input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={tokenSaved ? "Saved ✓" : "Paste it here"} aria-label="GitHub token" data-testid="sync-token-input" disabled={busy} autoComplete="off" className={FIELD} />
+					</label>
+					<Fold label="Which token settings?">
+						<ul className="flex flex-col gap-1.5">
+							<li>Repository access: <b>Only select repositories</b>, then this repo</li>
+							<li>Permissions: <b>Contents</b>, <b>Read and write</b></li>
+						</ul>
+					</Fold>
+					<Button type="submit" size="lg" data-testid="sync-connect" onClick={(e) => { e.preventDefault(); void connect(); }} disabled={busy || !repo.trim() || (!tokenSaved && !token.trim())}>{busy ? "Looking at both sides…" : "Connect"}</Button>
+					{onCancel && <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>}
+				</form>
 			)}
 
-			{step === 2 && comparison && (
+			{step === "start" && comparison && (
 				<>
-					<p className="text-sm leading-relaxed text-muted-foreground">
-						{comparison.emptyRepo ? `${comparison.repo} is private and empty, so nothing there can be overwritten.` : `This is what this device and ${comparison.repo} hold now. Nothing has been changed.`}
-					</p>
-					<Group title="Different in the two places" note="You choose which version to use." items={of("differs")} show={(i) => (i.device && i.repo ? `Here: ${factLine(i.kind, i.device)}. Repo: ${factLine(i.kind, i.repo)}.` : "")} />
-					<Group title="Only on this device" note="These are not in the repo." items={only} show={deletedNote} />
-					<Group title="Only in the repo" note="These are not on this device yet." items={of("repo")} show={(i) => (i.repo ? factLine(i.kind, i.repo) : "")} />
-					<Group title="The same in both" note="Nothing happens to these." items={of("same")} show={() => ""} />
-					<Footer>
-						<Button type="button" variant="ghost" onClick={() => setStep(1)}>Back</Button>
-						<Button type="button" data-testid="sync-to-choose" onClick={() => setStep(3)}>Choose what to do</Button>
-					</Footer>
-				</>
-			)}
-
-			{step === 3 && comparison && (
-				<>
-					<div role="radiogroup" aria-label="How to start" className="grid gap-3 min-[700px]:grid-cols-2">
-						<ModeCard on={mode === "repo"} disabled={comparison.emptyRepo} onPick={() => setMode("repo")} title="Use the repo's data here" testid="sync-mode-repo">
-							{comparison.emptyRepo ? "The repo is empty, so there is nothing to use." : "This device ends up exactly like the repo. Nothing is sent. What is only on this device goes to Backups."}
-						</ModeCard>
-						<ModeCard on={mode === "combine"} onPick={() => setMode("combine")} title="Combine both" testid="sync-mode-combine">
-							You decide about each difference. Nothing is deleted from the repo.
-						</ModeCard>
+					<Title>{comparison.emptyRepo ? "The repo is empty" : "How do you want to start?"}</Title>
+					<div className={cn("grid gap-3", !comparison.emptyRepo && "min-[560px]:grid-cols-2")}>
+						{!comparison.emptyRepo && <Way testid="sync-mode-repo" icon={CloudDownloadIcon} title="Use the repo" note="Make this device like the repo" onPick={() => start("repo")} />}
+						<Way testid="sync-mode-combine" icon={comparison.emptyRepo ? CloudUploadIcon : ArrowLeftRightIcon} title={comparison.emptyRepo ? "Fill it from this device" : "Combine both"} note={comparison.emptyRepo ? "You pick what to send" : "You pick for each difference"} onPick={() => start("combine")} />
 					</div>
+					<p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground"><ShieldCheckIcon className="size-4 text-success" aria-hidden /> Nothing changes until you confirm</p>
+					<Fold label="See what each side has" testid="sync-lists">
+						<Names title="Different" items={differs} />
+						<Names title="Only on this device" items={only} note={(i) => (i.deletedAt ? `deleted from the repo ${day(i.deletedAt)}` : null)} />
+						<Names title="Only in the repo" items={of("repo")} />
+						<Names title="The same" items={of("same")} />
+					</Fold>
+				</>
+			)}
 
-					{mode === "combine" && of("differs").map((i) => (
-						<Card key={i.key} testid="sync-differs">
-							<h3 className="text-base font-semibold">{i.title}</h3>
-							<p className="text-sm text-muted-foreground">
-								{i.recommended ? "The recommended version holds more. " : "Neither version clearly holds more. "}The other one goes to Backups.
-							</p>
-							<VersionPair kind={i.kind} title={i.title} device={i.device} repo={i.repo} recommended={i.recommended} value={choices[i.key] === "device" ? "device" : choices[i.key] === "repo" ? "repo" : null} onChange={(side) => choose([i.key], side)} />
-						</Card>
-					))}
+			{step === "differs" && current && (
+				<div key={current.key} data-motion="rise" className="flex flex-col gap-6" data-testid="sync-differs">
+					<div className="flex flex-col items-center gap-1">
+						<span className="text-sm text-muted-foreground tabular-nums">{at + 1} of {differs.length}</span>
+						<Title>{current.title}</Title>
+						<span className="text-sm text-muted-foreground">Which one do you want?</span>
+					</div>
+					<VersionPair kind={current.kind} title={current.title} device={current.device} repo={current.repo} recommended={current.recommended} value={choices[current.key] === "device" ? "device" : choices[current.key] === "repo" ? "repo" : null} onChange={(side) => pick(current, side)} />
+					<ToBackups />
+				</div>
+			)}
 
-					{mode === "combine" && only.length > 0 && (
-						<Card testid="sync-only-here">
-							<h3 className="text-base font-semibold">Only on this device</h3>
-							<p className="text-sm text-muted-foreground">Send them to the repo and your other devices, or leave them out so they stay here only.</p>
-							{only.length > 1 && (
-								<div className="flex flex-wrap gap-2">
-									<Button type="button" size="sm" variant="outline" data-testid="sync-send-all" onClick={() => choose(only.map((i) => i.key), "send")}>Send all {only.length}</Button>
-									<Button type="button" size="sm" variant="outline" onClick={() => choose(only.map((i) => i.key), "leave")}>Leave all out</Button>
-								</div>
-							)}
-							<ul className="flex flex-col divide-y divide-border/50">
-								{only.map((i) => (
-									<li key={i.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
-										<span className="min-w-0 flex-1 basis-48 text-sm">
-											<span className="font-medium">{i.title}</span>
-											<span className="block text-muted-foreground">{[i.device && factLine(i.kind, i.device), deletedNote(i)].filter(Boolean).join(". ")}</span>
-										</span>
-										<Segmented label={`What to do with ${i.title}`} value={(choices[i.key] ?? "") as string} onChange={(v) => choose([i.key], v as SetupChoice)} options={[{ value: "send", label: "Send to repo" }, { value: "leave", label: "Leave out" }]} />
-									</li>
-								))}
-							</ul>
-						</Card>
+			{step === "only" && (
+				<div className="flex flex-col gap-5" data-testid="sync-only-here">
+					<div className="flex flex-col items-center gap-1">
+						<Title>Only on this device</Title>
+						<span className="text-sm text-muted-foreground">Send to the repo, or keep here only?</span>
+					</div>
+					{only.length > 1 && (
+						<div className="flex justify-center gap-2">
+							<Button type="button" variant="outline" data-testid="sync-send-all" onClick={() => choose(only, "send")}><CloudIcon aria-hidden /> Send all</Button>
+							<Button type="button" variant="outline" data-testid="sync-keep-all" onClick={() => choose(only, "leave")}><Device aria-hidden /> Keep all here</Button>
+						</div>
 					)}
-
-					<Footer note={mode === "combine" && open.length > 0 ? `${open.length} left to choose` : undefined}>
-						<Button type="button" variant="ghost" onClick={() => setStep(2)}>Back</Button>
-						<Button type="button" data-testid="sync-to-review" disabled={!mode || (mode === "combine" && open.length > 0)} onClick={() => setStep(4)}>Review</Button>
-					</Footer>
-				</>
+					<ul className="flex flex-col gap-2">
+						{only.map((i) => {
+							const Icon = kindIcon(i.kind);
+							return (
+								<li key={i.key} className="flex items-center gap-3 rounded-3xl bg-container-low p-3">
+									<Icon className="ml-1 size-5 shrink-0 text-muted-foreground" aria-hidden />
+									<span className="min-w-0 flex-1">
+										<span className="line-clamp-2 text-sm font-semibold">{i.title}</span>
+										<span className="block text-xs text-muted-foreground">{i.deletedAt ? `Deleted from the repo ${day(i.deletedAt)}` : i.device && sizeOf(i.kind, i.device)}</span>
+									</span>
+									<span role="radiogroup" aria-label={i.title} className="flex shrink-0 gap-1">
+										{([["send", CloudIcon, "Send"], ["leave", Device, "Keep"]] as const).map(([choice, Mark, label]) => (
+											<button key={choice} type="button" role="radio" aria-checked={choices[i.key] === choice} data-testid={`only-${choice}`} onClick={() => choose([i], choice)} className={cn("lh-press flex size-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-semibold", choices[i.key] === choice ? "bg-primary text-primary-foreground" : "bg-container-high text-muted-foreground hover:text-foreground")}>
+												<Mark className="size-5" aria-hidden /> {label}
+											</button>
+										))}
+									</span>
+								</li>
+							);
+						})}
+					</ul>
+				</div>
 			)}
 
-			{step === 4 && review && (
+			{step === "confirm" && review && counts && comparison && (
 				<>
-					<p className="text-sm leading-relaxed text-muted-foreground">Nothing has been changed yet. This is what happens when you press the button.</p>
-					<Sentences title="On this device" lines={review.device} />
-					<Sentences title="In the repo" lines={review.repo} />
-					<Footer>
-						<Button type="button" variant="ghost" disabled={busy} onClick={() => setStep(3)}>Back</Button>
-						<Button type="button" data-testid="sync-run-setup" disabled={busy} onClick={() => void run()}>{busy ? "Working…" : review.button}</Button>
-					</Footer>
+					<div className="grid grid-cols-3 gap-2.5" data-testid="sync-counts">
+						<Count icon={CloudDownloadIcon} n={counts.arriving} label="come here" tone="text-review" />
+						<Count icon={CloudUploadIcon} n={counts.sent} label="go to the repo" tone="text-primary" />
+						<Count icon={ArchiveIcon} n={counts.backups} label="to Backups" tone="text-muted-foreground" />
+					</div>
+					{differs.length > 0 && (
+						<ul className="flex flex-wrap justify-center gap-2">
+							{differs.map((i, index) => {
+								const side = mode === "repo" ? "repo" : choices[i.key];
+								const Mark = side === "device" ? Device : CloudIcon;
+								return (
+									<li key={i.key}>
+										<button type="button" disabled={mode === "repo" || busy} onClick={() => go("differs", index)} title={side === "device" ? "This device's version" : "The repo's version"} className="lh-press flex h-10 items-center gap-2 rounded-full bg-container-high px-4 text-sm font-semibold">
+											<Mark className="size-4 text-primary" aria-label={side === "device" ? "This device's version of" : "The repo's version of"} /> {i.title}
+										</button>
+									</li>
+								);
+							})}
+						</ul>
+					)}
+					<p className="flex items-center justify-center gap-1.5 text-sm"><ShieldCheckIcon className="size-4 text-success" aria-hidden /> {mode === "repo" ? "Nothing in the repo changes" : "Nothing is deleted from the repo"}</p>
+					<Fold label="Details" testid="sync-details">
+						<h3 className="font-semibold">On this device</h3>
+						<ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-muted-foreground">{review.device.map((l) => <li key={l}>{l}</li>)}</ul>
+						<h3 className="mt-4 font-semibold">In the repo</h3>
+						<ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-muted-foreground">{review.repo.map((l) => <li key={l}>{l}</li>)}</ul>
+					</Fold>
+					<Button type="button" size="lg" data-testid="sync-run-setup" disabled={busy} onClick={() => void run()}>{busy ? "Working…" : review.button}</Button>
 				</>
 			)}
 
-			{step === 5 && (
-				<>
-					<Card testid="sync-done">
-						<h3 className="text-base font-semibold">This device is connected</h3>
-						<p className="text-sm leading-relaxed text-muted-foreground">
-							{[
-								done?.last && `${done.last.pulled} files received, ${done.last.pushed} sent, ${done.last.merged} combined, ${done.last.deleted} removed from this device.`,
-								(done?.last?.skipped ?? 0) > 0 && `${done?.last?.skipped} were in use or still being made and sync a little later.`,
-								"From now on it syncs by itself. If a sync would remove something important, it asks you first.",
-							].filter(Boolean).join(" ")}
-						</p>
-					</Card>
-					<Footer>
-						<Button type="button" variant="ghost" onClick={() => onDone(done, "backups")}>See Backups</Button>
-						<Button type="button" data-testid="sync-finish" onClick={() => onDone(done, "overview")}>Finish</Button>
-					</Footer>
-				</>
+			{step === "done" && (
+				<div className="flex flex-col items-stretch gap-5" data-testid="sync-done">
+					<Title>You&apos;re in sync</Title>
+					<p className="text-center text-sm text-muted-foreground">
+						{(done?.last?.skipped ?? 0) > 0 ? `${done?.last?.skipped} files were in use and follow shortly.` : "It runs by itself from now on."}
+					</p>
+					<Button type="button" size="lg" data-testid="sync-finish" onClick={() => onDone(done)}>Finish</Button>
+				</div>
 			)}
-		</div>
-	);
-}
 
-function Footer({ children, note }: { children: ReactNode; note?: string }) {
-	return (
-		<div className="sticky bottom-0 -mx-1 flex flex-wrap items-center justify-end gap-2 bg-background px-1 py-3">
-			{note && <span role="status" className="mr-auto text-sm text-muted-foreground">{note}</span>}
-			{children}
+			{(step === "start" || step === "differs" || step === "only" || step === "confirm") && (
+				<div className="flex items-center justify-between gap-3">
+					<Button type="button" variant="ghost" data-testid="sync-back" disabled={busy} onClick={back}>Back</Button>
+					{step === "only" && <Button type="button" data-testid="sync-next" disabled={!ready} onClick={() => go("confirm")}>Next <ArrowRightIcon aria-hidden /></Button>}
+					{step === "differs" && current && choices[current.key] && <Button type="button" data-testid="sync-next" onClick={() => (at + 1 < differs.length ? go("differs", at + 1) : go(afterDiffers()))}>Next <ArrowRightIcon aria-hidden /></Button>}
+				</div>
+			)}
 		</div>
 	);
 }

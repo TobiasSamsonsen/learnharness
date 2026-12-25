@@ -28,8 +28,8 @@ one, because opening a course stamps it as changed. So:
   token, but no `manifest.json` for that repo). A device that has synced with
   the repo before is not affected.
 - **Connect** checks the token and that the repo is private. **Compare** reads
-  both sides and changes nothing. **Choose** asks how to start. **Review** says
-  in sentences what will happen here and in the repo. Only its button acts.
+  both sides and changes nothing. **Choose** asks how to start, then one question at a time. **Confirm** shows
+  in numbers what moves, with the exact sentences under Details. Only its button acts.
 - **Use the repo's data here** makes this device's synced data exactly the
   repo's and sends nothing (below).
 - **Combine both** asks about every difference. Two versions of a course or
