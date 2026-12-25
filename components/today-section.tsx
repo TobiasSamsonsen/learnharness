@@ -9,12 +9,12 @@ import { useServerEvent, useServerResync } from "@/components/server-events";
 
 /** Every item line across the courses, uncapped: the Today page's count. Pure. */
 export function todayItemCount(courses: readonly TodayCourse[]): number {
-	return courses.reduce((n, c) => n + (c.reviewDue > 0 ? 1 : 0) + c.lessons.length, 0);
+	return courses.reduce((n, c) => n + (c.reviewDue > 0 ? 1 : 0) + c.lessons.length + (c.final && !c.final.done ? 1 : 0) + (c.work?.length ?? 0), 0);
 }
 
 /** Every item completed today across the courses. Pure. */
 export function todayDoneCount(courses: readonly TodayCourse[]): number {
-	return courses.reduce((n, c) => n + (c.reviewDoneToday ? 1 : 0) + (c.doneLessons?.length ?? 0), 0);
+	return courses.reduce((n, c) => n + (c.reviewDoneToday ? 1 : 0) + (c.doneLessons?.length ?? 0) + (c.final?.done ? 1 : 0), 0);
 }
 
 /** The full Schedule/Today overview (courses due today + weekly Mon–Sun breakdown + totalActive), fresh on server events. */
@@ -32,6 +32,8 @@ export function useTodayOverview(initial: TodayOverview | null = null): TodayOve
 				totalActive: d.totalActive ?? courses.length,
 				continue: d.continue ?? null,
 				...(d.week ? { week: d.week } : {}),
+				...(d.study ? { study: d.study } : {}),
+				...(d.deadlines ? { deadlines: d.deadlines } : {}),
 			});
 		} catch {
 			setOverview((prev) => prev ?? { courses: [], upcoming: [], totalActive: 0 });

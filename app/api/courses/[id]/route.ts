@@ -8,7 +8,8 @@
  *            its default pace (null clears it: the global default), its exam
  *            date ("2026-12-12"; null clears it), and/or skills' exam weights
  *            ({ skillId: 0-3 | null }; a hand edit survives a re-weigh), and/or its
- *            sidebar folder (a name, 1 to 60 characters; null or blank takes it out)
+ *            sidebar folder (a name, 1 to 60 characters; null or blank takes it out),
+ *            and/or its tests and hand-ins (deadlines: the whole list, core/study-plan.ts)
  *   DELETE → the record and its material; its skills stay in the graph
  */
 import { isLessonLanguage, type Pace } from "@/src/core";
@@ -23,6 +24,7 @@ import {
 	parseWeightsField,
 	renameCourse,
 	setCourseArchived,
+	setCourseDeadlines,
 	setCourseExamDate,
 	setCourseFolder,
 	setCourseLanguage,
@@ -51,6 +53,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 		folder?: unknown;
 		onboardingCompleted?: unknown;
 		archived?: unknown;
+		deadlines?: unknown;
 	} | null;
 	const hasLanguage = body?.language !== undefined;
 	const hasPace = body?.pace !== undefined;
@@ -59,8 +62,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 	const hasFolder = body?.folder !== undefined;
 	const hasOnboarding = body?.onboardingCompleted !== undefined;
 	const hasArchived = body?.archived !== undefined;
+	const hasDeadlines = body?.deadlines !== undefined;
 	// A body with none of the other fields keeps the original rejection (a rename needs a title).
-	if (body?.title !== undefined || (!hasLanguage && !hasPace && !hasExamDate && !hasWeights && !hasFolder && !hasOnboarding && !hasArchived)) {
+	if (body?.title !== undefined || (!hasLanguage && !hasPace && !hasExamDate && !hasWeights && !hasFolder && !hasOnboarding && !hasArchived && !hasDeadlines)) {
 		if (typeof body?.title !== "string" || body.title.trim() === "") {
 			return Response.json({ error: "title must be a non-empty string" }, { status: 400 });
 		}
@@ -112,6 +116,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 		if (!set.ok) return Response.json({ error: set.error }, { status: set.status });
 		course = set.value;
 	}
+	if (hasDeadlines) {
+		const set = setCourseDeadlines(id, body?.deadlines);
+		if (!set.ok) return Response.json({ error: set.error }, { status: set.status });
+		course = set.value;
+	}
 	return course
 		? Response.json({
 				title: course.title,
@@ -119,6 +128,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 				...(course.pace ? { pace: course.pace } : {}),
 				...(course.examDate ? { examDate: course.examDate } : {}),
 				...(course.folder ? { folder: course.folder } : {}),
+				...(course.deadlines ? { deadlines: course.deadlines } : {}),
 				...(course.onboardingCompleted !== undefined ? { onboardingCompleted: course.onboardingCompleted } : {}),
 				...(course.archived ? { archived: true } : hasArchived ? { archived: false } : {}),
 				...(course.archivedAt ? { archivedAt: course.archivedAt } : {}),

@@ -117,7 +117,7 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 		[model],
 	);
 	const dismissProblem = useCallback(
-		(problemCallId: string) => void model.dismissProblem(problemCallId),
+		(problemCallId: string) => model.dismissProblem(problemCallId),
 		[model],
 	);
 	const questionDraft = useCallback((questionKey: string) => model.questionDraft(questionKey), [model]);

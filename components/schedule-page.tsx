@@ -10,21 +10,23 @@ import { SurfaceRegion, usePageSurfaceBoundary } from "@/components/plugin-surfa
 import { RightPanelRegion } from "@/components/right-panel";
 import { TODAY_CTA, TodayTab } from "@/components/today-tab";
 import { todayDoneCount, todayItemCount, useStartLearn, useStartReview, useTodayOverview } from "@/components/today-section";
+import { PlanTab } from "@/components/plan-tab";
+import { useStartSession } from "@/components/study-start";
 import { Segmented } from "@/components/ui/segmented";
 import { WeekTab, weekTotals } from "@/components/week-tab";
 import { useFadeThrough } from "@/components/motion/slide";
 import { cn } from "@/lib/utils";
 
 /**
- * SCHEDULE, the start screen (owner, 2026-12-22, docs/ui-overhaul-round-3-plan.md): the tabs Today and This week. The tab
+ * SCHEDULE, the start screen (owner, 2026-12-22, docs/ui-overhaul-round-3-plan.md): the tabs Today, This week and Plan. The tab
  * lives in the address (`/?view=week`), so Back from a course returns to the week, while the navigation and a fresh start
  * always open Today.
  */
 
-export type ScheduleView = "today" | "week";
+export type ScheduleView = "today" | "week" | "plan";
 
 /** The address of a tab. Pure. */
-export const scheduleHref = (view: ScheduleView) => (view === "week" ? "/?view=week" : "/");
+export const scheduleHref = (view: ScheduleView) => (view === "today" ? "/" : `/?view=${view}`);
 
 /** "5 reviews due, 2 lessons planned, 3 done, 1 exam": what is left of the week. Pure. */
 export function weekLine(t: ReturnType<typeof weekTotals>): string {
@@ -54,7 +56,8 @@ export function SchedulePage({ initial, view = "today", onView = () => {}, initi
 	const overview = useTodayOverview(initial) ?? initial;
 	const { busy: reviewBusy, startReview } = useStartReview();
 	const { busy: learnBusy, startLearn } = useStartLearn();
-	const actions = { busy: reviewBusy || learnBusy, onReview: (courseId: string) => void startReview(courseId), onLearn: (courseId: string, skillId: string) => void startLearn(courseId, skillId) };
+	const { busy: startBusy, start } = useStartSession();
+	const actions = { busy: reviewBusy || learnBusy || startBusy, onMixed: (courseId: string, minutes?: number) => void start(courseId, { mode: "practice", mixed: true, ...(minutes ? { minutes } : {}) }), onReview: (courseId: string) => void startReview(courseId), onLearn: (courseId: string, skillId: string) => void startLearn(courseId, skillId) };
 	const done = todayDoneCount(overview.courses);
 	const { week } = overview;
 	const totals = weekTotals(week);
@@ -74,6 +77,7 @@ export function SchedulePage({ initial, view = "today", onView = () => {}, initi
 						options={[
 							{ value: "today", label: <TabLabel count={todayItemCount(overview.courses)}>Today</TabLabel> },
 							{ value: "week", label: <TabLabel count={totals.items}>This week</TabLabel> },
+							{ value: "plan", label: "Plan" },
 						]}
 					/>
 				</div>
@@ -85,6 +89,8 @@ export function SchedulePage({ initial, view = "today", onView = () => {}, initi
 						{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
 						{done > 0 && `, ${done} done`}
 					</p>
+				) : shown === "plan" ? (
+					<p className="text-base text-muted-foreground">When you study, and what it is for: every course until its exam.</p>
 				) : week && (
 					<p className="text-base text-muted-foreground" data-testid="week-summary">
 						{formatWeekRange(week.startDate, week.endDate)}
@@ -103,8 +109,9 @@ export function SchedulePage({ initial, view = "today", onView = () => {}, initi
 			)}
 
 			{/* only hidden, so a question half typed in the ask box survives a look at the week */}
-			<div hidden={shown !== "today"}><TodayTab overview={overview} {...actions} initialConfigured={initialConfigured} ask={ask} /></div>
+			<div hidden={shown !== "today"}><TodayTab overview={overview} {...actions} initialConfigured={initialConfigured} ask={ask} onPlan={() => onView("plan")} /></div>
 			{shown === "week" && week && !noCourses && <WeekTab week={week} {...actions} initialDate={initialDate} />}
+			{shown === "plan" && !noCourses && <PlanTab />}
 			</div>
 		</div>
 	);
@@ -113,7 +120,8 @@ export function SchedulePage({ initial, view = "today", onView = () => {}, initi
 /** The route's frame: the page plus the side panel plugins open on the home surface. */
 export function ScheduleScreen({ initial, initialConfigured }: { initial: TodayOverview; initialConfigured: boolean }) {
 	const pathname = usePathname();
-	const view: ScheduleView = useSearchParams()?.get("view") === "week" ? "week" : "today";
+	const asked = useSearchParams()?.get("view");
+	const view: ScheduleView = asked === "week" || asked === "plan" ? asked : "today";
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const frameRef = useRef<HTMLDivElement>(null);
 	const panelRef = useRef<HTMLElement>(null);

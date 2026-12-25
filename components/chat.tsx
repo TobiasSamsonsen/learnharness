@@ -120,6 +120,7 @@ import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-th
 import { useNativeFloatingSideThread } from "./native-floating-side-thread";
 import { useRouter } from "next/navigation";
 import { PracticeDock, type ThinkingMark } from "@/components/practice-dock";
+import { SWAP_TEXT, type ProblemSwap } from "@/components/problem-swap";
 import { BoxTurn } from "@/components/motion/box-turn";
 import { heldAt, holdsResult, QuestionResult, type HeldResult } from "@/components/question-result";
 import { SolutionScreen } from "@/components/workspace/solution-screen";
@@ -564,6 +565,16 @@ export function Chat({
 	const closeAbortAsk = useCallback(() => { pluginAbortTarget.current = null; setAbortAsk(null); }, []);
 	/** The problem's own Discard button (its menus): the same question Esc asks. */
 	const askDiscardProblem = useCallback(() => setAbortAsk("problem"), []);
+	// "Make it shorter" and "I know this" (docs/student-tools.md 2): the problem is set aside, which counts for nothing, and once
+	// it is gone the wish goes out as the learner's own message.
+	const [swap, setSwap] = useState<{ callId: string; to: ProblemSwap } | null>(null);
+	const swapProblem = useCallback((to: ProblemSwap) => {
+		const problem = activeProblemRef.current;
+		if (!problem) return;
+		// sent only once the record has let the problem go: before that the tutor would still see it open
+		void dismissProblem(problem.toolCallId).then(() => setSwap({ callId: problem.toolCallId, to }));
+		if (busyRef.current) abortInFlightTurn();
+	}, [abortInFlightTurn, dismissProblem]);
 	useEffect(() => {
 		const onAbort = () => {
 			if (!isInteractionScopeEligible(sessionFindScopeRef.current, controller)) return;
@@ -1497,6 +1508,13 @@ export function Chat({
 	// server's registry mutex is the structural gate; this is the
 	// affordance).
 	const [compacting, setCompacting] = useState(initiallyCompacting);
+	// the wish that follows a swapped problem (swapProblem): sent once the problem is gone and nothing runs
+	useEffect(() => {
+		if (!swap || busy || compacting) return;
+		if (activeProblem?.toolCallId === swap.callId) return;
+		setSwap(null);
+		if (!activeProblem) void prepareText(SWAP_TEXT[swap.to]);
+	}, [swap, busy, compacting, activeProblem]);
 	submissionLive.current.ready = !compacting && reconciliation === "ready";
 	// A failed model response (issue #110): Retry keeps the saved input
 	// and completed work, without another learner message. Offered from
@@ -2953,6 +2971,7 @@ export function Chat({
 					workReply={workReply}
 					partsDone={partsDone}
 					onDiscardProblem={askDiscardProblem}
+					onSwapProblem={swapProblem}
 					onProblemPage={(open) => setPageProblem(open ? (activeProblemRef.current?.toolCallId ?? null) : null)}
 					sketchAvailable={sketchAvailable}
 					sketchPending={sketchPending}
@@ -3313,7 +3332,7 @@ export function DockOverlay({
 	compactionRunning,
 	onSubmitThinking,
 	keptSketch,
-	sketchAvailable, sketchPending, statsShown, workReply, partsDone, onProblemPage, onDiscardProblem,
+	sketchAvailable, sketchPending, statsShown, workReply, partsDone, onProblemPage, onDiscardProblem, onSwapProblem,
 	onModelChange,
 	requiresReveal,
 	readingThinking,
@@ -3391,6 +3410,7 @@ export function DockOverlay({
 	onProblemPage: (open: boolean) => void;
 	/** Asks before discarding the open problem. */
 	onDiscardProblem: () => void;
+	onSwapProblem: (to: ProblemSwap) => void;
 	/** The session's model reads images — the docks offer "Open in sketch". */
 	sketchAvailable: boolean;
 	/** Whether it does is not known yet. */
@@ -4041,6 +4061,7 @@ export function DockOverlay({
 									partsDone={partsDone}
 									onPage={onProblemPage}
 									onDiscard={onDiscardProblem}
+									onSwap={onSwapProblem}
 									mic={dictationSlot}
 								/>
 							) : (

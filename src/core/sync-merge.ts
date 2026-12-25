@@ -380,6 +380,14 @@ function mergeCourse(i: MergeInput & { local: string; remote: string }): MergeRe
 	Object.assign(out, path.value as Obj);
 	if (path.conflict) overridden("learning path");
 
+	// tests and hand-ins, one by one: two devices may each have added or ticked off one
+	const byId = (v: unknown): Obj => Object.fromEntries(arr(v).flatMap((d) => (idOf(d) ? [[idOf(d)!, d]] : [])));
+	const dates = mergeObject3(b ? byId(b.deadlines) : null, byId(l.deadlines), byId(r.deadlines), newer, 0);
+	const deadlines = Object.values(dates.value);
+	if (deadlines.length > 0) out.deadlines = deadlines;
+	else delete out.deadlines;
+	if (dates.conflict) overridden("deadlines");
+
 	out.drafts = unionBy(arr(l.drafts), arr(r.drafts), (d) => (isObj(d) ? str(d.startedAt) : null), (d) => (isObj(d) ? (str(d.startedAt) ?? "") : ""));
 	if (arr(out.drafts).length === 0) delete out.drafts;
 	out.updatedAt = maxIso(l.updatedAt, r.updatedAt);
@@ -787,6 +795,7 @@ export function mergeFile(input: MergeInput): MergeResult {
 	if (p === "graph/format.json") return mergeFormat(i);
 	if (p === "graph/render-settings.json") return mergeSections(i, 1);
 	if (p === "settings.json") return mergeSettings(i);
+	if (p === "study-plan.json") return mergeSections(i, 1);
 	if (/^materials\/[^/]+\/index\.json$/.test(p)) return mergeMaterials(i);
 	// prompt overrides, material text, sketch files and anything else: the preferred copy wins
 	// (sketch ids are write-once, so a real difference there is rare).

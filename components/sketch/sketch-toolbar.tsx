@@ -1,7 +1,8 @@
 "use client";
 
+import type { ProblemSwap } from "@/components/problem-swap";
 import { useEffect, useRef, useState } from "react";
-import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, EllipsisIcon, EraserIcon, ImagePlusIcon, LassoSelectIcon, KeyboardIcon, LightbulbIcon, MessageSquareIcon, MoonIcon, PenLineIcon, Redo2Icon, SunIcon, TabletIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, EllipsisIcon, EraserIcon, FastForwardIcon, ImagePlusIcon, LassoSelectIcon, KeyboardIcon, LightbulbIcon, MessageSquareIcon, MoonIcon, PenLineIcon, Redo2Icon, ScissorsIcon, SunIcon, TabletIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
 import { CompanionIcon, CompanionPanel, companionState } from "@/components/companion-status";
 import { useCompanion } from "@/components/companion-provider";
 import { ConfidenceButtons } from "@/components/confidence-buttons";
@@ -106,6 +107,8 @@ onClose: () => void;
 	onSteer?: () => void;
 	/** Ask to discard the problem (the host confirms first). In the More menu, on both pages. */
 	onDiscard?: () => void;
+	/** Set this problem aside for a shorter one, or for a quick check that the learner knows it (docs/student-tools.md 2). */
+	onSwap?: (to: ProblemSwap) => void;
 	/** The problem page (2026-12-22): which of its two pages this is. The sketch page has only drawing tools, the typing page has none. */
 	work?: {
 		surface: "pen" | "type";
@@ -573,6 +576,12 @@ export function SketchToolbar(p: SketchToolbarProps) {
 								)}
 								{p.onDiscard && (
 									<PanelSection title="Problem">
+										{p.onSwap && (
+											<>
+												<button type="button" data-testid="page-shorter" onClick={() => { onPanel(null); p.onSwap!("shorter"); }} className={moreRow}><ScissorsIcon className="size-4" />Make it shorter</button>
+												<button type="button" data-testid="page-known" onClick={() => { onPanel(null); p.onSwap!("known"); }} className={moreRow}><FastForwardIcon className="size-4" />I know this</button>
+											</>
+										)}
 										<button type="button" data-testid="page-discard" onClick={() => { onPanel(null); p.onDiscard!(); }} className={moreRow}>
 											<Trash2Icon className="size-4" />
 											Discard this problem

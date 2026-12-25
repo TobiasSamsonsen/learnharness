@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BookOpenIcon, CheckIcon, ChevronRightIcon, FlagIcon, RotateCcwIcon } from "lucide-react";
-import { dayOfMonth, examDateLabel, formatScheduleDayHeading, WEEKDAY_SHORT, type ForecastStatus, type ScheduleCourseWeek, type ScheduleDay, type ScheduleWeek } from "@/src/core";
+import { BookOpenIcon, CalendarClockIcon, CheckIcon, ChevronRightIcon, FileTextIcon, FlagIcon, NotebookPenIcon, RotateCcwIcon, ShuffleIcon } from "lucide-react";
+import { dayOfMonth, examDateLabel, formatScheduleDayHeading, minutesLabel, WEEKDAY_SHORT, type ForecastStatus, type ScheduleCourseWeek, type ScheduleDay, type ScheduleWeek } from "@/src/core";
 import { priorityShort } from "@/components/course-labels";
 import { DayGroup, DayRow, examDaysLine, plural, reviewSub } from "@/components/day-rows";
 import { RichLine } from "@/components/rich-text";
+import { clockOf, FINAL_TITLE, paperHref, timesLabel } from "@/components/study-start";
 import { useFadeThrough } from "@/components/motion/slide";
 import { cn } from "@/lib/utils";
 
@@ -19,10 +20,12 @@ export interface DayActions {
 	busy: boolean;
 	onReview: (courseId: string) => void;
 	onLearn: (courseId: string, skillId: string) => void;
+	/** Start mixed problems across the course. */
+	onMixed?: (courseId: string, minutes?: number) => void;
 }
 
 /** Things to do on a day, counted as Today counts them: a course's reviews are one, each lesson is one. Pure. */
-export const dayItemCount = (day: ScheduleDay) => day.courses.reduce((n, c) => n + (c.reviewsDue > 0 ? 1 : 0) + c.lessons.length, 0);
+export const dayItemCount = (day: ScheduleDay) => day.courses.reduce((n, c) => n + (c.reviewsDue > 0 ? 1 : 0) + c.lessons.length + (c.final && !c.final.done ? 1 : 0) + (c.work?.length ?? 0), 0);
 
 /** The reviews of a day: one a course, however many skills it covers. Pure. */
 const reviewRounds = (day: ScheduleDay) => day.courses.filter((c) => c.reviewsDue > 0).length;
@@ -81,7 +84,8 @@ function DayButton({ day, picked, todayDate, onPick }: { day: ScheduleDay; picke
 }
 
 /** The picked day's lines. Days behind us only tell; a planned lesson can be taken early. */
-function dayRows(day: ScheduleDay, { busy, onReview, onLearn }: DayActions) {
+function dayRows(day: ScheduleDay, { busy, onReview, onLearn, onMixed }: DayActions) {
+	const due = (day.deadlines ?? []).map((d) => <DayRow key={`d-${d.id}`} testid="week-day-deadline" tone="plain" icon={<CalendarClockIcon />} title={d.title} sub={`${d.courseTitle} · due ${day.relation === "today" ? "today" : "this day"}`} href={`/course/${d.courseId}`} />);
 	const exams = day.exams.map((e) => <DayRow key={`e-${e.courseId}`} testid="week-day-exam" tone="plain" icon={<FlagIcon />} title={`${e.title} exam`} sub={day.relation === "today" ? "Today" : "Exam day"} href={`/course/${e.courseId}`} />);
 	const open = day.courses.flatMap((c) => [
 		...(c.reviewsDue > 0 ? [day.relation === "today"
@@ -92,13 +96,73 @@ function dayRows(day: ScheduleDay, { busy, onReview, onLearn }: DayActions) {
 		)),
 	]);
 	const today = day.relation === "today";
+	for (const c of day.courses) {
+		const last = c.final;
+		if (last && !last.done) {
+			const sub = [c.title, last.minutes ? minutesLabel(last.minutes) : null].filter(Boolean).join(" · ");
+			open.push(last.kind === "paper"
+				? <DayRow key={`p-${c.courseId}`} testid="week-day-paper" tone="lesson" icon={<FileTextIcon />} title={last.paper?.title ?? FINAL_TITLE.paper} sub={`Old paper · ${sub}`} {...(last.paper ? { href: paperHref(c.courseId, last.paper.id) } : {})} />
+				: <DayRow key={`m-${c.courseId}`} testid="week-day-mixed" tone="lesson" icon={<ShuffleIcon />} title={FINAL_TITLE[last.kind]} sub={sub} disabled={busy} {...(today && onMixed ? { onClick: () => onMixed(c.courseId, last.minutes) } : {})} />);
+		}
+		for (const w of c.work ?? []) open.push(<DayRow key={`w-${w.id}`} testid="week-day-work" tone="plain" icon={<NotebookPenIcon />} title={w.title} sub={`${c.title} · ${minutesLabel(w.minutes)} · due ${examDateLabel(w.due)}`} href={`/course/${c.courseId}`} />);
+	}
 	const done = day.courses.flatMap((c) => [
 		...(today
 			? (c.reviewsDue === 0 && c.reviewDoneToday ? [<DayRow key={`rd-${c.courseId}`} testid="week-day-done" tone="done" icon={<CheckIcon aria-label="Done" />} title="Review" sub={c.title} struck />] : [])
 			: c.reviewsDone > 0 ? [<DayRow key={`rd-${c.courseId}`} testid="week-day-done" tone="done" icon={<CheckIcon aria-label="Done" />} title={`${plural(c.reviewsDone, "skill")} reviewed`} sub={c.title} />] : []),
 		...c.doneLessons.map((l) => <DayRow key={`ld-${c.courseId}-${l.skillId}`} testid="week-day-done" tone="done" icon={<CheckIcon aria-label="Done" />} title={<RichLine>{l.name}</RichLine>} sub={`Learned · ${c.title}`} struck={today} />),
 	]);
-	return [...exams, ...open, ...done];
+	return [...exams, ...due, ...open, ...done];
+}
+
+/** What a day off or a longer day may be set to. */
+const DAY_LENGTHS = [0, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360];
+
+/** The day's study time, when it fits, and what the calendar holds. */
+function StudyDay({ day }: { day: ScheduleDay }) {
+	const s = day.study;
+	const [saving, setSaving] = useState(false);
+	if (!s) return null;
+	const past = day.relation === "past";
+	const set = async (minutes: number) => {
+		setSaving(true);
+		try {
+			await fetch("/api/study", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: day.date, minutes }) });
+		} finally {
+			setSaving(false);
+		}
+	};
+	const busy = s.events.filter((e) => !e.allDay);
+	return (
+		<section data-testid="week-day-study" className="mb-3 grid gap-3 rounded-[24px] bg-container-low p-5">
+			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+				<p className="text-base font-semibold" suppressHydrationWarning>
+					{past ? `${minutesLabel(s.done)} studied${s.wished > 0 ? ` of ${minutesLabel(s.wished)}` : ""}`
+						: s.wished === 0 ? "A day off"
+						: s.times.length > 0 ? `${minutesLabel(s.minutes)}, ${timesLabel(s.times)}`
+						: day.relation === "today" && s.done >= s.wished ? `${minutesLabel(s.done)} studied, done for today`
+						: "No room in your calendar"}
+				</p>
+				{!past && (
+					<label className="flex items-center gap-2 text-sm text-muted-foreground">
+						Study
+						<select aria-label="Study time this day" data-testid="week-day-minutes" disabled={saving} value={s.wished} onChange={(e) => void set(Number(e.target.value))} className="h-10 rounded-xl bg-container-high px-3 text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary">
+							{[...new Set([...DAY_LENGTHS, s.wished])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m === 0 ? "Day off" : minutesLabel(m)}</option>)}
+						</select>
+					</label>
+				)}
+			</div>
+			{!past && s.wished > 0 && s.times.length > 0 && s.minutes < s.wished - s.done - 4 && <p className="text-sm text-muted-foreground">Your calendar leaves {minutesLabel(s.minutes)} of the {minutesLabel(s.wished)} you wanted.</p>}
+			{s.events.length > 0 && (
+				<details className="text-sm">
+					<summary className="lh-touch flex cursor-pointer items-center font-medium text-muted-foreground">In your calendar: {busy.length > 0 ? plural(busy.length, "event") : s.events[0]!.title}</summary>
+					<ul className="mt-1 space-y-1">
+						{s.events.map((e, i) => <li key={i} className="flex gap-3" suppressHydrationWarning><span className="w-24 shrink-0 text-muted-foreground tabular-nums">{e.allDay ? "All day" : `${clockOf(e.start)}–${clockOf(e.end)}`}</span><span className="min-w-0 truncate">{e.title}</span></li>)}
+					</ul>
+				</details>
+			)}
+		</section>
+	);
 }
 
 function CourseCard({ c, wide, busy, onLearn }: { c: ScheduleCourseWeek; wide: boolean; busy: boolean; onLearn: DayActions["onLearn"] }) {
@@ -161,6 +225,7 @@ export function WeekTab({ week, initialDate, ...actions }: DayActions & { week: 
 			</div>
 			{shown && (
 				<div ref={box}>
+					<StudyDay key={shown.date} day={shown} />
 					<DayGroup title={formatScheduleDayHeading(shown.date, shown.relation, week.todayDate)} note={dayLine(shown)} testid="week-day-detail">
 						{rows.length > 0 ? rows : <p className="bg-container-low px-5 py-6 text-base text-muted-foreground" data-testid="week-day-empty">{EMPTY[shown.relation]}</p>}
 					</DayGroup>

@@ -122,6 +122,10 @@ export {
 	setCourseOnboardingCompleted,
 	setCoursePace,
 	setCourseExamDate,
+	setCourseDeadlines,
+	studyNow,
+	studyPlanEntries,
+	studyPlanView,
 	setCourseFolder,
 	setCourseArchived,
 	changeCourseFolders,
@@ -136,6 +140,7 @@ export {
 	startCourseDraft,
 	startCourseTermMap,
 } from "./courses.ts";
+export { addCalendar, changeCalendar, listCalendars, refreshCalendars, removeCalendar, saveStudySettings, setStudyDay } from "./study.ts";
 // Vocabulary coverage (ported 2026-12-03 from YasushikoX/learnharness WP5).
 export { courseTermMapping, editCourseCoverage } from "./course-vocabulary.ts";
 export { refreshModelCatalog } from "./remote-model-catalog.ts";

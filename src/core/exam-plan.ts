@@ -408,6 +408,8 @@ export interface CoursePlan {
 	/** How many of `reviewDue` are only fading before the exam (fine today). */
 	reviewFading?: number;
 	reviewBatch: number;
+	/** The last week before the exam (core/study-plan.ts finalDay): what today is for, and whether it is done. */
+	final?: { kind: "paper" | "mixed" | "light"; done?: true; paper?: { id: string; title: string; minutes: number }; minutes?: number };
 	/** The lessons to take today: the first of the ordered Next up. */
 	lessons: string[];
 	/** Examined course skill ids newly learned via a finished Learn session today, in finish order. */

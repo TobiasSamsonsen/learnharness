@@ -205,6 +205,8 @@ export interface AgentBuildOptions {
 	materials?: { section: string; tools: AgentTool<any>[] };
 	/** The open problem's model solution is in doubt (core/solution-check.ts): the practice agent solves it again. */
 	solutionDoubt?: string;
+	/** The time the session has, and what kind of session it is (server/courses.ts courseForTurn notes); every agent of the chat. */
+	notes?: string;
 	/** The course section (fork addition — docs/courses.md §4): a course
 	 *  session's per-turn rules (core/course-session.ts), appended after
 	 *  the material, and its tools (a Learn session's finish_lesson —
@@ -432,14 +434,14 @@ function learnerFor(kind: AgentKind, learner: string | undefined): string {
  *  prompt (the clarification call, server/clarify.ts). */
 export function agentSystemPrompt(
 	kind: AgentKind,
-	opts: Pick<AgentBuildOptions, "promptSwitches" | "language" | "materials" | "course" | "pace" | "difficulty" | "learner" | "solutionDoubt">,
+	opts: Pick<AgentBuildOptions, "promptSwitches" | "language" | "materials" | "course" | "pace" | "difficulty" | "learner" | "solutionDoubt" | "notes">,
 	hasSessionMemory = false,
 ): string {
 	const composed = opts.promptSwitches || hasSessionMemory
 		? composeInstructions(kind, opts.promptSwitches, hasSessionMemory)
 		: composedInstructions[kind]!;
 	return withLanguageDirective(
-		[composed, opts.materials?.section, opts.course?.section, paceFor(kind, opts.pace), difficultyFor(kind, opts.difficulty), learnerFor(kind, opts.learner), kind === "practice" ? opts.solutionDoubt : undefined].filter(Boolean).join("\n\n"),
+		[composed, opts.materials?.section, opts.course?.section, paceFor(kind, opts.pace), difficultyFor(kind, opts.difficulty), learnerFor(kind, opts.learner), opts.notes, kind === "practice" ? opts.solutionDoubt : undefined].filter(Boolean).join("\n\n"),
 		opts.language ?? DEFAULT_LESSON_LANGUAGE,
 		"conversation",
 	);

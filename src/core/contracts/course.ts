@@ -15,6 +15,7 @@ import type { Pace } from "../pace.ts";
 import type { CoursePlan, ForecastStatus, SkillWeights } from "../exam-plan.ts";
 import type { ExtractionStageUsage } from "./chat.ts";
 import type { ContinueItem } from "../continue.ts";
+import type { CourseDeadline } from "../study-plan.ts";
 
 // ─── Skills (the graph's second node kind) ──────────────────────────────────
 
@@ -232,6 +233,8 @@ export interface CourseRecord {
 	coverageError?: string;
 	/** Schema stamp — lazy v1, same rule as chat records. */
 	version?: number;
+	/** Tests and hand-ins (2026-12-25, core/study-plan.ts): dates before the exam that the study plan works towards. */
+	deadlines?: CourseDeadline[];
 	/** Whether the per-course onboarding wizard has finished (syncs across devices). */
 	onboardingCompleted?: boolean;
 	/** Whether the course is archived (hidden from active lists, Today, and graph hulls; learned skills stay saved). */
@@ -293,6 +296,10 @@ export interface ChatCourseLink {
 	/** A placement session that is a RETEST: it asks only about skills not learned yet and learned skills that are due
 	 *  or fading before the exam, and a miss on a learned skill is a lapse (core/mastery.ts). */
 	retest?: boolean;
+	/** The time the learner gave the session, in minutes (core/study-time.ts): the tutor is told, and sizes it to fit. */
+	minutes?: number;
+	/** Mixed problems across the course, as in the last week before an exam (core/study-plan.ts). */
+	mixed?: true;
 	/** The vocabulary items LISTED to this session when it started (WP5, core/coverage-ledger.ts listVocabulary): the item
 	 *  keys its prompt shows and, for a Learn session, its whole vocabulary obligation at finish. Absent: the class had no
 	 *  vocabulary mapping when the session started, and the session owes none. */
@@ -342,6 +349,10 @@ export interface TodayCourse {
 	activeTrack?: string;
 	/** Lessons newly learned via a finished Learn session today, in finish order. */
 	doneLessons?: Array<{ skillId: string; name: string; weight: number }>;
+	/** The last week before the exam: mixed problems or an old paper today, and whether it is done. */
+	final?: TodayFinal;
+	/** Hand-ins the study plan keeps time for today. */
+	work?: Array<{ id: string; title: string; due: string; minutes: number }>;
 	/** Reviews coming due in the next 7 days (after today's due reviews). */
 	dueThisWeek?: number;
 	known?: number;
@@ -362,6 +373,34 @@ export interface TodayUpcomingCourse {
 	nextSkill?: { skillId: string; name: string };
 }
 
+export interface TodayFinal {
+	kind: "paper" | "mixed" | "light";
+	done?: true;
+	paper?: { id: string; title: string; minutes: number };
+	/** Minutes the study plan gives it; absent without one. */
+	minutes?: number;
+}
+
+/** Today's part of the study plan (core/study-plan.ts); absent when the learner has set no study days. */
+export interface TodayStudy {
+	/** Minutes wished for, already done, and still planned (what the calendar leaves). */
+	wished: number;
+	done: number;
+	left: number;
+	/** When: the free time it fits in. Epoch ms. */
+	times: Array<{ start: number; end: number }>;
+	week: { planned: number; done: number };
+	/** Courses whose lessons do not fit before their date. */
+	short: Array<{ courseId: string; title: string }>;
+}
+
+/** A test or hand-in with its course, soonest first. */
+export interface UpcomingDeadline extends CourseDeadline {
+	courseId: string;
+	courseTitle: string;
+	daysLeft: number;
+}
+
 /** GET /api/today & /api/schedule payload (backward compatible with `{ courses }`). */
 export interface TodayOverview {
 	/** The start screen's big card (core/continue.ts); null when there is nothing to continue or start. */
@@ -371,6 +410,8 @@ export interface TodayOverview {
 	totalActive: number;
 	/** Current Mon–Sun calendar week breakdown and per-course weekly summary. */
 	week?: ScheduleWeek;
+	study?: TodayStudy;
+	deadlines?: UpcomingDeadline[];
 }
 
 /** Alias for the Schedule page overview payload. */
@@ -401,6 +442,8 @@ export interface ScheduleDayCourse {
 	lessons: ScheduleLessonItem[];
 	/** Examined lessons newly finished via a Learn session on this day (past days & today). */
 	doneLessons: ScheduleLessonItem[];
+	final?: TodayFinal;
+	work?: TodayCourse["work"];
 }
 
 /** One calendar day (Mon–Sun) in the current week's schedule. */
@@ -418,6 +461,9 @@ export interface ScheduleDay {
 	lessonsDone: number;
 	/** Courses whose exam falls on this day. */
 	exams: Array<{ courseId: string; title: string }>;
+	deadlines?: UpcomingDeadline[];
+	/** The study plan's day: minutes wished, planned and done, when, and what the calendar has. */
+	study?: { wished: number; minutes: number; done: number; times: Array<{ start: number; end: number }>; events: Array<{ start: number; end: number; title: string; allDay?: true }> };
 }
 
 /** Per-course summary across the current Mon–Sun week. */

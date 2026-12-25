@@ -402,7 +402,8 @@ function createWindow(url, beforeLoad) {
 	// loopback-origin only — Electron's default is auto-approve-everything,
 	// and we do not ship that.
 	// "local-fonts": the appearance section's reading-font picker (2026-09-26).
-	const allowedPermissions = new Set(["media", "clipboard-sanitized-write", "local-fonts"]);
+	// "notifications": the study reminders, only when switched on under Schedule → Plan (2026-12-25).
+	const allowedPermissions = new Set(["media", "clipboard-sanitized-write", "local-fonts", "notifications"]);
 	const fromOwnOrigin = (origin, permission) =>
 		origin === allowedOrigin() && allowedPermissions.has(permission);
 	session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {

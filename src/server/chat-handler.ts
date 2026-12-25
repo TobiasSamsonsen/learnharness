@@ -1034,6 +1034,7 @@ export async function handleChatInput(
 		materials: materialsForTurn(chatId),
 		// A second model solved the open problem and got something else (docs/student-tools.md 6).
 		solutionDoubt: solutionDoubtForTurn(chatId),
+		notes: course?.notes,
 		// Sketch answers (fork addition, 2026-10-26): the stored pages, read
 		// back at the model boundary — agent state never carries the bytes.
 		sketchImages: sketchImagesFor(chatId),

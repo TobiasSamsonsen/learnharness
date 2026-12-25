@@ -105,6 +105,8 @@ const INCLUDE: readonly RegExp[] = [
 	/^graph\/(?:positions|render-settings|format)\.json$/,
 	new RegExp(`^sketches/${ID}/${ID}/(?:strokes\\.json|\\d{1,2}\\.svg)$`),
 	/^settings\.json$/,
+	// When the learner studies. NOT calendars/: an address there opens a private calendar, so it stays on its device.
+	/^study-plan\.json$/,
 	/^prompts\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.md$/,
 	new RegExp(`^materials/${ID}/index\\.json$`),
 	new RegExp(`^materials/${ID}/${ID}/content\\.md$`),

@@ -1,12 +1,13 @@
 "use client";
 
-import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, ImageIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlusIcon, TabletIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, FastForwardIcon, ImageIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlusIcon, ScissorsIcon, TabletIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import type { HintControl } from "@/components/use-hints";
 import { ClarifyWording } from "@/components/clarify-wording";
 import { DictateButton } from "@/components/dictate-button";
 import { Leave } from "@/components/motion/leave";
+import type { ProblemSwap } from "@/components/problem-swap";
 import { Button } from "@/components/ui/button";
 import { FigureFirst } from "@/components/workspace/figure-first";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,7 @@ import { repairMathForDisplay } from "@/src/core";
  * screen, the lines under it, and the controls at the bottom by the thumb. Writing by hand is one tap away and uses the
  * ordinary sketch page.
  */
-export function PhonePage({ label, statement, parts, lessonText, startOpen, passage, hint, onClose, onSketch, drawPending = false, onTablet, onPhoto, onImage, code, onSteer, onDiscard, children, dock, tab, tray, drawing, sendLabel, onSend, sendBlock }: {
+export function PhonePage({ label, statement, parts, lessonText, startOpen, passage, hint, onClose, onSketch, drawPending = false, onTablet, onPhoto, onImage, code, onSteer, onDiscard, onSwap, children, dock, tab, tray, drawing, sendLabel, onSend, sendBlock }: {
 	label: string;
 	statement: string;
 	/** The problem's parts, under the statement. */
@@ -42,6 +43,8 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, pass
 	onSteer?: () => void;
 	/** Ask to discard the problem; the host confirms first. */
 	onDiscard?: () => void;
+	/** Set this problem aside for a shorter one, or for a quick check that the learner knows it (docs/student-tools.md 2). */
+	onSwap?: (to: ProblemSwap) => void;
 	/** The lines and what is attached to them. */
 	children: ReactNode;
 	/** Takes the place of the controls: the confidence question, or the tutor's reply. */
@@ -63,6 +66,10 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, pass
 		...(onImage ? [{ testid: "phone-image", label: "Add an image", icon: <ImageIcon />, onPick: onImage }] : []),
 		...(code ? [{ testid: "phone-code", label: code.on ? "Write as text" : "Write as code", icon: <CodeIcon />, onPick: code.toggle }] : []),
 		...(onSteer ? [{ testid: "phone-steer", label: "Tell the tutor", icon: <MessageSquareIcon />, onPick: onSteer }] : []),
+		...(onSwap ? [
+			{ testid: "phone-shorter", label: "Make it shorter", icon: <ScissorsIcon />, onPick: () => onSwap("shorter") },
+			{ testid: "phone-known", label: "I know this", icon: <FastForwardIcon />, onPick: () => onSwap("known") },
+		] : []),
 		...(onDiscard ? [{ testid: "phone-discard", label: "Discard problem", icon: <Trash2Icon />, onPick: onDiscard }] : []),
 	];
 	return (

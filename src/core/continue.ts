@@ -12,6 +12,9 @@ import type { ChatSummary, TodayCourse } from "./contracts.ts";
 export type ContinueItem =
 	| { kind: "session"; chatId: string; title: string; courseId?: string; courseTitle?: string; waiting: "problem" | "question" | "lesson"; /** 0-1, when the session has a measure. */ progress?: number; /** The skill an open lesson teaches: the day's list leaves it out. */ lessonOn?: string }
 	| { kind: "review"; courseId: string; courseTitle: string; due: number; batch: number }
+	/** The last week before an exam: mixed problems, or an old paper. */
+	| { kind: "mixed"; courseId: string; courseTitle: string; daysLeft: number; minutes?: number }
+	| { kind: "paper"; courseId: string; courseTitle: string; daysLeft: number; paperId: string; name: string; minutes: number }
 	| { kind: "lesson"; courseId: string; courseTitle: string; skillId: string; name: string; track?: string };
 
 /** Work left alone longer than this is no longer what the learner is in the middle of (it stays in Sessions). */
@@ -53,6 +56,13 @@ export function pickContinue(input: {
 	}
 	const review = input.today.find((c) => c.reviewDue > 0);
 	if (review) return { kind: "review", courseId: review.courseId, courseTitle: review.title, due: review.reviewDue, batch: review.reviewBatch };
+	const last = input.today.find((c) => c.final && !c.final.done);
+	if (last?.final) {
+		const base = { courseId: last.courseId, courseTitle: last.title, daysLeft: last.daysLeft ?? 0 };
+		return last.final.kind === "paper" && last.final.paper
+			? { kind: "paper", ...base, paperId: last.final.paper.id, name: last.final.paper.title, minutes: last.final.paper.minutes }
+			: { kind: "mixed", ...base, ...(last.final.minutes ? { minutes: last.final.minutes } : {}) };
+	}
 	const lesson = input.today.find((c) => c.lessons.length > 0);
 	if (!lesson) return null;
 	const next = lesson.lessons[0]!;

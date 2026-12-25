@@ -28,6 +28,8 @@ import type {
 	ScheduleLessonItem,
 	ScheduleWeek,
 	Skill,
+	TodayStudy,
+	UpcomingDeadline,
 	TodayCourse,
 	TodayOverview,
 	TodayUpcomingCourse,
@@ -38,8 +40,15 @@ import {
 	localDayIndexInWeek,
 	localWeekDays,
 	projectFutureLessons,
+	formatLocalDate,
 	type LocalWeekWindow,
 } from "../core/schedule.ts";
+import { addDays, catchUp, daysBetween, finalDay, fitNow, hasStudyDays, lessonsForDeadlines, mixedDifficulty, planStudy, sanitizeDeadlines, wishedMinutes, type CatchUp, type CourseDeadline, type NowBlock, type PlanCourse, type StudyPlanResult, type StudySettings, type StudyPlanView } from "../core/study-plan.ts";
+import { activeMinutes, activeMinutesByDay, firstAnswerMinutes, learnerTimes, problemMinutes, timeSection, type LearnerTimes, type SessionTime } from "../core/study-time.ts";
+import { DEFAULT_DIFFICULTY, difficultyInfo, resolveDifficulty, type Difficulty } from "../core/difficulty.ts";
+import { DEFAULT_PACE, resolvePace } from "../core/pace.ts";
+import { papersLeftOf } from "./papers.ts";
+import { refreshCalendars, studyRoom, studySettings, studyTimes, type StudyDayRoom } from "./study.ts";
 import { FOLDER_NAME_MAX, archiveFolderChanges, canonicalFolderName, normalizeFolderName, removeFolderChanges, renameFolderChanges } from "../core/course-folders.ts";
 import {
 	daysUntil,
@@ -77,6 +86,7 @@ import {
 	type UnlearnedPrereq,
 } from "../core/course-session.ts";
 import { chainsForSelection, formatChainLine } from "../core/chains.ts";
+import { emit } from "../core/events.ts";
 import { getGraph } from "../core/graph.ts";
 import {
 	courseProgressPercent,
@@ -167,6 +177,9 @@ interface ChatCourseEvidence {
 	readonly events: readonly SkillEvent[];
 	readonly note: LessonNote | null;
 	readonly problems: readonly ConcludedProblem[];
+	/** How long the learner was at it (core/study-time.ts). */
+	readonly time: SessionTime;
+	readonly at: string;
 }
 
 interface EvidenceCacheEntry {
@@ -184,7 +197,7 @@ interface EvidenceCacheState {
 }
 
 /** Bump whenever `extractChatCourseEvidence` or `ChatCourseEvidence` changes so dev hot reloads never serve stale cached extractions. */
-export const COURSE_EVIDENCE_CACHE_VERSION = 1;
+export const COURSE_EVIDENCE_CACHE_VERSION = 2;
 export const COURSE_EVIDENCE_CACHE_KEY = Symbol.for(`lh.courseEvidenceCache.v${COURSE_EVIDENCE_CACHE_VERSION}`);
 /** Minimum LRU capacity even for small data directories. */
 export const COURSE_EVIDENCE_CACHE_FLOOR = 1_000;
@@ -278,7 +291,14 @@ function extractChatCourseEvidence(chat: ChatRecord | null): ChatCourseEvidence 
 				: [];
 	const rawNote = link.mode === "learn" ? finishSummaryOf(chat.messages) : null;
 	const note = rawNote ? { summary: rawNote.summary, at: rawNote.at, chatId: chat.id } : null;
-	return { link, events, note, problems };
+	const promised = difficultyInfo(resolveDifficulty(chat.settings)).minutes;
+	const finish = link.mode === "learn" ? sessionFinishOf(chat.messages) : null;
+	const time: SessionTime = {
+		days: activeMinutesByDay(chat.messages),
+		problemRatios: link.mode === "learn" || link.mode === "placement" ? [] : firstAnswerMinutes(chat.messages).map((m) => m / promised),
+		...(finish ? { lesson: { pace: resolvePace(chat.settings), minutes: activeMinutes(chat.messages.filter((m) => m.timestamp <= finish.at)) } } : {}),
+	};
+	return { link, events, note, problems, time, at: chat.createdAt };
 }
 
 /**
@@ -333,7 +353,8 @@ function missedViews(open: readonly MissedProblem[], ctx: ReadContext): MissedPr
 const MISS_HOW: Partial<Record<string, string>> = { surrendered: "gave up", movedOn: "moved on", taught: "was taught the answer", solvedWithHints: "needed hints" };
 
 /** Every course session's skill evidence, by course, and each skill's lesson note, in one pass over the chats (through the per-chat evidence cache). */
-function courseEvidence(): { byCourse: Map<string, SkillEvent[]>; notes: Map<string, LessonNote>; problems: Map<string, ConcludedProblem[]> } {
+function courseEvidence(): { byCourse: Map<string, SkillEvent[]>; notes: Map<string, LessonNote>; problems: Map<string, ConcludedProblem[]>; sessions: Array<{ link: ChatCourseLink; time: SessionTime; at: string }> } {
+	const sessions: Array<{ link: ChatCourseLink; time: SessionTime; at: string }> = [];
 	const byCourse = new Map<string, SkillEvent[]>();
 	const problems = new Map<string, ConcludedProblem[]>();
 	const notes = new Map<string, LessonNote>();
@@ -349,6 +370,7 @@ function courseEvidence(): { byCourse: Map<string, SkillEvent[]>; notes: Map<str
 		const ev = chatCourseEvidence(summary.id);
 		if (!ev) continue;
 		const { link, events, note, problems: chatProblems } = ev;
+		sessions.push({ link, time: ev.time, at: ev.at });
 		byCourse.set(link.courseId, [...(byCourse.get(link.courseId) ?? []), ...events]);
 		// a concluding session opens its course's problem list even when it holds none yet
 		if (link.mode === "practice" || link.mode === "review" || link.mode === "check" || chatProblems.length > 0) {
@@ -368,7 +390,8 @@ function courseEvidence(): { byCourse: Map<string, SkillEvent[]>; notes: Map<str
 		}
 	}
 	evictOverflow(state);
-	return { byCourse, notes, problems };
+	sessions.sort((a, b) => a.at.localeCompare(b.at));
+	return { byCourse, notes, problems, sessions };
 }
 
 interface ReadContext {
@@ -378,6 +401,9 @@ interface ReadContext {
 	/** A skill's memory state is global: evidence from every course counts. */
 	skillStates: Map<string, SkillState>;
 	byCourse: Map<string, SkillEvent[]>;
+	sessions: ReadonlyArray<{ link: ChatCourseLink; time: SessionTime }>;
+	/** The learner's own pace, and the minutes they studied per day. */
+	times: LearnerTimes;
 	/** Each skill's newest lesson note. */
 	notes: Map<string, LessonNote>;
 	/** Per course: its concluded practice, review and check problems (core/missed-problems.ts). */
@@ -399,7 +425,7 @@ function readContext(): ReadContext {
 	const graph = getGraph(stores.graphStore);
 	const nodeIds = new Set(graph.nodes.map((n) => n.id));
 	const skills = allSkills(nodeIds);
-	const { byCourse, notes, problems } = courseEvidence();
+	const { byCourse, notes, problems, sessions } = courseEvidence();
 	const now = Date.now();
 	const dayStart = localMidnight(now);
 	const weekDays = localWeekDays(now);
@@ -445,7 +471,7 @@ function readContext(): ReadContext {
 			}
 		},
 	);
-	return { graph, nodeIds, skills, skillStates, byCourse, notes, problems, newlyFinishedToday, todayReviews, weekDays, weekFinishedByDay, weekReviewedByDay, now };
+	return { graph, nodeIds, skills, skillStates, byCourse, notes, problems, sessions, times: learnerTimes(sessions.map((s) => s.time)), newlyFinishedToday, todayReviews, weekDays, weekFinishedByDay, weekReviewedByDay, now };
 }
 
 function checkContext(ctx = readContext()): DraftCheckContext {
@@ -622,7 +648,20 @@ function examPlanOf(
 	const doneLessons = ctx.newlyFinishedToday.filter((id) => inCourse.has(id) && (priority.get(id) ?? 1) > 0);
 	const startSkillsLeft = skillsLeft + doneLessons.length;
 	const startNeededPerDay = daysLeft === undefined ? null : forecast({ skillsLeft: startSkillsLeft, daysLeft, pacePerDay: 0 }).neededPerDay;
-	const lessons = nextUp.slice(0, lessonsToday(startNeededPerDay, nextUp.length, doneLessons.length, daysLeft));
+	const quota = lessonsToday(startNeededPerDay, nextUp.length, doneLessons.length, daysLeft);
+	// the last week before the exam (core/study-plan.ts): new lessons fade out, mixed problems and old papers take over
+	const today = ctx.weekDays.todayDate;
+	const examined = p.order.filter((id) => (priority.get(id) ?? 1) > 0).length;
+	const canPractice = p.order.some((id) => p.states.get(id)?.learned);
+	const papers = papersLeftOf(course.id, today);
+	const last = canPractice || papers.left.length > 0 || papers.today ? finalDay(daysLeft, examined > 0 ? 1 - startSkillsLeft / examined : 1, papers.left.length, papers.today) : null;
+	const lessons = !last ? nextUp.slice(0, quota)
+		: last.lessons === "none" ? []
+		: (last.lessons === "important" ? nextUp.filter((id) => (priority.get(id) ?? 1) >= 2) : nextUp).slice(0, Math.min(quota, Math.max(0, last.maxLessons - doneLessons.length)));
+	const mixedToday = ctx.sessions.some((s) => s.link.courseId === course.id && s.link.mixed === true && (s.time.days[today] ?? 0) >= 5);
+	const final: CoursePlan["final"] = last && (last.kind === "paper" || canPractice)
+		? { kind: last.kind, ...(last.kind !== "paper" && (mixedToday || papers.today) ? { done: true as const } : {}), ...(last.kind === "paper" ? { paper: papers.left[0]! } : {}) }
+		: undefined;
 	const examAt = examInstant(course.examDate, ctx.now);
 	const reviewDoneToday =
 		p.review.length === 0 &&
@@ -637,6 +676,7 @@ function examPlanOf(
 		retestCount: p.order.some((id) => p.states.get(id)?.learned) ? retestSkills(p).length : 0,
 		reviewBatch: Math.min(p.review.length, REVIEW_SESSION_SIZE),
 		lessons,
+		...(final ? { final } : {}),
 		...(doneLessons.length > 0 ? { doneLessons } : {}),
 		...(reviewDoneToday ? { reviewDoneToday: true } : {}),
 	};
@@ -694,9 +734,209 @@ function continueOf(today: readonly TodayCourse[], active: readonly CourseRecord
 	return progress > 0 && progress < 1 ? { ...item, progress } : item;
 }
 
+// ─── the study plan across courses (docs/student-tools.md 2 to 4) ───────────
+
+interface Gathered {
+	course: CourseRecord;
+	p: SkillPartition;
+	exam: ReturnType<typeof examPlanOf>;
+	/** The exam is over: the course asks for nothing more on its own. */
+	over: boolean;
+	/** Every lesson left, in the order to take them. */
+	queue: string[];
+}
+
+function gather(course: CourseRecord, ctx: ReadContext): Gathered {
+	const p = partitionOf(course, ctx);
+	const exam = examPlanOf(course, p, ctx);
+	const queue = examProjectionQueue({
+		allIds: p.order,
+		learned: new Set(p.order.filter((id) => p.states.get(id)?.learned)),
+		nextUp: exam.nextUp,
+		priority: exam.priority as ReadonlyMap<string, 0 | 1 | 2 | 3>,
+		requiresOf: (id) => ctx.skills.get(id)?.requires ?? [],
+		mode: exam.order.mode,
+	});
+	return { course, p, exam, queue, over: exam.plan.daysLeft !== undefined && exam.plan.daysLeft < 0 };
+}
+
+const activeCourses = (): CourseRecord[] => stores.courseStore.listCourses().filter((c) => !c.archived && c.status === "active" && c.skills.length > 0);
+
+const defaultDifficulty = (): Difficulty => stores.settingsStore.readSettings()?.general?.difficulty ?? DEFAULT_DIFFICULTY;
+const paceOf = (course: CourseRecord): Pace => course.pace ?? stores.settingsStore.readSettings()?.general?.pace ?? DEFAULT_PACE;
+/** The minutes one reviewed skill takes: a larger problem covers several. */
+const reviewMinutesOf = (ctx: ReadContext, difficulty = defaultDifficulty()): number => problemMinutes(difficulty, ctx.times.factor) / difficultyInfo(difficulty).maxSkills;
+
+const deadlinesOf = (course: CourseRecord): CourseDeadline[] => sanitizeDeadlines(course.deadlines, course.skills);
+
+function planInputOf(g: Gathered, ctx: ReadContext): PlanCourse {
+	const { course, p, exam, queue } = g;
+	const today = ctx.weekDays.todayDate;
+	const weights = sanitizeWeights(course.skillWeights);
+	const minutes = ctx.times.lesson[paceOf(course)];
+	const reviews: Record<string, number> = { [today]: p.review.length };
+	const due = new Set(p.review);
+	for (const id of p.order) {
+		const s = p.states.get(id);
+		if (due.has(id) || !s?.learned || !s.state) continue;
+		const date = formatLocalDate(new Date(reviewAt(s.state)));
+		if (date > today) reviews[date] = (reviews[date] ?? 0) + 1;
+	}
+	const examined = p.order.filter((id) => (exam.priority.get(id) ?? 1) > 0);
+	const papers = papersLeftOf(course.id, today);
+	return {
+		courseId: course.id,
+		title: course.title,
+		...(course.examDate ? { examDate: course.examDate } : {}),
+		lessons: lessonsForDeadlines(queue, deadlinesOf(course), today, (id) => ctx.skills.get(id)?.requires ?? []).map((l) => ({
+			skillId: l.id, name: ctx.skills.get(l.id)?.name ?? l.id, minutes, weight: exam.priority.get(l.id) ?? weightOf(weights, l.id), ...(l.due ? { due: l.due } : {}),
+		})),
+		reviews,
+		reviewMinutes: reviewMinutesOf(ctx),
+		learnedShare: examined.length > 0 ? examined.filter((id) => p.states.get(id)?.learned).length / examined.length : 1,
+		deadlines: deadlinesOf(course),
+		papers: papers.left,
+		paperToday: papers.today,
+		canPractice: p.order.some((id) => p.states.get(id)?.learned),
+	};
+}
+
+/** The plan reaches this far at most, and at least two weeks. */
+const PLAN_MAX_DAYS = 180;
+
+interface StudyState { settings: StudySettings; rooms: StudyDayRoom[]; inputs: PlanCourse[]; plan: StudyPlanResult }
+
+/** The study plan from today to the last date of any course; null when the learner has set no study days. */
+function studyOf(gathered: readonly Gathered[], ctx: ReadContext): StudyState | null {
+	const settings = studySettings();
+	if (!hasStudyDays(settings)) return null;
+	void refreshCalendars().catch(() => {});
+	const today = ctx.weekDays.todayDate;
+	const open = gathered.filter((g) => !g.over);
+	const last = open.flatMap((g) => [g.course.examDate, ...deadlinesOf(g.course).map((d) => d.date)]).filter((d): d is string => d !== undefined).sort().at(-1);
+	const count = Math.min(PLAN_MAX_DAYS, Math.max(14, last ? daysBetween(today, last) + 1 : 0));
+	const rooms = studyRoom(settings, today, count, ctx.now, ctx.times.days[today] ?? 0);
+	const inputs = open.map((g) => planInputOf(g, ctx));
+	return { settings, rooms, inputs, plan: planStudy(rooms.map((r) => ({ date: r.date, minutes: r.minutes })), inputs) };
+}
+
+/** Every open test and hand-in, soonest first. */
+function openDeadlines(courses: readonly CourseRecord[], today: string): UpcomingDeadline[] {
+	return courses.flatMap((c) => deadlinesOf(c).filter((d) => !d.done && d.date >= today).map((d) => ({ ...d, courseId: c.id, courseTitle: c.title, daysLeft: daysBetween(today, d.date) })))
+		.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+}
+
+function todayStudy(state: StudyState, ctx: ReadContext): TodayStudy {
+	const room = state.rooms[0]!;
+	const done = Math.round(ctx.times.days[room.date] ?? 0);
+	const week = ctx.weekDays.days.map((d) => wishedMinutes(state.settings, d.date, d.weekday));
+	return {
+		wished: room.wished,
+		done,
+		left: room.minutes,
+		times: studyTimes(room),
+		week: { planned: week.reduce((a, b) => a + b, 0), done: Math.round(ctx.weekDays.days.reduce((n, d) => n + (ctx.times.days[d.date] ?? 0), 0)) },
+		short: state.plan.fit.filter((f) => f.status === "short").map((f) => ({ courseId: f.courseId, title: f.title })),
+	};
+}
+
+export function studyPlanView(): StudyPlanView {
+	const courses = activeCourses();
+	const ctx = readContext();
+	const today = ctx.weekDays.todayDate;
+	const gathered = courses.map((c) => gather(c, ctx));
+	const state = studyOf(gathered, ctx);
+	const view: StudyPlanView = {
+		settings: studySettings(),
+		today,
+		courses: courses.map((c) => ({
+			id: c.id, title: c.title, ...(c.examDate ? { examDate: c.examDate } : {}), pace: paceOf(c),
+			skills: c.skills.flatMap((id) => (ctx.skills.has(id) ? [{ id, name: ctx.skills.get(id)!.name }] : [])),
+			deadlines: deadlinesOf(c),
+		})),
+		basis: { lessonMinutes: ctx.times.lesson[stores.settingsStore.readSettings()?.general?.pace ?? DEFAULT_PACE], lessonMeasured: ctx.times.lessonMeasured, factor: ctx.times.factor, problems: ctx.times.problems },
+	};
+	if (!state) return view;
+	const weeks: NonNullable<StudyPlanView["weeks"]> = [];
+	state.plan.days.forEach((d, i) => {
+		const start = addDays(d.date, -state.rooms[i]!.weekday);
+		let week = weeks.at(-1);
+		if (week?.start !== start) weeks.push((week = { start, minutes: 0, byCourse: [], exams: [], deadlines: [] }));
+		for (const b of d.blocks) {
+			week.minutes += b.minutes;
+			const own = week.byCourse.find((c) => c.courseId === b.courseId);
+			if (own) own.minutes += b.minutes;
+			else week.byCourse.push({ courseId: b.courseId, minutes: b.minutes });
+		}
+		for (const c of courses) {
+			if (c.examDate === d.date) week.exams.push({ courseId: c.id, title: c.title, date: d.date });
+			for (const x of deadlinesOf(c)) if (x.date === d.date && !x.done) week.deadlines.push({ courseId: c.id, title: x.title, date: d.date });
+		}
+	});
+	const help = catchUp(state.rooms.map((r) => ({ date: r.date, minutes: r.minutes })), state.inputs, state.plan.fit, (m) => m * 0.62, (date) => {
+		// more time only helps where the calendar has room for it
+		const room = state.rooms.find((r) => r.date === date);
+		return room ? room.free.reduce((n, s) => n + s.end - s.start, 0) / 60_000 : 0;
+	});
+	return { ...view, study: todayStudy(state, ctx), weeks, fit: state.plan.fit, ...(help ? { catchUp: help } : {}) };
+}
+
+/** The plan's coming sessions and dates, as entries for a calendar file. */
+export function studyPlanEntries(days = 28): Array<{ id: string; title: string; note?: string; span?: { start: number; end: number }; date?: string }> {
+	const courses = activeCourses();
+	const ctx = readContext();
+	const state = studyOf(courses.map((c) => gather(c, ctx)), ctx);
+	const entries: ReturnType<typeof studyPlanEntries> = [];
+	for (const [i, day] of (state?.plan.days ?? []).slice(0, days).entries()) {
+		if (day.blocks.length === 0) continue;
+		const titles = [...new Set(day.blocks.map((b) => b.title))];
+		const note = day.blocks.map((b) => `${b.title}: ${b.kind === "review" ? `review ${b.skills}` : b.kind === "mixed" ? "mixed problems" : b.name} (${b.minutes} min)`).join("\n");
+		studyTimes(state!.rooms[i]!, day.blocks.reduce((n, b) => n + b.minutes, 0)).forEach((span, k) => entries.push({ id: `${day.date}-${k}`, title: `Study: ${titles.join(", ")}`, note, span }));
+	}
+	for (const c of courses) {
+		if (c.examDate && c.examDate >= ctx.weekDays.todayDate) entries.push({ id: `exam-${c.id}`, title: `Exam: ${c.title}`, date: c.examDate });
+	}
+	for (const d of openDeadlines(courses, ctx.weekDays.todayDate)) entries.push({ id: `deadline-${d.id}`, title: `${d.title} (${d.courseTitle})`, date: d.date });
+	return entries;
+}
+
+/** "I have 20 minutes": what to do with them, best first (core/study-plan.ts fitNow). */
+export function studyNow(minutes: number): NowBlock[] {
+	const ctx = readContext();
+	const gathered = activeCourses().map((c) => gather(c, ctx)).filter((g) => !g.over && g.exam.plan.daysLeft !== 0);
+	const state = studyOf(gathered, ctx);
+	// the plan's own order for today, else the soonest exam first
+	const planned = state?.plan.days[0]?.blocks.map((b) => b.courseId) ?? [];
+	const rank = (g: Gathered) => { const at = planned.indexOf(g.course.id); return at < 0 ? 1000 + (g.exam.plan.daysLeft ?? 900) : at; };
+	const reviewMinutes = reviewMinutesOf(ctx);
+	return fitNow(minutes, gathered.sort((a, b) => rank(a) - rank(b)).map((g) => {
+		const due = lessonsForDeadlines(g.queue, deadlinesOf(g.course), ctx.weekDays.todayDate, (id) => ctx.skills.get(id)?.requires ?? [])[0]?.id;
+		const { plan, priority } = g.exam;
+		return {
+			courseId: g.course.id, title: g.course.title, reviewDue: plan.reviewDue, reviewMinutes,
+			...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
+			...(due ? { lesson: { skillId: due, name: ctx.skills.get(due)?.name ?? due, weight: priority.get(due) ?? 1, minutes: ctx.times.lesson[paceOf(g.course)], efficient: ctx.times.lesson.efficient, crash: ctx.times.lesson.crash } } : {}),
+			practice: g.p.learning.length + g.p.known.length,
+			...(plan.final && !plan.final.done ? { final: { kind: plan.final.kind, lessons: plan.lessons.length > 0 ? "all" as const : "none" as const, maxLessons: plan.lessons.length }, ...(plan.final.paper ? { paper: plan.final.paper } : {}) } : {}),
+		};
+	}));
+}
+
+/** Set a course's tests and hand-ins (the whole list). */
+export function setCourseDeadlines(courseId: string, raw: unknown): Result<CourseRecord> {
+	const course = stores.courseStore.getCourse(courseId);
+	if (!course) return { ok: false, status: 404, error: "Unknown course" };
+	if (!Array.isArray(raw)) return { ok: false, status: 400, error: "deadlines must be a list" };
+	const deadlines = sanitizeDeadlines(raw, course.skills);
+	if (deadlines.length !== raw.length) return { ok: false, status: 400, error: "Every date needs a title and a day like 2026-12-12" };
+	const updated = stores.courseStore.updateCourse(courseId, { deadlines: deadlines.length > 0 ? deadlines : undefined })!;
+	emit("courses-changed", {});
+	return { ok: true, value: updated };
+}
+
 /** Daily and weekly study overview (GET /api/today and GET /api/schedule). */
 export function todayOverview(): TodayOverview {
-	const courses = stores.courseStore.listCourses().filter((c) => !c.archived && c.status === "active" && c.skills.length > 0);
+	const courses = activeCourses();
 	const ctx = readContext();
 	const { weekDays } = ctx;
 	if (courses.length === 0) {
@@ -734,13 +974,32 @@ export function todayOverview(): TodayOverview {
 	const tomorrowStartMs = weekDays.days[weekDays.todayIndex]!.endMs;
 	const futureDays = weekDays.days.filter((d) => d.relation === "future");
 
-	for (const course of courses) {
-		const p = partitionOf(course, ctx);
-		const { plan: coursePlan, nextUp, priority, order } = examPlanOf(course, p, ctx);
+	const gathered = courses.map((c) => gather(c, ctx));
+	const state = studyOf(gathered, ctx);
+	const plannedDays = new Map(state?.plan.days.map((d) => [d.date, d.blocks]) ?? []);
+	const deadlines = openDeadlines(courses, weekDays.todayDate);
+
+	for (const g of gathered) {
+		const { course, p, queue, over: examOver } = g;
+		const { plan: coursePlan, nextUp, priority, order } = g.exam;
+		const blocksOn = (date: string) => (plannedDays.get(date) ?? []).filter((b) => b.courseId === course.id);
+		const workOn = (date: string) => blocksOn(date).flatMap((b) => (b.kind === "work" ? [{ id: b.deadlineId, title: b.name, due: b.due, minutes: b.minutes }] : []));
 		// The exam is over: the course asks for nothing more on its own. What was done still counts, and its page still
 		// offers its reviews to whoever wants to keep the subject fresh.
-		const examOver = coursePlan.daysLeft !== undefined && coursePlan.daysLeft < 0;
-		const plan: CoursePlan = examOver ? { ...coursePlan, reviewDue: 0, reviewBatch: 0, lessons: [] } : coursePlan;
+		let plan: CoursePlan = examOver ? { ...coursePlan, reviewDue: 0, reviewBatch: 0, lessons: [], final: undefined } : coursePlan;
+		if (state && !examOver) {
+			// The learner said when they study: today holds what the plan puts in it, across all courses.
+			const own = blocksOn(weekDays.todayDate);
+			const review = own.find((b) => b.kind === "review");
+			const last = own.find((b) => b.kind === "mixed" || b.kind === "paper");
+			plan = {
+				...plan,
+				lessons: own.flatMap((b) => (b.kind === "lesson" ? [b.skillId] : [])),
+				...(review?.kind === "review" ? { reviewBatch: review.skills } : { reviewDue: 0, reviewBatch: 0 }),
+				final: plan.final?.done ? plan.final : last && plan.final ? { ...plan.final, minutes: last.minutes } : last?.kind === "mixed" ? { kind: "mixed", minutes: last.minutes } : undefined,
+			};
+		}
+		const work = workOn(weekDays.todayDate);
 		const doneLessons = plan.doneLessons ?? [];
 		const dueThisWeek = dueThisWeekCount(p, ctx.now);
 		const known = p.known.length;
@@ -749,7 +1008,7 @@ export function todayOverview(): TodayOverview {
 		const weights = sanitizeWeights(course.skillWeights);
 		const toLessonItems = (ids: readonly string[]): ScheduleLessonItem[] =>
 			ids.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) }));
-		const hasToday = !(plan.reviewDue === 0 && plan.lessons.length === 0 && !plan.reviewDoneToday && doneLessons.length === 0);
+		const hasToday = !(plan.reviewDue === 0 && plan.lessons.length === 0 && !plan.reviewDoneToday && doneLessons.length === 0 && !plan.final && work.length === 0);
 		if (hasToday) {
 			todayOut.push({
 				courseId: course.id,
@@ -762,6 +1021,8 @@ export function todayOverview(): TodayOverview {
 				lessons: toLessonItems(plan.lessons),
 				...(order.mode === "path" && order.activeTrack && plan.lessons.length > 0 ? { activeTrack: order.activeTrack } : {}),
 				...(doneLessons.length > 0 ? { doneLessons: toLessonItems(doneLessons) } : {}),
+				...(plan.final ? { final: plan.final } : {}),
+				...(work.length > 0 ? { work } : {}),
 				dueThisWeek,
 				known,
 				total,
@@ -788,7 +1049,6 @@ export function todayOverview(): TodayOverview {
 
 		// Weekly Mon–Sun breakdown for this course
 		const inCourse = new Set(p.order);
-		const learnedSet = new Set(p.order.filter((id) => p.states.get(id)?.learned));
 		const todayReviewIds = new Set(p.review);
 		const futureReviewsByDay = Array<number>(7).fill(0);
 		for (const id of examOver ? [] : p.order) {
@@ -805,14 +1065,6 @@ export function todayOverview(): TodayOverview {
 		const startSkillsLeft = plan.skillsLeft + doneLessons.length;
 		const startNeededPerDay = plan.daysLeft === undefined ? null : forecast({ skillsLeft: startSkillsLeft, daysLeft: plan.daysLeft, pacePerDay: 0 }).neededPerDay;
 		const dailyPace = dailyLessonPace(startNeededPerDay, plan.daysLeft, plan.skillsLeft);
-		const queue = examProjectionQueue({
-			allIds: p.order,
-			learned: learnedSet,
-			nextUp,
-			priority: priority as ReadonlyMap<string, 0 | 1 | 2 | 3>,
-			requiresOf: (id) => ctx.skills.get(id)?.requires ?? [],
-			mode: order.mode,
-		});
 		const projected = projectFutureLessons({
 			queue,
 			alreadyToday: new Set(plan.lessons),
@@ -861,7 +1113,7 @@ export function todayOverview(): TodayOverview {
 				reviewsDoneWeek += reviewsDone;
 				lessonsPlannedWeek += plan.lessons.length;
 				lessonsDoneWeek += doneLessons.length;
-				if (isExamDay || plan.reviewDue > 0 || reviewsDone > 0 || plan.reviewDoneToday || plan.lessons.length > 0 || doneLessons.length > 0) {
+				if (isExamDay || plan.reviewDue > 0 || reviewsDone > 0 || plan.reviewDoneToday || plan.lessons.length > 0 || doneLessons.length > 0 || plan.final || work.length > 0) {
 					dayCourseBuckets[i]!.push({
 						courseId: course.id,
 						title: course.title,
@@ -872,16 +1124,26 @@ export function todayOverview(): TodayOverview {
 						...(plan.reviewDoneToday ? { reviewDoneToday: true } : {}),
 						lessons: toLessonItems(plan.lessons),
 						doneLessons: toLessonItems(doneLessons),
+						...(plan.final ? { final: plan.final } : {}),
+						...(work.length > 0 ? { work } : {}),
 						...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
 						updatedAt: course.updatedAt,
 					});
 				}
 			} else {
 				const reviewsDue = futureReviewsByDay[i] ?? 0;
-				const futureLessonIds = projected.get(day.date) ?? [];
+				const own = blocksOn(day.date);
+				const k = plan.daysLeft === undefined ? undefined : plan.daysLeft - (i - weekDays.todayIndex);
+				const ahead = !state && coursePlan.final && k !== undefined ? finalDay(k, 1, 0) : null;
+				const futureLessonIds = state ? own.flatMap((b) => (b.kind === "lesson" ? [b.skillId] : [])) : (projected.get(day.date) ?? []).slice(0, ahead ? ahead.maxLessons : undefined);
+				const last = own.find((b) => b.kind === "mixed" || b.kind === "paper");
+				const final: ScheduleDayCourse["final"] = last
+					? { kind: last.kind === "paper" ? "paper" : "mixed", minutes: last.minutes, ...(last.kind === "paper" ? { paper: { id: last.paperId, title: last.name, minutes: last.minutes } } : {}) }
+					: ahead ? { kind: ahead.kind } : undefined;
+				const dayWork = workOn(day.date);
 				reviewsDueWeek += reviewsDue;
 				lessonsPlannedWeek += futureLessonIds.length;
-				if (isExamDay || reviewsDue > 0 || futureLessonIds.length > 0) {
+				if (isExamDay || reviewsDue > 0 || futureLessonIds.length > 0 || final || dayWork.length > 0) {
 					dayCourseBuckets[i]!.push({
 						courseId: course.id,
 						title: course.title,
@@ -890,6 +1152,8 @@ export function todayOverview(): TodayOverview {
 						reviewsDone: 0,
 						lessons: toLessonItems(futureLessonIds),
 						doneLessons: [],
+						...(final ? { final } : {}),
+						...(dayWork.length > 0 ? { work: dayWork } : {}),
 						...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
 						updatedAt: course.updatedAt,
 					});
@@ -897,6 +1161,8 @@ export function todayOverview(): TodayOverview {
 			}
 		}
 
+		const fitting = state?.plan.fit.find((f) => f.courseId === course.id)?.status;
+		const planned = !course.examDate || !fitting || plan.daysLeft === 0 ? undefined : fitting === "short" ? "behind" as const : fitting === "done" ? "done" as const : "on-track" as const;
 		weekCoursesOut.push({
 			courseId: course.id,
 			title: course.title,
@@ -910,8 +1176,9 @@ export function todayOverview(): TodayOverview {
 			reviewsDoneWeek,
 			lessonsPlannedWeek,
 			lessonsDoneWeek,
-			dailyPace,
-			...(plan.forecast ? { forecastStatus: plan.forecast.status } : {}),
+			// with study days set, the plan decides the days and says whether it all fits
+			dailyPace: state ? 0 : dailyPace,
+			...(planned ? { forecastStatus: planned } : plan.forecast ? { forecastStatus: plan.forecast.status } : {}),
 			...(nextSkill ? { nextSkill } : {}),
 			updatedAt: course.updatedAt,
 		});
@@ -939,6 +1206,12 @@ export function todayOverview(): TodayOverview {
 		return b.updatedAt.localeCompare(a.updatedAt);
 	});
 
+	const studyDayOf = (date: string, weekday: number): NonNullable<ScheduleDay["study"]> => {
+		const done = Math.round(ctx.times.days[date] ?? 0);
+		const room = state!.rooms.find((r) => r.date === date);
+		if (!room) return { wished: wishedMinutes(state!.settings, date, weekday), minutes: 0, done, times: [], events: [] };
+		return { wished: room.wished, minutes: room.minutes, done, times: studyTimes(room), events: room.events.map((e) => ({ start: e.start, end: e.end, title: e.title, ...(e.allDay ? { allDay: true as const } : {}) })) };
+	};
 	const days: ScheduleDay[] = weekDays.days.map((d, i) => {
 		const bucket = dayCourseBuckets[i]!;
 		bucket.sort((a, b) => {
@@ -958,6 +1231,8 @@ export function todayOverview(): TodayOverview {
 			lessonsPlanned: cleaned.reduce((sum, c) => sum + c.lessons.length, 0),
 			lessonsDone: cleaned.reduce((sum, c) => sum + c.doneLessons.length, 0),
 			exams: dayExamBuckets[i]!,
+			...((due) => (due.length > 0 ? { deadlines: due } : {}))(deadlines.filter((x) => x.date === d.date)),
+			...(state ? { study: studyDayOf(d.date, d.weekday) } : {}),
 		};
 	});
 
@@ -973,6 +1248,8 @@ export function todayOverview(): TodayOverview {
 			days,
 			courses: weekCoursesOut.map(({ updatedAt: _updatedAt, ...rest }) => rest),
 		},
+		...(state ? { study: todayStudy(state, ctx) } : {}),
+		...(deadlines.length > 0 ? { deadlines } : {}),
 	};
 }
 
@@ -1958,6 +2235,8 @@ export function createCourseSession(
 	skillIds?: readonly string[],
 	/** A placement RETEST (2026-11-16): only skills not learned yet or learned and due or fading before the exam. */
 	retest = false,
+	/** The time given (minutes), the most skills a review takes, a mixed session, and the size of its problems. */
+	opts: { minutes?: number; size?: number; mixed?: boolean; difficulty?: Difficulty } = {},
 ): Result<{ id: string; title: string; prompt: string }> {
 	const course = stores.courseStore.getCourse(courseId);
 	if (!course) return { ok: false, status: 404, error: "Unknown course" };
@@ -1965,6 +2244,8 @@ export function createCourseSession(
 	const ctx = readContext();
 	const p = partitionOf(course, ctx);
 	if (skillId !== undefined && !p.order.includes(skillId)) return { ok: false, status: 400, error: "That skill is not in this course" };
+	if (opts.mixed && mode !== "practice") return { ok: false, status: 400, error: "mixed is only for practice" };
+	const difficulty = opts.difficulty ?? (opts.mixed ? mixedDifficulty(opts.minutes ?? 45) : defaultDifficulty());
 	if (retest && mode !== "placement") return { ok: false, status: 400, error: "retest is only for the placement test" };
 	let chosen: string[] | undefined;
 	if (skillIds !== undefined) {
@@ -1984,13 +2265,15 @@ export function createCourseSession(
 			// "Practice all" practices what is learned but not known yet
 			// "Practice all" mixes its order (owner, 2026-11-13): practice that interleaves skills holds better than a block
 			// a chosen set (any learned or next-up skill) is mixed the same way
-			ids = chosen !== undefined ? shuffled(chosen) : skillId !== undefined ? [skillId] : shuffled(p.learning);
+			ids = chosen !== undefined ? shuffled(chosen) : skillId !== undefined ? [skillId] : opts.mixed ? mixedSkills(course, p, ctx) : shuffled(p.learning.length > 0 || opts.minutes === undefined ? p.learning : p.known);
+			// a session with a set length takes what fits in it
+			if (opts.minutes !== undefined && !opts.mixed && chosen === undefined) ids = ids.slice(0, Math.max(1, Math.round(opts.minutes / reviewMinutesOf(ctx, difficulty))));
 			if (ids.length === 0) return { ok: false, status: 409, error: "Nothing to practice yet — finish a lesson first" };
 			break;
 		case "review":
 			// one session's worth: the weakest, the stalest, a morale skill;
 			// the rest stay due for the next session
-			ids = pickReviewSkills(p, undefined, examReviewScoreOf(course, p, ctx), ctx.now);
+			ids = pickReviewSkills(p, opts.size, examReviewScoreOf(course, p, ctx), ctx.now);
 			if (ids.length === 0) return { ok: false, status: 409, error: "Nothing needs review right now" };
 			break;
 		case "placement":
@@ -2035,14 +2318,14 @@ export function createCourseSession(
 	// WP5: the vocabulary items this session is listed (and, for Learn, owes) are fixed now and stored with it
 	const vocabSkill = mode === "learn" || (mode === "practice" && ids.length === 1) ? ids[0] : undefined;
 	const listed = vocabSkill ? listedVocabularyFor(course, vocabSkill) : undefined;
-	const link: ChatCourseLink = { courseId, mode, skillIds: ids, ...(retest ? { retest: true } : {}), ...(listed ? { vocabulary: listed } : {}) };
-	const title = courseSessionTitle(mode, course.title, skills, retest);
+	const link: ChatCourseLink = { courseId, mode, skillIds: ids, ...(retest ? { retest: true } : {}), ...(opts.minutes !== undefined ? { minutes: opts.minutes } : {}), ...(opts.mixed ? { mixed: true as const } : {}), ...(listed ? { vocabulary: listed } : {}) };
+	const title = opts.mixed ? `Mixed problems: ${course.title}` : courseSessionTitle(mode, course.title, skills, retest);
 	// Learn and the placement test are conversation sessions (the teacher;
 	// the placement tester); practice and review are practice sessions.
 	const chat = stores.chatStore.createChat(title, mode === "learn" || mode === "placement" ? undefined : "practice", link);
 	// pace: the dialog's pick, else the course's default; absent, stampNewSession falls back to the global default
 	const sessionPace = pace ?? course.pace;
-	stampNewSession(chat.id, { language: courseLanguage(course), ...(sessionPace ? { pace: sessionPace } : {}), learnerProfile: mode !== "placement" });
+	stampNewSession(chat.id, { language: courseLanguage(course), ...(sessionPace ? { pace: sessionPace } : {}), ...(opts.mixed || opts.difficulty ? { difficulty } : {}), learnerProfile: mode !== "placement" });
 	stores.chatStore.saveMessages(chat.id, [
 		newCourseContextMessage({
 			courseTitle: course.title,
@@ -2055,7 +2338,19 @@ export function createCourseSession(
 	]);
 	// a course's activity order follows its sessions
 	stores.courseStore.updateCourse(courseId, {});
-	return { ok: true, value: { id: chat.id, title: chat.title, prompt: courseFirstMessage(mode, course.title, skills, courseLanguage(course), retest) } };
+	return { ok: true, value: { id: chat.id, title: chat.title, prompt: opts.mixed ? (courseLanguage(course) === "nb" ? `Blandede oppgaver i ${course.title}` : `Mixed problems in ${course.title}`) : courseFirstMessage(mode, course.title, skills, courseLanguage(course), retest) } };
+}
+
+const MIXED_SECTION = `<mixed>
+MIXED PROBLEMS before an exam. Pose problems the way the course's exams do: each combines several of the session's skills, in no announced order, and the learner has to see for themselves which method it needs. Never name the skill or the method in the statement. After each problem say in one sentence what gave the method away. Do not teach a skill from the start here: a gap that shows is named, repaired briefly, and left for a review.
+</mixed>`;
+
+/** The skills of a mixed session: those that would cost most at the exam if left alone, or the weakest without a date; in a
+ *  mixed order, so the learner has to see what each problem is about. */
+function mixedSkills(course: CourseRecord, p: SkillPartition, ctx: ReadContext): string[] {
+	const learned = p.order.filter((id) => p.states.get(id)?.learned);
+	const score = examReviewScoreOf(course, p, ctx) ?? ((id: string) => { const s = p.states.get(id)?.state; return s ? 10 - understandingOf(s) : 0; });
+	return shuffled([...learned].sort((a, b) => score(b) - score(a)).slice(0, REVIEW_SESSION_SIZE));
 }
 
 /** A review or practice course session's course and skills (id + name), for
@@ -2107,6 +2402,8 @@ export function courseForTurn(
 	placementSkills?: readonly PlacementSkillInfo[];
 	lessonSkill?: { id: string; name: string };
 	openerSkills?: Array<{ id: string; name: string }>;
+	/** The time the session has, and what a mixed session is (core/study-time.ts): the last part of the prompt. */
+	notes?: string;
 	/** WP5: a Learn session's vocabulary finish check (absent without coverage). */
 	vocabulary?: LessonVocabulary;
 	/** WP5: reads a question's tags against the class's items (core/vocabulary-ledger.ts resolveConceptId); a tag it does
@@ -2140,7 +2437,7 @@ export function courseForTurn(
 	// the finish refusal is a setting, off by default, read as the turn's agent is built: a change applies from the next turn
 	const refuseFinish = link.mode === "learn" && vocabSkill !== undefined && refuseFinishSetting();
 	const vocabulary = course && vocabSkill ? sessionVocabulary(course, chatId, { id: vocabSkill.id, name: vocabSkill.name }, link.mode, link.vocabulary, { refuseFinish }) : undefined;
-	const coverageParts = vocabulary ? { ...(vocabulary.lesson ? { vocabulary: vocabulary.lesson } : {}), conceptIds: vocabulary.known } : {};
+	const coverageParts: { vocabulary?: LessonVocabulary; conceptIds?: ConceptIdReader; notes?: string } = vocabulary ? { ...(vocabulary.lesson ? { vocabulary: vocabulary.lesson } : {}), conceptIds: vocabulary.known } : {};
 	const section = coursePromptSection(
 		link.mode,
 		course?.title ?? "(deleted course)",
@@ -2172,6 +2469,15 @@ export function courseForTurn(
 	const openerSkills = link.mode === "learn" && skills[0]
 		? (ctx.skills.get(skills[0].id)?.requires ?? []).filter((r) => ctx.skillStates.has(r) && ctx.skills.has(r)).map((r) => ({ id: r, name: ctx.skills.get(r)!.name }))
 		: [];
+	const chat = stores.chatStore.getChat(chatId);
+	const notes = [
+		timeSection({
+			...(link.minutes !== undefined ? { minutes: link.minutes, used: activeMinutes(chat?.messages ?? []) } : {}),
+			...(link.mode === "practice" || link.mode === "review" ? { difficulty: resolveDifficulty(chat?.settings), times: ctx.times } : {}),
+		}),
+		link.mixed ? MIXED_SECTION : "",
+	].filter(Boolean).join("\n\n");
+	if (notes) coverageParts.notes = notes;
 	if (link.mode === "learn") return { section, mode: link.mode, ...(exam ? { exam } : {}), ...(lessonSkill ? { lessonSkill } : {}), ...(openerSkills.length > 0 ? { openerSkills } : {}), ...coverageParts };
 	const tags = skills.map((s) => ({ id: s.id, name: s.name }));
 	if (link.mode === "placement") {

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ProblemSwap } from "@/components/problem-swap";
 import type { HintControl } from "@/components/use-hints";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -124,6 +125,8 @@ export interface SketchViewProps {
 	onSteer?: () => void;
 	/** Ask to discard the problem, in the More menu; the host confirms first. */
 	onDiscard?: () => void;
+	/** Set this problem aside for a shorter one, or for a quick check that the learner knows it (docs/student-tools.md 2). */
+	onSwap?: (to: ProblemSwap) => void;
 	/** A lecture note (owner plan, 2026-11-19): the canvas is the note's, nothing is submitted, new strokes get their id and segment
 	 *  from `stamp`, and the title and date show instead of the problem box. */
 	note?: { title: string; date: string; stamp: (stroke: SketchStroke) => void; /** Beside the title (a button), and over the canvas (a panel). */ extra?: React.ReactNode; panel?: React.ReactNode };
@@ -165,6 +168,7 @@ export function SketchView({
 	hint,
 	onSteer,
 	onDiscard,
+	onSwap,
 	note,
 	work,
 }: SketchViewProps) {
@@ -687,6 +691,7 @@ export function SketchView({
 					code={work.code}
 					onSteer={onSteer}
 					onDiscard={onDiscard}
+					onSwap={onSwap}
 					sendLabel={work.sendLabel}
 					onSend={() => submit()}
 					sendBlock={submitBlock}
@@ -754,6 +759,7 @@ export function SketchView({
 				hint={hint}
 				onSteer={onSteer}
 				onDiscard={onDiscard}
+				onSwap={onSwap}
 				noteMode={note !== undefined}
 			/>
 			)}

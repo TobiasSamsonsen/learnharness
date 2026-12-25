@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEventHandler, type ReactNode } from "react";
 import type { ViewReaderRef } from "./session-view-readers";
-import { CameraIcon, ChevronRightIcon, CodeIcon, ImageIcon, LightbulbIcon, PenLineIcon, TabletIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronRightIcon, CodeIcon, FastForwardIcon, ImageIcon, LightbulbIcon, PenLineIcon, ScissorsIcon, TabletIcon, Trash2Icon, XIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { appStands, growPage } from "@/components/motion/page-turn";
 import { RichLine } from "@/components/rich-text";
@@ -15,6 +15,7 @@ import { ProblemParts, type PartsView } from "@/components/workspace/problem-par
 import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
 import { useCamera } from "@/components/use-camera";
 import { AnswerMore } from "@/components/answer-more";
+import type { ProblemSwap } from "@/components/problem-swap";
 import { ConfidenceButtons, DONT_KNOW, SureLabel } from "@/components/confidence-buttons";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
 import { enterSends, useEnterSubmits } from "@/components/enter-submits";
@@ -125,6 +126,8 @@ export interface PracticeDockProps {
 	onPage?: (open: boolean) => void;
 	/** Ask to discard the problem (the host confirms first): the way out for a finger, where Esc is one for a keyboard. */
 	onDiscard?: () => void;
+	/** Set this problem aside for a shorter one, or for a quick check that the learner knows it (docs/student-tools.md 2). */
+	onSwap?: (to: ProblemSwap) => void;
 }
 
 export function PracticeDock({
@@ -150,6 +153,7 @@ export function PracticeDock({
 	partsDone = NO_PARTS,
 	onPage,
 	onDiscard,
+	onSwap,
 	mic,
 }: PracticeDockProps) {
 	// THE PARTS (owner, 2026-12-22): the check is for the part being worked on, the learner's choice while it is open
@@ -625,6 +629,10 @@ export function PracticeDock({
 									...(sketchAvailable && camera.available ? [{ testid: "practice-add-photo", label: "Take a photo", icon: <CameraIcon />, onPick: camera.open }] : []),
 									...(onPrepareSubmission && sketchAvailable ? [{ testid: "practice-add-image", label: "Add an image", icon: <ImageIcon />, onPick: () => imageInput.current?.click() }] : []),
 									...(sketchAvailable && hasTablet ? [{ testid: "draw-on-tablet", label: "Draw on the tablet", icon: <TabletIcon />, onPick: () => drawOnTablet(problemCallId) }] : []),
+									...(onSwap ? [
+										{ testid: "practice-shorter", label: "Make it shorter", icon: <ScissorsIcon />, onPick: () => onSwap("shorter") },
+										{ testid: "practice-known", label: "I know this", icon: <FastForwardIcon />, onPick: () => onSwap("known") },
+									] : []),
 									...(onDiscard ? [{ testid: "practice-discard", label: "Discard this problem", icon: <Trash2Icon />, onPick: onDiscard }] : []),
 								]}
 							/>
@@ -689,6 +697,7 @@ export function PracticeDock({
 					onClose={closePage}
 					onCancelDictation={onEscape}
 					onDiscard={onDiscard}
+					onSwap={onSwap}
 					disabled={compactionRunning}
 					keptStatus={keptStatus}
 					work={{
