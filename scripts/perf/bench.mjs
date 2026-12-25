@@ -303,6 +303,78 @@ try {
 		await context.close();
 	}
 
+	// What the browser alone needs: the finished page as plain HTML, same styles, no scripts. The app cannot get below this
+	// without drawing less.
+	if (only.includes("floor")) {
+		const shot = async (page) => page.evaluate(() => {
+			const root = document.documentElement.cloneNode(true);
+			for (const el of root.querySelectorAll("script, link[as=script], link[rel=modulepreload]")) el.remove();
+			return `<!doctype html>${root.outerHTML}`;
+		});
+		const taken = {};
+		{
+			const { context, page } = await open(browser, 1);
+			for (const [name, [url, ready]] of Object.entries({ blank: ["/course/new", "main, [role=main]"], ...PAGES })) {
+				await page.goto(base + url, { waitUntil: "domcontentloaded" });
+				await page.waitForSelector(ready);
+				await settle(page, 1500);
+				taken[name] = await shot(page);
+			}
+			await context.close();
+		}
+		const show = async (name) => {
+			const o = await open(browser, cpu);
+			await o.page.setRequestInterception(true);
+			o.page.on("request", (r) => r.url().endsWith("/__floor") ? r.respond({ status: 200, contentType: "text/html; charset=utf-8", body: taken[name] }) : r.continue());
+			await o.page.goto(`${base}/__floor`, { waitUntil: "domcontentloaded" });
+			return o;
+		};
+		const bottom = `(() => { const s = document.querySelector("[data-session-find-root]")?.parentElement.parentElement; if (s) s.scrollTop = s.scrollHeight; })()`;
+		const drawn = `new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(performance.now()))))`;
+		for (const name of Object.keys(PAGES)) {
+			const ready = [], task = [], nav = [];
+			for (let i = 0; i < runs; i++) {
+				const one = await show(name);
+				await one.page.evaluate(bottom);
+				ready.push(await one.page.evaluate(drawn));
+				await settle(one.page);
+				task.push((await metrics(one.cdp)).TaskDuration * 1000);
+				await one.context.close();
+				const two = await show("blank");
+				await settle(two.page);
+				nav.push(await two.page.evaluate(async (html, bottom, drawn) => {
+					await document.fonts.load("16px KaTeX_Main").catch(() => {});
+					const body = new DOMParser().parseFromString(html, "text/html").body;
+					const t = performance.now();
+					document.body.replaceWith(document.adoptNode(body));
+					(0, eval)(bottom);
+					return await (0, eval)(drawn) - t;
+				}, taken[name], bottom, drawn));
+				await two.context.close();
+			}
+			put(`floor.page.${name}.readyMs`, median(ready));
+			put(`floor.page.${name}.task`, median(task));
+			put(`floor.nav.${name}.median_ms`, median(nav));
+		}
+		for (const name of ["chat_short", "chat_long"]) {
+			const { context, page, cdp } = await show(name);
+			await page.evaluate(bottom);
+			await settle(page, 1000);
+			await page.evaluate(() => { const el = document.querySelector("[data-testid=composer] [contenteditable=true]"); el.textContent = "Warm up "; el.focus(); getSelection().selectAllChildren(el); getSelection().collapseToEnd(); });
+			const before = await metrics(cdp);
+			const text = "What is the kernel of this linear map and why";
+			for (const c of text) { await page.keyboard.type(c); await delay(30); }
+			put(`floor.type.${name.slice(5)}.task_per_key_ms`, ((await metrics(cdp)).TaskDuration - before.TaskDuration) * 1000 / text.length);
+			const b2 = await metrics(cdp);
+			await page.evaluate(async () => {
+				const scroll = document.querySelector("[data-session-find-root]").parentElement.parentElement;
+				for (let i = 0; i < 90; i++) { scroll.scrollTop = scroll.scrollHeight * (1 - i / 90); await new Promise(requestAnimationFrame); }
+			});
+			put(`floor.scroll.${name.slice(5)}.task_ms`, ((await metrics(cdp)).TaskDuration - b2.TaskDuration) * 1000);
+			await context.close();
+		}
+	}
+
 	if (only.includes("stream")) for (const [name, id] of [["short", SHORT_CHAT], ["long", LONG_CHAT]]) {
 		const { context, page, cdp } = await open(browser, cpu);
 		await page.goto(`${base}/chat/${id}`, { waitUntil: "domcontentloaded" });
