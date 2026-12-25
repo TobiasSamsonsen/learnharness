@@ -11,7 +11,9 @@ import { labelHtml, labelSvg, mathHtml, measure, type Label } from "@/components
  * — the same approach as block diagrams.
  */
 
-const elk = new ELK();
+// made at the first layout, not with the module (blocks-svg.ts says why)
+let made: InstanceType<typeof ELK> | undefined;
+const elk = () => (made ??= new ELK());
 const GATE_W = 40;
 const BUBBLE = 7;
 const STORE = { w: 56, h: 60 };
@@ -149,7 +151,7 @@ export async function renderLogicSvg(d: LogicDiagram, fontPx: number): Promise<s
 		children,
 		edges,
 	};
-	const graph = await elk.layout(root);
+	const graph = await elk().layout(root);
 	const M = 6;
 	const at = (n: number) => (n + M).toFixed(1);
 	const parts: string[] = [];

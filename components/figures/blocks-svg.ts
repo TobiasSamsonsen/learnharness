@@ -13,7 +13,10 @@ import { labelHtml, labelSvg, mathHtml, measure, type Label } from "@/components
  * Strokes and text use currentColor — the figure follows the theme.
  */
 
-const elk = new ELK();
+// Made at the first layout, not with the module: the library refuses to start on a server where something has defined a
+// global `self` (reading a PDF does), and every page loads this module.
+let made: InstanceType<typeof ELK> | undefined;
+const elk = () => (made ??= new ELK());
 const SUM_D = 22;
 const PAD_X = 12;
 const PAD_Y = 8;
@@ -171,7 +174,7 @@ export async function renderBlocksSvg(d: BlockDiagram, fontPx: number): Promise<
 		children,
 		edges,
 	};
-	const graph = await elk.layout(root);
+	const graph = await elk().layout(root);
 
 	const parts: string[] = [];
 	// per-render marker id: the overlay copy must never borrow the inline one
