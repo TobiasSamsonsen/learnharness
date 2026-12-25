@@ -3,9 +3,10 @@
  *
  *   PUT { taskId, text?, sketch?, removePhoto? } → TaskAnswer: save one task's work
  *   POST { action: "submit" } → PaperAttempt: hand it in; { action: "review" } → { id, prompt? }: its session, to go through the mistakes
+ *        { action: "pause" | "resume" } → PaperAttempt: stop the clock, or start it again
  *   DELETE: give it up
  */
-import { discardAttempt, reviewAttempt, saveAnswer, submitAttempt } from "@/src/server";
+import { discardAttempt, pauseAttempt, reviewAttempt, saveAnswer, submitAttempt } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string; attemptId: string }> };
@@ -21,7 +22,8 @@ export async function POST(req: Request, { params }: Ctx) {
 	const body = (await req.json().catch(() => null)) as { action?: unknown } | null;
 	if (body?.action === "submit") return reply(submitAttempt(id, attemptId));
 	if (body?.action === "review") return reply(reviewAttempt(id, attemptId));
-	return Response.json({ error: "action must be submit or review" }, { status: 400 });
+	if (body?.action === "pause" || body?.action === "resume") return reply(pauseAttempt(id, attemptId, body.action === "pause"));
+	return Response.json({ error: "action must be submit, review, pause or resume" }, { status: 400 });
 }
 
 export async function DELETE(_req: Request, { params }: Ctx) {

@@ -41,6 +41,7 @@ Repo paths mirror the data dir. Scope is `syncScope` in `src/core/sync-plan.ts`.
 | `sketches/<chat>/<sk>/strokes.json` and `N.svg` | a drawn page's `N.png` is a render of its SVG and does not travel; a photo sketch's does (owner). A synced sketch's PNG is re-rendered on first use (`ensureSketchPngs`) |
 | `settings.json`, portable part only | `models`, `agent`, `graph`, `compaction`, `learner` (the note and the applied claims, merged key by key; update every device before first use, since a build without `learner` pushes a file that erases it), `general.language/pace/difficulty`. Custom provider, Claude Code, dictation, appearance, notices and unknown keys stay on the device (owner) |
 | `prompts/**/*.md` | |
+| `exam-setup.json` | how old exams are taken and graded |
 | `study-plan.json` | when the learner studies. Not `calendars/`: an address there opens a private calendar, so it stays on its device |
 | `papers/<course>/*.json`, `paper-attempts/<course>/*.json` | old exams and the attempts at them ([student-tools.md](student-tools.md) 1). An attempt worked on from two devices keeps each task's newest answer, and a graded copy wins |
 | `lecture-notes/<course>/<note>/note.json`, `seg-<id>.json`, `tr-<id>.json`, `digest.json` | a lecture note's title, ink segments and their readings (owner, 2026-11-19); `thumb.png` is derived and `lecture-notes/pending.json` is device-local, neither travels. A segment edited on two devices at once keeps one and saves the other as a conflict copy; deleting a note on one device deletes it on the other like a material |

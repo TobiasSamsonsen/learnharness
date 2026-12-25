@@ -2,11 +2,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { PATHS } from "../../config.ts";
 import type { ExamPaper, PaperAttempt } from "../core/exam-paper.ts";
+import { sanitizeExamSetup, type ExamSetup } from "../core/exam-setup.ts";
 import { writeFileAtomicSync } from "./atomic-write.ts";
 
 /**
- * Old exams and exercise sheets on disk (docs/student-tools.md 1); both kinds of file sync.
+ * Old exams and exercise sheets on disk (docs/student-tools.md 1); all of it syncs.
  *
+ *   exam-setup.json                             how exams are taken and graded, for every course
  *   papers/<courseId>/<paperId>.json            a paper's tasks and solutions
  *   paper-attempts/<courseId>/<attemptId>.json  one attempt: its answers, points and the session it became
  *
@@ -44,6 +46,19 @@ function list<T extends { id: string }>(kind: Kind, courseId: string): T[] {
 function write(kind: Kind, value: { id: string; courseId: string }): void {
 	fs.mkdirSync(/* turbopackIgnore: true */ folder(kind, value.courseId), { recursive: true });
 	writeFileAtomicSync(fileOf(kind, value.courseId, value.id), JSON.stringify(value, null, "\t"));
+}
+
+const setupFile = () => path.join(/* turbopackIgnore: true */ PATHS.data, "exam-setup.json");
+export function readExamSetup(): ExamSetup {
+	try {
+		return sanitizeExamSetup(JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ setupFile(), "utf8")));
+	} catch {
+		return sanitizeExamSetup(null);
+	}
+}
+export function writeExamSetup(setup: ExamSetup): void {
+	fs.mkdirSync(/* turbopackIgnore: true */ PATHS.data, { recursive: true });
+	writeFileAtomicSync(setupFile(), JSON.stringify(setup, null, "\t"));
 }
 
 export const paperStore = {

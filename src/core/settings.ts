@@ -425,6 +425,9 @@ export interface GeneralSettings {
 	 *  model measures its false refusals); the term lists, the lesson-result line and the course page's counts work without
 	 *  it. Read when a turn's agent is built, so a change applies from the next turn. */
 	refuseFinishWithUnintroducedTerms?: boolean;
+	/** A second model solves each practice problem whose solution no program could check (server/solution-check.ts). On by default;
+	 *  off saves usage (owner, 2026-12-25). Per device. */
+	secondModelCheck?: boolean;
 }
 
 /** One app-wide dictation preference, shared by every composer. */
@@ -714,7 +717,7 @@ export interface FactorySettings {
 
 export const FACTORY_SETTINGS: FactorySettings = {
 	version: CURRENT_SETTINGS_VERSION,
-	general: { autoUpdate: true, language: DEFAULT_LESSON_LANGUAGE, dictationEngine: DEFAULT_DICTATION_ENGINE, dictationOnline: false, pace: DEFAULT_PACE, difficulty: DEFAULT_DIFFICULTY, refuseFinishWithUnintroducedTerms: false },
+	general: { autoUpdate: true, language: DEFAULT_LESSON_LANGUAGE, dictationEngine: DEFAULT_DICTATION_ENGINE, dictationOnline: false, pace: DEFAULT_PACE, difficulty: DEFAULT_DIFFICULTY, refuseFinishWithUnintroducedTerms: false, secondModelCheck: true },
 	agent: { workerRequestConcurrency: 8 },
 	dictation: { engine: "local", language: "en", customBaseUrl: "", customModel: "", groqModel: "whisper-large-v3-turbo" },
 	appearance: {
@@ -778,6 +781,8 @@ function sanitizeGeneral(raw: Record<string, unknown>): GeneralSettings {
 	if (isDifficulty(raw.difficulty)) out.difficulty = raw.difficulty;
 	const refuseFinish = boolOrDrop(raw.refuseFinishWithUnintroducedTerms);
 	if (refuseFinish !== undefined) out.refuseFinishWithUnintroducedTerms = refuseFinish;
+	const secondModel = boolOrDrop(raw.secondModelCheck);
+	if (secondModel !== undefined) out.secondModelCheck = secondModel;
 	return out;
 }
 

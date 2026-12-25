@@ -23,7 +23,7 @@ type Stamped = { role?: string; customType?: string; timestamp?: number };
 const isLearner = (m: Stamped) => m.role === "user" || m.role === "custom" || m.role === "toolResult";
 
 /** An exam taken on the clock at the start of a session (core/exam-paper.ts): when it was handed in, and the time it had. */
-export interface ExamTime { until: number; minutes: number }
+export interface ExamTime { until: number; minutes: number; /** Pauses, which are not work. */ pausedMs?: number }
 
 /** The counted time between each two messages: when it ended, and how long. An exam counts by its clock, as nobody writes a
  *  message while they work on one; half over its time at most, for the paper that was left open overnight. */
@@ -32,7 +32,7 @@ function spans(messages: readonly LhMessage[], exam?: ExamTime): Array<{ at: num
 	let before: number | null = null;
 	const start = (messages[0] as Stamped | undefined)?.timestamp;
 	if (exam && typeof start === "number" && exam.until > start) {
-		out.push({ at: exam.until, ms: Math.min(exam.until - start, exam.minutes * 1.5 * MIN) });
+		out.push({ at: exam.until, ms: Math.max(0, Math.min(exam.until - start - (exam.pausedMs ?? 0), exam.minutes * 1.5 * MIN)) });
 		before = exam.until;
 	}
 	for (const m of messages as readonly Stamped[]) {

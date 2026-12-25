@@ -211,6 +211,68 @@ describe("from a source to points", () => {
 		assert.equal(papersLeftOf(courseId, "2026-01-01").left.length, 1, "a part is not the paper");
 	});
 
+	/** Start an attempt that began `ago` minutes ago. */
+	const begin = async (rules: object, ago: number, minutes = 60) => {
+		const { courseId, paperId } = await ready();
+		const started = exam.startAttempt(courseId, paperId, { minutes, rules });
+		assert.ok(started.ok);
+		paperStore.saveAttempt({ ...started.value, startedAt: new Date(Date.now() - ago * 60_000).toISOString() });
+		return { courseId, paperId, id: started.value.id };
+	};
+	const grade = async (courseId: string, id: string) => {
+		assert.ok(exam.submitAttempt(courseId, id).ok);
+		await settled(() => paperStore.attempt(courseId, id)!.status === "graded");
+		const attempt = paperStore.attempt(courseId, id)!;
+		return { attempt, problems: concludedProblemsOf(chatStore.getChat(attempt.chatId!)!.messages, attempt.chatId!) };
+	};
+
+	it("a blank task is a miss only when there was time for it", async () => {
+		for (const [rules, ago, missed] of [[{}, 10, ["sk_b"]], [{}, 61, []], [{ clock: false }, 600, ["sk_b"]]] as const) {
+			const { courseId, id } = await begin(rules, ago);
+			await exam.saveAnswer(courseId, id, { taskId: "t1", text: "x = 3" });
+			const { attempt, problems } = await grade(courseId, id);
+			assert.equal(attempt.results!.t2!.points, 0);
+			assert.deepEqual(openMisses(problems).flatMap((m) => m.skills), missed, JSON.stringify([rules, ago]));
+			assert.deepEqual(chatStore.getChat(attempt.chatId!)!.course!.skillIds, missed.length > 0 ? ["sk_a", "sk_b"] : ["sk_a"]);
+		}
+	});
+
+	it("an exam that does not count leaves the skills alone", async () => {
+		const { courseId, paperId, id } = await begin({ counts: false }, 10);
+		await exam.saveAnswer(courseId, id, { taskId: "t1", text: "x = 3" });
+		await exam.saveAnswer(courseId, id, { taskId: "t2", text: "wrong" });
+		const { attempt, problems } = await grade(courseId, id);
+		assert.equal(paper.scoreOf(attempt)!.points, 7);
+		assert.deepEqual(problems, []);
+		assert.equal(courses.courseView(courseId)!.skills.find((s) => s.id === "sk_a")!.learned, false);
+		assert.equal(exam.paperView(courseId, paperId)!.taken.length, 3, "it is taken all the same");
+	});
+
+	it("a pause stops the clock, only where it is allowed", async () => {
+		const strict = await begin({}, 10);
+		assert.equal(exam.pauseAttempt(strict.courseId, strict.id, true).ok, false);
+		const { courseId, id } = await begin({ pause: true }, 50);
+		assert.ok(exam.pauseAttempt(courseId, id, true).ok);
+		assert.equal((await exam.saveAnswer(courseId, id, { taskId: "t1", text: "x" })).ok, false, "no work while it is paused");
+		paperStore.saveAttempt({ ...paperStore.attempt(courseId, id)!, pausedAt: new Date(Date.now() - 30 * 60_000).toISOString() });
+		assert.equal(Math.round(paper.timeLeft(paperStore.attempt(courseId, id)!, Date.now()) / 60_000), 40, "50 of 60 minutes gone, 30 of them paused");
+		assert.ok(exam.pauseAttempt(courseId, id, false).ok);
+		const after = paperStore.attempt(courseId, id)!;
+		assert.equal(after.pausedAt, undefined);
+		assert.equal(Math.round(after.pausedMs! / 60_000), 30);
+		await exam.saveAnswer(courseId, id, { taskId: "t1", text: "x = 3" });
+		const { attempt } = await grade(courseId, id);
+		assert.equal(Math.round(chatStore.getChat(attempt.chatId!)!.course!.paper!.time!.pausedMs! / 60_000), 30, "a pause is not study time");
+	});
+
+	it("one that hands itself in was over when its time was", async () => {
+		const { courseId, id } = await begin({ autoHandIn: true }, 600);
+		await exam.saveAnswer(courseId, id, { taskId: "t1", text: "x = 3" });
+		const { attempt } = await grade(courseId, id);
+		assert.equal(Math.round((Date.parse(attempt.submittedAt!) - Date.parse(attempt.startedAt)) / 60_000), 60);
+		assert.equal(attempt.results!.t2!.outOfTime, true);
+	});
+
 	it("one exact task is a posed problem with its solution", async () => {
 		const { courseId, paperId } = await ready();
 		const made = await exam.practiceTask(courseId, paperId, "t2");

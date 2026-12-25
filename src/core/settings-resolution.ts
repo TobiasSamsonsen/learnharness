@@ -211,6 +211,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 				pace: record?.general?.pace ?? FACTORY_SETTINGS.general.pace,
 			difficulty: record?.general?.difficulty ?? FACTORY_SETTINGS.general.difficulty,
 			refuseFinishWithUnintroducedTerms: record?.general?.refuseFinishWithUnintroducedTerms ?? FACTORY_SETTINGS.general.refuseFinishWithUnintroducedTerms,
+			secondModelCheck: record?.general?.secondModelCheck ?? FACTORY_SETTINGS.general.secondModelCheck,
 		},
 		dictation: { ...FACTORY_SETTINGS.dictation, ...record?.dictation },
 		agent: {

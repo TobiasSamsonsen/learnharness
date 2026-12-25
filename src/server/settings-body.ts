@@ -166,6 +166,12 @@ export function parseGeneralSettingsBody(body: unknown): SettingsBodyResult<Gene
 		}
 		settings.refuseFinishWithUnintroducedTerms = raw.refuseFinishWithUnintroducedTerms;
 	}
+	if (raw.secondModelCheck !== undefined) {
+		if (typeof raw.secondModelCheck !== "boolean") {
+			return { ok: false, error: "secondModelCheck must be a boolean" };
+		}
+		settings.secondModelCheck = raw.secondModelCheck;
+	}
 	return { ok: true, settings };
 }
 

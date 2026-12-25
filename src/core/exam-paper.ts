@@ -7,6 +7,7 @@
  * sessions list and sync all work as for any other session (core/mastery.ts, core/missed-problems.ts).
  */
 import type { SketchRef } from "./contracts.ts";
+import type { ExamRules, ExamSetup } from "./exam-setup.ts";
 import type { MaterialKind } from "./materials.ts";
 import { GRADES, type Grade } from "./mastery.ts";
 import { newMessageId, newThinkingMessage, PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
@@ -66,6 +67,8 @@ export interface TaskResult {
 	/** What the grader read on the handwritten pages. */
 	reading?: string;
 	grades?: Array<{ skill: string; grade: Grade }>;
+	/** Left blank when the time ran out: no points, and nothing said about the skills. */
+	outOfTime?: true;
 }
 
 export interface PaperAttempt {
@@ -85,6 +88,12 @@ export interface PaperAttempt {
 	chatId?: string;
 	/** Why grading stopped; the work is kept and it can be graded again. */
 	error?: string;
+	/** How it runs (core/exam-setup.ts); absent on an attempt from before there was a setup. */
+	rules?: ExamRules;
+	/** The clock is stopped since then. */
+	pausedAt?: string;
+	/** All pauses that are over. */
+	pausedMs?: number;
 }
 
 export const DEFAULT_EXAM_MINUTES = 240;
@@ -126,8 +135,15 @@ export function tasksThatFit(paper: Pick<ExamPaper, "kind" | "minutes" | "tasks"
 	return paper.tasks.filter((t) => picked.has(t.id)).map((t) => t.id);
 }
 
-/** Milliseconds left of an attempt; negative once the time is up. */
-export const timeLeft = (attempt: Pick<PaperAttempt, "startedAt" | "minutes">, now: number): number => Date.parse(attempt.startedAt) + attempt.minutes * 60_000 - now;
+type Clock = Pick<PaperAttempt, "startedAt" | "minutes" | "rules" | "pausedAt" | "pausedMs">;
+/** Milliseconds paused so far, a pause that is on included. */
+export const pausedFor = (attempt: Pick<Clock, "pausedAt" | "pausedMs">, now: number): number => (attempt.pausedMs ?? 0) + (attempt.pausedAt ? Math.max(0, now - Date.parse(attempt.pausedAt)) : 0);
+/** Milliseconds left of an attempt; negative once the time is up, and endless without a clock. */
+export const timeLeft = (attempt: Clock, now: number): number => (attempt.rules?.clock === false ? Infinity : Date.parse(attempt.startedAt) + attempt.minutes * 60_000 + pausedFor(attempt, now) - now);
+/** Less than this left at the hand-in is as good as nothing. */
+const NO_TIME_MS = 60_000;
+/** The time had run out when it was handed in. */
+export const ranOut = (attempt: Clock & Pick<PaperAttempt, "submittedAt">): boolean => attempt.submittedAt !== undefined && timeLeft(attempt, Date.parse(attempt.submittedAt)) < NO_TIME_MS;
 
 export const isAnswered = (a: TaskAnswer | undefined): boolean => a !== undefined && (a.text.trim() !== "" || a.ink !== undefined || (a.photos?.length ?? 0) > 0);
 
@@ -139,7 +155,7 @@ export function scoreOf(attempt: Pick<PaperAttempt, "results">): { points: numbe
 	return { points, max, percent: max > 0 ? Math.round((points / max) * 100) : 0 };
 }
 
-export const isMiss = (r: TaskResult): boolean => r.max > 0 && r.points < r.max * (1 - MISS_SHARE);
+export const isMiss = (r: TaskResult): boolean => !r.outOfTime && r.max > 0 && r.points < r.max * (1 - MISS_SHARE);
 
 /** Every task has been graded in some attempt. */
 export function takenTasks(attempts: ReadonlyArray<Pick<PaperAttempt, "status" | "results">>): Set<string> {
@@ -212,6 +228,9 @@ export function posedTaskMessages(paper: ExamPaper, task: PaperTask, now: number
 	];
 }
 
+/** Whether a graded task says anything about the skills. A task that is not tagged with any counts for nothing anywhere. */
+export const countsTask = (attempt: Pick<PaperAttempt, "rules" | "results">, taskId: string): boolean => attempt.rules?.counts !== false && !attempt.results?.[taskId]?.outOfTime;
+
 /** The session a graded attempt becomes: each task posed, the learner's work, and its conclusion, in the order they were worked on. */
 export function attemptMessages(paper: ExamPaper, attempt: PaperAttempt, sourceName?: string): LhMessage[] {
 	const start = Date.parse(attempt.startedAt);
@@ -227,7 +246,7 @@ export function attemptMessages(paper: ExamPaper, attempt: PaperAttempt, sourceN
 		const problem = callId("exam", attempt.id, task.id);
 		// each task its own moment: what a grade did to the skills is found by its time, and blank tasks share the hand-in's
 		const when = Math.max(clock + 1, at(task.id));
-		out.push(calls([{ type: "toolCall", id: problem, name: PRACTICE_PROBLEM_TOOL, arguments: problemCall(paper, task, sourceName) }], clock), resultOf(problem, PRACTICE_PROBLEM_TOOL, "Problem posed.", clock));
+		out.push(calls([{ type: "toolCall", id: problem, name: PRACTICE_PROBLEM_TOOL, arguments: problemCall(paper, countsTask(attempt, task.id) ? task : { ...task, skillIds: [] }, sourceName) }], clock), resultOf(problem, PRACTICE_PROBLEM_TOOL, "Problem posed.", clock));
 		const pages = [...(answer?.ink ? [answer.ink] : []), ...(answer?.photos ?? [])];
 		if (isAnswered(answer)) {
 			out.push({ ...newThinkingMessage(problem, answer!.text, pages[0]), timestamp: when } as LhMessage);
@@ -240,9 +259,10 @@ export function attemptMessages(paper: ExamPaper, attempt: PaperAttempt, sourceN
 		}
 		const conclude = callId("graded", attempt.id, task.id);
 		const missed = isMiss(result);
+		const counts = countsTask(attempt, task.id);
 		out.push(
-			calls([{ type: "toolCall", id: conclude, name: PRACTICE_CONCLUDE_TOOL, arguments: { outcome: !missed ? "solved" : isAnswered(answer) ? "movedOn" : "surrendered", verdict: `${result.points} of ${result.max} points. ${result.verdict}`, rung: null, missClass: null, retest: missed } }], when),
-			resultOf(conclude, PRACTICE_CONCLUDE_TOOL, "Problem concluded.", when, { grades: result.grades ?? [] }),
+			calls([{ type: "toolCall", id: conclude, name: PRACTICE_CONCLUDE_TOOL, arguments: { outcome: !isAnswered(answer) ? "surrendered" : missed ? "movedOn" : "solved", verdict: `${result.points} of ${result.max} points. ${result.verdict}`, rung: null, missClass: null, retest: missed && counts } }], when),
+			resultOf(conclude, PRACTICE_CONCLUDE_TOOL, "Problem concluded.", when, { grades: counts ? (result.grades ?? []) : [] }),
 		);
 		clock = when;
 	}
@@ -261,7 +281,8 @@ export function mergeAttempts(a: PaperAttempt, b: PaperAttempt): PaperAttempt {
 	if (rank(first) > 0) return first;
 	const answers = { ...second.answers };
 	for (const [id, answer] of Object.entries(first.answers)) if (!answers[id] || answers[id].at <= answer.at) answers[id] = answer;
-	return { ...first, answers };
+	const pausedMs = Math.max(first.pausedMs ?? 0, second.pausedMs ?? 0);
+	return { ...first, answers, ...(pausedMs > 0 ? { pausedMs } : {}) };
 }
 
 // ─── what the pages are given ───────────────────────────────────────────────
@@ -293,4 +314,6 @@ export interface PaperView {
 	solutions: Record<string, { text: string; by: "official" | "model" }>;
 	/** How far the grading running now has come. */
 	grading?: { done: number; of: number };
+	/** How exams are taken and graded, the same for every course. */
+	setup: ExamSetup;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { XIcon } from "lucide-react";
 import { sendTaskInk, taskKey } from "@/components/exam-work";
 import { PhotoError, preparePhoto, releasePhoto } from "@/components/photo-answer";
@@ -18,14 +18,17 @@ const NO_CHECKS = null;
  * One exam task on the problem page (components/sketch/sketch-view.tsx): the pen, the typed lines and photos, as for any problem,
  * but nobody answers. The page is saved as it is worked on; Done only closes it.
  */
-export function ExamTaskPage({ attempt, task, statement, figure, minutesLeft, answer, onSave, onClose }: {
+export function ExamTaskPage({ attempt, task, statement, figure, minutesLeft, answer, flushRef: outerFlush, onSave, onClose }: {
 	attempt: PaperAttempt;
 	task: PaperTask;
 	statement: string;
 	/** The page with the figure the task needs. */
 	figure?: ReactNode;
-	minutesLeft: number;
+	/** Null without a clock. */
+	minutesLeft: number | null;
 	answer: TaskAnswer | undefined;
+	/** Set while the page is open: saves what is typed at once. */
+	flushRef?: RefObject<(() => Promise<boolean>) | null>;
 	onSave: SaveTask;
 	onClose: () => void;
 }) {
@@ -64,8 +67,9 @@ export function ExamTaskPage({ attempt, task, statement, figure, minutesLeft, an
 	useEffect(() => {
 		const leave = () => void flushRef.current();
 		window.addEventListener("pagehide", leave);
-		return () => { window.removeEventListener("pagehide", leave); leave(); };
-	}, []);
+		if (outerFlush) outerFlush.current = () => flushRef.current();
+		return () => { window.removeEventListener("pagehide", leave); if (outerFlush) outerFlush.current = null; leave(); };
+	}, [outerFlush]);
 
 	const leaving = useRef(false);
 	/** Everything on the page is on the server, or the page stays open and says so. */
@@ -99,7 +103,7 @@ export function ExamTaskPage({ attempt, task, statement, figure, minutesLeft, an
 	const camera = useCamera((files) => void addPhotos(files));
 	const input = useRef<HTMLInputElement>(null);
 	const photos = answer?.photos ?? [];
-	const time = minutesLeft >= 0 ? `${minutesLeft} min left` : "time is up";
+	const time = minutesLeft === null ? "" : minutesLeft >= 0 ? ` · ${minutesLeft} min left` : " · time is up";
 
 	return (
 		<>
@@ -107,7 +111,7 @@ export function ExamTaskPage({ attempt, task, statement, figure, minutesLeft, an
 			<input ref={input} type="file" accept="image/*" multiple hidden data-testid="exam-image-input" onChange={(e) => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ""; void addPhotos(files); }} />
 			<SketchView
 				key={key}
-				label={`Task ${task.label} · ${time}`}
+				label={`Task ${task.label}${time}`}
 				statement={statement}
 				inkKey={key}
 				keptStatus={status}

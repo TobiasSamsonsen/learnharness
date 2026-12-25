@@ -56,7 +56,9 @@ export const solutionVerifierImpl: SolutionVerifier = {
 	},
 	watch(problem: PosedProblem) {
 		if (process.env.LH_ANSWER_CHECK === "0") return;
-		const spec = resolveRoleSpec("checker", stores.settingsStore.readSettings());
+		const settings = stores.settingsStore.readSettings();
+		if (settings?.general?.secondModelCheck === false) return;
+		const spec = resolveRoleSpec("checker", settings);
 		if (!spec) return;
 		const key = keyOf(problem.chatId, problem.callId);
 		const run = checkSolution(problem, { engine: piEngineForSpec(spec), signal: AbortSignal.timeout(LIMIT_MS) })

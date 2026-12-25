@@ -9,10 +9,14 @@ A course has an **Exams** tab. A source that looks like an exam or an exercise s
 Code: `core/exam-paper.ts` (pure), `agent/subagents/paper.ts` (four one-call agents: split, read the solutions, solve, grade), `store/papers.ts`, `server/exam-papers.ts`, `components/exam-*.tsx`. Data: `papers/<course>/<paper>.json`, `paper-attempts/<course>/<attempt>.json`; handwriting is under `sketches/<attempt>/` until it is graded.
 
 - **While it runs an attempt is not a chat**: nobody answers, there are no hints and the solutions are not sent to the page. Pen, typing and photos work as on any problem, and every task is saved on its own as it is worked on.
-- ▸ **The clock is the wall clock**, without a pause, as in an exam. When the time is up the learner can hand in or go on; the result says how far over time it was.
+- **The setup page** (owner, 2026-12-25; `core/exam-setup.ts`) comes before the start: the tasks, a suggested time that can be changed (5 to 720 minutes) or no clock at all, and whether the result counts toward the skills (on). One setup for every course, in `exam-setup.json`; an attempt keeps the rules it started with.
+- **Pauses** are off unless they are switched on. The tasks are hidden and take no answers while the clock is stopped, and the result says how long it was paused.
+- **When the time is up** the learner can go on, and the result says how far over time it was; or, if they chose so, it is handed in by itself. If the app is closed then, that happens the next time the exam is opened, and it counts as handed in when the time was up.
+- **Grades** are only a name for the percent, so the scale can be changed after the grading. Norwegian A–F and 1–6, English/American A–F, pass or fail, German 1.0–5.0, American GPA, and one's own; every limit can be changed. ▸ The standard limits are in `STANDARD_SCALES`.
+- **An exam that does not count** becomes a session whose tasks have no skills, so nothing reaches skills or reviews.
 - **Grading**: each task by itself against the course's solution, points in halves. Without an official solution a model writes one, once, and it is marked as such. A blank task gets 0 without asking a model. An attempt where everything is blank cannot be handed in, so one started by mistake costs nothing.
 - **A graded attempt becomes an ordinary practice session** with one concluded problem per task. Skills, reviews, sync, "I disagree with this grade" and the session list therefore work without special cases.
-- ▸ Losing more than 10% of a task's points is a miss, and comes back in the reviews. **A blank task counts as a miss too**, also when the time ran out.
+- ▸ Losing more than 10% of a task's points is a miss, and comes back in the reviews. **A blank task is a miss only if there was time left** (owner, 2026-12-25): blank when the time ran out (less than a minute left) gives no points and says nothing about the skill. Without a clock a blank task is always a miss.
 - A paper without points counts its tasks evenly. An exam without a stated time gets four hours, a sheet 15 minutes a task. Longest paper: 40 pages.
 - One open attempt per paper. Removing a paper keeps the graded sessions.
 - **Practice** beside a task opens a session with exactly that task posed, with the tutor and hints.
@@ -54,7 +58,7 @@ A source whose original is on another device says so (see [sync](sync.md)).
 
 ## 6. Answers you can trust
 
-- **Before a problem is posed** the tutor can prove its solution with a short Python program. The problem is refused unless the program agrees. Without a program, a second model solves the problem without seeing the solution, in the background.
+- **Before a problem is posed** the tutor can prove its solution with a short Python program. The problem is refused unless the program agrees. Without a program, a second model solves the problem without seeing the solution, in the background. Settings can switch the second model off (`general.secondModelCheck`, on by default, per device).
 - When the two disagree the tutor is told, and the card at the end says that the solution is disputed. The end waits at most 8 seconds for the check. A check that fails to run stops nothing.
 - **I disagree with this grade**: the learner says why, and another model than the first grader's looks again. Once per problem, and it never lowers a grade.
 - `LH_ANSWER_CHECK=0` turns this check off, together with the one for quiz questions.

@@ -804,7 +804,7 @@ export function mergeFile(input: MergeInput): MergeResult {
 	if (p === "graph/format.json") return mergeFormat(i);
 	if (p === "graph/render-settings.json") return mergeSections(i, 1);
 	if (p === "settings.json") return mergeSettings(i);
-	if (p === "study-plan.json") return mergeSections(i, 1);
+	if (p === "study-plan.json" || p === "exam-setup.json") return mergeSections(i, 1);
 	if (/^paper-attempts\//.test(p)) return mergePaperAttempt(i);
 	if (/^materials\/[^/]+\/index\.json$/.test(p)) return mergeMaterials(i);
 	// prompt overrides, material text, sketch files and anything else: the preferred copy wins

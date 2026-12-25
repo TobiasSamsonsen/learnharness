@@ -1,4 +1,4 @@
-/** POST { taskIds?, minutes? } → PaperAttempt: start the clock on a paper or on some of its tasks. */
+/** POST { taskIds?, minutes?, rules? } → PaperAttempt: start the clock on a paper or on some of its tasks (rules: core/exam-setup.ts). */
 import { startAttempt } from "@/src/server";
 
 export const dynamic = "force-dynamic";

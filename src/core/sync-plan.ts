@@ -107,6 +107,7 @@ const INCLUDE: readonly RegExp[] = [
 	/^settings\.json$/,
 	// When the learner studies. NOT calendars/: an address there opens a private calendar, so it stays on its device.
 	/^study-plan\.json$/,
+	/^exam-setup\.json$/,
 	// Old exams split into tasks, and the attempts at them (their handwriting is under sketches/).
 	new RegExp(`^paper(?:s|-attempts)/${ID}/${ID}\\.json$`),
 	/^prompts\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.md$/,
