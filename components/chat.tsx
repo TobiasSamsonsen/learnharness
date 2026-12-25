@@ -111,6 +111,7 @@ import { SelectionToolbar } from "@/components/selection-toolbar";
 import { selectionActionsFor } from "@/components/selection-action-registry";
 import { createCiteAction, type CitationEditTarget } from "@/components/citation-actions";
 import { CitationActionsContext, type CitationActions } from "@/components/citation-chip";
+import { SourceViewerProvider } from "@/components/source-viewer";
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
 import { createSideQuestionActions, SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
@@ -2552,6 +2553,7 @@ export function Chat({
 		<JobsContext.Provider value={jobs}>
 		<SavedDispatchReturnsContext.Provider value={dispatchReturns}>
 		<CitationActionsContext.Provider value={citationActions}>
+		<SourceViewerProvider chatId={chatId} surfaceTarget={surfaceTarget}>
 		{/* The session surface: the transcript column (header + scroller) and
 		    the plan-tree panel as full-height SIBLINGS — the panel spans top to
 		    bottom exactly like the left sidebar, and the header (name + phase
@@ -3130,6 +3132,7 @@ export function Chat({
 				</SideThreadPanel>
 			)} />
 		</div>
+		</SourceViewerProvider>
 		</CitationActionsContext.Provider>
 		</SavedDispatchReturnsContext.Provider>
 		</JobsContext.Provider>

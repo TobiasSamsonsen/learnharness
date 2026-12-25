@@ -11,6 +11,8 @@ export interface RightPanelEntry {
 	unpin?(): void;
 	/** Stable layout identity, distinct from this live DOM entry's ID. */
 	identity?: PanelIdentity;
+	/** Something to read beside the chat: it opens at half the frame and keeps its own width (the source viewer). */
+	wide?: boolean;
 }
 interface PanelSnapshot { entries: readonly RightPanelEntry[]; active: string | null; visible: boolean; preferredWidth?: number }
 export interface PanelOpening {
@@ -321,7 +323,7 @@ function createRightPanelState(region: HTMLElement, interaction: InteractionLaye
 		const entries = [...snapshot.entries.filter(item => item.id !== entry.id), entry];
 		const active = explicit ? activeFor(entries) : passiveActiveFor(entries);
 		const retirement = active !== snapshot.active ? captureRetirement(snapshot.entries.find(item => item.id === snapshot.active), { chromeChanges: true, includeReveal: !snapshot.visible, includeHeader: true, retireTabsExcept: active }) : undefined;
-		publish(entries, active, wantsVisible);
+		publish(entries, active, wantsVisible, explicit && entry.wide === true);
 		// A move owns its own focus handoff. Retire the other tab's
 		// popups, but don't jump focus ahead of the moved content.
 		if (retirement) retire(retirement, null, explicit && !entry.unpin);

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { CameraIcon, FileTextIcon, ImageIcon, LinkIcon, Loader2Icon, PaperclipIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { usePopoverDismiss } from "./popover-dismiss.ts";
 import { MATERIAL_ACCEPT, isMaterialUrl, type LessonMaterial } from "@/src/core";
 import { MenuShell } from "@/components/menu-shell";
+import { SourceViewerContext } from "@/components/source-citation-link";
 import { useCamera } from "@/components/use-camera";
 import { Hint } from "@/components/ui/hint";
 import { CONTROL_CLASS, ROW_LABEL_CLASS, type ControlVariant } from "@/components/control-variant";
@@ -81,6 +82,15 @@ export function MaterialsControl({
 	const [error, setError] = useState<string | null>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const fileRef = useRef<HTMLInputElement>(null);
+	// in a session a source opens beside the chat; its course's sources are listed with it, to read and not to change
+	const viewer = useContext(SourceViewerContext);
+	const fromCourse = courseId ? [] : (viewer?.sources.filter((s) => s.owner !== lessonId) ?? []);
+	const openSource = (id: string, opener: HTMLElement) => {
+		const source = viewer?.sources.find((s) => s.id === id);
+		if (!viewer || !source) return;
+		setOpen(false);
+		viewer.open(source, 1, containerRef.current?.querySelector("button") ?? opener);
+	};
 
 	const read = useCallback(() => {
 		if (chatId)
@@ -230,9 +240,13 @@ export function MaterialsControl({
 								<div key={m.id} className="flex items-center gap-2 rounded-md px-1 py-1" data-testid={`material-${m.id}`}>
 									<KindIcon kind={m.kind} />
 									<span className="min-w-0 flex-1">
-										<span className="block truncate text-foreground" title={m.url ?? m.name}>
-											{m.name}
-										</span>
+										{viewer?.sources.some((s) => s.id === m.id) ? (
+											<button type="button" data-testid={`material-open-${m.id}`} title={`Open ${m.name}`} onClick={(e) => openSource(m.id, e.currentTarget)} className="lh-touch block max-w-full truncate text-left text-foreground underline-offset-2 hover:underline">{m.name}</button>
+										) : (
+											<span className="block truncate text-foreground" title={m.url ?? m.name}>
+												{m.name}
+											</span>
+										)}
 										<span className={`block truncate ${m.status === "error" ? "text-error" : "text-muted-foreground"}`} title={m.error}>
 											{materialStatusLine(m)}
 										</span>
@@ -265,6 +279,19 @@ export function MaterialsControl({
 								</div>
 							))}
 					{count === 0 && <div className="px-1 py-1 text-muted-foreground">No source material yet.</div>}
+					{fromCourse.length > 0 && (
+						<div data-testid="materials-from-course" className="mt-1 border-t pt-2">
+							<div className="px-1 pb-1 text-xs text-muted-foreground">From the course</div>
+							<div className="max-h-48 overflow-y-auto">
+								{fromCourse.map((s) => (
+									<button key={s.id} type="button" onClick={(e) => openSource(s.id, e.currentTarget)} className="lh-touch flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-muted">
+										<KindIcon kind={s.kind} />
+										<span className="min-w-0 flex-1 truncate text-foreground">{s.name}</span>
+									</button>
+								))}
+							</div>
+						</div>
+					)}
 					<div className="mt-1 flex items-center gap-1.5 border-t pt-2">
 						<button
 							type="button"

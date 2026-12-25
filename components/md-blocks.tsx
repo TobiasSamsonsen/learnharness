@@ -38,6 +38,7 @@ import {
 import type { ExtraProps } from "streamdown";
 import { MERMAID_FONT_SIZE, renderMermaid } from "@/components/mermaid-render";
 import { MermaidError } from "@/components/mermaid-error";
+import { SourceCitation } from "@/components/source-citation-link";
 import { FigureInline } from "@/components/figures/figure-block";
 import { Vectors3dFigure } from "@/components/figures/vectors3d-figure";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
@@ -626,4 +627,5 @@ export const mdComponents = {
 	span: MathDisplay,
 	strong: MarkdownStrong,
 	blockquote: MarkdownBlockquote,
+	cite: SourceCitation,
 };

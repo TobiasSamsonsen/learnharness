@@ -76,6 +76,7 @@ export { parseRepo } from "./sync/service.ts";
 // Is the server doing work? (the Android app rests an unused server on this)
 export { serverBusy, type BusyReport } from "./busy.ts";
 export { addLinkMaterial, addUploadedMaterial, indexMaterialsNow, listMaterials, queueMissingCourseDigests, removeMaterial, retryFailedMaterials, retryMaterial } from "./materials.ts";
+export { sessionSources, sourceContent, sourcePage } from "./source-pages.ts";
 export { materialActivities, abortMaterialActivity, type ActivityMaterialWork } from "./material-activity.ts";
 // Lecture notes (fork addition, 2026-11-19 — docs/courses.md "Lecture notes").
 export {

@@ -117,6 +117,7 @@ const LONG_PROBLEM = [
 	"Three vectors in space, where $k$ is an unknown number:",
 	"", "$$v_1=\\begin{pmatrix}1\\\\1\\\\1\\end{pmatrix},\\quad v_2=\\begin{pmatrix}2\\\\1\\\\-1\\end{pmatrix},\\quad v_3=\\begin{pmatrix}1\\\\2\\\\k\\end{pmatrix}$$",
 	"", "```vectors3d id=vectors", 'vector v1 = (1, 1, 1)', "vector v2 = (2, 1, -1)", "plane span v1 v2", "vector v3 = (1, 2, k)", "slider k = 1 from -5 to 5", "```",
+	"", "Use the definition (Linear algebra notes, p. 3).",
 ].join("\n");
 const LONG_PARTS = [
 	{ label: "a", ask: "Find the value of $k$ that makes the vectors linearly dependent." },
@@ -127,6 +128,40 @@ const LONG_PARTS = [
 writeChat("chat_fake_long_problem", "Linear independence", T - 3_600_000, {
 	profile: "practice", kind: "practice", course: { courseId: "course_fake_linalg", mode: "practice", skillIds: [sk(6)] },
 	messages: [user("lp1", "Give me a problem on linear independence."), ...step("problem", { statement: LONG_PROBLEM, parts: LONG_PARTS, sliderAnswer: [4], mode: "composition", modelSolution: "**a)** Row reduction gives a last row $(0,0,k-4)$, so $k=4$.\n\n**b)** $v_3=3v_1-v_2$.", skills: [sk(6)] }, T - 3_600_000)],
+});
+
+// the course's sources: real (tiny) PDFs, so page citations open and an old exam can be split into its tasks
+const pdf = (pages) => {
+	const esc = (s) => s.replace(/[\\()]/g, "\\$&");
+	const objects = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+	for (const lines of pages) {
+		const stream = `BT /F1 13 Tf 60 770 Td 20 TL ${lines.map((l) => `(${esc(l)}) Tj T*`).join(" ")} ET`;
+		objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objects.length + 2} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+	}
+	let out = "%PDF-1.4\n";
+	const at = objects.map((body, i) => {
+		const from = out.length;
+		out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+		return from;
+	});
+	return `${out}xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${out.length}\n%%EOF`;
+};
+const SOURCES = [
+	["mat_fakenotes", "Linear algebra notes.pdf", [["1  Row reduction", "", "Every matrix can be brought to reduced row echelon form", "with the three row operations."], ["2  Span", "", "The span of v1, ..., vn is every combination", "c1 v1 + ... + cn vn."], ["3  Linear independence", "", "Definition 3.1. v1, ..., vn are linearly independent when", "c1 v1 + ... + cn vn = 0 only for c1 = ... = cn = 0."], ["4  Basis and dimension", "", "A basis is an independent set that spans the space."]]],
+	["mat_fakeexam", "Exam 2025.pdf", [["Linear Algebra, final exam 2025", "Time: 4 hours. 40 points in all.", "", "Problem 1 (10 points)", "a) Solve x + 2y = 5, 3x - y = 1.  (4 p)", "b) Invert the matrix A = [1 2; 3 4].  (6 p)", "", "Problem 2 (10 points)", "Are (1,1,1), (2,1,-1), (1,2,4) linearly independent?"], ["Problem 3 (20 points)", "a) Find the eigenvalues of B = [2 1; 1 2].  (8 p)", "b) Diagonalize B.  (12 p)"]]],
+	["mat_fakesolution", "Exam 2025 solution.pdf", [["Solution, final exam 2025", "", "1a) x = 1, y = 2.", "1b) A^-1 = [-2 1; 1.5 -0.5].", "2) No: v3 = 3 v1 - v2."], ["3a) 1 and 3.", "3b) P = [1 1; -1 1], D = diag(1, 3)."]]],
+];
+for (const [id, , pages] of SOURCES) {
+	const dir = path.join(dataDir, "materials", "course_fake_linalg", id);
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(path.join(dir, "source.pdf"), pdf(pages), "latin1");
+}
+fs.writeFileSync(path.join(dataDir, "materials", "course_fake_linalg", "index.json"), JSON.stringify(SOURCES.map(([id, name, pages]) => ({
+	id, kind: "pdf", name, file: "source.pdf", mimeType: "application/pdf", bytes: 2000, pages: pages.length, addedAt: iso(T - 20 * DAY), status: "ready", profile: `## Scope and targets\n${name}\n\n## Contents\n${pages.map((p, i) => `- p. ${i + 1}: ${p[0]}`).join("\n")}`,
+})), null, "\t"));
+writeChat("chat_fake_sources", "Linear independence", T - 2 * 3_600_000, {
+	course: { courseId: "course_fake_linalg", mode: "learn", skillIds: [sk(6)] },
+	messages: [user("so1", "What does it mean that vectors are independent?"), assistant("so2", [{ type: "text", text: "No vector can be written with the others. The only combination that gives zero is the one with every coefficient zero (Linear algebra notes, p. 3).\n\nIt came up on last year's exam (Exam 2025.pdf, p. 1), and the reason a basis needs it is on the next page (notes, p. 4). A book you have not added stays plain text (Lay, p. 56).\n\n- **Span**: everything the vectors reach (Linear algebra notes.pdf, pp. 2–3)." }])],
 });
 
 // finished sessions, for their endings (a practice run also finishes live: open it and press Finish session)

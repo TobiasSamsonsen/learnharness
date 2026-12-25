@@ -39,6 +39,7 @@ import { mdComponents } from "@/components/md-blocks";
 import { FigureScope } from "@/components/figures/figure-scope";
 import { repairMathForDisplay, transformMathDelimiters } from "@/src/core";
 import { rehypeGluePunctuation } from "@/components/md-nobreak";
+import { rehypeSourceCitations } from "@/components/md-citations";
 import { gapBlanksHandlers } from "@/components/md-gap-blanks";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
@@ -403,6 +404,7 @@ export const streamdownRehypePlugins = [
     ...defaultRehypePlugins,
     harden: [hardenPlugin, { ...hardenOptions, allowedImagePrefixes: [] }],
   }),
+  rehypeSourceCitations,
   rehypeGluePunctuation,
 ] as NonNullable<StreamdownProps["rehypePlugins"]>;
 

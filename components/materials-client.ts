@@ -76,8 +76,12 @@ export async function uploadFiles(chatId: string, files: readonly File[], fetchL
 		const error = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
 		errors.push(error ?? `${f.name}: upload failed${res ? ` (${res.status})` : ""}`);
 	}
+	if (errors.length < files.length) announce();
 	return errors.length > 0 ? errors.join("; ") : null;
 }
+
+/** Page citations look the sources up by name (source-viewer.tsx): a new one is there at once. */
+const announce = () => { if (typeof window !== "undefined") window.dispatchEvent(new Event("lh:sources-changed")); };
 
 export async function addLink(chatId: string, url: string, fetchLike: typeof fetch = fetch): Promise<string | null> {
 	const res = await fetchLike(materialsPath(chatId), {
@@ -85,7 +89,10 @@ export async function addLink(chatId: string, url: string, fetchLike: typeof fet
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ url }),
 	});
-	if (res.ok) return null;
+	if (res.ok) {
+		announce();
+		return null;
+	}
 	return ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `could not add the link (${res.status})`;
 }
 

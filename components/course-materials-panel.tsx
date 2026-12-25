@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CameraIcon, ChevronDownIcon, ChevronUpIcon, FileTextIcon, ImageIcon, LinkIcon, Loader2Icon, RotateCcwIcon, Trash2Icon, UploadIcon } from "lucide-react";
-import { MATERIAL_ACCEPT, isMaterialUrl, type LessonMaterial } from "@/src/core";
+import { MATERIAL_ACCEPT, isMaterialUrl, type LessonMaterial, type ViewableSource } from "@/src/core";
 import { useCamera } from "@/components/use-camera";
 import { addLink, fetchMaterials, materialsPath, retryMaterials, uploadFiles } from "@/components/materials-client";
 import { materialStatusLine } from "@/components/materials-control";
+import { SourceSheet, SourceView } from "@/components/source-viewer";
 import { cn } from "@/lib/utils";
 
 /**
@@ -50,6 +51,9 @@ export function CourseMaterialsPanel({
 	const [dragging, setDragging] = useState(false);
 	const [expanded, setExpanded] = useState(false);
 	const fileRef = useRef<HTMLInputElement>(null);
+	const [reading, setReading] = useState<{ id: string; page: number } | null>(null);
+	const readable: ViewableSource[] = materials.map((m) => ({ owner: courseId, id: m.id, name: m.name, kind: m.kind, pages: m.pages, url: m.url, elsewhere: m.originalElsewhere }));
+	const shownSource = reading && readable.find((s) => s.id === reading.id);
 
 	const onChangeRef = useRef(onMaterialsChange);
 	onChangeRef.current = onMaterialsChange;
@@ -355,7 +359,7 @@ export function CourseMaterialsPanel({
 										{m.status === "reading" ? <Loader2Icon className="size-4 animate-spin text-primary" /> : <KindIcon kind={m.kind} />}
 									</div>
 									<div className="min-w-0 flex-1">
-										<div className="truncate text-sm font-medium text-foreground">{m.name}</div>
+										<button type="button" data-testid={`course-material-open-${m.id}`} title={`Open ${m.name}`} onClick={() => setReading({ id: m.id, page: 1 })} className="lh-touch block max-w-full truncate text-left text-sm font-medium text-foreground underline-offset-2 hover:underline">{m.name}</button>
 										<div
 											className={cn(
 												"truncate text-xs",
@@ -423,6 +427,11 @@ export function CourseMaterialsPanel({
 			)}
 
 			{camera.node}
+			{shownSource && (
+				<SourceSheet host={document.body} onClose={() => setReading(null)}>
+					<SourceView source={shownSource} page={reading.page} sources={readable} onShow={(s, page) => setReading({ id: s.id, page })} />
+				</SourceSheet>
+			)}
 		</div>
 	);
 }
