@@ -232,6 +232,18 @@ function log(line) {
 	}
 }
 
+/** Node keeps the compiled form of the server's files here, so only the first start after an update compiles them (the first
+ *  page then answers about half a second sooner). One folder per app version; the ones of earlier versions are removed. The
+ *  server writes it itself (instrumentation.ts): it is stopped too abruptly for Node to do that on exit. */
+function serverCodeCache() {
+	const root = path.join(app.getPath("userData"), "server-code-cache");
+	const current = app.getVersion();
+	fs.readdir(root, (error, names) => {
+		if (!error) for (const name of names) if (name !== current) fs.rm(path.join(root, name), { recursive: true, force: true }, () => {});
+	});
+	return path.join(root, current);
+}
+
 function startServer(port) {
 	return new Promise((resolve, reject) => {
 		const child = spawn(
@@ -254,6 +266,7 @@ function startServer(port) {
 					// (no env injection anymore: a spawn-time copy would shadow every
 					// settings-page key change until restart; env wins over file).
 					LH_AUTH_FILE: AUTH_FILE(),
+					NODE_COMPILE_CACHE: serverCodeCache(),
 					LH_DESKTOP_SERVER: "1",
 					LH_DESKTOP_API_SECRET: desktopAPISecret,
 				},
@@ -281,7 +294,7 @@ function startServer(port) {
 }
 
 /** No "ready" event exists — poll until the server answers (docs-confirmed). */
-function waitUntilUp(url, tries = 150) {
+function waitUntilUp(url, tries = 1200) {
 	return new Promise((resolve, reject) => {
 		const attempt = (n) => {
 			const req = http.get(url, (res) => {
@@ -290,7 +303,7 @@ function waitUntilUp(url, tries = 150) {
 			});
 			req.on("error", () => {
 				if (n <= 0) reject(new Error(`server never answered on ${url}`));
-				else setTimeout(() => attempt(n - 1), 200);
+				else setTimeout(() => attempt(n - 1), 25);
 			});
 		};
 		attempt(tries);
