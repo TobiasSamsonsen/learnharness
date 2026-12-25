@@ -32,6 +32,7 @@ import { figureInputProblems, sliderAnswerProblems, sliderQuestionProblems } fro
 import { circuitSolveTool, figureGuideTool } from "./figures.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
+import { solutionVerifier } from "../solution-verify.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
 import { readSketchTool } from "./sketch.ts";
 import { markWorkTool } from "./mark-work.ts";
@@ -83,6 +84,8 @@ export interface PracticeToolContext {
  *  this closure — the intra-turn truth the record cannot hold yet. */
 export interface PracticeGate {
 	problemActive: boolean;
+	/** The newest problem's call id: its solution check is looked up by it (agent/solution-verify.ts). */
+	callId?: string;
 	/** The active problem's tagged skill ids (a course session); conclude
 	 *  must grade exactly these. Absent/empty = nothing to grade. */
 	skills?: string[];
@@ -119,6 +122,7 @@ export function createPracticeGate(ctx: PracticeToolContext): PracticeGate {
 	);
 	return {
 		problemActive: active !== null,
+		callId: active?.toolCallId,
 		skills: Array.isArray(tagged) ? [...new Set(tagged.filter((s): s is string => typeof s === "string").map((s) => resolveSkillId(s, list) ?? s))] : [],
 		sketch: record ? sketchGateOf(record.messages as unknown as AgentMessage[], active?.toolCallId ?? null) : null,
 		hints: record && active ? practiceHintsOf(record.messages, active.toolCallId) : [],
@@ -146,6 +150,14 @@ export const problemInputObject = Type.Object({
 			description:
 				"REQUIRED when a vectors3d figure in the statement has a slider: every slider value that would answer the problem, or an empty list if none does. " +
 				"The slider's start value must not be one of them.",
+		}),
+	),
+	verify: Type.Optional(
+		Type.String({
+			description:
+				"Whenever the final answer can be computed or tested: a short Python program that checks your model solution before the learner sees the problem. " +
+				"Compute the answer another way than the solution does, or put the solution's answer back into the problem's conditions, and print OK as the last line only when it holds; otherwise print what you found. " +
+				"The standard library only, no files or network. Omit it for proofs and explanations: a second model solves those.",
 		}),
 	),
 	code: Type.Optional(
@@ -184,6 +196,7 @@ export function problemTool(
 	graphNodes?: PracticeToolContext["graphNodes"],
 	courseSkills?: PracticeToolContext["courseSkills"],
 	difficulty?: PracticeToolContext["difficulty"],
+	chatId?: string,
 ): AgentTool<typeof problemInputObject> {
 	const parameters = courseSkills ? courseProblemInputObject : problemInputObject;
 	return {
@@ -224,8 +237,23 @@ export function problemTool(
 			if (normalized.every((t, i) => t === target[i])) return healed as never;
 			return { ...(healed as Record<string, unknown>), target: normalized } as never;
 		},
-		execute: async (_toolCallId, input) => {
-			return admitPracticeProblem(gate, input, graphNodes, "problem", { courseSkills, difficulty }) ?? problemResult();
+		execute: async (toolCallId, input, signal) => {
+			// The author's program runs first: a wrong solution is refused before the learner sees the problem. Calls are sequential,
+			// so nothing can pose in between.
+			const checks = solutionVerifier();
+			const program = input.verify?.trim();
+			let confirmed = false;
+			if (checks && program && !gate.problemActive) {
+				const problems = await checks.verify(program, signal);
+				if (problems && problems.length > 0) return invalidInputResult("problem", problems);
+				confirmed = problems !== null;
+			}
+			const refused = admitPracticeProblem(gate, input, graphNodes, "problem", { courseSkills, difficulty });
+			if (refused) return refused;
+			gate.callId = toolCallId;
+			if (confirmed) return { ...problemResult(), details: { solutionCheck: { by: "python", agrees: true } } as never };
+			if (checks && chatId) checks.watch({ chatId, callId: toolCallId, statement: fullStatementOf(input), modelSolution: input.modelSolution });
+			return problemResult();
 		},
 	};
 }
@@ -428,7 +456,7 @@ export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = cre
 	// keep their own (target-normalizing) prepareArguments as the composed
 	// inner pass; the double heal is idempotent by construction.
 	return healToolRecord({
-		problem: problemTool(gate, ctx.graphNodes, ctx.courseSkills, ctx.difficulty),
+		problem: problemTool(gate, ctx.graphNodes, ctx.courseSkills, ctx.difficulty, ctx.chatId),
 		conclude: concludeTool(gate),
 		// The tutor's transcription of the learner's handwriting (Android
 		// plan M2) — sketches are named from the record, fresh per call; a

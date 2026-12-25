@@ -22,7 +22,7 @@ const TMP_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "lh-grade-fallback-"));
 process.env.LH_DATA_DIR = TMP_DATA;
 
 const { gradeFailureReason, gradeNoteOf, isUngraded, NO_GRADER_MODEL } = await import("../src/core/grade-failure.ts");
-const { gradeWithFallback, regradeConcludedProblem } = await import("../src/server/practice-grade.ts");
+const { appealGrade, gradeWithFallback, regradeConcludedProblem } = await import("../src/server/practice-grade.ts");
 const { beginTurn, endTurn } = await import("../src/server/turn-liveness.ts");
 const { mergeFile } = await import("../src/core/sync-merge.ts");
 const { ConcludeCard } = await import("../components/practice-cards.tsx");
@@ -321,6 +321,62 @@ describe("regradeConcludedProblem", () => {
 		const res = await call("chat_nope", { toolCallId: "c1" });
 		assert.equal(res.status, 404);
 		assert.ok(((await res.json()) as { error?: unknown }).error);
+	});
+});
+
+describe("appealGrade", () => {
+	/** The seam stands in for the second grader's model call; a checker model must be set for one to be asked at all. */
+	const model = { provider: "openrouter", id: "openai/gpt-4o-mini" };
+	const setup = async () => {
+		const { stores } = await import("../src/server/stores.ts");
+		stores.settingsStore.writeSettings({ ...stores.settingsStore.readSettings(), models: { strong: { model }, cheap: { model }, vision: { model } } } as never);
+	};
+	it("keeps the better grade with the reason and the answer, once", async () => {
+		await setup();
+		const { chatId, skill } = practiceSession({ grades: [], tool: "conclude" });
+		await regradeConcludedProblem(chatId, "c1", async () => ({ grades: [{ skill, grade: "hard" }] }));
+		let read: { reason?: string; before?: unknown } = {};
+		const out = await appealGrade(chatId, "c1", "line 2 was before the hint", async (input) => {
+			read = input;
+			return { grades: [{ skill, grade: "good" }], raised: true, answer: "It was." };
+		});
+		assert.deepEqual(out, { ok: true, raised: true });
+		assert.equal(read.reason, "line 2 was before the hint");
+		assert.deepEqual(read.before, [{ skill, grade: "hard" }]);
+		const details = concludeDetails(chatId) as { grades: unknown; appeal: { answer: string; before: unknown }; tool: string };
+		assert.deepEqual(details.grades, [{ skill, grade: "good" }]);
+		assert.equal(details.appeal.answer, "It was.");
+		assert.equal(details.tool, "conclude", "other fields stay");
+		const record = chatStore.getChat(chatId)!;
+		assert.equal(skillEventsOf(record.messages, record.course!).find((e) => e.skillId === skill)?.grade, "good");
+		const again = await appealGrade(chatId, "c1", "more", async () => ({ grades: [], raised: false, answer: "no" }));
+		assert.equal(!again.ok && again.status, 409);
+	});
+	it("changes nothing when the second grader fails, a turn runs, or there is no grade", async () => {
+		await setup();
+		const { chatId, skill } = practiceSession({ grades: [] });
+		const never = async () => { throw new Error("402 insufficient credit"); };
+		const ungraded = await appealGrade(chatId, "c1", "why", never);
+		assert.equal(!ungraded.ok && ungraded.status, 409);
+		await regradeConcludedProblem(chatId, "c1", async () => ({ grades: [{ skill, grade: "hard" }] }));
+		const failed = await appealGrade(chatId, "c1", "why", never);
+		assert.equal(!failed.ok && failed.status, 502);
+		assert.ok(beginTurn(chatId));
+		const blocked = await appealGrade(chatId, "c1", "why", never);
+		endTurn(chatId);
+		assert.equal(!blocked.ok && blocked.status, 409);
+		assert.deepEqual(concludeDetails(chatId), { grades: [{ skill, grade: "hard" }] });
+	});
+});
+
+describe("the program sent with a problem", () => {
+	it("is run, unless it does more than compute", async (t) => {
+		const { solutionVerifierImpl } = await import("../src/server/solution-check.ts");
+		const { findPython } = await import("../src/server/python-run.ts");
+		if (!(await findPython())) return t.skip("no Python here");
+		assert.deepEqual(await solutionVerifierImpl.verify("print('OK' if [r for r in range(-9, 9) if r*r - 5*r + 6 == 0] == [2, 3] else 'no')"), []);
+		assert.match((await solutionVerifierImpl.verify("print(3)"))![0]!, /It printed: 3/);
+		assert.match((await solutionVerifierImpl.verify("import os\nprint('OK')"))![0]!, /imports os/);
 	});
 });
 

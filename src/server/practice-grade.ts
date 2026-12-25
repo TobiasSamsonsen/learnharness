@@ -5,7 +5,10 @@ import { gradeProblem, type GradeInput } from "../agent/subagents/grader.ts";
 import { emit } from "../core";
 import { resolveDifficulty } from "../core/difficulty.ts";
 import { gradeFailureReason, isUngraded, NO_GRADER_MODEL } from "../core/grade-failure.ts";
-import type { Grade } from "../core/mastery.ts";
+import { GRADES, type Grade } from "../core/mastery.ts";
+import type { ChatRecord } from "../core/contracts/chat.ts";
+import { gradeAppealOf, type GradeAppeal } from "../core/solution-check.ts";
+import { reviewGrade } from "../agent/subagents/grade-appeal.ts";
 import { FINISH_LESSON_TOOL } from "../core/course-session.ts";
 import { PRACTICE_CONCLUDE_TOOL, type LhMessage } from "../core/native-messages.ts";
 import { finalClarifyBlock, finalProblemSpanOf, lessonHintsBlock, renderFinalProblemSpan } from "../core/final-problem.ts";
@@ -76,7 +79,7 @@ export async function gradeConcludedProblem(input: GradeInput, signal?: AbortSig
 
 export type RegradeResult = { ok: true } | { ok: false; status: number; error: string };
 
-const BUSY: RegradeResult = { ok: false, status: 409, error: "The tutor is writing right now. Try again when it has finished." };
+const BUSY: Exclude<RegradeResult, { ok: true }> = { ok: false, status: 409, error: "The tutor is writing right now. Try again when it has finished." };
 const busy = (chatId: string): boolean => isTurnRunning(chatId) || compactionInFlight(chatId);
 
 type ToolResult = LhMessage & { role: "toolResult"; toolCallId: string; toolName: string; isError?: boolean; details?: unknown };
@@ -141,6 +144,79 @@ const isFinishResult = (m: LhMessage, callId: string): m is ToolResult => {
 	return r.role === "toolResult" && r.toolCallId === callId && r.toolName === FINISH_LESSON_TOOL && r.isError !== true;
 };
 
+/** What the grader reads of a lesson's final problem; null when the lesson has none. */
+function finalGradeInput(record: ChatRecord, skill: { id: string; name: string }, finishCallId: string): GradeInput | null {
+	const span = finalProblemSpanOf(record.messages, finishCallId);
+	if (span.length === 0) return null;
+	const hints = lessonHintsBlock(record.messages, finishCallId);
+	const finalClarify = finalClarifyBlock(record.messages, record.clarifyThreads, finishCallId);
+	return {
+		skills: [skill],
+		transcript: [renderFinalProblemSpan(span, finishCallId), hints, finalClarify].filter(Boolean).join("\n\n"),
+		difficulty: "final problem of a lesson",
+		lessonFinal: true,
+		...(hints ? { lessonHints: true } : {}),
+		...(finalClarify ? { lessonFinalClarify: true } : {}),
+	};
+}
+
+/** The learner's objections being read right now: a second click waits for the first. */
+const appealing = new Set<string>();
+
+const gradesOn = (m: ToolResult): Grades => {
+	const grades = (m.details as { grades?: unknown } | null | undefined)?.grades;
+	return Array.isArray(grades) ? (grades as Grades).filter((g) => typeof g?.skill === "string" && (GRADES as readonly unknown[]).includes(g.grade)) : [];
+};
+
+/**
+ * "I disagree with this grade" (docs/student-tools.md 6), on a graded practice problem or a finished lesson: another model
+ * than the first grader's when there is one reads the same transcript with the learner's reason. The better grade of the two
+ * is kept, with the reason and the answer, in the result the grade was read from. Once per problem.
+ */
+export async function appealGrade(chatId: string, callId: string, reason: string, review: typeof reviewGrade = reviewGrade): Promise<{ ok: true; raised: boolean } | Exclude<RegradeResult, { ok: true }>> {
+	const record = stores.chatStore.getChat(chatId);
+	if (!record) return { ok: false, status: 404, error: "Unknown session" };
+	const course = courseForTurn(chatId);
+	const isMine = (m: LhMessage): m is ToolResult => isConcludeResult(m, callId) || isFinishResult(m, callId);
+	const stored = record.messages.find(isMine);
+	if (!course || !stored) return { ok: false, status: 404, error: "Unknown problem" };
+	if (busy(chatId)) return BUSY;
+	const key = `${chatId}|${callId}`;
+	const before = gradesOn(stored);
+	if (before.length === 0) return { ok: false, status: 409, error: "This problem is not graded" };
+	if (gradeAppealOf(stored.details) || appealing.has(key)) return { ok: false, status: 409, error: "A second grader has read this one already." };
+	let input: GradeInput | null;
+	if (stored.toolName === FINISH_LESSON_TOOL) input = course.lessonSkill ? finalGradeInput(record, course.lessonSkill, callId) : null;
+	else {
+		const names = new Map((course.skills?.() ?? []).map((s) => [s.id, s.name]));
+		input = { skills: before.map((g) => ({ id: g.skill, name: names.get(g.skill) ?? g.skill })), transcript: renderProblemSpan(problemSpanOf(record.messages, callId), callId), difficulty: resolveDifficulty(record.settings) };
+	}
+	if (!input) return { ok: false, status: 400, error: "This problem cannot be graded again" };
+	const settings = stores.settingsStore.readSettings();
+	const first = resolveRoleSpec("grader", settings);
+	const session = resolveConversationSpec(record.settings, effectiveSettings().models.strong) ?? undefined;
+	const others = [session, resolveRoleSpec("checker", settings)].filter((s) => s && !(first && s.provider === first.provider && s.id === first.id));
+	const spec = others[0] ?? first;
+	if (!spec) return { ok: false, status: 502, error: `The grader failed: ${NO_GRADER_MODEL}.` };
+	appealing.add(key);
+	try {
+		const verdict = await review({ ...input, before, reason }, { engine: piEngineForSpec(spec), signal: AbortSignal.timeout(GRADER_TIMEOUT_MS) });
+		if (busy(chatId)) return BUSY;
+		const fresh = stores.chatStore.getChat(chatId);
+		if (!fresh?.messages.some(isMine)) return { ok: false, status: 404, error: "Unknown problem" };
+		const appeal: GradeAppeal = { reason, at: new Date().toISOString(), before, raised: verdict.raised, answer: verdict.answer };
+		// the reasons and hint weights of the grades that stand stay on them
+		stores.chatStore.saveMessages(chatId, fresh.messages.map((m) => (isMine(m) ? ({ ...m, details: { ...(m.details as object), grades: verdict.grades, appeal } } as unknown as LhMessage) : m)));
+		emit("record-changed", { chatId });
+		emit("courses-changed", {});
+		return { ok: true, raised: verdict.raised };
+	} catch (err) {
+		return { ok: false, status: 502, error: `The grader failed: ${gradeFailureReason(err instanceof Error ? err.message : String(err), { provider: spec.provider })}.` };
+	} finally {
+		appealing.delete(key);
+	}
+}
+
 /** "Grade again" on an ungraded `finish_lesson` result (P0.4, 2026-12-21). */
 export async function regradeLessonFinish(chatId: string, finishCallId: string, grader: typeof gradeConcludedProblem = gradeConcludedProblem): Promise<RegradeResult> {
 	const record = stores.chatStore.getChat(chatId);
@@ -151,19 +227,8 @@ export async function regradeLessonFinish(chatId: string, finishCallId: string, 
 	const stored = record.messages.find((m) => isFinishResult(m, finishCallId));
 	if (!stored) return { ok: false, status: 404, error: "Unknown finished lesson" };
 	if (!isUngraded(stored.details)) return { ok: false, status: 409, error: "This lesson finish is already graded" };
-	const span = finalProblemSpanOf(record.messages, finishCallId);
-	if (span.length === 0) return { ok: false, status: 400, error: "This lesson has no final problem to grade" };
-	const hints = lessonHintsBlock(record.messages, finishCallId);
-	const finalClarify = finalClarifyBlock(record.messages, record.clarifyThreads, finishCallId);
-	const transcript = [renderFinalProblemSpan(span, finishCallId), hints, finalClarify].filter(Boolean).join("\n\n");
-	const input: GradeInput = {
-		skills: [course.lessonSkill],
-		transcript,
-		difficulty: "final problem of a lesson",
-		lessonFinal: true,
-		...(hints ? { lessonHints: true } : {}),
-		...(finalClarify ? { lessonFinalClarify: true } : {}),
-	};
+	const input = finalGradeInput(record, course.lessonSkill, finishCallId);
+	if (!input) return { ok: false, status: 400, error: "This lesson has no final problem to grade" };
 	const session = resolveConversationSpec(record.settings, effectiveSettings().models.strong) ?? undefined;
 	const outcome = await grader(input, undefined, session);
 	if (outcome.grades.length === 0) {

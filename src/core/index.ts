@@ -104,6 +104,7 @@ export * from "./upstream.ts";
 // Lesson source material (fork addition, 2026-10-24).
 export * from "./materials.ts";
 export * from "./source-citation.ts";
+export * from "./solution-check.ts";
 export * from "./lecture-notes.ts";
 export * from "./lecture-note-text.ts";
 // Sketch answers (fork addition, 2026-10-26 — the Android plan M1).

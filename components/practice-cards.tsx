@@ -36,6 +36,7 @@ import { ChatActionsContext } from "@/components/chat";
 import { INTERACTION_LAYER_Z_BASE } from "@/components/host-dialog";
 import { useInteractionLayers } from "@/components/interaction-layers";
 import { RatingChangeNote } from "@/components/rating-change";
+import { GradeAppeal, SolutionCheckNote } from "@/components/grade-appeal";
 import { ACTION } from "@/components/ui/styles";
 
 /* TARGET NAMES (owner round 17, 2026-10-06): targets are normalized to
@@ -196,6 +197,7 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 						<div className="lh-prose text-base">
 							<ToolContentResponse>{reveal}</ToolContentResponse>
 						</div>
+						<SolutionCheckNote details={output} />
 					</div>
 				</>
 			)}
@@ -208,6 +210,7 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 					</div>
 				)
 			)}
+			{chat?.chatId && !ungraded && Array.isArray(output?.grades) && <GradeAppeal chatId={chat.chatId} toolCallId={part.toolCallId} details={output} />}
 			{chat && <RatingChangeNote chatId={chat.chatId} callId={part.toolCallId} />}
 			{chat && <LearnSkillButtons chatId={chat.chatId} skillIds={learnableSkillIds({ outcome: input.outcome, grades })} />}
 			<MetadataPopover

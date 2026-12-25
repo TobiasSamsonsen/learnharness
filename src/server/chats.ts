@@ -14,6 +14,7 @@ import { DEFAULT_PACE, type Pace } from "../core/pace.ts";
 import { DEFAULT_DIFFICULTY, type Difficulty } from "../core/difficulty.ts";
 import { graphRevision } from "./graph.ts";
 import { learnerSnapshot } from "./learner-profile.ts";
+import { forgetSolutionChecks } from "./solution-check.ts";
 import { stores } from "./stores.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
 import { clearTurnFailure } from "./turn-runs.ts";
@@ -228,6 +229,7 @@ function finishChatRecordDeletion(chatId: string): number {
 	const jobsRemoved = stores.jobStore.deleteJobsForChat(chatId);
 	stores.materialStore.removeAll(chatId); // its source material dies with it
 	stores.sketchStore.removeAll(chatId); // and its sketches
+	forgetSolutionChecks(chatId);
 	if (stores.chatStore.deleteChat(chatId)) {
 		// Retire only our local runtime/cache. The native CLI history belongs
 		// to the user's account and is never deleted with a LearnHarness chat.

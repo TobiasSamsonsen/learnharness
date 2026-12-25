@@ -215,6 +215,17 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	if (tools.has("submit_check")) {
 		return quick(fauxAssistantMessage([fauxToolCall("submit_check", { solution: "Fake worked solution.", correct: ["Mercury"] })], { stopReason: "toolUse" }));
 	}
+	if (tools.has("submit_solution")) return quick(fauxAssistantMessage([fauxToolCall("submit_solution", { answers: "a) k = 4" })], { stopReason: "toolUse" }));
+	if (tools.has("submit_comparison")) {
+		const agrees = !mentionsWrong(transcript);
+		return quick(fauxAssistantMessage([fauxToolCall("submit_comparison", { agrees, ...(agrees ? {} : { difference: "Part a: $k=4$ against $k=5$." }) })], { stopReason: "toolUse" }));
+	}
+	if (tools.has("submit_review")) {
+		// the grade goes up unless the reason says "wrong"
+		const skills = [...transcript.matchAll(/^- (\S+): (?:again|hard|good|easy)$/gm)].map((m) => m[1]!);
+		const grade = mentionsWrong(transcript.slice(transcript.lastIndexOf("THE LEARNER'S REASON:"))) ? "again" : "easy";
+		return quick(fauxAssistantMessage([fauxToolCall("submit_review", { grades: skills.map((skill) => ({ skill, grade })), answer: grade === "easy" ? "You are right: the first line already had the whole idea, before any hint." : "I read line 2 again. The step there still came after the hint, so the grade stays." })], { stopReason: "toolUse" }));
+	}
 	if (tools.has("submit_placement_grade")) {
 		const right = !mentionsWrong(transcript);
 		return quick(fauxAssistantMessage([fauxToolCall("submit_placement_grade", { finalCorrect: right, allPartsAttempted: true, methodKnown: right, grade: right ? "good" : "again" })], { stopReason: "toolUse" }));

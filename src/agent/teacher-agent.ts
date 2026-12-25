@@ -67,6 +67,7 @@ import { DEFAULT_LESSON_LANGUAGE, withLanguageDirective, type LessonLanguage } f
 import { paceSection, type Pace } from "../core/pace.ts";
 import { difficultySection, type Difficulty } from "../core/difficulty.ts";
 import { practiceGradeHook } from "./practice-grade.ts";
+import { withSolutionCheck } from "./solution-verify.ts";
 import { lessonGradeHook } from "./lesson-grade.ts";
 import { finishGateProblem, finishGateReason } from "../core/final-problem.ts";
 import { sourcesGateProblem, sourcesGateReason } from "../core/sources-gate.ts";
@@ -202,6 +203,8 @@ export interface AgentBuildOptions {
 	 *  section (core/materials.ts materialsPromptSection) and the lookup
 	 *  tools (tools/materials.ts), added to every conversation agent. */
 	materials?: { section: string; tools: AgentTool<any>[] };
+	/** The open problem's model solution is in doubt (core/solution-check.ts): the practice agent solves it again. */
+	solutionDoubt?: string;
 	/** The course section (fork addition — docs/courses.md §4): a course
 	 *  session's per-turn rules (core/course-session.ts), appended after
 	 *  the material, and its tools (a Learn session's finish_lesson —
@@ -429,14 +432,14 @@ function learnerFor(kind: AgentKind, learner: string | undefined): string {
  *  prompt (the clarification call, server/clarify.ts). */
 export function agentSystemPrompt(
 	kind: AgentKind,
-	opts: Pick<AgentBuildOptions, "promptSwitches" | "language" | "materials" | "course" | "pace" | "difficulty" | "learner">,
+	opts: Pick<AgentBuildOptions, "promptSwitches" | "language" | "materials" | "course" | "pace" | "difficulty" | "learner" | "solutionDoubt">,
 	hasSessionMemory = false,
 ): string {
 	const composed = opts.promptSwitches || hasSessionMemory
 		? composeInstructions(kind, opts.promptSwitches, hasSessionMemory)
 		: composedInstructions[kind]!;
 	return withLanguageDirective(
-		[composed, opts.materials?.section, opts.course?.section, paceFor(kind, opts.pace), difficultyFor(kind, opts.difficulty), learnerFor(kind, opts.learner)].filter(Boolean).join("\n\n"),
+		[composed, opts.materials?.section, opts.course?.section, paceFor(kind, opts.pace), difficultyFor(kind, opts.difficulty), learnerFor(kind, opts.learner), kind === "practice" ? opts.solutionDoubt : undefined].filter(Boolean).join("\n\n"),
 		opts.language ?? DEFAULT_LESSON_LANGUAGE,
 		"conversation",
 	);
@@ -886,7 +889,7 @@ export function createPracticeAgent(ctx: PracticeToolContext, opts: AgentBuildOp
 	if (opts.tools !== undefined) return baseAgentOptions("practice", opts, Object.values(opts.tools), undefined, undefined, gradeHook);
 	const gate = createPracticeGate(ctx);
 	return baseAgentOptions("practice", opts, Object.values(practiceTools(ctx, gate)), undefined,
-		{ gate, graphNodes: ctx.graphNodes, courseSkills: ctx.courseSkills, difficulty: ctx.difficulty }, gradeHook);
+		{ gate, graphNodes: ctx.graphNodes, courseSkills: ctx.courseSkills, difficulty: ctx.difficulty }, withSolutionCheck(ctx.chatId, () => gate.callId, gradeHook));
 }
 
 /**

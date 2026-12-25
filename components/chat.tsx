@@ -112,6 +112,7 @@ import { selectionActionsFor } from "@/components/selection-action-registry";
 import { createCiteAction, type CitationEditTarget } from "@/components/citation-actions";
 import { CitationActionsContext, type CitationActions } from "@/components/citation-chip";
 import { SourceViewerProvider } from "@/components/source-viewer";
+import { GradeAppeal } from "@/components/grade-appeal";
 import { CitationCommentPopover } from "@/components/citation-comment-popover";
 import { revealCitationSource } from "@/components/citation-source";
 import { createSideQuestionActions, SideThreadBody, SideThreadPanel, SideThreadPopover } from "@/components/side-thread";
@@ -2298,6 +2299,7 @@ export function Chat({
 				return entry(<div>
 					<LessonFinishedLine skill={lessonSkill} lesson={isLesson} />
 					{course && <SessionResultCard chatId={chatId} />}
+					{course && Array.isArray((part.output as { grades?: unknown } | null)?.grades) && (part.output as { grades: unknown[] }).grades.length > 0 && part.toolCallId && <GradeAppeal chatId={chatId} toolCallId={part.toolCallId} details={part.output} />}
 				</div>, "block", "notice");
 			case "tool-quiz":
 			case "tool-probe":

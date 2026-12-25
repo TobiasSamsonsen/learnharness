@@ -94,6 +94,8 @@ import type {CallUsage, SteerMessage} from "../core/contracts.ts";
 import { installQuestionVerifier } from "../agent/question-verify.ts";
 import { checkQuizKey } from "./question-check.ts";
 import { installPracticeGrader } from "../agent/practice-grade.ts";
+import { installSolutionVerifier } from "../agent/solution-verify.ts";
+import { solutionDoubtForTurn, solutionVerifierImpl } from "./solution-check.ts";
 import { gradeConcludedProblem } from "./practice-grade.ts";
 import { gradePlacementSubmission, installPlacementGrader } from "../agent/placement-grade.ts";
 import { gradePlacementSubmissionServer } from "./placement-grade.ts";
@@ -108,6 +110,8 @@ if (process.env.NODE_ENV !== "test") installQuestionVerifier(checkQuizKey);
 // The practice grader (owner, 2026-11-09): a second model grades each skill of
 // a concluded problem; without it (tests) a conclude carries no grades.
 if (process.env.NODE_ENV !== "test") installPracticeGrader(gradeConcludedProblem);
+// A practice problem's model solution is checked by a program or a second model (docs/student-tools.md 6).
+if (process.env.NODE_ENV !== "test") installSolutionVerifier(solutionVerifierImpl);
 // The placement grader (fork addition, 2026-11-24): grades probe/recall answers
 // using the answer, sketch read-back, and stated confidence as context.
 if (process.env.NODE_ENV !== "test") installPlacementGrader(gradePlacementSubmissionServer);
@@ -1028,6 +1032,8 @@ export async function handleChatInput(
 		// The lesson's source material (fork addition): profiles in the
 		// prompt + the lookup tools; absent when the lesson has none.
 		materials: materialsForTurn(chatId),
+		// A second model solved the open problem and got something else (docs/student-tools.md 6).
+		solutionDoubt: solutionDoubtForTurn(chatId),
 		// Sketch answers (fork addition, 2026-10-26): the stored pages, read
 		// back at the model boundary — agent state never carries the bytes.
 		sketchImages: sketchImagesFor(chatId),

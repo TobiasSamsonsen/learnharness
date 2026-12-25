@@ -164,6 +164,16 @@ writeChat("chat_fake_sources", "Linear independence", T - 2 * 3_600_000, {
 	messages: [user("so1", "What does it mean that vectors are independent?"), assistant("so2", [{ type: "text", text: "No vector can be written with the others. The only combination that gives zero is the one with every coefficient zero (Linear algebra notes, p. 3).\n\nIt came up on last year's exam (Exam 2025.pdf, p. 1), and the reason a basis needs it is on the next page (notes, p. 4). A book you have not added stays plain text (Lay, p. 56).\n\n- **Span**: everything the vectors reach (Linear algebra notes.pdf, pp. 2–3)." }])],
 });
 
+// a graded problem whose solution a second model doubts: for the check's note and "I disagree with this grade"
+{
+	const [ask, posed] = step("problem", { statement: "Find the determinant of $\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}$.", mode: "recall", modelSolution: "$\\det = 1\\cdot 4-2\\cdot 3=2$", skills: [sk(3)] }, T - 5 * 3_600_000);
+	const [end, concluded] = step("conclude", { outcome: "solvedWithHints", verdict: "Right in the end.", rung: "R1", missClass: null, retest: false }, T - 5 * 3_600_000 + 1);
+	writeChat("chat_fake_graded", "Determinants", T - 5 * 3_600_000, {
+		profile: "practice", kind: "practice", course: { courseId: "course_fake_linalg", mode: "practice", skillIds: [sk(3)] },
+		messages: [user("gr1", "Give me a problem on determinants."), ask, posed, end, { ...concluded, details: { grades: [{ skill: sk(3), grade: "hard" }], solutionCheck: { by: "model", agrees: false, note: "The first solution says 2, the second $-2$." } } }, assistant("gr2", [{ type: "text", text: "You multiplied the right pairs. Watch the order of the subtraction." }])],
+	});
+}
+
 // finished sessions, for their endings (a practice run also finishes live: open it and press Finish session)
 writeChat("chat_fake_finished_lesson", "Matrix inverse", T - 14 * DAY, {
 	course: { courseId: "course_fake_linalg", mode: "learn", skillIds: [sk(4)] },

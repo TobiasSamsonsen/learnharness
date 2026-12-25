@@ -188,15 +188,18 @@ function concludeGrades(message: unknown): unknown[] | null {
 	return Array.isArray(grades) && grades.length > 0 ? grades : null;
 }
 
-/** "Grade again" is the one edit of an earlier message: it writes grades into a conclude result that had
- *  none. Where the two copies hold the same message, the graded one is kept, whichever side it is on. */
+/** A result whose grade the learner objected to and a second grader answered (core/solution-check.ts). */
+const hasAppeal = (message: unknown): boolean => isObj(message) && message.role === "toolResult" && isObj(message.details) && isObj(message.details.appeal);
+
+/** "Grade again" and "I disagree with this grade" are the two edits of an earlier message: they write into the result of a
+ *  concluded problem or a finished lesson. An answered objection is kept over a copy without it. Where the two copies hold the same message, the graded one is kept, whichever side it is on. */
 function keepGraded(chosen: unknown[], other: readonly unknown[]): unknown[] {
-	return chosen.map((m, i) => (i < other.length && concludeGrades(m) === null && concludeGrades(other[i]) !== null ? other[i] : m));
+	return chosen.map((m, i) => (i < other.length && ((concludeGrades(m) === null && concludeGrades(other[i]) !== null) || (!hasAppeal(m) && hasAppeal(other[i]))) ? other[i] : m));
 }
 
 /**
  * Messages are append-only (nothing regenerates or deletes one, and the only
- * edit is "Grade again" writing grades into a conclude result, see keepGraded), so
+ * edits are "Grade again" and an answered objection to a grade, see keepGraded), so
  * two copies of a chat are normally one a prefix of the other: take the
  * longer. The one exception is a compaction marker (upstream v0.6.1): it is
  * inserted where the summarized chat ended, before any message that arrived
