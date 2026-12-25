@@ -24,6 +24,8 @@
  * values stay for validation to reject honestly.
  */
 
+import { copyImmutableData, isOwnedImmutable } from "./immutable-data.ts";
+
 /** One property schema of a TypeBox object (the shapes this fork emits:
  * literal unions carry anyOf[{const}], scalars carry type). */
 type PropSchema = {
@@ -140,7 +142,21 @@ function healLeakedJsonFields(args: Record<string, unknown>, properties: Record<
 	return args;
 }
 
+/** The recorded calls of a session are read again on every render. Their arguments never change, so each is healed once. */
+const healedOnce = new WeakMap<object, WeakMap<object, unknown>>();
+
 export function healEncodedArguments(
+	args: unknown,
+	schema: { properties?: Record<string, PropSchema> },
+): unknown {
+	if (typeof args !== "object" || args === null || !isOwnedImmutable(args)) return healArguments(args, schema);
+	let known = healedOnce.get(args);
+	if (!known) healedOnce.set(args, known = new WeakMap());
+	if (!known.has(schema)) known.set(schema, copyImmutableData(healArguments(args, schema)));
+	return known.get(schema);
+}
+
+function healArguments(
 	args: unknown,
 	schema: { properties?: Record<string, PropSchema> },
 ): unknown {

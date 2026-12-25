@@ -58,7 +58,29 @@ function linesOf(text: ChildNode | null, title: string): string[] {
 	return kept.length > 0 ? kept : [""];
 }
 
-function breakAll(box: HTMLDivElement, titles: readonly string[], maxWidth: number, breaks: Map<string, string[]>): void {
+/**
+ * Where the texts are written: one hidden element at the end of the page, given the label's font. Not beside the diagram: that
+ * may be in a row of the transcript the browser has skipped (content-visibility), and reading a size there makes it lay the
+ * row out. In a shadow root, because an insertion in the page itself makes the browser check every `:has()` rule again.
+ */
+interface Stage { host: HTMLElement; cells: HTMLElement; svg: SVGSVGElement }
+let stage: Stage | undefined;
+const SVG = "http://www.w3.org/2000/svg";
+function stageFor(font: Record<string, string>): Stage {
+	if (!stage?.host.isConnected || stage.host.ownerDocument !== document) {
+		const host = document.createElement("div");
+		host.setAttribute("aria-hidden", "true");
+		host.setAttribute("data-plan-stage", "");
+		const cells = document.createElement("div"), svg = document.createElementNS(SVG, "svg");
+		host.attachShadow({ mode: "open" }).append(cells, svg);
+		document.body.append(host);
+		stage = { host, cells, svg };
+	}
+	Object.assign(stage.host.style, { position: "fixed", top: "0", left: "0", width: "max-content", visibility: "hidden", pointerEvents: "none", contain: "layout style", whiteSpace: "normal", overflowWrap: "normal", hyphens: "none", ...font });
+	return stage;
+}
+
+function breakAll({ cells: place }: Stage, titles: readonly string[], maxWidth: number, breaks: Map<string, string[]>): void {
 	const missing = [...new Set(titles)].filter((title) => !breaks.has(`${maxWidth}\n${title}`));
 	if (missing.length === 0) return;
 	const cells = missing.map((title) => {
@@ -73,50 +95,57 @@ function breakAll(box: HTMLDivElement, titles: readonly string[], maxWidth: numb
 		cell.textContent = title;
 		return cell;
 	});
-	box.replaceChildren(...cells);
+	place.replaceChildren(...cells);
 	missing.forEach((title, i) => breaks.set(`${maxWidth}\n${title}`, linesOf(cells[i]!.firstChild, title)));
-	box.replaceChildren();
+	place.replaceChildren();
 }
 
-function widthAll(el: SVGTextElement, texts: readonly string[], widths: Map<string, number>): void {
+function widthAll({ svg }: Stage, texts: readonly string[], widths: Map<string, number>): void {
 	const missing = [...new Set(texts)].filter((text) => !widths.has(text));
 	if (missing.length === 0) return;
 	const probes = missing.map((text) => {
-		const probe = el.cloneNode(false) as SVGTextElement;
+		const probe = document.createElementNS(SVG, "text");
 		probe.textContent = text;
 		return probe;
 	});
-	el.after(...probes);
+	svg.replaceChildren(...probes);
 	missing.forEach((text, i) => widths.set(text, probes[i]!.getComputedTextLength()));
-	for (const probe of probes) probe.remove();
+	svg.replaceChildren();
 }
 
-/**
- * The plan's layout with its labels as `el` (SVG text, for widths) and `box` (HTML, for line breaks) draw them. `key` names
- * the nodes and edges; `sample` is the width of a fixed text, which tells two fonts of one name apart. The same plan in the
- * same font gives the same object back.
- */
-export function measuredPlanLayout(key: string, nodes: readonly LayoutNode[], edges: ReadonlyArray<{ from: string; to: string }>, el: SVGTextElement, box: HTMLDivElement, sample: number): PlanLayout {
+/** The properties that decide how wide a text is. */
+const FONT = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "fontStretch", "fontKerning", "fontFeatureSettings", "fontVariationSettings", "letterSpacing", "wordSpacing", "textRendering", "direction"] as const;
+
+/** The same font name draws differently now (the sample in the diagram changed size): measure again. */
+export function forgetPlanMeasures(): void {
+	byFont.clear();
+}
+
+/** The plan's layout with its labels in the font of `label`, a hidden text of the diagram. `key` names the nodes and edges;
+ *  the same plan in the same font gives the same object back. */
+export function measuredPlanLayout(key: string, nodes: readonly LayoutNode[], edges: ReadonlyArray<{ from: string; to: string }>, label: Element): PlanLayout {
 	hearFonts();
-	const style = getComputedStyle(el);
-	const font = [style.font, style.fontFamily, style.fontSize, style.fontWeight, style.letterSpacing, style.fontFeatureSettings, style.fontVariationSettings, window.devicePixelRatio, sample].join("|");
-	let answers = byFont.get(font);
-	if (!answers) byFont.set(font, answers = { widths: new Map(), breaks: new Map(), layouts: new Map() });
+	const style = getComputedStyle(label);
+	const font = Object.fromEntries(FONT.map((name) => [name, style[name]]));
+	const name = [...Object.values(font), window.devicePixelRatio].join("|");
+	let answers = byFont.get(name);
+	if (!answers) byFont.set(name, answers = { widths: new Map(), breaks: new Map(), layouts: new Map() });
 	const { widths, breaks, layouts } = answers;
 	const known = layouts.get(key);
 	if (known) return known;
+	const place = stageFor(font);
 	const measure: LabelMeasure = {
 		fontSize: parseFloat(style.fontSize),
 		prepare(titles, notes, maxWidth) {
-			breakAll(box, titles, maxWidth, breaks);
-			widthAll(el, [...titles.flatMap((title) => breaks.get(`${maxWidth}\n${title}`)!), ...notes], widths);
+			breakAll(place, titles, maxWidth, breaks);
+			widthAll(place, [...titles.flatMap((title) => breaks.get(`${maxWidth}\n${title}`)!), ...notes], widths);
 		},
 		width(text) {
-			if (!widths.has(text)) widthAll(el, [text], widths);
+			if (!widths.has(text)) widthAll(place, [text], widths);
 			return widths.get(text)!;
 		},
 		lines(title, maxWidth) {
-			breakAll(box, [title], maxWidth, breaks);
+			breakAll(place, [title], maxWidth, breaks);
 			return breaks.get(`${maxWidth}\n${title}`)!;
 		},
 	};

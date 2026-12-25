@@ -1,7 +1,7 @@
 "use client";
 
 import { waitForMaterialsRead } from "@/components/materials-client";
-import { createContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ContextType, type CSSProperties, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useChatSession } from "@/components/session";
 import { usePlugins } from "./plugins";
@@ -143,7 +143,7 @@ import type { DispatchJobStatus, Phase3, QuestionAnswerData, QuestionFormDraft, 
 import { keptSketchOf, partsDoneOf, READ_SKETCH_TOOL, readSketchCall, sketchRefOf, sketchStatesOf } from "@/src/core";
 import { SketchDisputeLine } from "@/components/artifacts/read-sketch-card";
 import { ChatActionsContext } from "@/components/chat-actions";
-import { buildSketchReadings } from "@/components/sketch-readings";
+import { buildSketchReadings, type BuiltSketchReadings } from "@/components/sketch-readings";
 import { carryInkToReask } from "@/components/sketch/reask-carry";
 import { useModelCatalog } from "@/components/model-picker";
 import { Leave } from "@/components/motion/leave";
@@ -692,8 +692,8 @@ export function Chat({
 	// same dock-ownership rule as a pending question — an active problem
 	// replaces the composer. Computed from the NATIVE record (the fold is
 	// the gate the tools themselves read), not the projected view.
-	const activeProblem = activeProblemOf(nativeMessages);
-	const activeProblemOccurrence = activeProblemOccurrenceOf(nativeMessages);
+	const activeProblem = useMemo(() => activeProblemOf(nativeMessages), [nativeMessages]);
+	const activeProblemOccurrence = useMemo(() => activeProblemOccurrenceOf(nativeMessages), [nativeMessages]);
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = activeProblem;
 	// The problem's newest sketch — its kept page (Android plan M3).
@@ -988,7 +988,7 @@ export function Chat({
 		});
 	};
 	const thinkingTarget = (): Extract<PluginSubmissionTarget, { type: "thinking" }> | undefined => {
-		const occurrence = activeProblemOccurrenceOf(nativeMessages);
+		const occurrence = activeProblemOccurrence;
 		if (!surfaceTarget || !activeProblem || activeProblem.pluginProblem || !occurrence) return;
 		return { type: "thinking", sessionId: chatId, sessionKind: kind === "practice" ? "practice" : "teaching", surfaceTarget, channels: ["content"], problem: { occurrence, statement: (activeProblem.input as { statement: string }).statement } };
 	};
@@ -1558,7 +1558,7 @@ export function Chat({
 	// The read-back card's dispute (Android plan M2): the newest reading of
 	// each sketch, and whether a dispute can go out now — idle, no question
 	// waiting (the dock owns that moment), no compaction running.
-	const sketchDispute = useMemo(() => {
+	const sketchReads = useMemo(() => {
 		const states = sketchStatesOf(nativeMessages as unknown as Parameters<typeof sketchStatesOf>[0]);
 		const newestRead = new Map<string, string>();
 		for (const m of nativeMessages) {
@@ -1569,10 +1569,17 @@ export function Chat({
 				if (id) newestRead.set(id, b.id);
 			}
 		}
+		return JSON.stringify([...newestRead].map(([id, callId]) => [id, callId, states.get(id)?.disputed === true]));
+	}, [nativeMessages]);
+	// From the text, not from the messages: a streamed word changes the messages, and this value redraws every card that reads it.
+	const sketchDispute = useMemo(() => {
+		const reads = JSON.parse(sketchReads) as [string, string, boolean][];
+		const newestRead = new Map(reads.map(([id, callId]) => [id, callId]));
+		const disputed = new Set(reads.filter(([, , is]) => is).map(([id]) => id));
 		const idle = !busy && !compacting;
 		// A waiting question does not hide it (owner, 2026-11-29): the dispute withdraws that question.
 		const newestState = (sketchId: string): "available" | "disputed" | "none" =>
-			!newestRead.has(sketchId) ? "none" : states.get(sketchId)?.disputed ? "disputed" : idle ? "available" : "none";
+			!newestRead.has(sketchId) ? "none" : disputed.has(sketchId) ? "disputed" : idle ? "available" : "none";
 		return {
 			isNewest: (sketchId: string, toolCallId: string): boolean => newestRead.get(sketchId) === toolCallId,
 			newestState,
@@ -1582,7 +1589,7 @@ export function Chat({
 				void send(text ? { type: "dispute", sketchId, text } : { type: "dispute", sketchId });
 			},
 		};
-	}, [nativeMessages, busy, pending, compacting, send]);
+	}, [sketchReads, busy, compacting, send]);
 
 	const shownParts = activeProblem ? shownWithReply(messages, activeProblem.toolCallId) : [];
 	const readSketchId = answeredWork?.sketchId;
@@ -1594,7 +1601,9 @@ export function Chat({
 	};
 
 	// One box per sketch (owner, 2026-10-29): see sketch-readings.ts.
-	const sketchReadings = useMemo(() => buildSketchReadings(messages), [messages]);
+	const lastSketchReadings = useRef<BuiltSketchReadings>(undefined);
+	const sketchReadings = useMemo(() => buildSketchReadings(messages, lastSketchReadings.current), [messages]);
+	useEffect(() => { lastSketchReadings.current = sketchReadings; }, [sketchReadings]);
 
 	const sendNext = useCallback(() => {
 		if (!nextReady || submissionRunner.occupied) return;
@@ -2505,6 +2514,23 @@ export function Chat({
 		return learner;
 	};
 
+	const prepareTextNow = useRef(prepareText);
+	prepareTextNow.current = prepareText;
+	const chatActions = useMemo(() => ({
+		chatId,
+		syncFromServer,
+		sendText: (t: string) => { void prepareTextNow.current(t); },
+		openSetup: () => setSetupOpen(true),
+		sketchDispute,
+		sketchReadings,
+	}), [chatId, syncFromServer, sketchDispute, sketchReadings]);
+	const sessionMermaid = useMemo((): ContextType<typeof SessionMermaidContext> => ({
+		openMermaid: setMermaidFocus,
+		openFigure: (svg, inverted) => setFigureFocus({ svg, inverted }),
+		openImage: image => setFigureFocus({ image }),
+		openDemo: (demo, inverted) => setFigureFocus({ demo, inverted }),
+	}), []);
+
 	const transcriptTail: TranscriptEntry[] = [];
 	if (messages.length === 0 && !busy) transcriptTail.push({ key: "empty", kind: "block", node: <ConversationEmptyState
 		title="New session" description="The tutor starts by finding out what you already know." /> });
@@ -2528,24 +2554,8 @@ export function Chat({
 	) });
 
 	return (
-		<ChatActionsContext.Provider
-			value={{
-				chatId,
-				syncFromServer,
-				sendText: (t: string) => { void prepareText(t); },
-				openSetup: () => setSetupOpen(true),
-				sketchDispute,
-				sketchReadings,
-				}}
-		>
-		<SessionMermaidContext.Provider
-			value={{
-				openMermaid: setMermaidFocus,
-				openFigure: (svg, inverted) => setFigureFocus({ svg, inverted }),
-				openImage: image => setFigureFocus({ image }),
-				openDemo: (demo, inverted) => setFigureFocus({ demo, inverted }),
-			}}
-		>
+		<ChatActionsContext.Provider value={chatActions}>
+		<SessionMermaidContext.Provider value={sessionMermaid}>
 		<JobsContext.Provider value={jobs}>
 		<SavedDispatchReturnsContext.Provider value={dispatchReturns}>
 		<CitationActionsContext.Provider value={citationActions}>
@@ -3690,15 +3700,7 @@ export function DockOverlay({
 	const [sbInset, setSbInset] = useState(0);
 	const reportScrollbarInset = useCallback((inset: number) => {
 		setSbInset(inset);
-		const scroller = scrollRef.current;
-		const column = scroller?.querySelector<HTMLElement>(".lh-transcript-column");
-		if (!scroller || !column) return;
-		// If a cap leaves space outside the column, center in its padding
-		// alone. Otherwise include the native allowance in the right margin.
-		const margin = column.offsetWidth >= scroller.clientWidth ? inset : 0;
-		column.style.setProperty("--lh-transcript-native-margin", `${margin}px`);
-		column.toggleAttribute("data-native-margin", margin > 0);
-	}, [scrollRef]);
+	}, []);
 	const stateKey = dockStateKey(mode, ownsDock, expanded, wordingOnly && expanded);
 	const heightMorphRef = useRef<ReturnType<typeof createDockMorph> | null>(null);
 	if (!heightMorphRef.current) heightMorphRef.current = createDockMorph();
@@ -3730,11 +3732,12 @@ export function DockOverlay({
 		const el = scrollRef.current;
 		const content = el?.firstElementChild as HTMLElement | null | undefined;
 		if (!el || !content) return;
-		let prevH = content.getBoundingClientRect().height;
+		// The observer's first call reports the height as it stands. Reading it here instead would lay the page out twice.
+		let prevH: number | null = null;
 		const ro = new ResizeObserver(() => {
 			const h = content.getBoundingClientRect().height;
-			if (h > prevH + 0.5) growthAtRef.current = Date.now();
-			prevH = Math.max(prevH, h);
+			if (prevH !== null && h > prevH + 0.5) growthAtRef.current = Date.now();
+			prevH = Math.max(prevH ?? 0, h);
 		});
 		ro.observe(content);
 		return () => ro.disconnect();

@@ -47,7 +47,7 @@ import {
 	type SessionPricing,
 } from "../src/core";
 
-import { copyImmutableData, pendingPluginQuestionOf, pluginQuestionCallsOf } from "../src/core/index.ts";
+import { copyImmutableData, keepViewParts, pendingPluginQuestionOf, pluginQuestionCallsOf } from "../src/core/index.ts";
 import { pluginQuestionOccurrenceKey, samePluginQuestionOccurrence, type PluginQuestionAnswerState, type PluginQuestionSnapshot, type PluginQuestionOccurrence } from "../src/core/index.ts";
 
 import type { PluginProblemSnapshot, PluginProblemSubmissionState } from "../src/core/index.ts";
@@ -376,6 +376,7 @@ export class SessionModel {
 	readyRef = true;
 
 	private history?: { base: LhMessage[]; tail: LhMessage[]; messages: LhMessage[] };
+	private lastView: LhViewMessage[] = [];
 
 	constructor(opts: SessionModelOptions) {
 		this.chatId = opts.chatId;
@@ -425,6 +426,8 @@ export class SessionModel {
 				? { message: latest.errorMessage ?? "An error occurred." }
 				: null;
 		const view = projectView(messages, live);
+		keepViewParts(this.lastView, view);
+		this.lastView = view;
 		bindStoredReadContents(view, this.base);
 		const activeMessage = live && this.streamingMessageId !== null
 			? this.tail.findLast(m => m.id === this.streamingMessageId) : undefined;

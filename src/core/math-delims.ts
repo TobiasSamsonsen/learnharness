@@ -4,6 +4,7 @@ import {
 	canParseTex, knownTexCommand, mapMathContent, numericPercentEscape, outsideTexComments,
 	readContentSpans, recoverDocumentLayout, texRanges,
 } from "./content-reader.ts";
+import { remember } from "./remember.ts";
 
 const escaped = (text: string, i: number) => {
 	let n = 0; while (i > 0 && text[--i] === "\\") n++;
@@ -36,7 +37,7 @@ function replaceEscapedDollars(content: string): string {
 
 /** Read old \(...\)/\[...\] syntax without touching literal content or
  * reparsing native math as Markdown. Dollar authoring remains native. */
-export function transformMathDelimiters(markdown: string): string {
+export const transformMathDelimiters = remember((markdown) => {
 	let offset = 0;
 	return readContentSpans(markdown).map(span => {
 		const start = offset; offset += span.raw.length;
@@ -52,7 +53,7 @@ export function transformMathDelimiters(markdown: string): string {
 		const after = end === markdown.length || markdown[end] === "\n" ? "" : "\n\n";
 		return `${before}$$\n${body}\n$$${after}`;
 	}).join("");
-}
+});
 
 const DEBRIS: Record<string, string> = {
 	"\b": "\\b", "\t": "\\t", "\v": "\\v", "\f": "\\f", "\r": "\\r",
@@ -167,6 +168,4 @@ export function healLostRowBreaks(text: string): string {
 
 /** Presentation-only, language-independent recovery. Shape parsing, saved
  * identities, grading and model history must use the unprojected source. */
-export function repairMathForDisplay(text: string): string {
-	return healLostRowBreaks(healOverescapedCommands(restoreMathEscapes(recoverDocumentLayout(text))));
-}
+export const repairMathForDisplay = remember((text) => healLostRowBreaks(healOverescapedCommands(restoreMathEscapes(recoverDocumentLayout(text)))));

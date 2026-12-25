@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ClarifyWording } from "@/components/clarify-wording";
 import { AnsweredOptionRow, ANSWERED_OPTION_LIST } from "@/components/question-option-presentation";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -40,10 +40,10 @@ type AnsweredCardProps = {
 	chatId?: string; reading?: ArtifactPartProps["part"]; messageId?: string; callId?: string;
 };
 
-export function AnsweredCard(props: AnsweredCardProps) {
+export const AnsweredCard = memo(function AnsweredCard(props: AnsweredCardProps) {
 	if (!props.answer.dismissed) return <AnsweredQuestion {...props} />;
 	return <DismissedNativeQuestionCard answer={props.answer} input={props.input} toolCallId={props.toolCallId} toolName={props.toolName} />;
-}
+});
 
 /**
  * Static rendering of an answered question (tool part in `output-available`).

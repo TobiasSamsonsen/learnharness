@@ -47,10 +47,10 @@ export function OverlayScrollArea({ scrollRef, areaClassName, className, childre
 			resize.observe(el);
 			for (const child of Array.from(el.children)) resize.observe(child);
 		};
+		// observing calls measure once per element in the same frame, after the layout; measuring here too would force one more
 		observeChildren();
-		const mutations = new MutationObserver(() => { observeChildren(); measure(); });
+		const mutations = new MutationObserver(observeChildren);
 		mutations.observe(el, { childList: true, subtree: true });
-		measure();
 		return () => { resize.disconnect(); mutations.disconnect(); };
 	}, [ref, measure]);
 

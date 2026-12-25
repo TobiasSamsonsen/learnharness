@@ -149,12 +149,24 @@ function rangeFor(doc: Document, start: TextPoint, end: TextPoint): Range {
 	return range;
 }
 
+/** One passage is searched several times in a row (every line of every marked text in it): read it once for all of them.
+ *  Kept until the running script is done, so no change to the page can come between. */
+const readNow = new Map<HTMLElement, DisplayRun[]>();
+function passageRuns(passage: HTMLElement): DisplayRun[] {
+	let runs = readNow.get(passage);
+	if (!runs) {
+		if (readNow.size === 0) queueMicrotask(() => readNow.clear());
+		readNow.set(passage, runs = displayedRoot(passage) ? displayRuns(passage) : []);
+	}
+	return runs;
+}
+
 /** The matches of `query` inside ONE element's displayed text (a lesson passage), as fresh Ranges. Same display model as Find
  *  (collapsed whitespace, KaTeX's visible glyphs only, no match across blocks), but the element need not be a find root. */
 export function sessionPassageRanges(passage: HTMLElement, query: string): Range[] {
-	if (!query || !displayedRoot(passage)) return [];
+	if (!query) return [];
 	const ranges: Range[] = [];
-	for (const run of displayRuns(passage)) {
+	for (const run of passageRuns(passage)) {
 		for (const match of findSessionTextMatches(run.text, query)) {
 			ranges.push(rangeFor(passage.ownerDocument, run.characters[match.start]!.start, run.characters[match.end - 1]!.end));
 		}

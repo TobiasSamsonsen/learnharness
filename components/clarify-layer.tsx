@@ -126,6 +126,11 @@ export function ClarifyLayer({ threads, busyKey, error, ask, draft, onDraftDone,
 		setLayerHighlights(layerId, all, rangesByKey.current.get(openKeyRef.current ?? "") ?? []);
 	}, [layerId]);
 
+	// where each marked text was found, kept while its passages have not changed: a reply streaming in below must not have every
+	// older passage read again on every frame
+	const foundIn = useRef(new Map<string, { passages: HTMLElement[]; quote: string; anchor: ClarifyThread["anchor"]; lines: Range[] }>());
+	const touched = useRef(new Set<Node>());
+
 	// ── bubble positions: re-find every anchor against the live text ──
 	const measure = useCallback(() => {
 		const layer = layerRef.current;
@@ -138,9 +143,17 @@ export function ClarifyLayer({ threads, busyKey, error, ask, draft, onDraftDone,
 		const layerTop = layer.getBoundingClientRect().top;
 		const found: { key: string; top: number }[] = [];
 		const marked = new Map<string, Range[]>();
+		const changed = [...touched.current];
+		touched.current.clear();
+		const kept: typeof foundIn.current = new Map();
 		for (const item of items) {
+			const passages = passagesOf(root, item.anchor.messageId, item.anchor.callId);
+			const known = foundIn.current.get(item.key);
+			const still = known && known.lines.length > 0 && known.quote === item.quote && known.anchor === item.anchor
+				&& known.passages.length === passages.length && known.passages.every((p, i) => p === passages[i] && !changed.some((node) => p.contains(node)));
 			// every line of the marked text, for the tint; the first one is where the bubble sits
-			const lines = findQuoteRanges(root, item.anchor, item.quote);
+			const lines = still ? known.lines : findQuoteRanges(root, item.anchor, item.quote);
+			kept.set(item.key, { passages, quote: item.quote, anchor: item.anchor, lines });
 			if (lines.length > 0) marked.set(item.key, lines);
 			const range = lines[0] ?? null;
 			const line = range ? (range.getClientRects?.()[0] ?? range.getBoundingClientRect?.()) : undefined;
@@ -151,9 +164,10 @@ export function ClarifyLayer({ threads, busyKey, error, ask, draft, onDraftDone,
 			}
 			// the text is gone from the page: the bubble keeps to the top of its message
 			// (a question's thread keeps to ITS wording, never to the message's lesson prose; with neither on the page, no bubble)
-			const passage = passagesOf(root, item.anchor.messageId, item.anchor.callId)[0];
+			const passage = passages[0];
 			if (passage) found.push({ key: item.key, top: passage.getBoundingClientRect().top - layerTop + 4 });
 		}
+		foundIn.current = kept;
 		rangesByKey.current = marked;
 		publishMarks();
 		const placed = spreadBubbles(found.map((f) => f.top), BUBBLE_GAP);
@@ -191,7 +205,9 @@ export function ClarifyLayer({ threads, busyKey, error, ask, draft, onDraftDone,
 		};
 		// text streaming in, KaTeX settling, images and a resize all move lines; our own bubbles do not count
 		const mutations = new MutationObserver((records) => {
-			if (records.some((r) => !layer.contains(r.target))) schedule();
+			const outside = records.filter((r) => !layer.contains(r.target));
+			for (const r of outside) touched.current.add(r.target);
+			if (outside.length > 0) schedule();
 		});
 		mutations.observe(root, { childList: true, subtree: true, characterData: true });
 		const resize = new ResizeObserver(schedule);

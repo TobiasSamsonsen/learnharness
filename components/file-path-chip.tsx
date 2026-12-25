@@ -1,4 +1,4 @@
-import React, { Fragment } from "react";
+import React, { Fragment, memo } from "react";
 import {
 	File,
 	FileArchive,
@@ -52,7 +52,7 @@ export function FilePathChip({ path, contentEditable, className }: FilePathChipP
 
 /** Ordinary learner text stays ordinary text; only quoted paths and tutor
  *  citations become chips. */
-export function PathText({ text }: { text: string }) {
+export const PathText = memo(function PathText({ text }: { text: string }) {
 	return (
 		<>
 			{parseComposerTokens(text).map((part) => (
@@ -64,4 +64,4 @@ export function PathText({ text }: { text: string }) {
 			))}
 		</>
 	);
-}
+});

@@ -221,14 +221,32 @@ try {
 		await cdp.send("Profiler.enable");
 		await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
 		if (how === "nav") { await page.goto(base + "/course/new", { waitUntil: "domcontentloaded" }); await settle(page); }
+		if (how === "type" || how === "stream") { await page.goto(base + PAGES[name][0], { waitUntil: "domcontentloaded" }); await page.waitForSelector(PAGES[name][1]); await settle(page, 1000); await page.focus(PAGES[name][1]); await page.keyboard.type("Go on"); }
 		await cdp.send("Profiler.start");
-		if (how === "nav") await page.evaluate((href) => window.next.router.push(href), PAGES[name][0]);
+		if (how === "type") for (const c of " what is the kernel of this map") { await page.keyboard.type(c); await delay(30); }
+		else if (how === "stream") { await page.keyboard.press("Enter"); await transcript(page, "PERF-END", server); }
+		else if (how === "nav") await page.evaluate((href) => window.next.router.push(href), PAGES[name][0]);
 		else await page.goto(base + PAGES[name][0], { waitUntil: "domcontentloaded" });
 		await page.waitForSelector(PAGES[name][1], { timeout: 60_000 });
 		await settle(page, 1000);
 		const { profile } = await cdp.send("Profiler.stop");
 		if (arg("out")) fs.writeFileSync(arg("out").replace(/(\.json)?$/, ".cpuprofile"), JSON.stringify(profile));
 		report(profile);
+	}
+
+	// what the browser itself does: --trace <page> lists style, layout and paint work and the selectors that cost the most
+	if (arg("trace")) {
+		const [how, name] = arg("trace").includes(":") ? arg("trace").split(":") : ["nav", arg("trace")];
+		const { page } = await open(browser, cpu);
+		await page.goto(base + (how === "nav" ? "/course/new" : PAGES[name][0]), { waitUntil: "domcontentloaded" });
+		if (how === "type" || how === "stream") { await page.waitForSelector(PAGES[name][1]); await settle(page, 1000); await page.focus(PAGES[name][1]); await page.keyboard.type("Go on "); }
+		await settle(page);
+		await page.tracing.start({ categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", ...(arg("trace-why") ? ["disabled-by-default-devtools.timeline.stack", "disabled-by-default-devtools.timeline.invalidationTracking"] : ["disabled-by-default-blink.debug"])] });
+		if (how === "type") for (const c of "What is the kernel of") { await page.keyboard.type(c); await delay(30); }
+		else if (how === "stream") { await page.keyboard.press("Enter"); await transcript(page, "PERF-END", server); }
+		else { await page.evaluate((href) => window.next.router.push(href), PAGES[name][0]); await page.waitForSelector(PAGES[name][1], { timeout: 60_000 }); }
+		await settle(page, 1000);
+		traceReport(JSON.parse(Buffer.from(await page.tracing.stop()).toString("utf8")).traceEvents);
 	}
 
 	if (only.includes("nav")) {
@@ -329,6 +347,48 @@ try {
 	await delay(300);
 	fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 	if (arg("out")) fs.writeFileSync(arg("out"), `${JSON.stringify(result, null, "\t")}\n`);
+}
+
+/** What made each larger style or layout pass necessary: the reads that forced it and the changes before it. */
+function whyReport(events) {
+	const at = (f) => `${f.functionName || "anon"}@${f.url.split("/").pop().slice(0, 8)}:${f.lineNumber}:${f.columnNumber}`;
+	let since = new Map();
+	for (const e of events.filter((e) => e.ts).sort((a, b) => a.ts - b.ts)) {
+		const d = e.args?.data;
+		if (/InvalidationTracking|ScheduleStyleInvalidation/.test(e.name) && d) {
+			const key = `${e.name.replace("InvalidationTracking", "")} ${d.reason ?? d.invalidationSet ?? ""} ${d.nodeName ?? ""} ${d.changedAttribute ?? d.changedClass ?? d.changedPseudo ?? d.extraData ?? ""} ${(d.stackTrace ?? []).slice(0, 2).map(at).join(" < ")}`;
+			since.set(key, (since.get(key) ?? 0) + 1);
+		}
+		if (e.ph === "X" && /^(UpdateLayoutTree|Layout)$/.test(e.name)) {
+			if (e.dur > Number(arg("over", 25)) * 1000) {
+				console.log(`\n${Math.round(e.dur / 1000)} ms ${e.name} ${e.args.elementCount ?? ""} forced by ${(e.args.beginData?.stackTrace ?? []).slice(0, 4).map(at).join(" < ") || "the frame"}`);
+				for (const [k, n] of [...since].sort((a, b) => b[1] - a[1]).slice(0, 7)) console.log(`   ${n}x ${k.slice(0, 260)}`);
+			}
+			since = new Map();
+		}
+	}
+}
+
+/** Time per kind of browser work, the longest single pieces, and the slowest selectors. */
+function traceReport(events) {
+	const kinds = new Map(), selectors = new Map(), long = [];
+	if (arg("trace-why")) whyReport(events);
+	for (const e of events) {
+		if (e.ph === "X" && e.dur) {
+			const k = kinds.get(e.name) ?? { ms: 0, n: 0 };
+			k.ms += e.dur / 1000; k.n++;
+			kinds.set(e.name, k);
+			if (/^(UpdateLayoutTree|Layout|PrePaint|Paint|Layerize|Commit)$/.test(e.name) && e.dur > 20_000) long.push([e.dur / 1000, e.name, e.args.elementCount ?? e.args.beginData?.dirtyObjects ?? "", (e.args.beginData?.stackTrace ?? []).slice(0, 3).map((f) => `${f.functionName}@${f.url.split("/").pop().slice(0, 8)}:${f.lineNumber}:${f.columnNumber}`).join(" < ")]);
+		}
+		for (const s of e.args?.selector_stats?.selector_timings ?? []) {
+			const k = selectors.get(s.selector) ?? { ms: 0, n: 0, hit: 0 };
+			k.ms += s["elapsed (us)"] / 1000; k.n += s.match_attempts; k.hit += s.match_count;
+			selectors.set(s.selector, k);
+		}
+	}
+	console.log("-- kinds"); for (const [name, k] of [...kinds].sort((a, b) => b[1].ms - a[1].ms).slice(0, 22)) console.log(`${String(Math.round(k.ms)).padStart(7)} ms ${String(k.n).padStart(6)}x ${name}`);
+	console.log("-- longest"); for (const l of long.sort((a, b) => b[0] - a[0]).slice(0, 16)) console.log(`${String(Math.round(l[0])).padStart(7)} ${l.slice(1).join(" ")}`);
+	console.log("-- selectors"); for (const [name, k] of [...selectors].sort((a, b) => b[1].ms - a[1].ms).slice(0, 25)) console.log(`${k.ms.toFixed(1).padStart(8)} ms ${String(k.n).padStart(7)} tried ${String(k.hit).padStart(6)} hit ${name.slice(0, 150)}`);
 }
 
 /** Self and total time per function, the largest first. */

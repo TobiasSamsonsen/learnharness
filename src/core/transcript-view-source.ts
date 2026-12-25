@@ -35,3 +35,30 @@ export function withTranscriptViewSource<T extends LhViewMessage | LhViewPart>(v
 	sources.set(view, { message, messageIndex, contentIndex });
 	return view;
 }
+
+function sameFields(a: object, b: object, deeper?: string): boolean {
+	const keys = Object.keys(a);
+	return keys.length === Object.keys(b).length && keys.every((key) => {
+		const x = Reflect.get(a, key) as unknown, y = Reflect.get(b, key) as unknown;
+		return Object.is(x, y) ? Object.hasOwn(b, key)
+			: key === deeper && typeof x === "object" && typeof y === "object" && x !== null && y !== null && sameFields(x, y);
+	});
+}
+
+/** Every projection makes new part objects, also for the parts nothing happened to. Put the earlier object back in place of
+ * each part with the same content, so that a card can tell that it has nothing to draw again. A `read` part stays new: what
+ * is known about it (stored-read-images.ts) belongs to one projection. */
+export function keepViewParts(previous: readonly LhViewMessage[], next: readonly LhViewMessage[]): void {
+	next.forEach((message, mi) => {
+		const before = previous[mi];
+		if (!before || before.id !== message.id || before.role !== message.role) return;
+		message.parts.forEach((part, pi) => {
+			const earlier = before.parts[pi];
+			if (!earlier || part.type === "tool-read" || !sameFields(earlier, part, "result")) return;
+			const source = sources.get(part);
+			if (source) sources.set(earlier, source);
+			else sources.delete(earlier);
+			message.parts[pi] = earlier;
+		});
+	});
+}

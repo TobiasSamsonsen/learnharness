@@ -18,12 +18,17 @@ interface LoosePart {
 	data?: unknown;
 }
 
-export function buildSketchReadings(messages: ReadonlyArray<{ parts: ReadonlyArray<unknown> }>): {
+export interface BuiltSketchReadings {
 	/** Does an answer or thinking card show this sketch? */
 	shown: (sketchId: string) => boolean;
 	/** The reading to render inside the card at message `mi`, part `pi`, which shows `sketchId` (undefined: none, or not this card). */
 	readingFor: (mi: number, pi: number, sketchId: string | undefined) => ArtifactPartProps["part"] | undefined;
-} {
+}
+
+const contents = new WeakMap<BuiltSketchReadings, readonly unknown[]>();
+
+/** `previous` comes back when the new messages say the same, so that a streamed word does not redraw every card. */
+export function buildSketchReadings(messages: ReadonlyArray<{ parts: ReadonlyArray<unknown> }>, previous?: BuiltSketchReadings): BuiltSketchReadings {
 	const newest = new Map<string, ArtifactPartProps["part"]>();
 	const cardOf = new Map<string, string>();
 	messages.forEach((m, mi) =>
@@ -41,8 +46,14 @@ export function buildSketchReadings(messages: ReadonlyArray<{ parts: ReadonlyArr
 			if (shownId && !cardOf.has(shownId)) cardOf.set(shownId, `${mi}:${pi}`);
 		}),
 	);
-	return {
+	const content = [...cardOf].flat().concat("|") as unknown[];
+	content.push(...[...newest].flat());
+	const before = previous && contents.get(previous);
+	if (before && before.length === content.length && before.every((item, i) => item === content[i])) return previous;
+	const built: BuiltSketchReadings = {
 		shown: (sketchId) => cardOf.has(sketchId),
 		readingFor: (mi, pi, sketchId) => (sketchId && cardOf.get(sketchId) === `${mi}:${pi}` ? newest.get(sketchId) : undefined),
 	};
+	contents.set(built, content);
+	return built;
 }

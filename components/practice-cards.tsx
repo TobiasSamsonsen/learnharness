@@ -25,7 +25,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
  */
 
 import { ChevronDownIcon } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
 import { RichLine, oneLineStatement } from "@/components/rich-text";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -496,7 +496,7 @@ function MetadataPopover({
 	);
 }
 
-export function ThinkingCard({ data, chatId, reading }: { data: PracticeThinkingData; chatId?: string; reading?: ArtifactPartProps["part"] }) {
+export const ThinkingCard = memo(function ThinkingCard({ data, chatId, reading }: { data: PracticeThinkingData; chatId?: string; reading?: ArtifactPartProps["part"] }) {
 	// The unified row (owner rounds, 2026-10-05): one style, one label —
 	// 50%-italic quote block on expand. Legacy records' commit flag is
 	// deliberately unread (one lane now). A TRANSCRIPT row (owner round,
@@ -518,4 +518,4 @@ export function ThinkingCard({ data, chatId, reading }: { data: PracticeThinking
 			{reading && <SketchReadingBody part={reading} framed />}
 			</div>
 	);
-}
+});

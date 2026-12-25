@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ import {
 	type LayoutNode,
 	type PlanLayout,
 } from "@/components/plan-layout";
-import { measuredPlanLayout } from "@/components/plan-measure";
+import { forgetPlanMeasures, measuredPlanLayout } from "@/components/plan-measure";
 import type { PlanBlockData, PlanNodeStatus, PlanTree, PluginSurfaceTarget } from "@/src/core";
 import { derivedNodeStatus, derivePlanStatuses } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
@@ -70,14 +70,10 @@ const SENTINEL_TEXT = "Hamburgefonstiv 0123 漢字";
 /** The hidden probe a diagram carries in a fixed-size sibling SVG. It
  *  inherits the same reading font (including subtree --font-prose overrides)
  *  without inheriting the diagram's changing viewBox scale:
- *  - sentinel: fixed text the ResizeObserver watches;
- *  - measurer: SVG <text> whose width answers `width(line)`;
- *  - breaker: HTML block where the browser's own line breaker lays out each
- *    title, answering `lines(title)`. */
+ *  fixed text whose font the labels are measured in (plan-measure.ts) and
+ *  whose size the ResizeObserver watches. */
 interface PlanProbe {
 	sentinel: RefObject<SVGTextElement | null>;
-	measurer: RefObject<SVGTextElement | null>;
-	breaker: RefObject<HTMLDivElement | null>;
 }
 
 /** Keep this outside the drawing's viewBox and any pan/zoom transform.
@@ -89,14 +85,6 @@ export function PlanLayoutProbe({ probe }: { probe: PlanProbe }) {
 			style={{ fontFamily: "var(--font-prose)" }}
 		>
 			<text ref={probe.sentinel} className={PROBE_TYPE}>{SENTINEL_TEXT}</text>
-			<text ref={probe.measurer} className={PROBE_TYPE} />
-			<foreignObject width={1} height={1} overflow="visible">
-				<div
-					ref={probe.breaker}
-					className={PROBE_TYPE}
-					style={{ width: "max-content", whiteSpace: "normal", overflowWrap: "normal", wordBreak: "normal", hyphens: "none" }}
-				/>
-			</foreignObject>
 		</svg>
 	);
 }
@@ -133,8 +121,9 @@ const NO_EDGES: ReadonlyArray<{ from: string; to: string }> = [];
  *   its SVG is not scaled by the diagram's viewBox, so measuring and width
  *   drags don't retrigger it.
  *
- * Does NOT measure while the diagram has no layout box (an ancestor with
- * display:none reads 0 widths); the chart layout stays until it shows.
+ * The measuring itself happens outside the diagram (plan-measure.ts), so a
+ * diagram that is hidden or in a skipped transcript row keeps the chart
+ * layout until it shows, and nothing in that row is laid out for it.
  */
 export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: ReadonlyArray<{ from: string; to: string }> } | null) {
 	// Canonical reads can recreate the same plan, and status changes do not
@@ -149,21 +138,18 @@ export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: Reado
 	), [geometryKey]);
 	const { appearance: { fontFamily } } = useAppearance();
 	const sentinel = useRef<SVGTextElement>(null);
-	const measurer = useRef<SVGTextElement>(null);
-	const breaker = useRef<HTMLDivElement>(null);
 	const chart = useMemo(() => chartLayout(geometryKey, nodes, edges), [geometryKey, nodes, edges]);
 	const [measured, setMeasured] = useState<{ nodes: typeof nodes; edges: typeof edges; layout: PlanLayout } | null>(null);
 	useLayoutEffect(() => {
 		const watch = sentinel.current;
-		const el = measurer.current;
-		const box = breaker.current;
-		if (nodes.length === 0 || !watch || !el || !box || typeof el.getComputedTextLength !== "function") return;
+		if (nodes.length === 0 || !watch || typeof watch.getComputedTextLength !== "function") return;
 		let shown: PlanLayout | undefined;
 		/** The layout in today's font, when it is not the one already shown. */
 		const next = (): PlanLayout | undefined => {
-			const sample = watch.getComputedTextLength();
-			if (sample === 0) return; // not rendered yet
-			const layout = measuredPlanLayout(geometryKey, nodes, edges, el, box, sample);
+			// Hidden, or in a transcript row the browser has skipped: asking for its font would make the browser style the
+			// whole row. The observer below calls when it is about to show, before it is painted.
+			if (watch.checkVisibility?.({ contentVisibilityAuto: true }) === false) return;
+			const layout = measuredPlanLayout(geometryKey, nodes, edges, watch);
 			return layout === shown ? undefined : (shown = layout);
 		};
 		const first = next();
@@ -181,10 +167,13 @@ export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: Reado
 		void fonts?.ready.then(() => { if (active) remeasure(); });
 		let observer: ResizeObserver | undefined;
 		if (typeof ResizeObserver !== "undefined") {
-			let seen = watch.getBBox();
+			let seen: { width: number; height: number } | null = null;
 			observer = new ResizeObserver(() => {
+				if (watch.checkVisibility?.({ contentVisibilityAuto: true }) === false) return;
 				const now = watch.getBBox();
-				if (now.width === seen.width && now.height === seen.height) return;
+				if (now.width === 0) return; // not rendered yet
+				if (seen && now.width === seen.width && now.height === seen.height) return;
+				if (seen) forgetPlanMeasures();
 				seen = now;
 				remeasure();
 			});
@@ -198,7 +187,7 @@ export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: Reado
 		};
 	}, [nodes, edges, geometryKey, fontFamily]);
 	const layout = measured && measured.nodes === nodes && measured.edges === edges ? measured.layout : chart;
-	const probe: PlanProbe = { sentinel, measurer, breaker };
+	const probe: PlanProbe = { sentinel };
 	return { layout, probe };
 }
 
@@ -514,7 +503,7 @@ export function PlanDiagram({
  * fragments are retired — position derives live in the popup and the
  * future DAG window).
  */
-export function PlanBlock({ data, onOpen }: { data: PlanBlockData; onOpen: () => void }) {
+export const PlanBlock = memo(function PlanBlock({ data, onOpen }: { data: PlanBlockData; onOpen: () => void }) {
 	const markerId = useId().replace(/[^a-zA-Z0-9-]/g, "");
 	const statusMap = useMemo(() => new Map(data.nodes.map((n) => [n.id, n.status] as const)), [data]);
 	const statusOf = (id: string): PlanNodeStatus => statusMap.get(id) ?? "upcoming";
@@ -546,7 +535,7 @@ export function PlanBlock({ data, onOpen }: { data: PlanBlockData; onOpen: () =>
 		</button>
 </Hint>
 	);
-}
+});
 
 // ─── The live plan popup ──────────────────────────────────────────────────────
 

@@ -261,7 +261,10 @@ async function setFont(page, stack, size) {
  * the delayed-load regression needs to inspect the fallback layout first. */
 async function pickReadingFont(page, family) {
 	const click = async (sel) => (await page.waitForSelector(sel, { visible: true, timeout: 30_000 })).click();
-	await click("[data-testid=settings-entry]");
+	// by its shortcut: a session shows no navigation, so there is no Settings button to click
+	await page.keyboard.down("Control");
+	await page.keyboard.press("Comma");
+	await page.keyboard.up("Control");
 	await click("[data-testid=settings-nav-appearance]");
 	await click("[data-testid=font-trigger]");
 	await page.waitForSelector("[data-testid=font-search]", { visible: true });

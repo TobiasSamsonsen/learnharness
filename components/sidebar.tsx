@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeftIcon, XIcon } from "lucide-react";
@@ -10,6 +10,7 @@ import { SessionList } from "@/components/sessions/session-list";
 import { KeyboardShortcuts } from "@/components/keyboard-shortcuts";
 import { SettingsDialogProvider } from "@/components/settings/settings-host.tsx";
 import { Hint } from "@/components/ui/hint";
+import { whenIdle } from "@/components/lazy-part";
 import { Leave } from "@/components/motion/leave";
 import { NavMotion, PageTurns } from "@/components/motion/pages";
 import { cn } from "@/lib/utils";
@@ -264,10 +265,24 @@ function SessionsPanel() {
 }
 
 /** The app frame: navigation and content. Rendered once in the root layout. */
+/** The faces most formulas use. A font that first loads with a page's first formula lays that whole page out a second time,
+ *  and React holds the page turn until it is there. */
+function loadMathFonts(): void {
+	for (const face of document.fonts ?? []) {
+		if (/^["']?KaTeX_(Main|Math|AMS|Caligraphic|Size[1-4])\b/.test(face.family)) void face.load().catch(() => {});
+	}
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
 	const [contentRoot, setContentRoot] = useState<HTMLElement | null>(null);
 	const pathname = usePathname();
 	const focus = isFocusRoute(pathname ?? "/");
+	// for the notices beside the shell (globals.css .lh-notices)
+	useLayoutEffect(() => {
+		document.documentElement.toggleAttribute("data-lh-nav-shown", !focus);
+		return () => document.documentElement.removeAttribute("data-lh-nav-shown");
+	}, [focus]);
+	useEffect(() => whenIdle(loadMathFonts), []);
 	return (
 		<HostRouteLifetimeProvider pathname={pathname}>
 		<HostContentRootContext.Provider value={contentRoot}>

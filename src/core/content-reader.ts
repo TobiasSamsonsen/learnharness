@@ -77,6 +77,9 @@ function escapedFenceRanges(text: string, native: LiteralRange[]): { fences: Lit
  * ranges, including nested quotes/lists and implicit container endings.
  * Keep source offsets: never serialize the AST back into Markdown. */
 function nativeLiteralRanges(text: string, offset = 0): LiteralRange[] {
+	// Markdown has code only from backticks, a tilde fence, or a line indented by a tab or four spaces: most texts have none,
+	// and need no parse to say so.
+	if (!/`|~~~|\t| {4}/.test(text)) return [];
 	const pending: MarkdownNode[] = [fromMarkdown(text, { extensions: [math({ singleDollarTextMath: true })], mdastExtensions: [mathFromMarkdown()] })];
 	const ranges: LiteralRange[] = [];
 	while (pending.length) {
