@@ -285,6 +285,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 	useEffect(() => whenIdle(loadMathFonts), []);
 	// The session screen is by far the largest: with its code here already, the first session opens as fast as the next ones.
 	useEffect(() => focus ? undefined : whenIdle(() => void import("@/components/chat").catch(() => {})), [focus]);
+	useEffect(() => focus ? undefined : whenIdle(() => void import("@/components/course/course-screen").catch(() => {})), [focus]);
 	return (
 		<HostRouteLifetimeProvider pathname={pathname}>
 		<HostContentRootContext.Provider value={contentRoot}>

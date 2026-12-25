@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CourseSummary } from "@/src/core";
+import { noteCourses } from "@/components/course/known-courses";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 
 let last: CourseSummary[] = [];
@@ -12,7 +13,10 @@ export function useCourseList(): CourseSummary[] {
 	const refresh = useCallback(async () => {
 		try {
 			const res = await fetch("/api/courses", { cache: "no-store" });
-			if (res.ok) setCourses(last = ((await res.json()) as { courses: CourseSummary[] }).courses);
+			if (!res.ok) return;
+			last = ((await res.json()) as { courses: CourseSummary[] }).courses;
+			noteCourses(last);
+			setCourses(last);
 		} catch {
 			// a transient failure keeps the last list
 		}

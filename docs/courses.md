@@ -520,6 +520,11 @@ A long set titles the session with three names and "+n more".
 
 ## 6. UI
 
+- **Opening a course (owner, 2026-12-25).** A template of the page (`components/course/course-opening.tsx`: its frame, the
+  course's name, quiet shapes) stands as soon as the course is pressed, and the course takes its place when the server has read
+  it (`course-screen.tsx`). The server sends the template before it reads the course. The slow part of a first read, the
+  vocabulary of the course's sessions, is read ahead after a start and after each session (`warmCourseVocabulary`).
+
 - **Sidebar → Courses** (above sessions): one row per course with its title and a meta line, plus
   "+ New course". The new-course row creates "Untitled course" and
   opens its page. Session rows from a course show the course name as a small

@@ -47,6 +47,7 @@ import {
 import { DistributionStrip, DueTimeline, UnderstandingBar, useNow } from "@/components/skill-visuals";
 import { ReadinessStrip, WeightChip, WeightEditContext, examCountdown, skillsLeftLabel, useExamActions } from "@/components/exam-plan";
 import { CourseMap } from "@/components/course/course-map";
+import { COURSE_BODY, COURSE_HEAD, COURSE_HEAD_ROW, COURSE_PAGE } from "@/components/course/course-opening";
 import { CoursePathView } from "@/components/course/course-path-view";
 import { ExamList } from "@/components/exam-list";
 import { Segmented } from "@/components/ui/segmented";
@@ -1666,9 +1667,9 @@ export function CoursePage({
 	return (
 		// RichLine/RichText take their size from --lh-prose-size (the reading size, 16 px by default); 1em hands each one
 		// its host's own text-* size instead, so a skill name in a text-sm row is text-sm (UI pass 2026-12-21).
-		<div className="relative h-full overflow-y-auto [scrollbar-gutter:stable] bg-background text-foreground [--lh-prose-size:1em]">
-			<header className="lh-drag sticky top-0 z-10 border-b border-border/60 bg-background/90 pb-2 pl-[var(--lh-safe-left)] pr-[var(--lh-safe-right)] pt-[calc(0.5rem+var(--lh-safe-top))] backdrop-blur">
-				<div className="mx-auto flex min-h-[56px] max-w-5xl items-center gap-3 px-4 sm:px-6 [&_textarea]:block">
+		<div className={COURSE_PAGE}>
+			<header className={COURSE_HEAD}>
+				<div className={COURSE_HEAD_ROW}>
 					<SidebarToggle />
 					<FitTitleInput
 						value={title}
@@ -1739,7 +1740,7 @@ export function CoursePage({
 						onCompleteOnboarding={(takePlacement) => void onCompleteOnboarding(takePlacement)}
 					/>
 				) : (
-					<div className="mx-auto max-w-5xl px-4 pb-[calc(3rem+var(--lh-safe-bottom))] pt-5 sm:px-6">
+					<div className={COURSE_BODY}>
 						{data.course.archived && (
 							<div
 								data-testid="course-archived-banner"

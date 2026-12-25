@@ -717,6 +717,33 @@ describe("the lesson result", () => {
 // ─── the cache ───────────────────────────────────────────────────────────────
 
 describe("the per-chat vocabulary cache", () => {
+	it("reads ahead: a course opened afterwards scans nothing, a changed chat is read once, and what the page shows is the same", async () => {
+		const c = mappedCourse();
+		const ids = ["ring", "ideal", "unit"].map((word) => session(c.id, "learn", ["sk_rings"], [say(`Today: the **${word}** and what it is for.`)]));
+		const cold = cov.coverageView(c, "en", false);
+		cov.clearCourseVocabularyCache();
+		const start = cov.courseVocabularyScans();
+		await Promise.all([cov.warmCourseVocabulary(), cov.warmCourseVocabulary()]);
+		const read = cov.courseVocabularyScans() - start;
+		assert.ok(read >= ids.length, `${read} chats read ahead`);
+		assert.deepEqual(cov.coverageView(c, "en", false), cold);
+		assert.equal(cov.courseVocabularyScans() - start, read, "opening the course scans nothing more");
+		chatStore.saveMessages(ids[0]!, [...chatStore.getChat(ids[0]!)!.messages, say("And a field.")]);
+		await cov.warmCourseVocabulary();
+		assert.equal(cov.courseVocabularyScans() - start, read + 1, "only the changed chat is read again");
+	});
+
+	it("reads nothing ahead for an archived course", async () => {
+		const c = mappedCourse();
+		session(c.id, "learn", ["sk_rings"], [say("A ring.")]);
+		await cov.warmCourseVocabulary();
+		cov.clearCourseVocabularyCache();
+		for (const other of courseStore.listCourses()) courseStore.updateCourse(other.id, { archived: true });
+		const start = cov.courseVocabularyScans();
+		await cov.warmCourseVocabulary();
+		assert.equal(cov.courseVocabularyScans(), start);
+	});
+
 	it("gives the uncached result, scans each chat once, rescans a changed chat, and rescans all when the names change; measured on 50 sessions and 500 items", () => {
 		const names = Array.from({ length: 500 }, (_, i) => `concept${i} term`);
 		const big = glossaryOf([{ material: LEC, terms: names.map((n, i) => term(n, { page: 1 + (i % 40) })) }]);

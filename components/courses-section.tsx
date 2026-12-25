@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { CourseRenameRow, DeleteCourseDialog } from "@/components/course-row-actions";
 import { CourseMenu, FolderMenu, FolderRenameRow, type CourseMenuView } from "@/components/course-folder-menus";
 import { SwipeRow } from "@/components/swipe-row";
+import { noteCourses } from "@/components/course/known-courses";
 import { examDaysLabel, filterGroups, folderKey, folderNames, groupCourses, splitArchivedCourses } from "@/src/core";
 
 /**
@@ -254,6 +255,7 @@ export function CoursesSection({
 			const res = await fetch("/api/courses", { cache: "no-store" });
 			const d = (await res.json()) as { courses: CourseSummary[] };
 			lastCourses = d.courses;
+			noteCourses(d.courses);
 			setCourses(d.courses);
 			onCoursesRef.current?.(d.courses);
 		} catch {

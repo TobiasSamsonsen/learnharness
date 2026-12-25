@@ -64,6 +64,7 @@ import {
 	type VocabularyPromptItem,
 } from "../core/vocabulary-ledger.ts";
 import { sessionFinishOf } from "../core/course-session.ts";
+import { subscribe } from "../core/events.ts";
 import type { LessonLanguage } from "../core/language.ts";
 import { lessonLabels } from "../core/lesson-labels.ts";
 import type { LhMessage } from "../core/native-messages.ts";
@@ -251,6 +252,61 @@ export interface ClassCoverage {
 	chats: LedgerChat[];
 }
 
+/** A chat's link to this class when the chat counts for its vocabulary (an "ask" chat does not). */
+function countedLink(raw: unknown, courseId: string): { mode: string; skillIds?: unknown; vocabulary?: unknown } | null {
+	const link = raw as { courseId?: unknown; mode?: unknown; skillIds?: unknown; vocabulary?: unknown } | undefined;
+	return link && link.courseId === courseId && link.mode !== "ask" && typeof link.mode === "string" ? { ...link, mode: link.mode } : null;
+}
+
+let warming: Promise<void> | null = null;
+let warmAgain = false;
+
+/**
+ * Read every mapped class's chats into the cache, one chat at a time with room for requests in between, so opening a course
+ * does not wait for it (the first read after a start took half a second for a class with long sessions). What is already
+ * cached costs a stat. A call during a run makes it go round once more. Never throws.
+ */
+export function warmCourseVocabulary(): Promise<void> {
+	if (warming) {
+		warmAgain = true;
+		return warming;
+	}
+	const run = async () => {
+		do {
+			warmAgain = false;
+			for (const raw of stores.courseStore.listCourses()) {
+				const course = safeCourse(raw);
+				if (!course.coverage || raw.archived) continue;
+				const matcher = matcherFor(coverageGlossary(course.id) ?? EMPTY_GLOSSARY);
+				for (const c of stores.chatStore.listChats()) {
+					if (!countedLink(c.course, course.id)) continue;
+					const before = scans;
+					chatVocabulary(c.id, matcher, true);
+					if (scans !== before) await new Promise((resolve) => setTimeout(resolve, 5));
+				}
+			}
+		} while (warmAgain);
+	};
+	warming = run()
+		.catch((err: unknown) => reportOnce(`warm:${errName(err)}`, `[coverage] reading ahead failed (${errName(err)}); a course reads its chats when it is opened`))
+		.finally(() => { warming = null; });
+	return warming;
+}
+
+/** Read ahead now, and again shortly after a session or a course has changed. */
+export function keepCourseVocabularyWarm(): void {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	void warmCourseVocabulary();
+	const soon = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => void warmCourseVocabulary(), 1_500);
+		timer.unref();
+	};
+	subscribe((event) => {
+		if (event.type === "turn-settled" || event.type === "record-changed" || event.type === "courses-changed") soon();
+	});
+}
+
 /** A mapped class's coverage read against the glossary now, with its chats' vocabulary evidence. Null when the class
  *  has no mapping (no coverage behaviour). */
 export function classCoverage(raw: CourseRecord, opts: { cache?: boolean; glossary?: CoverageGlossary | null } = {}): ClassCoverage | null {
@@ -262,8 +318,8 @@ export function classCoverage(raw: CourseRecord, opts: { cache?: boolean; glossa
 	const chats: LedgerChat[] = [];
 	const all = stores.chatStore.listChats();
 	for (const c of all) {
-		const link = c.course as { courseId?: unknown; mode?: unknown; skillIds?: unknown; vocabulary?: unknown } | undefined;
-		if (!link || link.courseId !== course.id || link.mode === "ask" || typeof link.mode !== "string") continue;
+		const link = countedLink(c.course, course.id);
+		if (!link) continue;
 		const startedAt = Date.parse(c.createdAt);
 		const listed = readListedVocabulary(link.vocabulary);
 		chats.push({

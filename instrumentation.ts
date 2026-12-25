@@ -11,6 +11,8 @@
  * - Lecture notes written on this device and not read to text yet are read in the background (src/server/lecture-note-reading.ts).
  * - The compiled form of the server's files is written to disk for the next start, where the shell gave a folder for it
  *   (NODE_COMPILE_CACHE, electron/main.cjs): once the first pages have loaded, and again later for the rest.
+ * - The vocabulary of each course's sessions is read ahead, so that opening a course does not wait for it
+ *   (src/server/course-vocabulary.ts).
  * - Plugins use the documented per-server initialization hook. A plugin failure
  *   must not prevent access to existing learning data or teaching/practice.
  */
@@ -33,6 +35,12 @@ export async function register(): Promise<void> {
 	} catch (error) {
 		console.error("[lecture-notes] Catch-up failed:", error);
 	}
+	// after the first page, which it must not hold up
+	setTimeout(() => {
+		void import("./src/server/course-vocabulary.ts")
+			.then(({ keepCourseVocabularyWarm }) => keepCourseVocabularyWarm())
+			.catch((error: unknown) => console.error("[coverage] Reading ahead could not start:", error));
+	}, 1_500).unref();
 	const { initializePlugins } = await import("./src/server/plugins.ts");
 	try { await initializePlugins(); }
 	catch (error) { console.error("[plugins] Initialization failed; plugin management will report the error:", error); }

@@ -4,6 +4,7 @@ import { BookOpenIcon, CheckIcon, ChevronDownIcon, Loader2Icon, PinIcon, PlayIco
 import { useMemo, useState, type ReactNode } from "react";
 import { RichText } from "@/components/rich-text";
 import { Leave } from "@/components/motion/leave";
+import { CENTER, offsetOf, ROW } from "@/components/course/path-shape";
 import { cn } from "@/lib/utils";
 import { courseUnits, openUnitOf, type CourseView, type PathState, type PathUnit } from "@/src/core";
 
@@ -12,12 +13,6 @@ import { courseUnits, openUnitOf, type CourseView, type PathState, type PathUnit
  * being learned, what is due and the one skill that is next. Tapping a skill opens its sheet. A green tick means known, the
  * same as in the header and the list (owner, 2026-12-23). Only the unit to go on with starts open.
  */
-
-const ROW = 104;
-const OFFSETS = [0, 40, 68, 40] as const;
-const offsetOf = (i: number) => OFFSETS[i % OFFSETS.length]!;
-/** Every disc is centred on the line, whatever its size. */
-const CENTER = 44;
 
 const LOOK: Record<PathState, { word: string; Icon: typeof CheckIcon; disc: string; note: string }> = {
 	known: { word: "Known", Icon: CheckIcon, disc: "size-[72px] rounded-[36px] bg-success-container text-on-success-container", note: "text-muted-foreground" },
