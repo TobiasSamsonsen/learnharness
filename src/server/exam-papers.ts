@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { ANSWER_MAX_CHARS, ANSWER_MAX_PHOTOS, attemptMessages, clampPoints, isAnswered, isMiss, looksLikePaper, countsTask, isBetween, minutesFor, noTimeLeft, paperMinutes, posedTaskMessages, ranOut, reviewPrompt, scoreOf, solutionFor, takenTasks, timeLeft, unpaused, type ExamPaper, type PaperAttempt, type PaperList, type PaperView, type PaperTask, type TaskAnswer, type TaskResult } from "../core/exam-paper.ts";
+import { canBeModel, examShape, fitPoints, nextExamTitle, repeats, topicShares, type KnownTask } from "../core/exam-make.ts";
 import { sanitizeExamRules, sanitizeExamSetup, type ExamSetup } from "../core/exam-setup.ts";
 import type { ChatCourseLink } from "../core/contracts.ts";
 import { newCourseContextMessage } from "../core/course-session.ts";
@@ -13,6 +14,8 @@ import { parseSketchPayload, sketchRefOf } from "../core/sketch.ts";
 import { piEngineForSpec, type PiEngine, type ResolvedModelSpec } from "../agent/models.ts";
 import { renderOpenPdfPage } from "../agent/subagents/headless.ts";
 import { gradeTask, labelKey, readSolutions, solveTask, splitPaper, type PaperContent, type TaskGrade } from "../agent/subagents/paper.ts";
+import { rewriteTask, writeExam } from "../agent/subagents/exam-writer.ts";
+import { checkSolution } from "../agent/subagents/solution-checker.ts";
 import { convertPdf, openPdfBytes } from "../agent/subagents/pdf-ops.ts";
 import { imageMimeType } from "../core/materials.ts";
 import { mergeSkillLines } from "../core/skills.ts";
@@ -34,6 +37,10 @@ const fail = (status: number, error: string) => ({ ok: false, status, error }) a
 
 const MAX_PAGES = 40;
 const CALL_MS = 5 * 60_000;
+/** A whole exam with its solutions is a long answer. */
+const WRITE_MS = 20 * 60_000;
+/** How often one task of a made-up exam is written again before it is left out. */
+const REWRITES = 2;
 const AT_ONCE = 3;
 const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 const now = () => new Date().toISOString();
@@ -66,7 +73,7 @@ async function eachOf<T>(items: readonly T[], work: (item: T) => Promise<void>):
 // ─── models ─────────────────────────────────────────────────────────────────
 
 /** Test seam: the model jobs. */
-export const paperAgents: { split: typeof splitPaper; solutions: typeof readSolutions; solve: typeof solveTask; grade: typeof gradeTask } = { split: splitPaper, solutions: readSolutions, solve: solveTask, grade: gradeTask };
+export const paperAgents: { split: typeof splitPaper; solutions: typeof readSolutions; solve: typeof solveTask; grade: typeof gradeTask; write: typeof writeExam; rewrite: typeof rewriteTask; check: typeof checkSolution } = { split: splitPaper, solutions: readSolutions, solve: solveTask, grade: gradeTask, write: writeExam, rewrite: rewriteTask, check: checkSolution };
 export const paperEngineOverride: { current?: PiEngine } = {};
 
 /** The tutor's own model, since points depend on it; the one that reads sources when pictures are needed and it takes none. */
@@ -78,12 +85,19 @@ function engine(pictures: boolean, reader = false): PiEngine | undefined {
 	const engines = order.flatMap((spec) => { try { return [piEngineForSpec(spec)]; } catch { return []; } });
 	return engines.find((e) => !pictures || e.model.input.includes("image"));
 }
+/** The model that tests a made-up exam's solutions: the one that checks practice problems. */
+function checkerEngine(): PiEngine | undefined {
+	if (paperEngineOverride.current) return paperEngineOverride.current;
+	const spec = resolveRoleSpec("checker", stores.settingsStore.readSettings()) as ResolvedModelSpec | undefined;
+	try { if (spec) return piEngineForSpec(spec); } catch { /* the tutor's own does it */ }
+	return engine(false);
+}
 const NO_MODEL = "No model is set up that can read pictures (Settings, Models and agent)";
 const need = (e: PiEngine | undefined): PiEngine => { if (!e) throw new Error(NO_MODEL); return e; };
 
 // ─── reading a paper ────────────────────────────────────────────────────────
 
-const materialOf = (courseId: string, id: string): LessonMaterial | undefined => stores.materialStore.list(courseId).find((m) => m.id === id);
+const materialOf = (courseId: string, id: string | undefined): LessonMaterial | undefined => stores.materialStore.list(courseId).find((m) => m.id === id);
 
 /** A source as the model sees it: every page's text and picture. */
 async function contentOf(courseId: string, material: LessonMaterial, signal: AbortSignal): Promise<PaperContent> {
@@ -188,6 +202,75 @@ export function addPaper(courseId: string, input: { materialId?: unknown; soluti
 	return { ok: true, value: paper };
 }
 
+// ─── making an exam ─────────────────────────────────────────────────────────
+
+const twice = async <T>(work: () => Promise<T>): Promise<T> => { try { return await work(); } catch { return work(); } }; // a busy provider must not cost the whole exam
+
+/** Write an exam after the old ones, and keep the tasks that are new and whose solutions hold. */
+async function makePaper(paper: ExamPaper): Promise<void> {
+	try {
+		const all = paperStore.papers(paper.courseId);
+		const from = new Set(paper.made?.from.map((f) => f.id));
+		const old = all.filter((p) => from.has(p.id) && canBeModel(p)).sort(newestFirst);
+		if (old.length === 0) throw new Error("The exams it is based on are gone");
+		const known: KnownTask[] = all.filter((p) => p.id !== paper.id && p.kind === "exam").flatMap((p) => p.tasks.map((t) => ({ exam: p.title, label: t.label, text: t.text })));
+		const used = known.filter((k) => all.some((p) => p.made && p.title === k.exam));
+		const skills = courseSkills(paper.courseId);
+		const ids = new Set(skills.map((s) => s.id));
+		const shape = examShape(old);
+		const written = await paperAgents.write({ exams: old, shape, topics: topicShares(old).filter((t) => ids.has(t.skill)), skills, used }, { engine: need(engine(false)), signal: AbortSignal.timeout(WRITE_MS) });
+		const points = fitPoints(written.map((t) => t.points), shape);
+		const drafts = written.map((t, i) => ({ id: `t${i + 1}`, label: t.label.trim(), points: points[i]!, pages: [], text: t.text.trim(), skillIds: [...new Set(t.skills)].filter((s) => ids.has(s)).slice(0, 3), solution: t.solution.trim(), solutionBy: "model" as const }));
+		const group = (label: string) => /^\d+/.exec(label)?.[0];
+		const sound = new Set<string>();
+		const errors: unknown[] = [];
+		await eachOf(drafts, async (task) => {
+			try {
+				for (let written = 0; ; written++) {
+					const same = repeats(task.text, known);
+					const check = same ? null : await twice(() => paperAgents.check({ statement: task.text, modelSolution: task.solution }, { engine: need(checkerEngine()), signal: AbortSignal.timeout(CALL_MS) }));
+					if (check?.agrees) { sound.add(task.id); return; }
+					if (written === REWRITES) return;
+					const problem = same ? `It is almost the same as task ${same.label} of ${same.exam}. The exam needs a new problem.` : `Someone who solved it without seeing the solution came to something else, so the task or its solution is wrong. ${check?.note ?? ""}`;
+					const siblings = drafts.filter((t) => t !== task && group(t.label) !== undefined && group(t.label) === group(task.label));
+					const next = await twice(() => paperAgents.rewrite({ task, problem, siblings, known }, { engine: need(engine(false)), signal: AbortSignal.timeout(CALL_MS) }));
+					task.text = next.text.trim();
+					task.solution = next.solution.trim();
+				}
+			} catch (err) {
+				errors.push(err);
+			}
+		});
+		if (errors.length > 0) throw errors[0];
+		const tasks = drafts.filter((t) => sound.has(t.id));
+		const leftOut = drafts.length - tasks.length;
+		if (tasks.length < leftOut || tasks.length === 0) throw new Error("Too many of its tasks did not hold when they were checked");
+		if (!paperStore.paper(paper.courseId, paper.id)) return; // removed meanwhile
+		const { error: _error, minutes: _minutes, evenPoints: _even, ...rest } = paper;
+		// without the tasks that were left out there is less to do
+		const share = tasks.reduce((n, t) => n + t.points, 0) / drafts.reduce((n, t) => n + t.points, 0);
+		const minutes = shape.minutes ? Math.max(10, Math.round((shape.minutes * share) / 5) * 5) : undefined;
+		paperStore.savePaper({ ...rest, ...(minutes ? { minutes } : {}), ...(shape.evenPoints ? { evenPoints: true } : {}), made: { from: paper.made!.from, ...(leftOut > 0 ? { leftOut } : {}) }, tasks, status: "ready", updatedAt: now() });
+	} catch (err) {
+		if (paperStore.paper(paper.courseId, paper.id)) paperStore.savePaper({ ...paper, status: "failed", error: messageOf(err), updatedAt: now() });
+	}
+}
+
+/** Make a new exam after some of the course's old ones. */
+export function makeExam(courseId: string, basedOn: unknown): Result<ExamPaper> {
+	if (!stores.courseStore.getCourse(courseId)) return fail(404, "Unknown course");
+	const all = paperStore.papers(courseId);
+	const chosen = new Set(Array.isArray(basedOn) ? basedOn : []);
+	const from = all.filter((p) => chosen.has(p.id) && canBeModel(p)).sort(newestFirst).map((p) => ({ id: p.id, title: p.title }));
+	if (from.length === 0) return fail(400, "Choose at least one old exam");
+	if (all.some((p) => p.made && settle.paper(p).status === "reading")) return fail(409, "A practice exam is already being made");
+	const paper: ExamPaper = { id: newId("pap"), courseId, title: nextExamTitle(all), kind: "exam", made: { from }, tasks: [], status: "reading", addedAt: now(), updatedAt: now() };
+	paperStore.savePaper(paper);
+	inBackground(paper.id, () => makePaper(paper));
+	emit("courses-changed", {});
+	return { ok: true, value: paper };
+}
+
 /** Read a paper that failed, or was interrupted, again. */
 export function rereadPaper(courseId: string, paperId: string): Result<ExamPaper> {
 	const paper = paperStore.paper(courseId, paperId);
@@ -196,7 +279,7 @@ export function rereadPaper(courseId: string, paperId: string): Result<ExamPaper
 	const { error: _error, ...rest } = paper;
 	const again: ExamPaper = { ...rest, status: "reading", updatedAt: now() };
 	paperStore.savePaper(again);
-	inBackground(again.id, () => readPaper(again));
+	inBackground(again.id, () => (again.made ? makePaper(again) : readPaper(again)));
 	emit("courses-changed", {});
 	return { ok: true, value: again };
 }
@@ -217,7 +300,7 @@ export function removePaper(courseId: string, paperId: string): boolean {
 
 /** A job this process is not running any more (the app was closed) shows as stopped, never as running for ever. */
 const settle = {
-	paper: (p: ExamPaper): ExamPaper => (p.status === "reading" && !runs().has(p.id) ? { ...p, status: "failed", error: "Reading was interrupted" } : p),
+	paper: (p: ExamPaper): ExamPaper => (p.status === "reading" && !runs().has(p.id) ? { ...p, status: "failed", error: p.made ? "Making it was interrupted" : "Reading was interrupted" } : p),
 	attempt: (a: PaperAttempt): PaperAttempt => (a.status === "grading" && !runs().has(a.id) ? { ...a, status: "running", error: a.error ?? "Grading was interrupted. Your work is saved" } : a),
 };
 const byNewest = (a: { startedAt: string }, b: { startedAt: string }) => b.startedAt.localeCompare(a.startedAt);
@@ -235,7 +318,7 @@ export function paperList(courseId: string): PaperList | null {
 			const running = mine.find((a) => a.status !== "graded");
 			const best = mine.flatMap((a) => (a.status === "graded" ? scoreOf(a) ?? [] : [])).sort((a, b) => b.percent - a.percent || b.max - a.max)[0];
 			return {
-				id: p.id, title: p.title, kind: p.kind, status: p.status, ...(p.error ? { error: p.error } : {}), tasks: p.tasks.length, points: Math.round(p.tasks.reduce((n, t) => n + t.points, 0) * 10) / 10,
+				id: p.id, title: p.title, kind: p.kind, status: p.status, ...(p.error ? { error: p.error } : {}), ...(p.made ? { made: true as const } : {}), ...(canBeModel(p) ? { model: true as const } : {}), tasks: p.tasks.length, points: Math.round(p.tasks.reduce((n, t) => n + t.points, 0) * 10) / 10,
 				minutes: paperMinutes(p), taken: takenTasks(mine).size, ...(running ? { running: { id: running.id, startedAt: running.startedAt, minutes: running.minutes } } : {}), ...(best ? { best } : {}),
 			};
 		}),

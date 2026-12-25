@@ -342,6 +342,59 @@ describe("from a source to points", () => {
 		assert.deepEqual([merged.answers.t1!.text, merged.current, Object.keys(merged.results!), merged.pausedAt !== undefined], ["handed in", undefined, ["t1"], true]);
 	});
 
+	it("a made-up exam keeps the length and leaves out what does not hold", async () => {
+		const { courseId, paperId } = await ready();
+		type Write = typeof exam.paperAgents.write;
+		let given: Parameters<Write>[0] | undefined;
+		const words = (n: number, w: string) => Array.from({ length: n }, (_, i) => `${w}${"abcdefghij"[i % 10]}`).join(" ");
+		exam.paperAgents.write = (async (input) => { given = input; return [
+			{ label: "1a", points: 5, text: "Find $x$.", solution: "s1", skills: ["sk_a", "sk_unknown"] },
+			{ label: "1b", points: 5, text: `Unsound ${words(3, "q")}`, solution: "s2", skills: ["sk_b"] },
+			{ label: "2", points: 9, text: `Show that ${words(5, "z")}`, solution: "s3", skills: [] },
+		]; }) as Write;
+		const rewrites: string[] = [];
+		exam.paperAgents.rewrite = (async ({ task: x, problem }) => { rewrites.push(`${x.label} ${/almost the same/.test(problem) ? "same" : "wrong"}`); return x.label === "1a" ? { text: "Find the largest root of $x^2-5x+6$.", solution: "3" } : { text: "Unsound again", solution: "?" }; }) as typeof exam.paperAgents.rewrite;
+		exam.paperAgents.check = (async ({ statement }) => ({ by: "model", agrees: !/Unsound/.test(statement), note: "It got 4" })) as typeof exam.paperAgents.check;
+
+		assert.equal(exam.makeExam(courseId, []).ok, false);
+		const made = exam.makeExam(courseId, [paperId, "pap_gone"]);
+		assert.ok(made.ok);
+		assert.equal(exam.makeExam(courseId, [paperId]).ok, false, "one at a time");
+		await settled(() => paperStore.paper(courseId, made.value.id)!.status !== "reading");
+		const p = paperStore.paper(courseId, made.value.id)!;
+		assert.deepEqual([p.status, p.title, p.made], ["ready", "Practice exam 1", { from: [{ id: paperId, title: "Exam 2025" }], leftOut: 1 }], p.error);
+		assert.deepEqual(rewrites.sort(), ["1a same", "1b wrong", "1b wrong"]);
+		assert.deepEqual(p.tasks.map((x) => [x.label, x.skillIds]), [["1a", ["sk_a"]], ["2", []]]);
+		assert.equal(p.minutes, 85, "the old one's 120, less what was left out");
+		assert.deepEqual([given!.shape.points, given!.shape.tasks.typical, given!.shape.minutes], [20, 3, 120]);
+		assert.deepEqual(given!.topics, [{ skill: "sk_b", percent: 30 }, { skill: "sk_a", percent: 20 }]);
+		// it is a paper like any other: hidden solutions, and the real one is offered before it
+		assert.deepEqual(exam.paperView(courseId, p.id)!.solutions, {});
+		assert.deepEqual(papersLeftOf(courseId, formatLocalDate(new Date())).left.map((x) => x.title), ["Exam 2025", "Practice exam 1"]);
+		assert.deepEqual(exam.paperList(courseId)!.papers.map((x) => [x.made, x.model]), [[undefined, true], [true, undefined]]);
+		assert.equal(exam.makeExam(courseId, [p.id]).ok, false, "never after a made-up one");
+		assert.ok(exam.startAttempt(courseId, p.id, {}).ok);
+		// the next one is told what the first asked
+		assert.ok(exam.makeExam(courseId, [paperId]).ok);
+		await settled(() => paperStore.papers(courseId).length === 3 && paperStore.papers(courseId).every((x) => x.status !== "reading"));
+		assert.deepEqual(given!.used.map((u) => u.exam), ["Practice exam 1", "Practice exam 1"]);
+		assert.ok(paperStore.papers(courseId).some((x) => x.title === "Practice exam 2"));
+	});
+
+	it("a made-up exam that fails says why and can be tried again", async () => {
+		const { courseId, paperId } = await ready();
+		exam.paperAgents.write = (async () => { throw new Error("The exam did not come out at the right length"); }) as typeof exam.paperAgents.write;
+		const made = exam.makeExam(courseId, [paperId]);
+		assert.ok(made.ok);
+		await settled(() => paperStore.paper(courseId, made.value.id)!.status === "failed");
+		assert.match(paperStore.paper(courseId, made.value.id)!.error!, /right length/);
+		exam.paperAgents.write = (async () => [{ label: "1", points: 1, text: "Something new altogether", solution: "s", skills: [] }]) as typeof exam.paperAgents.write;
+		exam.paperAgents.check = (async () => ({ by: "model", agrees: true })) as typeof exam.paperAgents.check;
+		assert.ok(exam.rereadPaper(courseId, made.value.id).ok);
+		await settled(() => paperStore.paper(courseId, made.value.id)!.status === "ready");
+		assert.equal(paperStore.paper(courseId, made.value.id)!.tasks[0]!.points, 20, "the points are the old exam's");
+	});
+
 	it("one exact task is a posed problem with its solution", async () => {
 		const { courseId, paperId } = await ready();
 		const made = await exam.practiceTask(courseId, paperId, "t2");

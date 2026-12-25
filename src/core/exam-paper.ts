@@ -37,9 +37,11 @@ export interface ExamPaper {
 	courseId: string;
 	title: string;
 	kind: PaperKind;
-	/** The course sources it was read from. */
-	materialId: string;
+	/** The course source it was read from; none for one the app made. */
+	materialId?: string;
 	solutionId?: string;
+	/** Made by a model after these old exams (core/exam-make.ts), and how many tasks were left out: too close to an old one, or a solution that did not hold. */
+	made?: { from: Array<{ id: string; title: string }>; leftOut?: number };
 	/** The time an exam gives. */
 	minutes?: number;
 	/** The paper names no points: every task counts the same. */
@@ -315,6 +317,8 @@ export function mergeAttempts(a: PaperAttempt, b: PaperAttempt): PaperAttempt {
 
 export interface PaperRow {
 	id: string; title: string; kind: ExamPaper["kind"]; status: ExamPaper["status"]; error?: string;
+	/** Made by the app after old ones, or an old one that a new one can be made from. */
+	made?: true; model?: true;
 	tasks: number; points: number; minutes: number; taken: number;
 	running?: { id: string; startedAt: string; minutes: number };
 	best?: { points: number; max: number; percent: number };

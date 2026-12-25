@@ -91,6 +91,7 @@ export * from "./turn-fallback.ts";
 export * from "./exam-plan.ts";
 export * from "./exam-paper.ts";
 export * from "./exam-setup.ts";
+export * from "./exam-make.ts";
 export * from "./schedule.ts";
 export * from "./learning-path.ts";
 export * from "./course-folders.ts";

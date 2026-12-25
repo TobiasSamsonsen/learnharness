@@ -220,6 +220,19 @@ function fakePaper(transcript: string) {
 	};
 }
 
+/** A new exam of the length of `fakePaper`. */
+function fakeExam(transcript: string) {
+	const skills = [...(/SKILLS:\n([\s\S]*?)\n\nSHARE/.exec(transcript)?.[1] ?? "").matchAll(/^(\S+): /gm)].map((m) => m[1]!);
+	const task = (label: string, points: number, text: string, i: number) => ({ label, points, text, solution: "Fake solution: the answer is $7$.", skills: skills.slice(i, i + 1) });
+	return { tasks: [
+		task("1a", 4, "Let $B = \\begin{pmatrix} 3 & 1 \\\\ 2 & 4 \\end{pmatrix}$. Find the eigenvalues of $B$.", 0),
+		task("1b", 6, "With $B$ from a, $B = \\begin{pmatrix} 3 & 1 \\\\ 2 & 4 \\end{pmatrix}$, find an eigenvector for each eigenvalue.", 1),
+		task("2", 10, "For which $k$ do $(1,0,k)$, $(0,1,1)$ and $(1,1,0)$ span $\\mathbb{R}^3$? Give a reason.", 2),
+		task("3a", 8, "A plane goes through the origin and holds $(1,1,0)$ and $(0,1,1)$. Find its normal vector.", 3),
+		task("3b", 12, "Find the distance from $(2,0,1)$ to the plane $x - y + z = 0$.", 4),
+	] };
+}
+
 /** The scripted reply for one model request, and its streaming speed. */
 export function fakeReply(messages: readonly Message[]): { message: AssistantMessage; tokensPerSecond: number } {
 	const tools = toolNames(messages);
@@ -232,6 +245,8 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 		return quick(fauxAssistantMessage([fauxToolCall("submit_check", { solution: "Fake worked solution.", correct: ["Mercury"] })], { stopReason: "toolUse" }));
 	}
 	if (tools.has("submit_paper")) return quick(fauxAssistantMessage([fauxToolCall("submit_paper", fakePaper(transcript) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }));
+	if (tools.has("submit_exam")) return quick(fauxAssistantMessage([fauxToolCall("submit_exam", fakeExam(transcript) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }));
+	if (tools.has("submit_exam_task")) return quick(fauxAssistantMessage([fauxToolCall("submit_exam_task", { text: "Find the rank of $\\begin{pmatrix} 1 & 2 \\\\ 2 & 5 \\end{pmatrix}$.", solution: "Fake solution: the rank is $2$." })], { stopReason: "toolUse" }));
 	if (tools.has("submit_solutions")) return quick(fauxAssistantMessage([fauxToolCall("submit_solutions", { solutions: [{ label: "1a", solution: "$\\det A = 3$." }, { label: "1b", solution: "$x = (1, 2)$." }] })], { stopReason: "toolUse" }));
 	if (tools.has("submit_task_solution")) return quick(fauxAssistantMessage([fauxToolCall("submit_task_solution", { solution: "Fake solution: the answer is $42$." })], { stopReason: "toolUse" }));
 	if (tools.has("submit_points")) {

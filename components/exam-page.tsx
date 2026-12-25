@@ -91,8 +91,9 @@ export function ExamPage({ courseId, initial, minutes }: { courseId: string; ini
 				</div>
 			</header>
 			<main className="mx-auto max-w-3xl px-4 pt-2 pb-[calc(3rem+var(--lh-safe-bottom))] sm:px-6">
-				{paper.status === "reading" ? <Waiting title="Reading the paper" line="It is split into its tasks. This can take a few minutes, and you can leave the page." />
-					: paper.status === "failed" ? <Failed error={paper.error} url={url} onAgain={reload} />
+				{paper.status === "reading" && paper.made ? <Waiting title="Making the exam" line="The tasks are written, and then each one is solved to check it. This can take several minutes, and you can leave the page." />
+					: paper.status === "reading" ? <Waiting title="Reading the paper" line="It is split into its tasks. This can take a few minutes, and you can leave the page." />
+					: paper.status === "failed" ? <Failed made={paper.made !== undefined} error={paper.error} url={url} onAgain={reload} />
 					: open?.status === "grading" && !open.submittedAt ? <Waiting title={`Grading task ${paper.tasks.find((t) => t.id === lastHanded(open))?.label ?? ""}`} line={`${open.rules?.clock === false ? "" : "The clock is stopped. "}You can leave the page.`} />
 					: open?.status === "grading" ? <Waiting title="Grading" line={`${view.grading?.done ?? 0} of ${plural(view.grading?.of ?? 0, "task")} done. You can leave the page.`} share={view.grading ? view.grading.done / Math.max(1, view.grading.of) : undefined} />
 					: open ? <Running key={open.id} courseId={courseId} view={view} attempt={open} onChanged={reload} onPage={showPage} />
@@ -121,11 +122,11 @@ function Waiting({ title, line, share }: { title: string; line: string; share?: 
 	);
 }
 
-function Failed({ error, url, onAgain }: { error?: string; url: string; onAgain: () => void }) {
+function Failed({ made, error, url, onAgain }: { made: boolean; error?: string; url: string; onAgain: () => void }) {
 	const router = useRouter();
 	return (
 		<section className={cn(CARD, "mt-6 grid gap-4")}>
-			<div><h2 className="text-lg font-semibold">The paper could not be read</h2><p className="text-base text-muted-foreground">{error}.</p></div>
+			<div><h2 className="text-lg font-semibold">{made ? "The exam could not be made" : "The paper could not be read"}</h2><p className="text-base text-muted-foreground">{error}.</p></div>
 			<div className="flex gap-2">
 				<button type="button" className={ACTION_PRIMARY} onClick={() => void post(url, "POST").then(onAgain)}>Try again</button>
 				<button type="button" className={ACTION} onClick={() => void post(url, "DELETE").then(() => router.back())}>Remove</button>
@@ -177,6 +178,7 @@ function Start({ courseId, view, minutes, setup, onSetup, onStarted, onResult }:
 					<button type="button" data-testid="exam-start" disabled={busy !== null || chosen.size === 0 || !timeOk} onClick={() => void start()} className="lh-press h-14 rounded-full bg-primary px-8 text-base font-semibold text-primary-foreground active:rounded-2xl disabled:opacity-45 max-sm:w-full">{setup.clock && !setup.oneByOne ? "Start the clock" : "Start"}</button>
 				</div>
 			</section>
+			{paper.made && <p data-testid="exam-made" className="px-1 text-[15px] text-muted-foreground">Made by the AI, based on {paper.made.from.map((f) => f.title).join(", ")}.{paper.made.leftOut ? ` ${plural(paper.made.leftOut, "task")} ${paper.made.leftOut === 1 ? "was" : "were"} left out because ${paper.made.leftOut === 1 ? "it" : "they"} did not pass the check, so it is a little shorter than the real ones.` : ""}</p>}
 			{error && <p role="alert" className="px-1 text-sm text-error">{error}</p>}
 			{onResult && <button type="button" onClick={onResult} className={ACTION}>Back to your result</button>}
 			<ExamRulesCard setup={setup} onChange={onSetup} time={

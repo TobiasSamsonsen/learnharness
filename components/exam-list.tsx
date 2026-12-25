@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRightIcon, FileTextIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ChevronRightIcon, FileTextIcon, PlusIcon, SparklesIcon, Trash2Icon } from "lucide-react";
 import { minutesLabel, solutionFor, type PaperList, type PaperRow } from "@/src/core";
 import { plural } from "@/components/day-rows";
 import { useServerEvent } from "@/components/server-events";
@@ -13,10 +13,10 @@ import { cn } from "@/lib/utils";
 const FIELD = "h-11 min-w-0 rounded-xl border border-transparent bg-container px-3 text-sm text-foreground outline-none focus:border-primary";
 
 function rowLine(p: PaperRow): string {
-	if (p.status === "reading") return "Being read into tasks";
-	if (p.status === "failed") return `Could not be read: ${p.error ?? "unknown reason"}`;
+	if (p.status === "reading") return p.made ? "Being made" : "Being read into tasks";
+	if (p.status === "failed") return `Could not be ${p.made ? "made" : "read"}: ${p.error ?? "unknown reason"}`;
 	return [
-		plural(p.tasks, "task"), p.kind === "exam" ? minutesLabel(p.minutes) : null,
+		p.made ? "Made by the AI" : null, plural(p.tasks, "task"), p.kind === "exam" ? minutesLabel(p.minutes) : null,
 		p.running ? "in progress" : p.taken === 0 ? "not taken" : p.taken < p.tasks ? `${p.taken} of ${p.tasks} done` : null,
 		p.best ? `best ${p.best.percent}%` : null,
 	].filter(Boolean).join(" · ");
@@ -26,6 +26,7 @@ function rowLine(p: PaperRow): string {
 export function ExamList({ courseId, onMaterials }: { courseId: string; onMaterials: () => void }) {
 	const [list, setList] = useState<PaperList | null>(null);
 	const [adding, setAdding] = useState(false);
+	const [making, setMaking] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [removing, setRemoving] = useState<string | null>(null);
 	const url = `/api/courses/${encodeURIComponent(courseId)}/papers`;
@@ -35,21 +36,27 @@ export function ExamList({ courseId, onMaterials }: { courseId: string; onMateri
 	}, [url]);
 	useEffect(() => void reload(), [reload]);
 	useServerEvent("courses-changed", () => void reload());
-	const add = async (materialId: string, solutionId?: string) => {
+	const send = async (body: object, otherwise: string): Promise<boolean> => {
 		setError(null);
-		const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ materialId, ...(solutionId ? { solutionId } : {}) }) }).catch(() => null);
-		if (!res?.ok) setError(((await res?.json().catch(() => null)) as { error?: string } | null)?.error ?? "The paper could not be added");
-		else setAdding(false);
+		const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+		if (!res?.ok) setError(((await res?.json().catch(() => null)) as { error?: string } | null)?.error ?? otherwise);
 		void reload();
+		return res?.ok === true;
 	};
+	const add = async (materialId: string, solutionId?: string) => { if (await send({ materialId, ...(solutionId ? { solutionId } : {}) }, "The paper could not be added")) setAdding(false); };
+	const make = async (basedOn: string[]) => { if (await send({ basedOn }, "The exam could not be made")) setMaking(false); };
 	if (!list) return <div aria-busy="true" className="h-40" />;
 	return (
 		<div className="space-y-7" data-testid="course-papers-tab">
 			<section>
 				<div className="mb-2.5 flex flex-wrap items-center justify-between gap-3">
 					<h2 className="text-base font-semibold">Old exams and exercise sheets</h2>
-					{list.sources.length > 0 && !adding && <button type="button" data-testid="paper-add" onClick={() => setAdding(true)} className={ACTION}><PlusIcon className="size-4" aria-hidden />Add one</button>}
+					<div className="flex flex-wrap gap-2">
+						{list.papers.length + list.found.length > 0 && !making && <button type="button" data-testid="exam-make" onClick={() => { setAdding(false); setMaking(true); }} className={ACTION}><SparklesIcon className="size-4" aria-hidden />Make a new exam</button>}
+						{list.sources.length > 0 && !adding && <button type="button" data-testid="paper-add" onClick={() => { setMaking(false); setAdding(true); }} className={ACTION}><PlusIcon className="size-4" aria-hidden />Add one</button>}
+					</div>
 				</div>
+				{making && <MakeExam exams={list.papers.filter((p) => p.model)} onMake={make} onCancel={() => setMaking(false)} />}
 				{adding && <AddPaper list={list} onAdd={add} onCancel={() => setAdding(false)} />}
 				{error && <p role="alert" className="mb-2 text-sm text-error">{error}</p>}
 				{list.papers.length === 0 ? !adding && (
@@ -88,6 +95,32 @@ export function ExamList({ courseId, onMaterials }: { courseId: string; onMateri
 				</section>
 			)}
 		</div>
+	);
+}
+
+/** A new exam after the old ones: all of them, or those that still fit the course. */
+function MakeExam({ exams, onMake, onCancel }: { exams: PaperRow[]; onMake: (basedOn: string[]) => Promise<void>; onCancel: () => void }) {
+	const [without, setWithout] = useState<ReadonlySet<string>>(new Set());
+	const [busy, setBusy] = useState(false);
+	const chosen = exams.filter((e) => !without.has(e.id));
+	return (
+		<form data-testid="exam-make-form" className="mb-3 grid gap-4 rounded-[24px] bg-container-low p-5" onSubmit={(e) => { e.preventDefault(); setBusy(true); void onMake(chosen.map((x) => x.id)).finally(() => setBusy(false)); }}>
+			{exams.length === 0 ? <p className="text-base text-muted-foreground">Add at least one old exam first. The new one gets its length, topics and style from it.</p> : (
+				<>
+					<p className="text-base text-muted-foreground">The AI writes an exam like these, with new problems, and every task is solved once more to check it. It can take several minutes and uses quite a lot of your AI usage.</p>
+					<fieldset className="grid gap-1">
+						<legend className="mb-1 text-base font-semibold">Based on</legend>
+						{exams.map((e) => (
+							<label key={e.id} className="flex min-h-11 cursor-pointer items-center gap-3">
+								<input type="checkbox" checked={!without.has(e.id)} onChange={() => setWithout((old) => { const next = new Set(old); if (!next.delete(e.id)) next.add(e.id); return next; })} className="size-5 shrink-0 accent-primary" />
+								<span className="min-w-0"><span className="block truncate text-[16px]">{e.title}</span><span className="block text-sm text-muted-foreground">{plural(e.tasks, "task")}, {minutesLabel(e.minutes)}</span></span>
+							</label>
+						))}
+					</fieldset>
+				</>
+			)}
+			<div className="flex gap-2">{exams.length > 0 && <button type="submit" data-testid="exam-make-start" disabled={busy || chosen.length === 0} className={ACTION_PRIMARY}>Make the exam</button>}<button type="button" onClick={onCancel} className={ACTION}>Cancel</button></div>
+		</form>
 	);
 }
 

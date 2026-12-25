@@ -6,8 +6,8 @@ import { stores } from "./stores.ts";
 /** What the course module needs to know of a course's old exams (docs/student-tools.md 1); the rest is in exam-papers.ts. */
 
 const yearOf = (title: string): number => Math.max(0, ...(title.match(/(?:19|20)\d\d/g) ?? []).map(Number));
-/** The newest exam first, by the year in its name. */
-export const newestFirst = (a: ExamPaper, b: ExamPaper) => yearOf(b.title) - yearOf(a.title) || b.addedAt.localeCompare(a.addedAt);
+/** The newest exam first, by the year in its name; the made-up ones after the real ones. */
+export const newestFirst = (a: ExamPaper, b: ExamPaper) => Number(Boolean(a.made)) - Number(Boolean(b.made)) || yearOf(b.title) - yearOf(a.title) || b.addedAt.localeCompare(a.addedAt);
 
 export interface PapersLeft { left: Array<{ id: string; title: string; minutes: number }>; today: boolean }
 
