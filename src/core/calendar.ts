@@ -86,19 +86,23 @@ function zoneOf(tzid: string | undefined): string | null {
 /** A wall-clock time as if it were UTC: what recurrence counts in, so a weekly lecture keeps its hour across a clock change. */
 type Wall = number;
 
+/** How far a zone's clock is ahead of UTC at an instant. */
+function offsetAt(instant: number, zone: string | null): number {
+	if (zone === "UTC") return 0;
+	if (zone === null) return -new Date(instant).getTimezoneOffset() * 60_000;
+	const parts: Record<string, number> = {};
+	for (const p of formatterFor(zone)!.formatToParts(new Date(instant))) if (p.type !== "literal") parts[p.type] = Number(p.value);
+	return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!) - instant;
+}
+
 function wallToInstant(wall: Wall, zone: string | null | "UTC"): number {
 	if (zone === "UTC") return wall;
 	if (zone === null) {
 		const d = new Date(wall);
 		return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()).getTime();
 	}
-	const offsetAt = (instant: number): number => {
-		const parts: Record<string, number> = {};
-		for (const p of formatterFor(zone)!.formatToParts(new Date(instant))) if (p.type !== "literal") parts[p.type] = Number(p.value);
-		return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!) - instant;
-	};
-	const guess = wall - offsetAt(wall);
-	return wall - offsetAt(guess);
+	const guess = wall - offsetAt(wall, zone);
+	return wall - offsetAt(guess, zone);
 }
 
 interface Stamp { wall: Wall; zone: string | null | "UTC"; date: boolean }
@@ -124,7 +128,8 @@ const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 interface Rule { freq: string; interval: number; count?: number; until?: number; byDay: Array<{ n: number; day: number }>; byMonthDay: number[]; byMonth: number[]; bySetPos: number[]; weekStart: number }
 
-function parseRule(value: string): Rule | null {
+/** `zone` is the event's own: repeats are counted on its clock, and an end given in UTC is put on that clock first. */
+function parseRule(value: string, zone: string | null): Rule | null {
 	const parts: Record<string, string> = {};
 	for (const p of value.split(";")) {
 		const [k, v] = p.split("=");
@@ -138,7 +143,7 @@ function parseRule(value: string): Rule | null {
 		interval: Math.max(1, Number(parts.INTERVAL ?? 1) || 1),
 		...(parts.COUNT ? { count: Number(parts.COUNT) || 0 } : {}),
 		// a date alone covers its whole day
-		...(until ? { until: until.date ? until.wall + DAY - 1 : until.wall } : {}),
+		...(until ? { until: until.date ? until.wall + DAY - 1 : until.zone === "UTC" ? until.wall + offsetAt(until.wall, zone) : until.wall } : {}),
 		byDay: (parts.BYDAY ?? "").split(",").flatMap((d) => {
 			const m = /^([+-]?\d+)?(SU|MO|TU|WE|TH|FR|SA)$/.exec(d);
 			return m ? [{ n: Number(m[1] ?? 0), day: WEEKDAYS.indexOf(m[2]!) }] : [];
@@ -267,7 +272,7 @@ export function calendarEvents(text: string, from: number, to: number): Calendar
 		const length = end ? (start.date ? end.wall - start.wall : wallToInstant(end.wall, end.zone) - first) : duration ? (parseDuration(duration.value) ?? 0) : start.date ? DAY : 0;
 		if (length <= 0 && !start.date) continue;
 		const isException = get(props, "RECURRENCE-ID") !== undefined;
-		const rule = isException ? null : parseRule(get(props, "RRULE")?.value ?? "");
+		const rule = isException ? null : parseRule(get(props, "RRULE")?.value ?? "", start.zone);
 		const walls = rule ? occurrences(start.wall, rule, to + 2 * DAY) : [start.wall];
 		for (const p of props) {
 			if (p.name !== "RDATE" || isException) continue;

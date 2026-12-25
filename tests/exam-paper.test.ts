@@ -75,6 +75,8 @@ describe("sync", () => {
 		const merged = JSON.parse(mergeFile({ path: "paper-attempts/c/att_1.json", base: null, local: JSON.stringify(base), remote: JSON.stringify(other), prefer: "local" }).content!) as PaperAttempt;
 		assert.deepEqual([merged.answers.t1!.text, merged.answers.t2!.text], ["new", "two"]);
 		assert.equal(paper.mergeAttempts(base, { ...other, status: "graded" }).status, "graded");
+		const handedIn: PaperAttempt = { ...other, submittedAt: "2026-01-01T10:05:00Z", results: { t1: { points: 1, max: 4, verdict: "" } } };
+		assert.deepEqual(paper.mergeAttempts(base, handedIn), handedIn, "work on another device does not open a paper that is handed in");
 	});
 });
 
@@ -202,6 +204,7 @@ describe("from a source to points", () => {
 		const stopped = exam.paperView(courseId, paperId)!.attempts[0]!;
 		assert.match(stopped.error!, /could not be graded: provider is busy/);
 		assert.equal(stopped.answers.t1!.text, "x = 3");
+		assert.equal((await exam.saveAnswer(courseId, id, { taskId: "t1", text: "changed" })).ok, false, "handed in is handed in, also while a task waits for its grade");
 		assert.ok(exam.submitAttempt(courseId, id).ok);
 		await settled(() => paperStore.attempt(courseId, id)!.status === "graded");
 		assert.equal(paper.scoreOf(paperStore.attempt(courseId, id)!)!.points, 4);

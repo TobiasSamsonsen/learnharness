@@ -220,6 +220,8 @@ const REVIEW_RESERVE = 0.15;
 /** A course without a date is planned as if it had this long. */
 const OPEN_COURSE_DAYS = 90;
 const WORK_CHUNK = 90;
+/** The share of the coming days a hand-in can count on: reviews, and a lesson that runs over, take some. */
+const WORK_ROOM = 0.8;
 
 const dayNumber = (date: string): number => Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
 export const daysBetween = (from: string, to: string): number => dayNumber(to) - dayNumber(from);
@@ -336,8 +338,11 @@ export function planStudy(days: readonly PlanDay[], courses: readonly PlanCourse
 			const picks: Pick[] = [];
 			for (const s of state) {
 				for (const w of s.work) {
-					if (w.left <= 0 || w.d.date <= day.date || left < 10) continue;
-					picks.push({ press: w.left / Math.max(1, roomUntil(i, w.d.date)), put: () => {
+					if (w.left <= 0 || w.d.date <= day.date || left < Math.min(10, w.left)) continue;
+					// what the later days before its date no longer hold is done today, before lessons that can wait
+					const demand = state.reduce((n, o) => n + o.work.reduce((m, x) => m + (x.d.date <= w.d.date ? x.left : 0), 0), 0);
+					const must = demand > roomUntil(i + 1, w.d.date) * WORK_ROOM;
+					picks.push({ press: w.left / Math.max(1, roomUntil(i, w.d.date)) + (must ? 1 : 0), put: () => {
 						const minutes = Math.round(Math.min(left, w.left, WORK_CHUNK));
 						const same = blocks.find((b): b is Extract<StudyBlock, { kind: "work" }> => b.kind === "work" && b.deadlineId === w.d.id);
 						if (same) same.minutes += minutes;

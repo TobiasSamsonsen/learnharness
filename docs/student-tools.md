@@ -16,7 +16,7 @@ Code: `core/exam-paper.ts` (pure), `agent/subagents/paper.ts` (four one-call age
 - A paper without points counts its tasks evenly. An exam without a stated time gets four hours, a sheet 15 minutes a task. Longest paper: 40 pages.
 - One open attempt per paper. Removing a paper keeps the graded sessions.
 - **Practice** beside a task opens a session with exactly that task posed, with the tutor and hints.
-- Grading that fails keeps the attempt and says why; "Grade the rest" goes on with what is missing.
+- Handing in closes the answers and stops the clock. Grading that fails keeps the attempt and says why; "Grade the rest" goes on with what is missing.
 
 ## 2. "How long do you have?"
 
@@ -31,7 +31,7 @@ Time chips on Today (10 minutes to 1 h 30 min) answer with what fits, best first
 The **Plan** tab of the schedule: study days with a length for each weekday, exams and deadlines, calendars, reminders.
 
 - **Without study days the app plans as it did before.** With them, `planStudy` fills each day across all courses. The plan is worked out from today every time it is read, so a missed day spreads itself over the days that are left.
-- Order of a day: reviews that are due (at most half the day while there is something to learn), then the last week's work, then hand-ins and lessons, for the course that is furthest behind first. Courses with an exam go before courses without a date. From the second week on 15% of each day is kept free for the reviews that new lessons bring.
+- Order of a day: reviews that are due (at most half the day while there is something to learn), then the last week's work, then hand-ins and lessons, for the course that is furthest behind first. Courses with an exam go before courses without a date. From the second week on 15% of each day is kept free for the reviews that new lessons bring. A hand-in goes first on a day when the days after it no longer hold what is left of it.
 - When not everything fits, Today says so and **Catch up** offers what would help: more time a day, or a faster pace.
 - ▸ **Calendars** are read, never written: the calendar's iCal address (Google, Outlook, Apple, a university timetable) or an .ics file. Study time is put between the events. Whole-day events take no time, and gaps under 20 minutes are not used.
 - **A calendar's address opens a private calendar.** It stays on the device it was entered on, does not sync, and is never sent back to the page. Only https addresses on the public internet are read.

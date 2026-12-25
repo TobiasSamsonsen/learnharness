@@ -47,6 +47,15 @@ describe("planStudy", () => {
 		assert.equal(tight.fit[0]!.status, "short");
 		assert.equal(tight.fit[0]!.shortWork![0]!.minutes, 180);
 	});
+	it("the last of a hand-in is not crowded out by lessons that can wait", () => {
+		for (let minutes = 150; minutes <= 340; minutes += 10) {
+			const p = planStudy(days(30, 90), [
+				course({ courseId: "a", examDate: addDays(TODAY, 24), lessons: lessons(6, 40), deadlines: [{ id: "d", title: "Exercise 4", date: addDays(TODAY, 4), minutes }] }),
+				course({ courseId: "open", learnedShare: 0, lessons: lessons(80, 40, 1, "o") }),
+			]);
+			assert.equal(p.fit[0]!.shortWork, undefined, `${minutes} minutes of 360`);
+		}
+	});
 	it("teaches a test's skills before the test", () => {
 		const queue = ["a", "b", "c", "d"];
 		const requires = (id: string) => (id === "d" ? ["c"] : []);
@@ -180,6 +189,12 @@ describe("calendars", () => {
 		const events = calendarEvents(text, utc(2026, 10, 1, 0, 0), utc(2026, 12, 1, 0, 0));
 		assert.deepEqual(events.map((e) => new Date(e.start).toISOString().slice(0, 16)), ["2026-10-12T08:15", "2026-10-26T09:15", "2026-11-03T13:15", "2026-11-09T09:15", "2026-11-16T09:15"]);
 		assert.equal(events[0]!.title, "TMA4110 Forelesning, R7");
+	});
+	it("a repeat that ends at its last lecture, given in UTC, keeps that lecture", () => {
+		const last = (zone: string, start: string, until: string) => calendarEvents(ics(`BEGIN:VEVENT\nUID:x\nDTSTART;TZID=${zone}:${start}\nDURATION:PT1H\nRRULE:FREQ=WEEKLY;UNTIL=${until}\nEND:VEVENT`), 0, utc(2027, 1, 1, 0, 0)).map((e) => new Date(e.start).toISOString().slice(0, 16));
+		assert.deepEqual(last("Europe/Oslo", "20261102T101500", "20261116T091500Z"), ["2026-11-02T09:15", "2026-11-09T09:15", "2026-11-16T09:15"]);
+		// and west of Greenwich one that ends just before the next does not take it
+		assert.deepEqual(last("America/New_York", "20261102T200000", "20261109T235959Z"), ["2026-11-03T01:00"]);
 	});
 	it("reads the other ways to repeat", () => {
 		const starts = (rule: string, start = "20260105T090000Z") => calendarEvents(ics(`BEGIN:VEVENT\nUID:x\nDTSTART:${start}\nDURATION:PT1H\nRRULE:${rule}\nEND:VEVENT`), 0, utc(2027, 6, 1, 0, 0)).map((e) => new Date(e.start).toISOString().slice(0, 10));

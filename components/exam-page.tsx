@@ -203,6 +203,8 @@ function Clock({ attempt }: { attempt: PaperAttempt }) {
 function Running({ courseId, view, attempt, onChanged, onPage }: { courseId: string; view: PaperView; attempt: PaperAttempt; onChanged: () => Promise<void>; onPage?: (n: number) => void }) {
 	const { paper } = view;
 	const tasks = paper.tasks.filter((t) => attempt.taskIds.includes(t.id));
+	/** Handed in, and some task still waits for its points: the work is closed and the clock has stopped. */
+	const handedIn = attempt.submittedAt !== undefined;
 	// this window's answers are the newest: a reading of the paper that comes back late must not put older ones over them
 	const [answers, setAnswers] = useState(attempt.answers);
 	useEffect(() => setAnswers((mine) => { const next = { ...mine }; for (const [id, a] of Object.entries(attempt.answers)) if (!next[id] || next[id].at < a.at) next[id] = a; return next; }), [attempt.answers]);
@@ -226,7 +228,7 @@ function Running({ courseId, view, attempt, onChanged, onPage }: { courseId: str
 		setBusy(true);
 		setError(null);
 		// a page that was drawn on and left without Done, or while the app was away, goes with it
-		for (const t of tasks) {
+		for (const t of handedIn ? [] : tasks) {
 			const failed = await sendTaskInk(attempt.id, t.id, answers[t.id]?.ink, save);
 			if (failed) { setError(`Task ${t.label}: ${failed}`); setBusy(false); return; }
 		}
@@ -239,8 +241,8 @@ function Running({ courseId, view, attempt, onChanged, onPage }: { courseId: str
 	return (
 		<div className="space-y-5" data-testid="exam-running">
 			<section className={cn(CARD, "sticky top-[calc(4.5rem+var(--lh-safe-top))] z-[5] flex flex-wrap items-center justify-between gap-x-4 gap-y-3")}>
-				<div><Clock attempt={attempt} /><p className="text-sm text-muted-foreground">{left > 0 ? `of ${minutesLabel(attempt.minutes)}` : "over time. You can go on, but the exam would have ended"}</p></div>
-				<button type="button" data-testid="exam-hand-in" disabled={busy} onClick={() => (blank.length > 0 ? setAsking("hand-in") : void handIn())} className={cn(ACTION_PRIMARY, "h-12 px-6 text-base")}>{busy ? "Handing in…" : attempt.results ? "Grade the rest" : "Hand in"}</button>
+				<div>{handedIn ? <p className="text-lg font-semibold">Handed in</p> : <Clock attempt={attempt} />}<p className="text-sm text-muted-foreground">{handedIn ? `${plural(tasks.filter((t) => !attempt.results?.[t.id]).length, "task")} left to grade` : left > 0 ? `of ${minutesLabel(attempt.minutes)}` : "over time. You can go on, but the exam would have ended"}</p></div>
+				<button type="button" data-testid="exam-hand-in" disabled={busy} onClick={() => (blank.length > 0 && !handedIn ? setAsking("hand-in") : void handIn())} className={cn(ACTION_PRIMARY, "h-12 px-6 text-base")}>{busy ? "Handing in…" : handedIn ? "Grade the rest" : "Hand in"}</button>
 			</section>
 			{asking === "hand-in" && (
 				<section role="alertdialog" aria-label="Hand in" data-testid="exam-confirm" className="grid gap-3 rounded-[24px] bg-review-container p-5 text-on-review-container">
@@ -254,10 +256,10 @@ function Running({ courseId, view, attempt, onChanged, onPage }: { courseId: str
 					const answered = isAnswered(answers[t.id]);
 					return (
 						<li key={t.id} className="min-w-0">
-							<button type="button" data-testid={`exam-task-${t.id}`} data-answered={answered || undefined} onClick={() => setOpenId(t.id)} className="flex w-full min-w-0 items-center gap-4 rounded-md bg-container-low px-4 py-3.5 text-left hover:bg-container">
+							<button type="button" data-testid={`exam-task-${t.id}`} data-answered={answered || undefined} disabled={handedIn} onClick={() => setOpenId(t.id)} className="flex w-full min-w-0 items-center gap-4 rounded-md bg-container-low px-4 py-3.5 text-left enabled:hover:bg-container">
 								<span className={cn("grid h-11 min-w-11 shrink-0 place-items-center rounded-xl px-2 text-base font-bold", answered ? "bg-primary-container text-on-primary-container" : "bg-container-high")}>{t.label}</span>
 								<span className="min-w-0 flex-1"><RichLine className="text-[16px]">{t.text}</RichLine><span className="text-sm text-muted-foreground">{[paper.evenPoints ? null : points(t.points), `about ${minutesLabel(minutesFor(paper, [t.id]))}`].filter(Boolean).join(" · ")}</span></span>
-								{answered ? <CheckIcon className="size-5 shrink-0 text-success" aria-label="Has an answer" /> : <ChevronRightIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
+								{answered ? <CheckIcon className="size-5 shrink-0 text-success" aria-label="Has an answer" /> : handedIn ? null : <ChevronRightIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
 							</button>
 						</li>
 					);
@@ -269,7 +271,7 @@ function Running({ courseId, view, attempt, onChanged, onPage }: { courseId: str
 					<><span className="px-1 text-sm">Delete this attempt and everything you wrote?</span><button type="button" data-testid="exam-give-up-yes" onClick={() => void post(url, "DELETE").then((r) => ("error" in r ? setError(r.error) : onChanged()))} className={cn(ACTION, "bg-error-container text-on-error-container hover:bg-error-container")}>Delete</button><button type="button" onClick={() => setAsking(null)} className={ACTION}>Keep it</button></>
 				) : <button type="button" data-testid="exam-give-up" onClick={() => setAsking("give-up")} className={ACTION}>Give up</button>}
 			</div>
-			{task && <ExamTaskPage key={task.id} attempt={attempt} task={task} statement={task.text} figure={figureOf(view, task, onPage)} minutesLeft={left > 0 ? Math.ceil(left / 60_000) : -1} answer={answers[task.id]} onSave={save} onClose={() => setOpenId(null)} />}
+			{task && !handedIn && <ExamTaskPage key={task.id} attempt={attempt} task={task} statement={task.text} figure={figureOf(view, task, onPage)} minutesLeft={left > 0 ? Math.ceil(left / 60_000) : -1} answer={answers[task.id]} onSave={save} onClose={() => setOpenId(null)} />}
 		</div>
 	);
 }

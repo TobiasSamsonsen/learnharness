@@ -78,6 +78,7 @@ export interface PaperAttempt {
 	updatedAt: string;
 	answers: Record<string, TaskAnswer>;
 	status: "running" | "grading" | "graded";
+	/** Handed in: the answers are closed from here on, also while a task still waits for its points. */
 	submittedAt?: string;
 	results?: Record<string, TaskResult>;
 	/** The practice session the graded attempt became. */
@@ -253,11 +254,11 @@ export const reviewPrompt = (paper: Pick<ExamPaper, "title">): string => `Go thr
 
 export const isGrade = (v: unknown): v is Grade => (GRADES as readonly unknown[]).includes(v);
 
-/** Two devices' copies of one attempt: every task keeps its newest answer, and a graded copy wins. */
+/** Two devices' copies of one attempt: every task keeps its newest answer until it is handed in, and the copy that is furthest wins. */
 export function mergeAttempts(a: PaperAttempt, b: PaperAttempt): PaperAttempt {
-	const rank = (x: PaperAttempt) => (x.status === "graded" ? 2 : x.status === "grading" ? 1 : 0);
+	const rank = (x: PaperAttempt) => (x.status === "graded" ? 3 : x.status === "grading" ? 2 : x.submittedAt ? 1 : 0);
 	const [first, second] = rank(a) !== rank(b) ? (rank(a) > rank(b) ? [a, b] : [b, a]) : a.updatedAt >= b.updatedAt ? [a, b] : [b, a];
-	if (first.status !== "running") return first;
+	if (rank(first) > 0) return first;
 	const answers = { ...second.answers };
 	for (const [id, answer] of Object.entries(first.answers)) if (!answers[id] || answers[id].at <= answer.at) answers[id] = answer;
 	return { ...first, answers };

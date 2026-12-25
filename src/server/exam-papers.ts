@@ -293,6 +293,7 @@ export async function saveAnswer(courseId: string, attemptId: string, input: { t
 	if (!open.ok) return open;
 	const taskId = String(input.taskId ?? "");
 	if (!open.value.taskIds.includes(taskId)) return fail(404, "This task is not part of the attempt");
+	if (open.value.submittedAt) return fail(409, "This attempt is handed in");
 	let page: ReturnType<typeof sketchRefOf> | undefined;
 	if (input.sketch !== undefined) {
 		const normal = await normalizePhotoSketch({ type: "thinking", sketch: input.sketch });
@@ -308,6 +309,7 @@ export async function saveAnswer(courseId: string, attemptId: string, input: { t
 	// read again: another task's answer may have been saved while the page was drawn
 	const fresh = running(courseId, attemptId);
 	if (!fresh.ok) return fresh;
+	if (fresh.value.submittedAt) return fail(409, "This attempt is handed in");
 	const before = fresh.value.answers[taskId];
 	const photos = (before?.photos ?? []).filter((p) => p.id !== input.removePhoto);
 	if (page?.producer === "photo" && !photos.some((p) => p.id === page!.id)) {
