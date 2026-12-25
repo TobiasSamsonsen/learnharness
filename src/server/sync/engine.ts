@@ -1,8 +1,11 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { mergeFile, type Side } from "../../core/sync-merge.ts";
-import { computeSyncPlan, ownedByApp, type SyncAction, type SyncScopeOptions } from "../../core/sync-plan.ts";
+import { computeSyncPlan, ownedByApp, type FileShas, type SyncAction, type SyncScopeOptions } from "../../core/sync-plan.ts";
+import { itemKeyOf, type HeldItem } from "../../core/sync-setup.ts";
+import { readChoices, writeChoices } from "./choices.ts";
 import { GitHubError, type PushChange, type RemoteRepo, type RepoHead } from "./github.ts";
+import { guardReads, holdBack } from "./guard.ts";
 import { applyProjection, gitBlobSha, projectionOf, readManifest, readSyncedFile, scanLocal, writeManifest } from "./local.ts";
 
 /**
@@ -23,6 +26,10 @@ import { applyProjection, gitBlobSha, projectionOf, readManifest, readSyncedFile
  *
  * Local files are written tmp + rename. Deleted-vs-edited keeps the edit; the
  * loser of any resolved conflict is saved under `<syncDir>/conflicts/`.
+ *
+ * What would shrink a course or delete much waits for the learner (guard.ts,
+ * owner 2026-12-26), and what they left out in the setup is never looked at
+ * (choices.ts). The setup itself is setup.ts.
  */
 
 export interface SyncDeps {
@@ -59,6 +66,8 @@ export interface SyncReport {
 	/** Conflict copies written (repo path → file under syncDir/conflicts). */
 	conflicts: { path: string; copy: string }[];
 	skipped: { path: string; reason: string }[];
+	/** Left alone on both sides until the learner answers (guard.ts). */
+	held: HeldItem[];
 	notes: string[];
 	/** The repo's tip after the round. */
 	commit: string | null;
@@ -68,8 +77,8 @@ export interface SyncReport {
 
 const MAX_ATTEMPTS = 3;
 
-function emptyReport(): SyncReport {
-	return { pulled: [], pushed: [], merged: [], deletedLocal: [], deletedRemote: [], conflicts: [], skipped: [], notes: [], commit: null, idle: false };
+export function emptyReport(): SyncReport {
+	return { pulled: [], pushed: [], merged: [], deletedLocal: [], deletedRemote: [], conflicts: [], skipped: [], held: [], notes: [], commit: null, idle: false };
 }
 
 /** tmp + rename, creating folders: a crash never leaves half a file. */
@@ -82,7 +91,7 @@ export function writeFileAtomic(dataDir: string, rel: string, bytes: Uint8Array)
 }
 
 /** Remove a file and any folders it leaves empty, never above a top-level folder of the data dir. */
-function removeFile(dataDir: string, rel: string): void {
+export function removeFile(dataDir: string, rel: string): void {
 	fs.rmSync(/* turbopackIgnore: true */ path.join(dataDir, rel), { force: true });
 	let dir = path.posix.dirname(rel);
 	while (dir !== "." && dir.includes("/")) {
@@ -95,7 +104,7 @@ function removeFile(dataDir: string, rel: string): void {
 	}
 }
 
-const text = (b: Uint8Array): string => Buffer.from(b).toString("utf8");
+export const text = (b: Uint8Array): string => Buffer.from(b).toString("utf8");
 
 /** Does applying this action rewrite or remove the file on this device? */
 function writesLocal(action: SyncAction): boolean {
@@ -108,7 +117,7 @@ function writesLocal(action: SyncAction): boolean {
  * recovery sweep would mark it interrupted. It travels once it settles
  * (draft, active or error). Returns the reason to leave the file, or null.
  */
-function unfinishedOn(rel: string, action: SyncAction, local: Uint8Array | null, remote: Uint8Array | undefined): string | null {
+export function unfinishedOn(rel: string, action: Pick<SyncAction, "kind">, local: Uint8Array | null, remote: Uint8Array | undefined): string | null {
 	if (!/^courses\/[^/]+\.json$/.test(rel) || action.kind === "settled") return null;
 	const drafting = (b: Uint8Array | null | undefined): boolean => {
 		if (!b) return false;
@@ -172,8 +181,11 @@ async function round(deps: SyncDeps): Promise<SyncReport> {
 	const manifest = readManifest(syncDir, repoName, branch);
 	const base = manifest.files;
 	const localShas = scanLocal(dataDir, deps.scope);
-	const plan = computeSyncPlan(base, localShas, remoteShas);
+	const choices = readChoices(syncDir, repoName);
+	const leftOut = new Set(choices.leftOut.map((i) => i.key));
+	const plan = computeSyncPlan(base, localShas, remoteShas).filter((a) => !leftOut.has(itemKeyOf(a.path) ?? ""));
 	if (plan.length === 0) {
+		if (choices.held.length > 0 || Object.keys(choices.allowed).length > 0) writeChoices(syncDir, { ...choices, held: [], allowed: {} });
 		report.idle = true;
 		report.commit = head?.commit ?? null;
 		if (head && manifest.commit !== head.commit) writeManifest(syncDir, { ...manifest, commit: head.commit, files: { ...base } });
@@ -181,6 +193,7 @@ async function round(deps: SyncDeps): Promise<SyncReport> {
 	}
 
 	const wantRemote = plan.filter((a) => ["pull", "merge"].includes(a.kind) || (a.kind === "conflict-delete" && a.deleted === "local")).map((a) => remoteShas[a.path]);
+	for (const p of guardReads(plan, choices.held)) wantRemote.push(remoteShas[p]);
 	const remoteBytes = await remote.blobs(wantRemote.filter((s): s is string => !!s));
 	const baseBlobs = await fetchOptional(
 		remote,
@@ -215,7 +228,34 @@ async function round(deps: SyncDeps): Promise<SyncReport> {
 		report.skipped.push({ path: rel, reason });
 	};
 
+	const remoteText = (rel: string): string | null => {
+		const bytes = remoteBytes[remoteShas[rel] ?? ""];
+		return bytes ? text(bytes) : null;
+	};
+	const mergeOf = (rel: string, local: string, incoming: string) => {
+		const baseSha = base[rel];
+		return mergeFile({ path: rel, base: baseSha && baseBlobs[baseSha] ? text(baseBlobs[baseSha]) : null, local, remote: incoming, prefer: preferSide(dataDir, rel, head) });
+	};
+	const guard = holdBack({
+		plan,
+		local: localShas,
+		remote: remoteShas,
+		readLocal: readFull,
+		readRemote: remoteText,
+		merged: (rel) => {
+			const l = readFull(rel);
+			const r = remoteText(rel);
+			const m = l !== null && r !== null ? mergeOf(rel, l, r) : null;
+			return m && !m.skipped ? m.content : null;
+		},
+		before: choices.held,
+		allowed: choices.allowed,
+		at: now().toISOString(),
+	});
+	report.held = guard.held;
+
 	for (const action of plan) {
+		if (guard.paths.has(action.path)) continue;
 		const rel = action.path;
 		// Unchanged since step 1? Otherwise this device wrote it meanwhile: settle next round.
 		const nowLocal = readSyncedFile(dataDir, rel);
@@ -296,15 +336,7 @@ async function round(deps: SyncDeps): Promise<SyncReport> {
 			case "merge": {
 				const remoteBlob = remoteBytes[remoteShas[rel] as string];
 				if (!local || !remoteBlob) return skip(rel, "a copy could not be read");
-				const baseSha = base[rel];
-				const baseText = baseSha && baseBlobs[baseSha] ? text(baseBlobs[baseSha]) : null;
-				const merged = mergeFile({
-					path: rel,
-					base: baseText,
-					local: text(local),
-					remote: text(remoteBlob),
-					prefer: preferSide(dataDir, rel, head),
-				});
+				const merged = mergeOf(rel, text(local), text(remoteBlob));
 				if (merged.skipped) return skip(rel, merged.skipped);
 				report.notes.push(...merged.notes.map((n) => `${rel}: ${n}`));
 				if (merged.loser !== null) keepCopy(rel, merged.loser);
@@ -331,6 +363,9 @@ async function round(deps: SyncDeps): Promise<SyncReport> {
 	const files: Record<string, string> = {};
 	for (const [p, sha] of Object.entries(next)) if (sha !== undefined) files[p] = sha;
 	writeManifest(syncDir, { version: 1, repo: repoName, branch, commit: tip?.commit ?? null, files });
+	// an approval lasts until the version it was given for has been sent
+	const allowed = Object.fromEntries(Object.entries(choices.allowed).filter(([p, sha]) => localShas[p] === sha && files[p] !== sha));
+	if (choices.held.length + report.held.length > 0 || Object.keys(choices.allowed).length > 0) writeChoices(syncDir, { ...choices, held: report.held, allowed });
 	report.commit = tip?.commit ?? null;
 	return report;
 }
@@ -342,18 +377,16 @@ export class ReplaceRefused extends Error {
 	readonly code = "empty-repo";
 }
 
-/** How many files would be written (new or different) and removed (only here), by top-level folder. */
-export interface ReplaceCounts {
-	write: Record<string, number>;
-	remove: Record<string, number>;
+/** One of the sides is no longer what the learner was shown: nothing was done, compare again. */
+export class SidesChanged extends Error {
+	readonly code = "changed";
 }
 
-const folderOf = (rel: string): string => (rel.includes("/") ? (rel.split("/")[0] as string) : rel);
-const tally = (paths: readonly string[]): Record<string, number> => {
-	const out: Record<string, number> = {};
-	for (const p of paths) out[folderOf(p)] = (out[folderOf(p)] ?? 0) + 1;
-	return out;
-};
+/** Both sides as one string: equal means neither has changed. */
+export function sidesFingerprint(local: FileShas, head: RepoHead | null): string {
+	const lines = Object.keys(local).sort().map((p) => `${p} ${local[p]}`);
+	return gitBlobSha(Buffer.from([head?.commit ?? "empty", ...lines].join("\n"), "utf8"));
+}
 
 /**
  * Make this device's synced data exactly the repo's (owner request,
@@ -364,12 +397,13 @@ const tally = (paths: readonly string[]): Record<string, number> => {
  * `<syncDir>/replaced-<time>/` (owner decision: keep a backup). Device-only
  * data (settings that stay on the device, the token, original source files)
  * is never touched; a chat in use, a course still drafting, and an item whose
- * file changed meanwhile are skipped. With `dryRun` it only counts.
+ * file changed meanwhile are skipped. `expect` is the comparison the learner
+ * chose from (sidesFingerprint): if either side has changed since, it refuses.
  */
-export async function runReplace(deps: SyncDeps, opts: { dryRun?: boolean } = {}): Promise<SyncReport & { counts: ReplaceCounts; backup: string | null }> {
+export async function runReplace(deps: SyncDeps, opts: { expect?: string } = {}): Promise<SyncReport & { backup: string | null }> {
 	const { dataDir, syncDir, remote, repoName, branch } = deps;
 	const now = deps.now ?? (() => new Date());
-	const report = { ...emptyReport(), counts: { write: {}, remove: {} } as ReplaceCounts, backup: null as string | null };
+	const report = { ...emptyReport(), backup: null as string | null };
 
 	// ── ASYNC: read ─────────────────────────────────────────────────────────
 	const head = await remote.head(branch);
@@ -380,11 +414,10 @@ export async function runReplace(deps: SyncDeps, opts: { dryRun?: boolean } = {}
 		throw new ReplaceRefused("The repo holds no synced data, so there is nothing to replace this device with.");
 	}
 	const localShas = scanLocal(dataDir, deps.scope);
+	if (opts.expect !== undefined && opts.expect !== sidesFingerprint(localShas, head)) throw new SidesChanged("changed since it was compared");
 	const writePaths = Object.keys(remoteShas).filter((p) => localShas[p] !== remoteShas[p]);
 	// settings.json is shared in part only: it is replaced, never deleted
 	const removePaths = Object.keys(localShas).filter((p) => !(p in remoteShas) && p !== "settings.json");
-	report.counts = { write: tally(writePaths), remove: tally(removePaths) };
-	if (opts.dryRun) return report;
 	const blobs = await remote.blobs(writePaths.map((p) => remoteShas[p] as string));
 
 	// ── SYNC: back up, then apply ───────────────────────────────────────────
@@ -456,7 +489,8 @@ export async function runReplace(deps: SyncDeps, opts: { dryRun?: boolean } = {}
 	report.backup = backedUp > 0 ? backupDir : null;
 	report.notes.push(...(backedUp > 0 ? [`${backedUp} replaced or removed file(s) were copied to sync/${backupDir} first`] : []));
 
-	// the repo's state is now this device's base: the next normal round starts from it
+	// the repo's state is now this device's base: the next normal round starts from it, with nothing left out or waiting
+	writeChoices(syncDir, { version: 1, repo: repoName, leftOut: [], held: [], allowed: {} });
 	writeManifest(syncDir, { version: 1, repo: repoName, branch, commit: head.commit, files: next });
 	return report;
 }

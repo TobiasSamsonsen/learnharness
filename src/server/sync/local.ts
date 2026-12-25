@@ -19,7 +19,11 @@ export function gitBlobSha(bytes: Uint8Array): string {
 
 /** The data dir's synced entries. Anything else (models/, jobs/, debug/,
  *  sync/, secrets) is never even listed: models/ alone is 1.7 GB. */
-const ROOTS = ["chats", "courses", "graph", "sketches", "prompts", "materials", "lecture-notes"] as const;
+const ROOTS = ["chats", "courses", "graph", "sketches", "prompts", "materials", "lecture-notes", "papers", "paper-attempts"] as const;
+/** The synced files directly in the data dir. */
+const FILES = ["settings.json", "study-plan.json", "exam-setup.json"] as const;
+
+const candidatesIn = (dataDir: string): string[] => [...ROOTS.flatMap((root) => [...walk(path.join(dataDir, root), root)]), ...FILES];
 
 function* walk(dir: string, rel: string): Generator<string> {
 	let entries: fs.Dirent[];
@@ -83,8 +87,7 @@ export function applyProjection(rel: string, localFull: string | null, incoming:
 /** Every synced file under `dataDir`, as repo path → blob SHA (of what would be pushed). */
 export function scanLocal(dataDir: string, opts: SyncScopeOptions = {}): FileShas {
 	const out: Record<string, string> = {};
-	const candidates = [...ROOTS.flatMap((root) => [...walk(path.join(dataDir, root), root)]), "settings.json"];
-	for (const rel of candidates) {
+	for (const rel of candidatesIn(dataDir)) {
 		const scope = syncScope(rel, opts);
 		if (scope === "exclude") continue;
 		if (scope === "sketch-png" && !isPhotoSketch(dataDir, rel)) continue;
@@ -103,8 +106,7 @@ export function scanLocal(dataDir: string, opts: SyncScopeOptions = {}): FileSha
  */
 export function quickFingerprint(dataDir: string, opts: SyncScopeOptions = {}): string {
 	const h = createHash("sha1");
-	const candidates = [...ROOTS.flatMap((root) => [...walk(path.join(dataDir, root), root)]), "settings.json"];
-	for (const rel of candidates) {
+	for (const rel of candidatesIn(dataDir)) {
 		if (syncScope(rel, opts) !== "include") continue;
 		try {
 			const st = fs.statSync(/* turbopackIgnore: true */ path.join(dataDir, rel));
@@ -148,6 +150,21 @@ export function readManifest(syncDir: string, repo: string, branch: string): Syn
 	} catch {
 		return empty;
 	}
+}
+
+/** Whether this device has ever completed a sync with this repo. Without one, no automatic round may run: the learner chooses first (setup.ts). */
+export function hasManifest(syncDir: string, repo: string): boolean {
+	try {
+		const parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ syncDir, MANIFEST_FILE), "utf8")) as Partial<SyncManifest>;
+		return parsed.version === 1 && parsed.repo === repo && !!parsed.files && typeof parsed.files === "object";
+	} catch {
+		return false;
+	}
+}
+
+/** Forget the last sync: the next connection starts with the setup. */
+export function removeManifest(syncDir: string): void {
+	fs.rmSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ syncDir, MANIFEST_FILE), { force: true });
 }
 
 /** Atomic (tmp + rename): a crash never leaves half a manifest. */

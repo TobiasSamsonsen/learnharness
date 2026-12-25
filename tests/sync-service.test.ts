@@ -14,6 +14,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
 import { GitHubError, type RemoteRepo } from "../src/server/sync/github.ts";
+import { writeManifest } from "../src/server/sync/local.ts";
 import { createSyncService, parseRepo, type SyncConfig } from "../src/server/sync/service.ts";
 import { FakeRemote } from "./sync-fake-remote.ts";
 
@@ -25,6 +26,8 @@ function setup(over: { config?: SyncConfig; remote?: FakeRemote; makeRemote?: ()
 	const dataDir = path.join(TMP, `d${n++}`, "data");
 	const syncDir = path.join(dataDir, "sync");
 	fs.mkdirSync(path.join(dataDir, "chats"), { recursive: true });
+	// the setup is behind it (tests/sync-setup.test.ts covers the time before)
+	writeManifest(syncDir, { version: 1, repo: "me/sync", branch: "main", commit: null, files: {} });
 	const remote = over.remote ?? new FakeRemote();
 	const config: SyncConfig = over.config ?? { repo: "me/sync", token: "tok" };
 	let t = Date.parse("2026-03-01T00:00:00Z");

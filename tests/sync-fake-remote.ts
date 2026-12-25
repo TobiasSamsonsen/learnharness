@@ -42,6 +42,11 @@ export class FakeRemote {
 		this.duringBlobs = null;
 		return Object.fromEntries(await Promise.all([...new Set(shas)].map(async (s) => [s, await this.blob(s)] as const)));
 	}
+	/** What deletedAt() reports, by path. */
+	deleted: Record<string, string> = {};
+	async deletedAt(_branch: string, paths: readonly string[]): Promise<Record<string, string | null>> {
+		return Object.fromEntries(paths.map((p) => [p, this.deleted[p] ?? null]));
+	}
 	async push(_branch: string, parent: RepoHead | null, changes: readonly PushChange[]) {
 		if (this.failPushes > 0) {
 			this.failPushes--;

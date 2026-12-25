@@ -613,7 +613,7 @@ export function SettingsDialogBody({
 							)}
 							{active === "sync" && (
 								<SettingsSection title="Sync" testid="section-sync">
-									<SyncSection />
+									<SyncSection onLeave={() => void onClose()} />
 								</SettingsSection>
 							)}
 							{active === "keys" && (

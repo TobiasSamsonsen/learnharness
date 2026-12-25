@@ -9,17 +9,77 @@ marked (owner).
 1. Create an empty **private** repo on GitHub.
 2. Create a fine-grained token limited to that repo, with **Contents: read
    and write**.
-3. Settings → Sync: enter `owner/repo`, paste the token (stored in
-   `auth.json` as `LH_GITHUB_SYNC_TOKEN`, never read back), press **Sync now**.
+3. Settings → Sync → **Set up sync** opens the Sync page (`/sync`), which goes
+   through it step by step: see "Setting up a device".
 
-Clear the repo or remove the token to turn sync off. A **public** repo is
+The token is stored in `auth.json` as `LH_GITHUB_SYNC_TOKEN` and never read
+back. Removing it on the Sync page turns sync off, deletes nothing, and forgets
+the last sync, so connecting again starts with the setup. A **public** repo is
 refused: chats are stored readable, not encrypted (owner).
+
+## Setting up a device
+
+Owner, 2026-12-26. Before this, saving a repo and a token started a round
+within seconds, and "newest wins" let an old copy of a course replace the real
+one, because opening a course stamps it as changed. So:
+
+- **Nothing syncs before the setup has run** for this repo on this device: no
+  automatic round, no manual one (`setupNeeded` in the status: a repo and a
+  token, but no `manifest.json` for that repo). A device that has synced with
+  the repo before is not affected.
+- **Connect** checks the token and that the repo is private. **Compare** reads
+  both sides and changes nothing. **Choose** asks how to start. **Review** says
+  in sentences what will happen here and in the repo. Only its button acts.
+- **Use the repo's data here** makes this device's synced data exactly the
+  repo's and sends nothing (below).
+- **Combine both** asks about every difference. Two versions of a course or
+  session are shown side by side and one is taken whole; they are never mixed.
+  The more complete one is marked "Recommended" (skills, units and exam weights,
+  or messages; never the date) and nothing is preselected. An item only on this
+  device is sent or left out; if the repo once held it, the page says when it
+  was deleted there. Left-out items are never looked at by a round, on either
+  side, until "Send to repo". Settings come from the repo, the graph and the
+  other files two devices can both add to go through the merge rules, any other
+  differing file follows its course or session, else the repo. **Nothing is ever
+  deleted from the repo.**
+- A choice counts only for the versions compared (`fingerprint`: the repo's tip
+  and every file here). If either side has changed, nothing is done and the page
+  compares again.
+- Combining writes the repo first: if the push fails, this device is untouched.
+- An item is a course or session with everything under its id (sketches, sources,
+  lecture notes, papers).
+
+## Held back until you answer
+
+Owner, 2026-12-26 (`src/server/sync/guard.ts`). A round leaves these alone on
+both sides, and syncs the rest:
+
+- a course that would lose skills, units or exam weights, here or in the repo;
+- the deletion of a course;
+- the deletion of more than 5 sessions at once (`MAX_SILENT_DELETES`).
+
+A notice leads to the Sync page, where the two versions are shown. Either answer
+settles both sides, and an answer about versions that have changed since does
+nothing. A held deletion stays held until it is answered, also when the others
+of its batch were settled. The device that deleted a course is asked too, and so
+is each other device. Only devices with this version of the app have the guard.
+
+What was left out, held and approved is in `data/sync/choices.json`, per device.
+
+## Backups
+
+The Sync page lists the courses and sessions kept under `data/sync/replaced-*`
+and `data/sync/conflicts`, newest first. **Restore** puts one back with what
+belongs to it, backs up the version it replaces, and syncs it. Other replaced
+files (settings, graph) are kept there too but are not listed.
 
 ## When it runs
 
 `instrumentation.ts` starts one loop per server process (Electron and the
 Android guest run the same standalone server). `LH_SYNC=0` switches the loop
 off; it never starts under test. The manual button always works.
+
+Only after the setup (above).
 
 - on start: a full round (pull, then push);
 - every 5 minutes: a round;
@@ -105,17 +165,14 @@ With no base (a first sync, or its blob is gone) every rule falls back to a
 union: nothing is discarded, but a deletion made before the first sync can
 come back.
 
-## Replace this device with the repo
+## Using the repo's data on a device
 
-Settings → Sync → "Replace this device with the repo…" (owner request,
-2026-11-03). It makes this device's synced data exactly the repo's and pushes
-nothing: files only here are removed, differing files replaced, repo-only files
-added. Use it to start a device from an existing repo, or to throw away a
-device's divergent state.
+"Use the repo's data here" in the setup, also reached later through "Compare
+and set up again" (owner request, 2026-11-03; its own link until 2026-12-26).
+Files only here are removed, differing files replaced, repo-only files added.
+Use it to start a device from an existing repo, or to throw away a device's
+divergent state.
 
-- The link first asks the server for a read-only preview (counts by kind) and
-  shows it in a confirmation; nothing changes until "Replace this device".
-  `POST /api/sync/replace` never replaces without `{confirm: true}`.
 - Nothing on the device is touched until every needed file has been fetched,
   and the change is then applied in one synchronous step, so a network failure
   leaves the device as it was.
@@ -168,6 +225,8 @@ device's divergent state.
 
 `src/core/sync-plan.ts` (scope, three-way), `src/core/sync-merge.ts` (merge
 rules, portable settings/materials), `src/core/sync-status.ts` (status shape
-for the UI), `src/server/sync/{github,local,engine,service}.ts`,
-`src/server/sync-service.ts` (wiring), `app/api/sync/**` (status, run, replace),
+for the UI), `src/core/sync-setup.ts` (items, completeness, the review's sentences),
+`src/server/sync/{github,local,engine,guard,choices,setup,service}.ts`,
+`src/server/sync-service.ts` (wiring), `app/api/sync/**` (status, run, setup,
+answer, left-out, backups), `components/sync/**` (the page, the notice),
 `components/settings/sync-{section,client}.ts*`, `instrumentation.ts`.

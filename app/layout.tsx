@@ -10,6 +10,7 @@ import { ServerEventsProvider } from "@/components/server-events";
 import { AppearanceProvider } from "@/components/settings/appearance";
 import UpdateBanner from "@/components/update-banner";
 import AndroidUpdateCard from "@/components/android-update-card";
+import { SyncNotice } from "@/components/sync/sync-notice";
 import UpstreamBanner from "@/components/upstream-banner";
 import { PluginsProvider } from "@/components/plugins";
 import { KeyboardNavMark } from "@/components/keyboard-nav-mark";
@@ -70,6 +71,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 			    (fork addition) and, in the Android app only, the fork's own update
 			    card — stacked, never overlapping. */}
 			<div className="lh-notices pointer-events-none fixed right-[calc(1rem+var(--lh-safe-right))] bottom-[calc(1rem+var(--lh-safe-bottom))] z-50 flex flex-col items-end gap-2">
+				<SyncNotice />
 				<UpstreamBanner />
 				<AndroidUpdateCard />
 				<UpdateBanner />

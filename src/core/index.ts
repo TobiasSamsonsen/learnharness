@@ -171,6 +171,8 @@ export * from "./coverage.ts";
 export * from "./session-markdown.ts";
 // sync-status.ts (fork addition, 2026-11-02): the GitHub sync status shape + its one-line summary (pure).
 export * from "./sync-status.ts";
+// sync-setup.ts (owner, 2026-12-26): what a course or session holds, which version is more complete, and the setup review (pure).
+export * from "./sync-setup.ts";
 // PC ↔ Tablet live Companion Mode contracts + pure QR encoder.
 export * from "./companion.ts";
 export * from "./qr.ts";

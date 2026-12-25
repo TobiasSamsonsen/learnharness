@@ -5,6 +5,8 @@
  * src/server/sync/service.ts.
  */
 
+import type { HeldItem, LeftOutItem } from "./sync-setup.ts";
+
 /** The outcome of the last finished round, in counts. */
 export interface SyncSummary {
 	at: string;
@@ -19,21 +21,19 @@ export interface SyncSummary {
 	/** Files held back this round (still drafting, in use, changed meanwhile). */
 	skipped: number;
 	notes: string[];
-	/** Set when this round was "replace this device with the repo". */
+	/** Set when this was a setup that used the repo's data. */
 	replaced?: { written: number; removed: number; backup: string | null };
-}
-
-/** What "replace this device with the repo" would do, for the confirmation: counts by top-level folder. */
-export interface ReplacePreview {
-	/** Files that would be added or overwritten. */
-	write: Record<string, number>;
-	/** Files that exist only on this device and would be removed. */
-	remove: Record<string, number>;
 }
 
 export interface SyncStatus {
 	/** A valid repo and a token are both set. */
 	configured: boolean;
+	/** Repo and token are set, but the learner has not chosen how to start: nothing syncs until they have. */
+	setupNeeded: boolean;
+	/** Waiting for the learner's answer; everything else keeps syncing. */
+	held: HeldItem[];
+	/** Courses and sessions that stay on this device only, by the learner's choice. */
+	leftOut: LeftOutItem[];
 	repo: string | null;
 	/** A token is stored (the token itself never leaves the server). */
 	hasToken: boolean;
@@ -59,7 +59,9 @@ export function syncStatusLine(s: SyncStatus | null): string {
 	if (!s.repo) return "Add the repo to sync with.";
 	if (!s.hasToken) return "Add a token to sync with.";
 	if (!s.configured) return "The repo must look like owner/repo.";
+	if (s.setupNeeded) return "Setup is not finished. Nothing syncs until you have chosen how to start.";
 	if (s.error) return s.error.message;
+	if (s.held.length > 0) return `${plural(s.held.length, "item")} ${s.held.length === 1 ? "waits" : "wait"} for your answer. Everything else is synced.`;
 	if (!s.last || !s.lastOkAt) return "Ready. Not synced yet.";
 	const when = clock(s.lastOkAt);
 	if (s.last.replaced) {
@@ -74,33 +76,6 @@ export function syncStatusLine(s: SyncStatus | null): string {
 		s.last.deleted > 0 && `${plural(s.last.deleted, "deletion")}`,
 	].filter(Boolean);
 	return `Synced ${when}${parts.length > 0 ? ` · ${parts.join(" · ")}` : ""}`;
-}
-
-const FOLDER_NOUN: Record<string, [string, string]> = {
-	chats: ["chat", "chats"],
-	courses: ["course", "courses"],
-	sketches: ["sketch file", "sketch files"],
-	graph: ["graph file", "graph files"],
-	materials: ["material file", "material files"],
-	prompts: ["prompt file", "prompt files"],
-};
-
-const countList = (by: Record<string, number>): string =>
-	Object.entries(by)
-		.map(([folder, n]) => {
-			const [one, many] = FOLDER_NOUN[folder] ?? ["file", "files"];
-			return `${n} ${n === 1 ? one : many}`;
-		})
-		.join(", ");
-
-/** The two sentences of the "replace this device" confirmation: what would be removed, and what would be added or replaced. */
-export function replacePreviewLines(p: ReplacePreview): { remove: string; write: string } {
-	const removeAny = Object.keys(p.remove).length > 0;
-	const writeAny = Object.keys(p.write).length > 0;
-	return {
-		remove: removeAny ? `Removed from this device (it is not in the repo): ${countList(p.remove)}.` : "Nothing on this device is missing from the repo, so nothing is removed.",
-		write: writeAny ? `Added or replaced from the repo: ${countList(p.write)}.` : "This device already matches the repo.",
-	};
 }
 
 /** Extra lines worth showing under the status: held-back files and kept conflict copies. Empty when there is nothing to say. */

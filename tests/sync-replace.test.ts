@@ -1,6 +1,6 @@
 /**
  * "Replace this device with the repo" (src/server/sync/engine.ts runReplace and
- * the service's previewReplace / replaceFromRepo). Pinned: nothing is pushed;
+ * the service's setUp). Pinned: nothing is pushed;
  * files only here are removed, differing ones replaced, repo-only ones added;
  * everything replaced or removed is copied to sync/replaced-<time> first; a
  * network failure before the apply leaves the device exactly as it was; an
@@ -46,7 +46,7 @@ function device(remote: FakeRemote, isBusy?: (rel: string) => boolean) {
 		},
 		exists: (rel: string) => fs.existsSync(path.join(dataDir, rel)),
 		sync: () => runSync(deps),
-		replace: (opts?: { dryRun?: boolean }) => runReplace(deps, opts),
+		replace: (opts?: { expect?: string }) => runReplace(deps, opts),
 	};
 }
 
@@ -96,8 +96,8 @@ describe("runReplace", () => {
 		assert.ok(kept("chats/only_here.json").includes("only_here"), "the removed file was kept");
 		assert.ok(kept("sketches/c/sk/0.svg").includes("<svg"), "removed sketch files were kept");
 		assert.equal(JSON.parse(kept("settings.json")).customProvider.baseUrl, "http://localhost:11434", "the whole old settings file was kept");
-		assert.deepEqual(r.counts.remove, { chats: 1, sketches: 2 });
-		assert.ok(r.counts.write.chats === 2 && r.counts.write.courses === 1);
+		assert.deepEqual([...r.deletedLocal].map((p) => p.split("/")[0]).sort(), ["chats", "sketches", "sketches"]);
+		assert.equal(r.pulled.filter((p) => p.startsWith("chats/")).length, 2);
 	});
 
 	it("starts the next normal round from the repo's state: idle, and the removed files are not pushed back", async () => {
@@ -110,18 +110,6 @@ describe("runReplace", () => {
 		assert.equal(next.idle, true);
 		assert.equal(remote.pushes, pushes);
 		assert.equal(remote.files.has("chats/only_here.json"), false);
-	});
-
-	it("counts without changing anything on a dry run", async () => {
-		const { remote } = await seeded();
-		const b = device(remote);
-		b.w("chats/only_here.json", j(chat("only_here")));
-		const r = await b.replace({ dryRun: true });
-		assert.deepEqual(r.counts.remove, { chats: 1 });
-		assert.equal(r.backup, null);
-		assert.ok(b.exists("chats/only_here.json"), "nothing was removed");
-		assert.equal(b.exists("chats/repo_only.json"), false, "nothing was added");
-		assert.equal(b.exists("sync/manifest.json"), false);
 	});
 
 	it("refuses an empty repo, so it can never wipe a device for nothing", async () => {
@@ -193,16 +181,14 @@ describe("the service's replace", () => {
 		});
 	}
 
-	it("previews, then replaces, and reports what it did and where the backup is", async () => {
+	it("replaces what was compared, and reports what it did and where the backup is", async () => {
 		const { remote } = await seeded();
 		const b = device(remote);
 		b.w("chats/only_here.json", j(chat("only_here")));
 		const svc = service(remote, b.dataDir);
-		const p = await svc.previewReplace();
-		assert.equal(p.error, null);
-		assert.deepEqual(p.preview?.remove, { chats: 1 });
-		const st = await svc.replaceFromRepo();
-		assert.equal(st.error, null);
+		const { comparison } = await svc.compare();
+		const { status: st, error } = await svc.setUp("repo", {}, comparison?.fingerprint ?? "");
+		assert.equal(error, null);
 		assert.equal(st.last?.replaced?.removed, 1);
 		assert.ok((st.last?.replaced?.written ?? 0) >= 3);
 		assert.match(st.last?.replaced?.backup ?? "", /^replaced-2026-03-01T/);
@@ -212,28 +198,24 @@ describe("the service's replace", () => {
 	it("explains an empty repo instead of crashing", async () => {
 		const b = device(new FakeRemote());
 		const svc = service(new FakeRemote(), b.dataDir);
-		const p = await svc.previewReplace();
-		assert.equal(p.preview, null);
-		assert.equal(p.error?.code, "empty-repo");
-		const st = await svc.replaceFromRepo();
-		assert.equal(st.error?.code, "empty-repo");
+		assert.equal((await svc.compare()).comparison?.emptyRepo, true);
+		assert.equal((await svc.setUp("repo", {}, "x")).error?.code, "empty-repo");
 	});
 
 	it("refuses a public repo, like any round", async () => {
 		const remote = new FakeRemote();
 		remote.isPrivate = false;
 		const b = device(remote);
-		const st = await service(remote, b.dataDir).replaceFromRepo();
-		assert.equal(st.error?.code, "public-repo");
+		assert.equal((await service(remote, b.dataDir).setUp("repo", {}, "x")).error?.code, "public-repo");
 	});
 
-	it("will not start while a round is running", async () => {
+	it("will not start while something else is running", async () => {
 		const { remote } = await seeded();
 		const b = device(remote);
 		const svc = service(remote, b.dataDir);
-		const running = svc.syncNow();
-		const st = await svc.replaceFromRepo();
-		assert.equal(st.error?.code, "busy");
+		const running = svc.setUp("repo", {}, "x");
+		assert.equal((await svc.setUp("repo", {}, "x")).error?.code, "busy");
+		assert.equal((await svc.compare()).error?.code, "busy");
 		await running;
 	});
 });

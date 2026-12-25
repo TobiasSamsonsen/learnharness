@@ -1,9 +1,12 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { ReplacePreview, SyncStatus, SyncSummary } from "../../core/sync-status.ts";
-import { ReplaceRefused, runReplace, runSync, type AppliedChange, type SyncReport } from "./engine.ts";
+import type { SetupChoices, SetupComparison, SetupMode, SyncBackup, SyncSide } from "../../core/sync-setup.ts";
+import type { SyncStatus, SyncSummary } from "../../core/sync-status.ts";
+import { readChoices, writeChoices } from "./choices.ts";
+import { ReplaceRefused, SidesChanged, runReplace, runSync, type AppliedChange, type SyncDeps, type SyncReport } from "./engine.ts";
 import { GitHubError, GitHubRepo, type RemoteRepo } from "./github.ts";
-import { quickFingerprint } from "./local.ts";
+import { hasManifest, quickFingerprint, removeManifest } from "./local.ts";
+import { compareSides, listBackups, restoreBackup, runCombine, settleHeld } from "./setup.ts";
 
 /**
  * GitHub sync, the service (fork addition, 2026-11-02): one object per server
@@ -13,6 +16,9 @@ import { quickFingerprint } from "./local.ts";
  * live in the sync dir, the token and repo name come from `readConfig`.
  *
  * Rules it keeps:
+ *   - NO round before the learner has finished the setup for this repo (owner,
+ *     2026-12-26): saving a repo and a token starts nothing. Which side wins a
+ *     first meeting is theirs to say (setup.ts).
  *   - ONE round at a time; a second request joins the one in flight.
  *   - Never throws: a failed round becomes `status().error`.
  *   - A bad token, a missing repo or a public repo stops the AUTOMATIC rounds
@@ -31,7 +37,14 @@ export interface SyncConfig {
 	sources?: boolean;
 }
 
-export type { ReplacePreview, SyncStatus, SyncSummary };
+export type { SyncStatus, SyncSummary };
+
+/** How something the learner started went. `changed`: a side was not what they had been shown, so nothing was done. */
+export interface Outcome {
+	status: SyncStatus;
+	changed: boolean;
+	error: { code: string; message: string } | null;
+}
 
 export interface SyncServiceDeps {
 	dataDir: string;
@@ -53,10 +66,19 @@ export interface SyncService {
 	status(): SyncStatus;
 	/** Run a round now (or join the running one). Never rejects. */
 	syncNow(): Promise<SyncStatus>;
-	/** What replacing this device with the repo would change (read-only). */
-	previewReplace(): Promise<{ preview: ReplacePreview | null; error: { code: string; message: string } | null }>;
-	/** Make this device's synced data the repo's, keeping a backup. Never rejects; joins nothing: refuses while a round runs. */
-	replaceFromRepo(): Promise<SyncStatus>;
+	/** This device and the repo, item by item (read-only). None of these reject; they refuse while a round runs. */
+	compare(): Promise<{ comparison: SetupComparison | null; error: { code: string; message: string } | null }>;
+	/** Finish the setup the way the learner chose, on exactly the versions compared. */
+	setUp(mode: SetupMode, choices: SetupChoices, fingerprint: string): Promise<Outcome>;
+	/** Answer for an item a round held back. */
+	answer(key: string, side: SyncSide, stamp: string): Promise<Outcome>;
+	/** Start syncing an item the learner had left out. */
+	sendLeftOut(key: string): Promise<SyncStatus>;
+	/** Stop syncing on this device. Deletes no course or session; connecting again starts with the setup. */
+	disconnect(): Promise<SyncStatus>;
+	backups(): SyncBackup[];
+	/** Bring a backup back on this device, then sync it. */
+	restore(id: string): Promise<{ status: SyncStatus; error: string | null }>;
 	/** Resolves when no round is running (at once when none is). */
 	whenIdle(): Promise<void>;
 	/** One look at whether an automatic round is due. Exposed for tests. */
@@ -85,6 +107,7 @@ function explain(err: unknown): { code: string; message: string } {
 		return { code: err.code, message: "That repo is public. Sync would publish your chats; use a private repo." };
 	}
 	if (err instanceof ReplaceRefused) return { code: err.code, message: err.message };
+	if (err instanceof SidesChanged) return { code: err.code, message: "Something changed on this device or in the repo while you were choosing, so nothing was done. Look at it again." };
 	if (err instanceof Busy) return { code: err.code, message: "A sync round is running. Try again when it has finished." };
 	if (err instanceof GitHubError) {
 		switch (err.code) {
@@ -170,11 +193,38 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 	const scopeOf = (): { sources: boolean } => ({ sources: deps.readConfig().sources === true });
 	const keyOf = (c: SyncConfig): string => `${c.repo ?? ""}\0${c.token ?? ""}`;
 	const configured = (c: SyncConfig): boolean => parseRepo(c.repo) !== null && !!c.token;
+	const repoNameOf = (c: SyncConfig): string | null => {
+		const t = parseRepo(c.repo);
+		return t ? `${t.owner}/${t.repo}` : null;
+	};
+	/** A repo and a token, but the learner has not chosen how to start with it. */
+	const setupNeeded = (c: SyncConfig): boolean => configured(c) && !hasManifest(deps.syncDir, repoNameOf(c) as string);
+	const depsFor = (c: { remote: RemoteRepo; branch: string; repoName: string }): SyncDeps => ({
+		dataDir: deps.dataDir,
+		syncDir: deps.syncDir,
+		remote: c.remote,
+		repoName: c.repoName,
+		branch: c.branch,
+		now,
+		isBusy: deps.isBusy,
+		scope: scopeOf(),
+		onApplied: deps.onApplied,
+	});
 
 	function status(): SyncStatus {
 		const c = deps.readConfig();
+		const repo = repoNameOf(c);
+		let choices: { held: SyncStatus["held"]; leftOut: SyncStatus["leftOut"] } = { held: [], leftOut: [] };
+		try {
+			if (repo !== null) choices = readChoices(deps.syncDir, repo);
+		} catch {
+			/* the next round says so */
+		}
 		return {
 			configured: configured(c),
+			setupNeeded: setupNeeded(c),
+			held: choices.held,
+			leftOut: choices.leftOut,
 			repo: c.repo,
 			hasToken: !!c.token,
 			running: inFlight !== null,
@@ -191,7 +241,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 		if (inFlight) return inFlight;
 		const cfg = deps.readConfig();
 		const target = parseRepo(cfg.repo);
-		if (!target || !cfg.token) {
+		if (!target || !cfg.token || setupNeeded(cfg)) {
 			error = null;
 			return Promise.resolve(status());
 		}
@@ -208,17 +258,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 					if (!info.private) throw new Refused("public repo");
 					verified = { key, defaultBranch: info.defaultBranch };
 				}
-				const report = await runSync({
-					dataDir: deps.dataDir,
-					syncDir: deps.syncDir,
-					remote,
-					repoName: `${target.owner}/${target.repo}`,
-					branch: verified.defaultBranch,
-					now,
-					isBusy: deps.isBusy,
-					scope: scopeOf(),
-					onApplied: deps.onApplied,
-				});
+				const report = await runSync(depsFor({ remote, repoName: `${target.owner}/${target.repo}`, branch: verified.defaultBranch }));
 				last = summarize(report, started.toISOString());
 				skipped = report.skipped.slice(0, 20);
 				lastOkAt = started.toISOString();
@@ -259,24 +299,14 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 		return { remote, branch: verified.defaultBranch, repoName: `${target.owner}/${target.repo}`, key };
 	}
 
-	async function previewReplace(): Promise<{ preview: ReplacePreview | null; error: SyncStatus["error"] }> {
-		try {
-			const c = await connect();
-			const report = await runReplace(
-				{ dataDir: deps.dataDir, syncDir: deps.syncDir, remote: c.remote, repoName: c.repoName, branch: c.branch, now, isBusy: deps.isBusy, scope: scopeOf() },
-				{ dryRun: true },
-			);
-			return { preview: report.counts, error: null };
-		} catch (err) {
-			return { preview: null, error: explain(err) };
-		}
-	}
-
-	function replaceFromRepo(): Promise<SyncStatus> {
-		if (inFlight) {
-			error = explain(new Busy("a round is running"));
-			return Promise.resolve(status());
-		}
+	/**
+	 * Run one job that the learner started (the setup, an answer, a restore's
+	 * send-off) as the only thing running. `done` turns its report into the
+	 * summary; a failure becomes `status().error`, as for a round.
+	 */
+	async function exclusive(job: (d: SyncDeps) => Promise<SyncReport & { backup: string | null }>, replaced = false): Promise<Outcome> {
+		if (inFlight) return { status: status(), changed: false, error: explain(new Busy("a round is running")) };
+		let failure: unknown = null;
 		inFlight = (async () => {
 			const started = now();
 			lastRunAt = started.toISOString();
@@ -284,20 +314,10 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 			try {
 				const c = await connect();
 				key = c.key;
-				const report = await runReplace({
-					dataDir: deps.dataDir,
-					syncDir: deps.syncDir,
-					remote: c.remote,
-					repoName: c.repoName,
-					branch: c.branch,
-					now,
-					isBusy: deps.isBusy,
-					scope: scopeOf(),
-					onApplied: deps.onApplied,
-				});
+				const report = await job(depsFor(c));
 				last = {
 					...summarize(report, started.toISOString()),
-					replaced: { written: report.pulled.length, removed: report.deletedLocal.length, backup: report.backup },
+					...(replaced ? { replaced: { written: report.pulled.length, removed: report.deletedLocal.length, backup: report.backup } } : {}),
 				};
 				skipped = report.skipped.slice(0, 20);
 				lastOkAt = started.toISOString();
@@ -307,7 +327,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 				syncedFp = seenFp = quickFingerprint(deps.dataDir, scopeOf());
 				seenAt = now().getTime();
 			} catch (err) {
-				error = explain(err);
+				failure = err;
 				verified = err instanceof Refused ? null : verified;
 				if (key && (err instanceof Refused || (err instanceof GitHubError && (err.code === "auth" || err.code === "not-found")))) blockedKey = key;
 			} finally {
@@ -316,14 +336,54 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 			}
 			return status();
 		})();
-		return inFlight;
+		const after = await inFlight;
+		return { status: after, changed: failure instanceof SidesChanged, error: failure === null ? null : explain(failure) };
+	}
+
+	async function compare(): Promise<{ comparison: SetupComparison | null; error: SyncStatus["error"] }> {
+		if (inFlight) return { comparison: null, error: explain(new Busy("a round is running")) };
+		try {
+			verified = null; // the setup always checks for itself that the repo is private
+			return { comparison: await compareSides(depsFor(await connect())), error: null };
+		} catch (err) {
+			return { comparison: null, error: explain(err) };
+		}
+	}
+
+	const setUp = (mode: SetupMode, choices: SetupChoices, fingerprint: string): Promise<Outcome> =>
+		mode === "repo" ? exclusive((d) => runReplace(d, { expect: fingerprint }), true) : exclusive((d) => runCombine(d, choices, fingerprint));
+
+	async function answer(key: string, side: SyncSide, stamp: string): Promise<Outcome> {
+		const result = await exclusive((d) => settleHeld(d, key, side, stamp));
+		// the item is not what was shown: look again, so the page can show what it is now
+		return result.changed ? { ...result, status: await syncNow() } : result;
+	}
+
+	async function sendLeftOut(key: string): Promise<SyncStatus> {
+		if (inFlight) await inFlight;
+		const repo = repoNameOf(deps.readConfig());
+		if (repo !== null) {
+			const choices = readChoices(deps.syncDir, repo);
+			writeChoices(deps.syncDir, { ...choices, leftOut: choices.leftOut.filter((i) => i.key !== key) });
+		}
+		return syncNow();
+	}
+
+	async function restore(id: string): Promise<{ status: SyncStatus; error: string | null }> {
+		if (inFlight) await inFlight;
+		try {
+			restoreBackup({ dataDir: deps.dataDir, syncDir: deps.syncDir, repoName: repoNameOf(deps.readConfig()), now, isBusy: deps.isBusy, onApplied: deps.onApplied }, id);
+		} catch (err) {
+			return { status: status(), error: err instanceof Error ? err.message : String(err) };
+		}
+		return { status: await syncNow(), error: null };
 	}
 
 	function tick(): void {
 		try {
 			if (inFlight) return;
 			const cfg = deps.readConfig();
-			if (!configured(cfg) || blockedKey === keyOf(cfg)) return;
+			if (!configured(cfg) || setupNeeded(cfg) || blockedKey === keyOf(cfg)) return;
 			const t = now().getTime();
 			if (t < pausedUntil) return;
 			if (lastRoundAt === null || t - lastRoundAt >= pullEveryMs) {
@@ -345,8 +405,17 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 	return {
 		status,
 		syncNow,
-		previewReplace,
-		replaceFromRepo,
+		compare,
+		setUp,
+		answer,
+		sendLeftOut,
+		async disconnect() {
+			if (inFlight) await inFlight;
+			removeManifest(deps.syncDir);
+			return status();
+		},
+		backups: () => listBackups(deps.dataDir, deps.syncDir),
+		restore,
 		async whenIdle() {
 			await inFlight;
 		},

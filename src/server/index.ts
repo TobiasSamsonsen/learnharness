@@ -71,7 +71,7 @@ export { readSketchPage, readSketchStrokes, sniffImageMime } from "./sketches.ts
 export { deleteInkDraft, forgetSentStrokes, readInkDraft, saveInkDraft, INK_DRAFT_MAX_BYTES } from "../store/ink-drafts.ts";
 export { deleteWorkDraft, readWorkDraft, saveWorkDraft, WORK_DRAFT_MAX_CHARS } from "../store/work-drafts.ts";
 // GitHub sync (fork addition, 2026-11-02): status, the manual round, the boot-time loop.
-export { previewReplaceFromRepo, replaceDeviceFromRepo, runSyncNow, startSyncLoop, syncStatus, SYNC_TOKEN_KEY } from "./sync-service.ts";
+export { getSyncService, runSyncNow, startSyncLoop, syncStatus, SYNC_TOKEN_KEY } from "./sync-service.ts";
 export { parseRepo } from "./sync/service.ts";
 // Is the server doing work? (the Android app rests an unused server on this)
 export { serverBusy, type BusyReport } from "./busy.ts";

@@ -8,10 +8,14 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
+	answerHeld,
+	compareSync,
+	disconnectSync,
+	loadBackups,
 	loadSyncState,
-	previewReplace,
-	replaceFromRepo,
-	removeSyncToken,
+	restoreBackup,
+	runSetup,
+	sendLeftOut,
 	runSyncRound,
 	saveSyncRepo,
 	saveSyncSources,
@@ -76,9 +80,12 @@ describe("sync-client", () => {
 		});
 		assert.equal(await saveSyncToken("github_pat_abcdefghijklmnopqrstuvwxyz"), null);
 		assert.deepEqual(seen[0]?.body, { value: "github_pat_abcdefghijklmnopqrstuvwxyz" });
-		assert.equal(await removeSyncToken(), null);
-		assert.equal(seen[1]?.method, "DELETE");
-		assert.equal(seen[1]?.body, undefined);
+	});
+
+	it("disconnects by forgetting the last sync before the token goes, so connecting again starts with the setup", async () => {
+		const seen = stub({ "DELETE /api/sync": { json: {} }, "DELETE /api/keys/LH_GITHUB_SYNC_TOKEN": { json: {} } });
+		assert.equal(await disconnectSync(), null);
+		assert.deepEqual(seen.map((s) => `${s.method} ${s.url}`), ["DELETE /api/sync", "DELETE /api/keys/LH_GITHUB_SYNC_TOKEN"]);
 	});
 
 	it("reads the status and the saved repo together", async () => {
@@ -107,24 +114,28 @@ describe("sync-client", () => {
 		assert.deepEqual(await runSyncRound(), { status: null, error: "boom" });
 	});
 
-	it("asks for a replace preview with a dry run, and nothing else", async () => {
-		const seen = stub({ "POST /api/sync/replace": { json: { preview: { write: { chats: 2 }, remove: { chats: 1 } }, error: null } } });
-		const r = await previewReplace();
-		assert.deepEqual(r, { preview: { write: { chats: 2 }, remove: { chats: 1 } }, error: null });
-		assert.deepEqual(seen[0]?.body, { dryRun: true });
+	it("compares, and runs the setup on exactly that comparison", async () => {
+		const seen = stub({ "POST /api/sync/setup": { json: { comparison: { fingerprint: "f" }, status: { configured: true }, changed: false, error: null } } });
+		assert.equal((await compareSync()).comparison?.fingerprint, "f");
+		assert.equal((await runSetup("combine", { a: "repo" }, "f")).status?.configured, true);
+		assert.deepEqual(seen.map((s) => s.body), [{ action: "compare" }, { action: "run", mode: "combine", choices: { a: "repo" }, fingerprint: "f" }]);
 	});
 
-	it("hands back the server's reason when the preview is refused", async () => {
-		stub({ "POST /api/sync/replace": { json: { preview: null, error: { code: "empty-repo", message: "The repo holds no synced data." } } } });
-		assert.deepEqual(await previewReplace(), { preview: null, error: "The repo holds no synced data." });
+	it("hands back the server's reason, and that something had changed", async () => {
+		stub({ "POST /api/sync/setup": { json: { comparison: null, status: {}, changed: true, error: { code: "changed", message: "Look again." } } } });
+		assert.deepEqual(await compareSync(), { comparison: null, error: "Look again." });
+		const r = await runSetup("repo", {}, "f");
+		assert.equal(r.changed, true);
+		assert.equal(r.error, "Look again.");
 	});
 
-	it("replaces only with an explicit confirm", async () => {
-		const seen = stub({ "POST /api/sync/replace": { json: { configured: true, lastOkAt: "t" } } });
-		const r = await replaceFromRepo();
-		assert.equal(r.error, null);
-		assert.equal(r.status?.lastOkAt, "t");
-		assert.deepEqual(seen[0]?.body, { confirm: true });
+	it("answers for exactly the versions shown, sends what was left out, and restores by id", async () => {
+		const seen = stub({ "POST /api/sync/answer": { json: {} }, "POST /api/sync/left-out": { json: {} }, "POST /api/sync/backups": { json: { status: {}, error: "gone" } }, "GET /api/sync/backups": { json: { backups: [] } } });
+		await answerHeld("matte", "repo", "x:y");
+		await sendLeftOut("mine");
+		assert.equal((await restoreBackup("b1")).error, "gone");
+		assert.deepEqual(await loadBackups(), []);
+		assert.deepEqual(seen.map((s) => s.body), [{ key: "matte", side: "repo", stamp: "x:y" }, { key: "mine" }, { id: "b1" }, undefined]);
 	});
 
 	it("never throws when the network is down", async () => {
@@ -132,8 +143,10 @@ describe("sync-client", () => {
 		assert.equal(await saveSyncRepo("me/sync"), "Could not save the repository");
 		assert.deepEqual(await runSyncRound(), { status: null, error: "Sync failed" });
 		assert.deepEqual(await loadSyncState(), { status: null, repo: null, sources: false });
-		stub({ "POST /api/sync/replace": "down" });
-		assert.deepEqual(await previewReplace(), { preview: null, error: "Could not check the repo" });
-		assert.deepEqual(await replaceFromRepo(), { status: null, error: "Replace failed" });
+		stub({ "POST /api/sync/setup": "down", "DELETE /api/sync": "down", "GET /api/sync/backups": "down" });
+		assert.deepEqual(await compareSync(), { comparison: null, error: "Could not compare this device with the repo" });
+		assert.deepEqual(await runSetup("repo", {}, "f"), { status: null, changed: false, error: "The setup did not finish" });
+		assert.equal(await disconnectSync(), "Could not stop the sync");
+		assert.deepEqual(await loadBackups(), []);
 	});
 });

@@ -105,7 +105,7 @@ function asUtf8(bytes: Uint8Array): string | null {
 }
 
 /** What the sync engine needs of a repo (GitHubRepo, or a fake in tests). */
-export type RemoteRepo = Pick<GitHubRepo, "info" | "head" | "tree" | "blob" | "blobs" | "push">;
+export type RemoteRepo = Pick<GitHubRepo, "info" | "head" | "tree" | "blob" | "blobs" | "push" | "deletedAt">;
 
 const encodeBranch = (branch: string) => branch.split("/").map(encodeURIComponent).join("/");
 
@@ -222,6 +222,16 @@ export class GitHubRepo {
 		const unique = [...new Set(shas)];
 		const bytes = await mapLimit(unique, CONCURRENCY, (sha) => this.blob(sha));
 		return Object.fromEntries(unique.map((sha, i) => [sha, bytes[i] as Uint8Array]));
+	}
+
+	/** For files the repo does not hold now: when each was deleted there, or null when it never held it. */
+	async deletedAt(branch: string, paths: readonly string[]): Promise<Record<string, string | null>> {
+		const dates = await mapLimit(paths, CONCURRENCY, async (p) => {
+			const query = `sha=${encodeURIComponent(branch)}&path=${encodeURIComponent(p)}&per_page=1`;
+			const body = (await this.request("GET", `${this.repoPath}/commits?${query}`)) as { commit?: { committer?: { date?: string } } }[];
+			return body[0]?.commit?.committer?.date ?? null;
+		});
+		return Object.fromEntries(paths.map((p, i) => [p, dates[i] ?? null]));
 	}
 
 	/** The first commit of an empty repo. The Git Data API refuses an empty

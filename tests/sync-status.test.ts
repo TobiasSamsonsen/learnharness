@@ -6,10 +6,13 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { replacePreviewLines, syncNotes, syncStatusLine, type SyncStatus } from "../src/core/index.ts";
+import { syncNotes, syncStatusLine, type SyncStatus } from "../src/core/index.ts";
 
 const base: SyncStatus = {
 	configured: true,
+	setupNeeded: false,
+	held: [],
+	leftOut: [],
 	repo: "me/sync",
 	hasToken: true,
 	running: false,
@@ -44,6 +47,13 @@ describe("syncStatusLine", () => {
 		assert.equal(syncStatusLine({ ...base, error: { code: "auth", message: "GitHub refused the token." } }), "GitHub refused the token.");
 	});
 
+	it("says that nothing syncs before the setup is finished, and what waits for an answer after it", () => {
+		assert.match(syncStatusLine({ ...base, setupNeeded: true }), /Nothing syncs until you have chosen/);
+		const held = { key: "c", kind: "course" as const, title: "Matte 1", reason: "", device: null, repo: null, recommended: null, at: "", stamp: "" };
+		assert.equal(syncStatusLine({ ...base, held: [held] }), "1 item waits for your answer. Everything else is synced.");
+		assert.match(syncStatusLine({ ...base, held: [held, held] }), /^2 items wait/);
+	});
+
 	it("is ready, not synced, before the first round", () => {
 		assert.equal(syncStatusLine(base), "Ready. Not synced yet.");
 	});
@@ -71,15 +81,6 @@ describe("replace", () => {
 	it("says where the backup is, and nothing when there is none", () => {
 		assert.match(syncNotes(replaced({ backup: "replaced-2026-03-01T10-00-00-000Z" }))[0] ?? "", /sync\/replaced-2026-03-01T10-00-00-000Z/);
 		assert.deepEqual(syncNotes(replaced({ backup: null })), []);
-	});
-
-	it("words the confirmation with counts by kind", () => {
-		const both = replacePreviewLines({ remove: { chats: 12, courses: 1, sketches: 3 }, write: { chats: 40, graph: 2 } });
-		assert.equal(both.remove, "Removed from this device (it is not in the repo): 12 chats, 1 course, 3 sketch files.");
-		assert.equal(both.write, "Added or replaced from the repo: 40 chats, 2 graph files.");
-		const none = replacePreviewLines({ remove: {}, write: {} });
-		assert.match(none.remove, /Nothing on this device is missing/);
-		assert.equal(none.write, "This device already matches the repo.");
 	});
 });
 
