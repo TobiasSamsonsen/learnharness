@@ -1,6 +1,7 @@
 "use client";
 
 import { transcriptMath } from "@/components/transcript-math";
+import { settledPlugins } from "@/components/md-settled";
 import { Button } from "@/components/ui/button";
 import {
   ButtonGroup,
@@ -367,6 +368,9 @@ export const streamdownPlugins = {
   math: transcriptMath,
 } as unknown as PluginConfig;
 
+/** The same for text that has arrived in full: its parsed form is kept for the next time it is shown. */
+export const settledStreamdownPlugins = settledPlugins(streamdownPlugins);
+
 // Remend's incomplete-HTML heuristic mistakes `<b` in `$a<b$` for a
 // partial tag and deletes the remaining source before math can tokenize.
 // Preserve that text (unfinished prose HTML may show literally); Streamdown's
@@ -436,7 +440,7 @@ export const MessageResponse = memo(
             className
           )}
           components={mdComponents}
-          plugins={streamdownPlugins}
+          plugins={renderMode === "static" ? settledStreamdownPlugins : streamdownPlugins}
           rehypePlugins={streamdownRehypePlugins}
           remend={streamdownRemend}
           mode={renderMode}
