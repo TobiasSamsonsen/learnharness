@@ -622,7 +622,7 @@ function examPlanOf(
 	const doneLessons = ctx.newlyFinishedToday.filter((id) => inCourse.has(id) && (priority.get(id) ?? 1) > 0);
 	const startSkillsLeft = skillsLeft + doneLessons.length;
 	const startNeededPerDay = daysLeft === undefined ? null : forecast({ skillsLeft: startSkillsLeft, daysLeft, pacePerDay: 0 }).neededPerDay;
-	const lessons = nextUp.slice(0, lessonsToday(startNeededPerDay, nextUp.length, doneLessons.length));
+	const lessons = nextUp.slice(0, lessonsToday(startNeededPerDay, nextUp.length, doneLessons.length, daysLeft));
 	const examAt = examInstant(course.examDate, ctx.now);
 	const reviewDoneToday =
 		p.review.length === 0 &&
@@ -736,7 +736,11 @@ export function todayOverview(): TodayOverview {
 
 	for (const course of courses) {
 		const p = partitionOf(course, ctx);
-		const { plan, nextUp, priority, order } = examPlanOf(course, p, ctx);
+		const { plan: coursePlan, nextUp, priority, order } = examPlanOf(course, p, ctx);
+		// The exam is over: the course asks for nothing more on its own. What was done still counts, and its page still
+		// offers its reviews to whoever wants to keep the subject fresh.
+		const examOver = coursePlan.daysLeft !== undefined && coursePlan.daysLeft < 0;
+		const plan: CoursePlan = examOver ? { ...coursePlan, reviewDue: 0, reviewBatch: 0, lessons: [] } : coursePlan;
 		const doneLessons = plan.doneLessons ?? [];
 		const dueThisWeek = dueThisWeekCount(p, ctx.now);
 		const known = p.known.length;
@@ -766,8 +770,8 @@ export function todayOverview(): TodayOverview {
 			});
 		}
 		const firstNextId = nextUp[0];
-		const nextSkill = firstNextId ? { skillId: firstNextId, name: ctx.skills.get(firstNextId)?.name ?? firstNextId } : undefined;
-		if (!hasToday) {
+		const nextSkill = firstNextId && !examOver ? { skillId: firstNextId, name: ctx.skills.get(firstNextId)?.name ?? firstNextId } : undefined;
+		if (!hasToday && !examOver) {
 			upcomingOut.push({
 				courseId: course.id,
 				title: course.title,
@@ -787,7 +791,7 @@ export function todayOverview(): TodayOverview {
 		const learnedSet = new Set(p.order.filter((id) => p.states.get(id)?.learned));
 		const todayReviewIds = new Set(p.review);
 		const futureReviewsByDay = Array<number>(7).fill(0);
-		for (const id of p.order) {
+		for (const id of examOver ? [] : p.order) {
 			if (todayReviewIds.has(id)) continue;
 			const s = p.states.get(id);
 			if (!s?.learned || !s.state) continue;

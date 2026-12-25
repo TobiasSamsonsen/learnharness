@@ -165,7 +165,7 @@ describe("pure weekly schedule helpers (src/core/schedule.ts)", () => {
 	it("dailyLessonPace and projectFutureLessons respect pace, skip today's lessons, and stop on/after examDate", () => {
 		assert.equal(schedule.dailyLessonPace(null, undefined, 5), 1);
 		assert.equal(schedule.dailyLessonPace(2.2, 5, 10), 3);
-		assert.equal(schedule.dailyLessonPace(5, 2, 10), 3);
+		assert.equal(schedule.dailyLessonPace(5, 2, 10), 5);
 		assert.equal(schedule.dailyLessonPace(1, 0, 5), 0);
 		assert.equal(schedule.dailyLessonPace(1, 5, 0), 0);
 
@@ -242,6 +242,29 @@ describe("server todayOverview().week and API routes", () => {
 		assert.equal(schedBody.week?.days.length, 7);
 		const todayBody = (await (await todayGET()).json()) as TodayOverview;
 		assert.equal(todayBody.week?.days.length, 7);
+	});
+
+	it("a course whose exam is over asks for nothing more, but what was done still shows", () => {
+		const { courseId, id } = approvedCourse("Passed", [{ key: "p1", name: "Old" }, { key: "p2", name: "Unlearned" }]);
+		const now = Date.now();
+		recordLearnFinish(courseId, id("p1"), now - 60 * 24 * 3600_000); // long faded: due for review
+		const mine = () => {
+			const o = courses.todayOverview();
+			return { today: o.courses.find((c) => c.courseId === courseId), later: o.upcoming.find((c) => c.courseId === courseId), week: o.week!.courses.find((c) => c.courseId === courseId)! };
+		};
+		const before = mine();
+		assert.equal(before.today?.reviewDue, 1);
+		assert.equal(before.today?.lessons.length, 1);
+
+		const yesterday = new Date(now - 24 * 3600_000);
+		const iso = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, "0")}-${String(yesterday.getDate()).padStart(2, "0")}`;
+		courses.setCourseExamDate(courseId, iso);
+		const after = mine();
+		assert.equal(after.today, undefined, "no reviews and no lessons");
+		assert.equal(after.later, undefined, "nothing to get ahead on");
+		assert.equal(after.week.reviewsDueWeek, 0);
+		assert.equal(after.week.lessonsPlannedWeek, 0);
+		assert.equal(courses.courseView(courseId)!.plan!.reviewDue, 1, "its own page still offers the review");
 	});
 
 	it("/today leads to the start screen and /schedule to its week", () => {

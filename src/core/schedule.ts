@@ -129,7 +129,7 @@ export function examProjectionQueue(input: {
 	return out;
 }
 
-/** Daily lesson target for a course: 1–3/day with an exam date, 1/day without, 0 when done or exam is today/passed. */
+/** Daily lesson target for a course: 1 to TODAY_MAX_LESSONS a day with an exam date, 1/day without, 0 when done or exam is today/passed. */
 export function dailyLessonPace(neededPerDay: number | null, daysLeft: number | undefined, unlearnedCount: number): number {
 	if (unlearnedCount <= 0) return 0;
 	if (daysLeft !== undefined && daysLeft <= 0) return 0;

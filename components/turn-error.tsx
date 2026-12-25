@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { CLAUDE_SIGNED_OUT_EVENT, NOT_SIGNED_IN } from "@/components/claude-signin-popup";
 import type { ChatSettings, FallbackTarget } from "@/src/core";
-import { turnErrorDisplay } from "@/src/core";
+import { PLAN_LIMIT_REASON, turnErrorDisplay } from "@/src/core";
 
 /**
  * The chat banner's text for a failed turn (owner, 2026-11-13). A provider failure used to show as its raw JSON; a
@@ -11,7 +11,7 @@ import { turnErrorDisplay } from "@/src/core";
  * provider's own words one click away. Anything else is shown as before.
  */
 export function TurnErrorText({ message }: { message: string }) {
-	const { phrase, detail } = turnErrorDisplay(message);
+	const { phrase, detail, resets } = turnErrorDisplay(message);
 	// a logged-out Claude CLI: the Android app's sign-in popup (components/claude-signin-popup.tsx) takes it from here
 	useEffect(() => {
 		if (message === NOT_SIGNED_IN) window.dispatchEvent(new Event(CLAUDE_SIGNED_OUT_EVENT));
@@ -20,7 +20,9 @@ export function TurnErrorText({ message }: { message: string }) {
 	if (!phrase && said === null) return <span>Something went wrong: {message}</span>;
 	return (
 		<span data-testid="turn-error-text">
-			{phrase ? `Something went wrong: the model provider reports ${phrase}.` : `Something went wrong: ${said}`}
+			{phrase === PLAN_LIMIT_REASON
+				? `Your model plan’s limit is used up${resets ? `. It resets ${resets}` : " for now"}. Your work is kept: press Retry then, or go on with another model.`
+				: phrase ? `Something went wrong: the model provider reports ${phrase}.` : `Something went wrong: ${said}`}
 			<details className="mt-1 text-xs opacity-80">
 				<summary className="cursor-pointer">Details</summary>
 				<span className="[overflow-wrap:anywhere]">{detail}</span>

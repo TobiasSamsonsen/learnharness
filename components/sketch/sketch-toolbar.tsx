@@ -104,6 +104,8 @@ onClose: () => void;
 	/** The Steer button (owner, 2026-11-18): set the question aside and write to the tutor instead; the dock opens its message box. Absent
 	 *  where the question cannot be steered. It lives in the More menu because the bar has no room beside Submit. */
 	onSteer?: () => void;
+	/** Ask to discard the problem (the host confirms first). In the More menu, on both pages. */
+	onDiscard?: () => void;
 	/** The problem page (2026-12-22): which of its two pages this is. The sketch page has only drawing tools, the typing page has none. */
 	work?: {
 		surface: "pen" | "type";
@@ -149,7 +151,7 @@ export function SketchToolbar(p: SketchToolbarProps) {
 	/** In the More menu only where the bar has no room for them. */
 	const narrowOnly = "min-[481px]:hidden";
 	const moreRow = "lh-touch inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium hover:bg-accent disabled:pointer-events-none disabled:opacity-40";
-	const typedMore = p.onSteer || p.work?.code ? "" : p.work?.onImage || p.work?.onPhoto || companion.tablet ? narrowOnly : null;
+	const typedMore = p.onSteer || p.onDiscard || p.work?.code ? "" : p.work?.onImage || p.work?.onPhoto || companion.tablet ? narrowOnly : null;
 	const toolButton = (which: "pen" | "eraser" | "lasso") => {
 		const active = p.tool === which;
 		const name = which === "pen" ? "Pen" : which === "eraser" ? "Eraser" : "Lasso";
@@ -566,6 +568,14 @@ export function SketchToolbar(p: SketchToolbarProps) {
 										>
 											<MessageSquareIcon className="size-4" />
 											Tell the tutor
+										</button>
+									</PanelSection>
+								)}
+								{p.onDiscard && (
+									<PanelSection title="Problem">
+										<button type="button" data-testid="page-discard" onClick={() => { onPanel(null); p.onDiscard!(); }} className={moreRow}>
+											<Trash2Icon className="size-4" />
+											Discard this problem
 										</button>
 									</PanelSection>
 								)}

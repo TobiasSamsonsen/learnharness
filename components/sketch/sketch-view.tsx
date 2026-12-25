@@ -122,6 +122,8 @@ export interface SketchViewProps {
 	hint?: HintControl;
 	/** The Steer button, in the More menu (owner, 2026-11-18): set the question aside and write to the tutor. Absent where it cannot be steered. */
 	onSteer?: () => void;
+	/** Ask to discard the problem, in the More menu; the host confirms first. */
+	onDiscard?: () => void;
 	/** A lecture note (owner plan, 2026-11-19): the canvas is the note's, nothing is submitted, new strokes get their id and segment
 	 *  from `stamp`, and the title and date show instead of the problem box. */
 	note?: { title: string; date: string; stamp: (stroke: SketchStroke) => void; /** Beside the title (a button), and over the canvas (a panel). */ extra?: React.ReactNode; panel?: React.ReactNode };
@@ -162,6 +164,7 @@ export function SketchView({
 	confidenceLevels = false,
 	hint,
 	onSteer,
+	onDiscard,
 	note,
 	work,
 }: SketchViewProps) {
@@ -683,6 +686,7 @@ export function SketchView({
 					onImage={work.onImage}
 					code={work.code}
 					onSteer={onSteer}
+					onDiscard={onDiscard}
 					sendLabel={work.sendLabel}
 					onSend={() => submit()}
 					sendBlock={submitBlock}
@@ -749,6 +753,7 @@ export function SketchView({
 				onConfidence={(index) => submit(index)}
 				hint={hint}
 				onSteer={onSteer}
+				onDiscard={onDiscard}
 				noteMode={note !== undefined}
 			/>
 			)}

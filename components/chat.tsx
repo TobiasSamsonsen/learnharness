@@ -560,6 +560,8 @@ export function Chat({
 	const pluginDismissal = useRef({ canonicalMessages, reconciliation, stop, dismissPluginQuestion });
 	pluginDismissal.current = { canonicalMessages, reconciliation, stop, dismissPluginQuestion };
 	const closeAbortAsk = useCallback(() => { pluginAbortTarget.current = null; setAbortAsk(null); }, []);
+	/** The problem's own Discard button (its menus): the same question Esc asks. */
+	const askDiscardProblem = useCallback(() => setAbortAsk("problem"), []);
 	useEffect(() => {
 		const onAbort = () => {
 			if (!isInteractionScopeEligible(sessionFindScopeRef.current, controller)) return;
@@ -2946,6 +2948,7 @@ export function Chat({
 					keptSketch={keptSketch}
 					workReply={workReply}
 					partsDone={partsDone}
+					onDiscardProblem={askDiscardProblem}
 					onProblemPage={(open) => setPageProblem(open ? (activeProblemRef.current?.toolCallId ?? null) : null)}
 					sketchAvailable={sketchAvailable}
 					sketchPending={sketchPending}
@@ -3305,7 +3308,7 @@ export function DockOverlay({
 	compactionRunning,
 	onSubmitThinking,
 	keptSketch,
-	sketchAvailable, sketchPending, statsShown, workReply, partsDone, onProblemPage,
+	sketchAvailable, sketchPending, statsShown, workReply, partsDone, onProblemPage, onDiscardProblem,
 	onModelChange,
 	requiresReveal,
 	readingThinking,
@@ -3381,6 +3384,8 @@ export function DockOverlay({
 	/** The parts of the active problem the tutor has marked done. */
 	partsDone?: ReadonlySet<string>;
 	onProblemPage: (open: boolean) => void;
+	/** Asks before discarding the open problem. */
+	onDiscardProblem: () => void;
 	/** The session's model reads images — the docks offer "Open in sketch". */
 	sketchAvailable: boolean;
 	/** Whether it does is not known yet. */
@@ -4030,6 +4035,7 @@ export function DockOverlay({
 									reply={workReply}
 									partsDone={partsDone}
 									onPage={onProblemPage}
+									onDiscard={onDiscardProblem}
 									mic={dictationSlot}
 								/>
 							) : (

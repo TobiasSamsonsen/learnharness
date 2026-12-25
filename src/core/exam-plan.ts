@@ -379,12 +379,14 @@ export function forecastLine(f: Forecast): string {
 
 // ─── today ──────────────────────────────────────────────────────────────────
 
-/** Most lessons one Today list suggests for a course. */
-export const TODAY_MAX_LESSONS = 3;
+/** Most lessons one Today list suggests for a course: a long day of study. The forecast says so when even that is too few. */
+export const TODAY_MAX_LESSONS = 6;
 
-/** How many lessons to suggest today: enough to hold the pace the exam needs (1 to 3; 1 without an exam date), reduced by lessons already finished today. */
-export function lessonsToday(neededPerDay: number | null, nextUpCount: number, doneToday = 0): number {
+/** How many lessons to suggest today: enough to hold the pace the exam needs (1 to TODAY_MAX_LESSONS; 1 without an exam date),
+ *  reduced by lessons already finished today. None on the day of the exam or after it: new material no longer helps then. */
+export function lessonsToday(neededPerDay: number | null, nextUpCount: number, doneToday = 0, daysLeft?: number): number {
 	if (nextUpCount <= 0) return 0;
+	if (daysLeft !== undefined && daysLeft <= 0) return 0;
 	const wanted = neededPerDay === null ? 1 : Math.ceil(neededPerDay);
 	const quota = Math.min(TODAY_MAX_LESSONS, Math.max(1, wanted));
 	return Math.min(nextUpCount, Math.max(0, quota - Math.max(0, doneToday)));

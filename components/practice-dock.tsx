@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEventHandler, type ReactNode } from "react";
 import type { ViewReaderRef } from "./session-view-readers";
-import { CameraIcon, ChevronRightIcon, CodeIcon, ImageIcon, LightbulbIcon, PenLineIcon, TabletIcon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronRightIcon, CodeIcon, ImageIcon, LightbulbIcon, PenLineIcon, TabletIcon, Trash2Icon, XIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { appStands, growPage } from "@/components/motion/page-turn";
 import { RichLine } from "@/components/rich-text";
@@ -34,7 +34,7 @@ import { hintLabel, useHints } from "@/components/use-hints";
 import { SketchView } from "@/components/sketch/sketch-view";
 import { ATTACH_IMAGES_EVENT, LearnerImageStrip, useLearnerImageClipboard } from "./learner-image-clipboard";
 import { useDeviceLayout } from "@/components/workspace/use-device-layout";
-import { readWorkDraft, writeWorkDraft } from "@/components/workspace/work-draft";
+import { fetchWorkDraft, readWorkDraft, writeWorkDraft } from "@/components/workspace/work-draft";
 import type { SureMark, WorkReply } from "@/components/workspace/reply-card";
 import { cn } from "@/lib/utils";
 import { activePartOf, CONFIDENCE_STOPS, problemPartsOf, repairMathForDisplay, SketchPayloadError, type SketchPayload, type SketchRef } from "@/src/core";
@@ -123,6 +123,8 @@ export interface PracticeDockProps {
 	reply?: WorkReply | null;
 	/** The page opened or was closed by the learner: the chat shows the solution where the page was. */
 	onPage?: (open: boolean) => void;
+	/** Ask to discard the problem (the host confirms first): the way out for a finger, where Esc is one for a keyboard. */
+	onDiscard?: () => void;
 }
 
 export function PracticeDock({
@@ -147,6 +149,7 @@ export function PracticeDock({
 	reply = null,
 	partsDone = NO_PARTS,
 	onPage,
+	onDiscard,
 	mic,
 }: PracticeDockProps) {
 	// THE PARTS (owner, 2026-12-22): the check is for the part being worked on, the learner's choice while it is open
@@ -158,13 +161,20 @@ export function PracticeDock({
 	const controller = useOptionalInteractionLayers();
 	const clipboard = useLearnerImageClipboard(Boolean(expanded && onPrepareSubmission && !customInput), undefined, undefined, true);
 	const rootRef = useRef<HTMLElement>(null);
-	// typed work is kept on this device per problem, like ink: a reload or a closed tab loses nothing (2026-12-22)
+	// typed work is kept per problem, like ink: a reload, a closed tab or a restarted app loses nothing (2026-12-22)
 	const [nativeThinking, setNativeThinking] = useState("");
 	useEffect(() => {
-		// after mount: the server cannot know this device's drafts
+		// after mount: the page's first render cannot know this device's drafts
 		if (custom.current) return;
+		const restore = (kept: string) => {
+			if (kept !== "" && thinkingRef.current === "") { thinkingRef.current = kept; setNativeThinking(kept); }
+		};
 		const kept = readWorkDraft(problemCallId);
-		if (kept !== "" && thinkingRef.current === "") { thinkingRef.current = kept; setNativeThinking(kept); }
+		if (kept !== "") return restore(kept);
+		let current = true;
+		const typedSince = editRevision.current;
+		void fetchWorkDraft(problemCallId).then((text) => { if (current && editRevision.current === typedSince) restore(text); });
+		return () => { current = false; };
 	}, [problemCallId]);
 	const custom = useRef(customInput); custom.current = customInput;
 	const thinking = customInput ? customInput.thinking : nativeThinking;
@@ -615,6 +625,7 @@ export function PracticeDock({
 									...(sketchAvailable && camera.available ? [{ testid: "practice-add-photo", label: "Take a photo", icon: <CameraIcon />, onPick: camera.open }] : []),
 									...(onPrepareSubmission && sketchAvailable ? [{ testid: "practice-add-image", label: "Add an image", icon: <ImageIcon />, onPick: () => imageInput.current?.click() }] : []),
 									...(sketchAvailable && hasTablet ? [{ testid: "draw-on-tablet", label: "Draw on the tablet", icon: <TabletIcon />, onPick: () => drawOnTablet(problemCallId) }] : []),
+									...(onDiscard ? [{ testid: "practice-discard", label: "Discard this problem", icon: <Trash2Icon />, onPick: onDiscard }] : []),
 								]}
 							/>
 						)}
@@ -677,6 +688,7 @@ export function PracticeDock({
 					passage={messageId ? { messageId, callId: problemCallId } : undefined}
 					onClose={closePage}
 					onCancelDictation={onEscape}
+					onDiscard={onDiscard}
 					disabled={compactionRunning}
 					keptStatus={keptStatus}
 					work={{

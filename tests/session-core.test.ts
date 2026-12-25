@@ -1034,6 +1034,25 @@ describe("answer submission recovery", () => {
 		assert.equal(m.getState().nativeMessages.some(m => m.role === "toolResult"), false);
 	});
 
+	it("a discard while the tutor replies is sent to be parked, not dropped (2026-12-25)", async () => {
+		const posts: string[] = [];
+		const held = Promise.withResolvers<Response>();
+		let reads = 0;
+		const m = model({ initialMessages: [question], fetch: async (url, init) => {
+			if (String(url).endsWith("/dismiss")) { posts.push(String(init?.body)); return Response.json({ ok: true, parked: true }, { status: 202 }); }
+			if (String(url) === "/api/chats/chat_x") { reads++; return Response.json({ messages: [question] }); }
+			return held.promise;
+		} });
+		void m.send({ type: "text", text: "wait" });
+		assert.equal(m.status, "submitted");
+		const before = m.getState().nativeMessages.length;
+		await m.dismissProblem("p1");
+		assert.deepEqual(posts.map((b) => JSON.parse(b)), [{ input: { type: "dismiss-problem", problemCallId: "p1" } }]);
+		assert.equal(m.getState().nativeMessages.length, before, "the running turn owns the record: nothing is drawn ahead of it");
+		assert.equal(reads, 1, "the turn may have ended meanwhile, so the record is read once more");
+		assert.equal(m.getState().error, null);
+	});
+
 	it("does not undo an acknowledged dismissal when an unrelated send's record read fails", async () => {
 		const m = model({ initialMessages: [question], fetch: async (url) => {
 			if (String(url).endsWith("/dismiss") || String(url) === "/api/chat") return Response.json({ ok: true });

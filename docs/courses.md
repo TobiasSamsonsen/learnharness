@@ -414,8 +414,9 @@ exam date and a weight per skill, so the learner spends the time left on what th
   weighs more, and 100% needs every skill, never-tested ones included. The **tick** on the bar is the score if every
   priority 2-3 skill were known and nothing else (ADE 75%, Kyb Intro 92%, Matte 1 59%); the 80/20 idea is an outcome of
   the weights, not a fixed split, because the foundation and the most tested skills are 52-84% of a course's skills.
-- **Today.** Reviews due, then enough lessons to hold the pace (1 to 3; 1 without an exam date), taken
-  from the ordered Next up. Lessons finished today count against today's quota instead of pulling replacements
+- **Today.** Reviews due, then enough lessons to hold the pace (1 to 6; 1 without an exam date), taken
+  from the ordered Next up. No new lessons on the day of the exam, and once it is over the course leaves Today and the
+  week's plan (its own page still offers the reviews). Lessons finished today count against today's quota instead of pulling replacements
   into the list, and stay struck through below the remaining items (as does Review once due/fading reviews are
   cleared today) on both the course page and the Schedule page.
 - **Schedule (owner, 2026-12-22).** The start screen (`/`, `components/schedule-page.tsx`), with two tabs. **Today** has the

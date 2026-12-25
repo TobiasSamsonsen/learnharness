@@ -17,6 +17,16 @@ describe("the chat banner's failure text (owner, 2026-11-13)", () => {
 		assert.equal(turnErrorDisplay("401 Unauthorized").phrase, "API key rejected");
 	});
 
+	it("knows a used-up plan, and says when it resets when the provider does (2026-12-25)", () => {
+		const session = "Claude Code ended the turn without a reply: You've hit your session limit · resets 9:30pm (Europe/Oslo)";
+		assert.deepEqual(turnErrorDisplay(session), { phrase: "plan limit reached", detail: session, resets: "9:30pm (Europe/Oslo)" });
+		for (const message of ["You've hit your limit", "You've hit your 5-hour limit · resets 7:10pm (UTC)", "You've hit your weekly limit", "Claude usage limit reached", "ChatGPT plan usage limit reached. Manage usage at x."])
+			assert.equal(turnErrorDisplay(message).phrase, "plan limit reached", message);
+		assert.equal(turnErrorDisplay("Claude usage limit reached").resets, undefined);
+		assert.match(renderToStaticMarkup(<TurnErrorText message={session} />), /limit is used up\. It resets 9:30pm \(Europe\/Oslo\)\. Your work is kept/);
+		assert.match(renderToStaticMarkup(<TurnErrorText message="Claude usage limit reached" />), /limit is used up for now\./);
+	});
+
 	it("leaves an unrecognised failure as it is", () => {
 		assert.equal(turnErrorDisplay("The turn crashed: boom").phrase, null);
 		assert.equal(turnErrorDisplay("").phrase, null);

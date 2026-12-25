@@ -1198,22 +1198,33 @@ export class SessionModel {
 	 * durable record wins: the error surfaces, the record-changed sync
 	 * (or any later refetch) replaces the optimistic append with truth. */
 	async dismissQuestion(toolCallId: string, answer: QuestionAnswerData, questionKey?: string): Promise<void> {
-		if (!this.readyRef || pluginQuestionCallsOf(this.base).some(call => call.status === "answerable" || call.status === "unreadable")) return;
+		if (this.reconciliationValue !== "ready" || pluginQuestionCallsOf(this.base).some(call => call.status === "answerable" || call.status === "unreadable")) return;
 		const subject = pendingQuestionOf(this.nativeHistory());
 		if (questionKey !== undefined && (subject?.key !== questionKey || subject.toolCallId !== toolCallId)) return;
-		const tool = pendingCallTool(this.nativeHistory(), toolCallId) ?? "quiz";
-		this.invalidateCanonicalReads();
-		this.mutate(() => {
-			this.tail = [...this.tail, { ...newAnswerResult(toolCallId, tool, answer), id: localId() }];
-		});
+		// mid-turn the route parks it, as for a problem (dismissProblem below)
+		const drawn = this.readyRef;
+		if (drawn) {
+			const tool = pendingCallTool(this.nativeHistory(), toolCallId) ?? "quiz";
+			this.invalidateCanonicalReads();
+			this.mutate(() => {
+				this.tail = [...this.tail, { ...newAnswerResult(toolCallId, tool, answer), id: localId() }];
+			});
+		}
+		await this.postDismissal({ type: "dismiss", toolCallId, answer }, drawn);
+	}
+
+	/** `drawn`: the view already shows it. If not (a turn was running), the record is read once more: the turn may have ended,
+	 *  and applied the parked dismissal, before this answer came back. */
+	private async postDismissal(input: object, drawn: boolean): Promise<void> {
 		try {
 			const res = await this.fetch(`/api/chats/${this.chatId}/dismiss`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ input: { type: "dismiss", toolCallId, answer } }),
+				body: JSON.stringify({ input }),
 			});
 			if (!res.ok) throw new Error(`The dismissal failed (${res.status}).`);
-			this.invalidateCanonicalReads();
+			if (drawn) this.invalidateCanonicalReads();
+			else await this.readRecord().catch(() => undefined); // the turn's end reads it again
 		} catch (err) {
 			this.setError((err as Error).message);
 		}
@@ -1224,22 +1235,17 @@ export class SessionModel {
 	 *  the SILENT route persists it (no turn, no wake). The composer
 	 *  returns; the conclude synthesis rides the user's next input. */
 	async dismissProblem(problemCallId: string): Promise<void> {
-		if (!this.readyRef) return;
-		this.invalidateCanonicalReads();
-		this.mutate(() => {
-			this.tail = [...this.tail, { ...newProblemDismissedMarker(problemCallId), id: localId() }];
-		});
-		try {
-			const res = await this.fetch(`/api/chats/${this.chatId}/dismiss`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ input: { type: "dismiss-problem", problemCallId } }),
-			});
-			if (!res.ok) throw new Error(`The dismissal failed (${res.status}).`);
+		if (this.reconciliationValue !== "ready") return;
+		// While the tutor replies the turn owns the record: the route parks the discard and the turn's end applies it
+		// (server/dismissal-park.ts), so nothing is drawn ahead of it here. Returning silently kept the problem open.
+		const drawn = this.readyRef;
+		if (drawn) {
 			this.invalidateCanonicalReads();
-		} catch (err) {
-			this.setError((err as Error).message);
+			this.mutate(() => {
+				this.tail = [...this.tail, { ...newProblemDismissedMarker(problemCallId), id: localId() }];
+			});
 		}
+		await this.postDismissal({ type: "dismiss-problem", problemCallId }, drawn);
 	}
 
 	/** Local detach: cancel the consume, keep the partial tail. The page's

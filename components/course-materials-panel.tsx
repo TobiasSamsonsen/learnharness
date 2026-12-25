@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
  * picker, camera capture, web links, live reading status polling, retry, and delete.
  */
 
+const UNREACHABLE = "Could not reach the server — try again.";
+
 function KindIcon({ kind }: { kind: LessonMaterial["kind"] }) {
 	const cls = "size-4 shrink-0 text-muted-foreground";
 	if (kind === "web") return <LinkIcon className={cls} />;
@@ -60,7 +62,8 @@ export function CourseMaterialsPanel({
 	}, [courseId]);
 
 	useEffect(() => {
-		void refresh();
+		// no connection: the list as it was stands, and the next refresh tries again
+		void refresh().catch(() => {});
 	}, [refresh]);
 
 	const readingCount = materials.filter((m) => m.status === "reading").length;
@@ -69,7 +72,7 @@ export function CourseMaterialsPanel({
 	useEffect(() => {
 		if (readingCount === 0) return;
 		const id = setInterval(() => {
-			void refresh();
+			void refresh().catch(() => {});
 		}, 2000);
 		return () => clearInterval(id);
 	}, [readingCount, refresh]);
@@ -78,14 +81,19 @@ export function CourseMaterialsPanel({
 		if (files.length === 0) return;
 		setBusy(true);
 		setError(null);
-		const err = await uploadFiles(courseId, files);
-		await refresh();
-		if (err) setError(err);
-		else {
-			setExpanded(true);
-			onMaterialAdded?.();
+		try {
+			const err = await uploadFiles(courseId, files);
+			if (err) setError(err);
+			await refresh();
+			if (!err) {
+				setExpanded(true);
+				onMaterialAdded?.();
+			}
+		} catch {
+			setError(UNREACHABLE);
+		} finally {
+			setBusy(false);
 		}
-		setBusy(false);
 	};
 
 	const handleAddLink = async () => {
@@ -97,30 +105,40 @@ export function CourseMaterialsPanel({
 		}
 		setBusy(true);
 		setError(null);
-		const err = await addLink(courseId, trimmed);
-		if (err) {
-			setError(err);
-		} else {
-			setUrl("");
-			setExpanded(true);
-			await refresh();
-			onMaterialAdded?.();
+		try {
+			const err = await addLink(courseId, trimmed);
+			if (err) {
+				setError(err);
+			} else {
+				setUrl("");
+				setExpanded(true);
+				await refresh();
+				onMaterialAdded?.();
+			}
+		} catch {
+			setError(UNREACHABLE);
+		} finally {
+			setBusy(false);
 		}
-		setBusy(false);
 	};
 
 	const handleRetry = async (materialId?: string) => {
 		setBusy(true);
 		setError(null);
-		const result = await retryMaterials(courseId, materialId);
-		if (result.error) setError(result.error);
-		if (result.materials) {
-			setMaterials(result.materials);
-			onChangeRef.current?.(result.materials);
-		} else {
-			await refresh();
+		try {
+			const result = await retryMaterials(courseId, materialId);
+			if (result.error) setError(result.error);
+			if (result.materials) {
+				setMaterials(result.materials);
+				onChangeRef.current?.(result.materials);
+			} else {
+				await refresh();
+			}
+		} catch {
+			setError(UNREACHABLE);
+		} finally {
+			setBusy(false);
 		}
-		setBusy(false);
 	};
 
 	const handleRemove = async (materialId: string) => {
@@ -131,7 +149,7 @@ export function CourseMaterialsPanel({
 			if (!res.ok) setError(`Could not remove source (${res.status}).`);
 			await refresh();
 		} catch {
-			setError("Could not reach the server — try again.");
+			setError(UNREACHABLE);
 		} finally {
 			setBusy(false);
 		}

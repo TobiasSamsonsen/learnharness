@@ -439,7 +439,7 @@ export interface ScheduleCourseWeek {
 	lessonsPlannedWeek: number;
 	/** New lessons completed so far this week (Mon..today). */
 	lessonsDoneWeek: number;
-	/** Daily lesson target (1–3/day with exam date, 1/day without; 0 when done or exam today/passed). */
+	/** Daily lesson target (1 to TODAY_MAX_LESSONS a day with an exam date, 1/day without; 0 when done or exam today/passed). */
 	dailyPace: number;
 	/** Forecast status when the course has an exam date. */
 	forecastStatus?: ForecastStatus;

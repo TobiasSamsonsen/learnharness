@@ -198,11 +198,18 @@ describe("the exam date, pace and forecast", () => {
 		assert.ok(textFigureProblems(sendOnly as never).length >= 1);
 	});
 
-	it("suggests 1 to 3 lessons today: enough for the pace, one without an exam date, none with nothing next, and counts down as lessons finish", () => {
+	it("suggests no lessons on the day of the exam or after it", () => {
+		assert.equal(plan.lessonsToday(6, 6, 0, 1), 6, "the day before: what is left");
+		assert.equal(plan.lessonsToday(6, 6, 0, 0), 0);
+		assert.equal(plan.lessonsToday(0, 6, 0, -1), 0);
+	});
+
+	it("suggests 1 to 6 lessons today: enough for the pace, one without an exam date, none with nothing next, and counts down as lessons finish", () => {
 		assert.equal(plan.lessonsToday(null, 8), 1);
 		assert.equal(plan.lessonsToday(0.3, 8), 1);
 		assert.equal(plan.lessonsToday(1.1, 8), 2);
-		assert.equal(plan.lessonsToday(7, 8), 3);
+		assert.equal(plan.lessonsToday(5.2, 8), 6, "six a day when the exam needs six");
+		assert.equal(plan.lessonsToday(9, 12), 6);
 		assert.equal(plan.lessonsToday(2, 1), 1);
 		assert.equal(plan.lessonsToday(2, 0), 0);
 		assert.equal(plan.lessonsToday(1.1, 7, 1), 1, "1 of 2 finished today leaves 1");

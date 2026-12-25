@@ -50,6 +50,8 @@ export const PATHS = {
 	/** Unsent sketch pages (owner plan, 2026-11-15): data/ink-drafts/<inkKey>.json, a server copy of the client's unsent ink
 	 *  (src/store/ink-drafts.ts). Never synced. */
 	inkDrafts: path.join(/* turbopackIgnore: true */ DATA_ROOT, "ink-drafts"),
+	/** Unsent typed work (2026-12-25): data/work-drafts/<hash>.json, one per problem (src/store/work-drafts.ts). Never synced. */
+	workDrafts: path.join(/* turbopackIgnore: true */ DATA_ROOT, "work-drafts"),
 	/** GitHub sync bookkeeping (fork addition, 2026-11-02): data/sync/manifest.json
 	 *  and the .conflict copies (src/server/sync/). Never itself synced. */
 	sync: path.join(/* turbopackIgnore: true */ DATA_ROOT, "sync"),

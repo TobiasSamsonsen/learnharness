@@ -1,6 +1,6 @@
 "use client";
 
-import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, ImageIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlusIcon, TabletIcon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, ImageIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlusIcon, TabletIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import type { HintControl } from "@/components/use-hints";
@@ -17,7 +17,7 @@ import { repairMathForDisplay } from "@/src/core";
  * screen, the lines under it, and the controls at the bottom by the thumb. Writing by hand is one tap away and uses the
  * ordinary sketch page.
  */
-export function PhonePage({ label, statement, parts, lessonText, startOpen, passage, hint, onClose, onSketch, drawPending = false, onTablet, onPhoto, onImage, code, onSteer, children, dock, tab, tray, drawing, sendLabel, onSend, sendBlock }: {
+export function PhonePage({ label, statement, parts, lessonText, startOpen, passage, hint, onClose, onSketch, drawPending = false, onTablet, onPhoto, onImage, code, onSteer, onDiscard, children, dock, tab, tray, drawing, sendLabel, onSend, sendBlock }: {
 	label: string;
 	statement: string;
 	/** The problem's parts, under the statement. */
@@ -40,6 +40,8 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, pass
 	/** Write the answer in a code editor. */
 	code?: { on: boolean; toggle: () => void };
 	onSteer?: () => void;
+	/** Ask to discard the problem; the host confirms first. */
+	onDiscard?: () => void;
 	/** The lines and what is attached to them. */
 	children: ReactNode;
 	/** Takes the place of the controls: the confidence question, or the tutor's reply. */
@@ -61,6 +63,7 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, pass
 		...(onImage ? [{ testid: "phone-image", label: "Add an image", icon: <ImageIcon />, onPick: onImage }] : []),
 		...(code ? [{ testid: "phone-code", label: code.on ? "Write as text" : "Write as code", icon: <CodeIcon />, onPick: code.toggle }] : []),
 		...(onSteer ? [{ testid: "phone-steer", label: "Tell the tutor", icon: <MessageSquareIcon />, onPick: onSteer }] : []),
+		...(onDiscard ? [{ testid: "phone-discard", label: "Discard problem", icon: <Trash2Icon />, onPick: onDiscard }] : []),
 	];
 	return (
 		<div data-ink-hole="" data-testid="phone-page" className="absolute inset-0 z-30 flex flex-col overflow-clip bg-background">

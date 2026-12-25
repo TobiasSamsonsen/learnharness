@@ -54,6 +54,7 @@ export function materialsPath(ownerId: string): string {
 export async function fetchMaterials(chatId: string, fetchLike: typeof fetch = fetch): Promise<LessonMaterial[]> {
 	const res = await fetchLike(materialsPath(chatId));
 	if (!res.ok) return [];
+	// a dropped connection rejects: the caller keeps the list it has
 	return ((await res.json()) as { materials?: LessonMaterial[] }).materials ?? [];
 }
 
