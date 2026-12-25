@@ -283,6 +283,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 		return () => document.documentElement.removeAttribute("data-lh-nav-shown");
 	}, [focus]);
 	useEffect(() => whenIdle(loadMathFonts), []);
+	// The session screen is by far the largest: with its code here already, the first session opens as fast as the next ones.
+	useEffect(() => focus ? undefined : whenIdle(() => void import("@/components/chat").catch(() => {})), [focus]);
 	return (
 		<HostRouteLifetimeProvider pathname={pathname}>
 		<HostContentRootContext.Provider value={contentRoot}>
