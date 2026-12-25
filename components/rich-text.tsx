@@ -3,7 +3,8 @@
 import type { ComponentProps, ReactNode } from "react";
 import type { ExtraProps } from "streamdown";
 import { MessageResponse, ToolContentResponse } from "@/components/ai-elements/message";
-import { MarkdownDisplayOnlyContext, mdComponents } from "@/components/md-blocks";
+import { mdComponents } from "@/components/md-blocks";
+import { MarkdownDisplayOnlyContext } from "@/components/markdown-display";
 import { cn } from "@/lib/utils";
 import { repairMathForDisplay } from "@/src/core";
 

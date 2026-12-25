@@ -36,7 +36,7 @@ import { AttachmentTray, PageAttachments } from "@/components/workspace/page-att
 import { imagesOnPage } from "@/components/fork-switches";
 import { useDeviceLayout } from "@/components/workspace/use-device-layout";
 import { cn } from "@/lib/utils";
-import { ChatActionsContext } from "@/components/chat";
+import { ChatActionsContext } from "@/components/chat-actions";
 import { hintEligible } from "@/src/core";
 import { hintLabel, useHints } from "@/components/use-hints";
 import {

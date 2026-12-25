@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useRef, useState } from "react";
-import { ChatActionsContext } from "@/components/chat";
+import { ChatActionsContext } from "@/components/chat-actions";
 import { pagePayload, readInk, readKept } from "@/components/sketch/ink-memory";
 import { nativeInkBridge, nativeInkEnabled } from "@/components/sketch/use-native-ink";
 import { HINT_MAX, HINT_NUDGE_MS, HINT_SIZES, hintsOf, type HintSize, type SketchPayload } from "@/src/core";

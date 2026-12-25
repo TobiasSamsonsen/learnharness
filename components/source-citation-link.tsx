@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { MarkdownDisplayOnlyContext } from "@/components/md-blocks";
+import { MarkdownDisplayOnlyContext } from "@/components/markdown-display";
 import { cn } from "@/lib/utils";
 import { resolveSource, type ViewableSource } from "@/src/core";
 

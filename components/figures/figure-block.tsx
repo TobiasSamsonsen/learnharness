@@ -6,7 +6,7 @@ import { useIsCodeFenceIncomplete } from "streamdown";
 import { computePlot, computeTiming, FigureError, parseBlocks, parseCircuit, parseLogic, parsePlot, parseTiming, type DiagramScope, type FigureLang } from "@/src/core";
 import { MermaidError } from "@/components/mermaid-error";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
-import { chartSize, useSessionMermaid } from "@/components/session-overlay";
+import { chartSize, useSessionMermaid } from "@/components/session-mermaid";
 import { Hint } from "@/components/ui/hint";
 import { renderBlocksSvg } from "@/components/figures/blocks-svg";
 import { renderPlotSvg } from "@/components/figures/plot-svg";

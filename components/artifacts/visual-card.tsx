@@ -1,11 +1,11 @@
 "use client";
 
 import { useContext, useState } from "react";
-import { ChatActionsContext } from "@/components/chat";
+import { ChatActionsContext } from "@/components/chat-actions";
 import { DownloadIcon, MaximizeIcon } from "lucide-react";
 import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { Toggle } from "@/components/settings/controls";
-import { useSessionMermaid } from "@/components/session-overlay";
+import { useSessionMermaid } from "@/components/session-mermaid";
 import { downloadFile } from "@/components/artifacts/download";
 import { DispatchCard, showsToolDispatch } from "@/components/artifacts/dispatch-card";
 import { SvgImage } from "@/components/artifacts/svg-image";

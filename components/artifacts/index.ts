@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { ArtifactPartProps, PluginTranscriptEntry } from "@/src/core";
+import type { ARTIFACT_TOOLS } from "@/components/artifacts/names";
 import { showsToolDispatch } from "@/components/artifacts/dispatch-card";
 import { DemoCard } from "@/components/artifacts/demo-card";
 import { JobCard, PdfJobCard } from "@/components/artifacts/job-card";
@@ -23,7 +24,7 @@ import { ReadSketchCard } from "@/components/artifacts/read-sketch-card";
  * ChatActionsContext.syncFromServer()); when output-available render the
  * artifact itself from part.output.
  */
-export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>> = {
+const cards: Record<(typeof ARTIFACT_TOOLS)[number], ComponentType<ArtifactPartProps>> = {
 	research: JobCard,
 	pdf: PdfJobCard, // sources v0 — live smoke 2026-09-19 caught the gap: without this the tool-pdf dispatch part rendered nothing
 	// plan_* parts render nothing inline by design: the phase seam is a
@@ -62,6 +63,7 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	list_sessions: ToolCallCard,
 	list_propositions: ToolCallCard,
 };
+export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>> = cards;
 
 function isDispatchArtifact(Builtin: ComponentType<ArtifactPartProps>) {
 	return Builtin === JobCard || Builtin === PdfJobCard || Builtin === DemoCard || Builtin === VisualCard;

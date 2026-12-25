@@ -10,7 +10,7 @@ import { useCompanion } from "@/components/companion-provider";
 import { CompanionIcon, CompanionPanel, companionState } from "@/components/companion-status";
 import { useInteractionLayer } from "@/components/interaction-layers";
 import { PluginNavActions } from "@/components/plugin-chrome";
-import { useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
+import { useSettingsDialog } from "@/components/settings/settings-host.tsx";
 import { todayItemCount, useTodayOverview } from "@/components/today-section";
 import { Hint } from "@/components/ui/hint";
 import { Sheet, SheetHeader } from "@/components/ui/sheet";

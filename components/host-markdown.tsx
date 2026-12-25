@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { ExtraProps } from "streamdown";
 import { ToolContentResponse, streamdownPlugins } from "@/components/ai-elements/message";
 import { uncachedMarkdownCode } from "@/components/code-highlighting";
-import { MarkdownDisplayOnlyContext, mdComponents } from "@/components/md-blocks";
+import { mdComponents } from "@/components/md-blocks";
+import { MarkdownDisplayOnlyContext } from "@/components/markdown-display";
 import { cn } from "@/lib/utils";
 
 /** Streamdown's default image adds a download button independently of its

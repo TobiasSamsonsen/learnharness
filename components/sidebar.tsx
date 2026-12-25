@@ -8,7 +8,7 @@ import type { ThemeMode } from "@/src/core";
 import { NavBar, NavRail, isFocusRoute } from "@/components/shell/nav";
 import { SessionList } from "@/components/sessions/session-list";
 import { KeyboardShortcuts } from "@/components/keyboard-shortcuts";
-import { SettingsDialogProvider } from "@/components/settings/settings-dialog.tsx";
+import { SettingsDialogProvider } from "@/components/settings/settings-host.tsx";
 import { Hint } from "@/components/ui/hint";
 import { Leave } from "@/components/motion/leave";
 import { NavMotion, PageTurns } from "@/components/motion/pages";

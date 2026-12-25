@@ -12,7 +12,8 @@ import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LearnerSection } from "../components/settings/learner-section.tsx";
 import { QuestionsSection } from "../components/settings/questions-section.tsx";
-import { SettingsDialogBody, settingsSection } from "../components/settings/settings-dialog.tsx";
+import { SettingsDialogBody } from "../components/settings/settings-dialog.tsx";
+import { settingsSection } from "../components/settings/settings-host.tsx";
 import type { AgentSettings, AppearanceSettings } from "../src/core/index.ts";
 
 describe("LearnerSection (SSR)", () => {

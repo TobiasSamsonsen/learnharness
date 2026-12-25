@@ -24,7 +24,7 @@ import { validatePluginBuiltinSubmissionAnswer } from "@/src/core";
 import { derivePlanStatuses, resolveLessonLanguage, sessionProgress, type LessonLanguage } from "@/src/core";
 import { visibleQueuedSteers } from "@/components/session-core";
 import { SetupDialog } from "@/components/setup-dialog";
-import { useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
+import { useSettingsDialog } from "@/components/settings/settings-host.tsx";
 import { useSidebar } from "@/components/sidebar";
 import { Hint } from "@/components/ui/hint";
 import { cn } from "@/lib/utils";
@@ -87,7 +87,8 @@ import {
 import { PlanBlock, PlanPopup, SessionPlanPopup, latestTree } from "@/components/plan-block";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { useSessionPlanOpening } from "./session-plan-opening";
-import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
+import { lazyPart } from "@/components/lazy-part";
+import { SessionMermaidContext, type SessionImage } from "@/components/session-mermaid";
 import { DemoOverlay } from "@/components/demo-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
 import { upstreamSelectionTools } from "@/components/fork-switches";
@@ -140,7 +141,8 @@ import { createPluginSessionActionContext, type PluginPageActionContext, type Pl
 import type { SessionInputViewReader, SessionViewTargets, NativeQuestionViewState, ViewReaderRef } from "./session-view-readers";
 import type { DispatchJobStatus, Phase3, QuestionAnswerData, QuestionFormDraft, SketchPayload, SketchRef, TurnUsage, SessionPricing } from "@/src/core";
 import { keptSketchOf, partsDoneOf, READ_SKETCH_TOOL, readSketchCall, sketchRefOf, sketchStatesOf } from "@/src/core";
-import { SketchDisputeLine, type SketchReadings } from "@/components/artifacts/read-sketch-card";
+import { SketchDisputeLine } from "@/components/artifacts/read-sketch-card";
+import { ChatActionsContext } from "@/components/chat-actions";
 import { buildSketchReadings } from "@/components/sketch-readings";
 import { carryInkToReask } from "@/components/sketch/reask-carry";
 import { useModelCatalog } from "@/components/model-picker";
@@ -234,34 +236,8 @@ const GRADIENT_H = 96;
 const COLLAPSE_DIST = 96;
 const EXPAND_DIST = 16;
 
-/**
- * Server-sync channel for artifact renderers: the CENTRAL jobs poll in Chat
- * calls syncFromServer() when a background job settles — the wake turn's
- * steer + response are already persisted by then, so fresh messages replace
- * local state in one pull. sendText feeds the demo error-fix loop.
- * (contracts.ts "THE ASYNC PROTOCOL" §4.)
- */
-export const ChatActionsContext = createContext<{
-	chatId: string;
-	syncFromServer: () => Promise<void>;
-	/** Send a user message into the session (demo error-fix loop, W6). */
-	sendText: (text: string) => void;
-	/** Opens the model setup dialog (BYOK, 2026-09-22): refused job cards
-	 *  deep-link into the same SetupDialog the send interception uses. */
-	openSetup: () => void;
-	/** The read-back card's dispute (Android plan M2): whether this
-	 *  reading may be disputed right now, and the send. "available" only on
-	 *  the newest reading of a sketch while idle with no question waiting. */
-	sketchDispute?: {
-		state: (sketchId: string, toolCallId: string) => "available" | "disputed" | "none";
-		/** Is this call the newest reading of its sketch? (An older reading's
-		 *  doubts are history, not a request.) */
-		isNewest: (sketchId: string, toolCallId: string) => boolean;
-		send: (sketchId: string, text?: string) => void;
-		};
-		/** Which sketches an answer or thinking card shows: their readings render inside that card (owner, 2026-10-29). */
-		sketchReadings?: SketchReadings;
-		} | null>(null);
+export { ChatActionsContext };
+const MermaidOverlay = lazyPart(() => import("@/components/session-overlay").then((m) => m.MermaidOverlay));
 
 /** The BYOK refusal envelope from the transport's error text: the
  *  DefaultChatTransport throws the 503 body VERBATIM as the error message,

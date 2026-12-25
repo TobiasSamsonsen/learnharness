@@ -4,58 +4,26 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { useRouter } from "next/navigation";
 import { SERVER_EVENT_TYPES, type PluginFrontendModule, type ServerEvent } from "@/src/core";
 import { useNotifyHub } from "@/components/server-events";
-import { PluginFrontendManager, type PluginHost, type PluginMount, type PluginSnapshot } from "@/components/plugin-manager";
-import { createPluginUiStore, PluginUiHost } from "@/components/plugin-ui-host";
-import { BUILTIN_MERMAID_LANGUAGE, reservedToolRendererNames } from "@/components/plugin-renderers";
-import { rightPanelLayouts } from "./right-panel-layout";
-import { openRegisteredSidePanel } from "./right-panel-restoration";
-import { openRegisteredPageWindow } from "./registered-page-windows";
+import type { PluginMount, PluginSnapshot } from "@/components/plugin-manager";
+import type { createPluginWindowOwner } from "@/components/plugin-window";
+import { BUILTIN_MERMAID_LANGUAGE, reservedToolRendererNames } from "@/components/artifacts/names";
 
 const EMPTY: PluginSnapshot = { plugins: [], codeBlocks: [], toolRenderers: [], directory: "", conflicts: [], loading: true, refreshing: false };
 const emptySubscribe = () => () => {};
 const emptySnapshot = () => EMPTY;
-const PluginsContext = createContext<{ manager: PluginFrontendManager | null; snapshot: PluginSnapshot; uiStore: ReturnType<typeof createPluginUiStore> | null }>({ manager: null, snapshot: EMPTY, uiStore: null });
-
-/** A deferred last-release makes React StrictMode's setup/cleanup/setup one
- * activation lifetime, while a genuine provider teardown still disposes. */
-export function createPluginWindowOwner(host: PluginHost) {
-	const uiStore = createPluginUiStore();
-	const manager = new PluginFrontendManager({ ...host, createUi: host.createUi ?? uiStore.createUi,
-		openRegisteredSidePanel: host.openRegisteredSidePanel ?? openRegisteredSidePanel,
-		openRegisteredPageWindow: host.openRegisteredPageWindow ?? ((source, target) => openRegisteredPageWindow(uiStore, source, target)),
-		prunePageWindowIntents: host.prunePageWindowIntents ?? (keep => {
-			if (typeof document !== "undefined") rightPanelLayouts(document).prunePageWindows(keep);
-		}),
-		pruneSidePanelIntents: host.pruneSidePanelIntents ?? (keep => {
-			if (typeof document !== "undefined") rightPanelLayouts(document).prunePlugins(keep);
-		}),
-	});
-	let leases = 0;
-	let generation = 0;
-	let disposed = false;
-	return {
-		manager, uiStore,
-		get disposed() { return disposed; },
-		acquire() {
-			leases++; generation++; manager.start();
-			let released = false;
-			return () => {
-				if (released) return;
-				released = true; leases--;
-				const last = ++generation;
-				queueMicrotask(() => {
-					if (leases === 0 && generation === last) { disposed = true; manager.dispose(); }
-				});
-			};
-		},
-	};
-}
+type PluginWindow = ReturnType<typeof createPluginWindowOwner>;
+type PluginRuntime = { manager: PluginWindow["manager"] | null; uiStore: PluginWindow["uiStore"] | null; Host: PluginWindow["Host"] | null };
+const NO_RUNTIME: PluginRuntime = { manager: null, uiStore: null, Host: null };
+const PluginsContext = createContext<PluginRuntime & { snapshot: PluginSnapshot }>({ ...NO_RUNTIME, snapshot: EMPTY });
+// asked for as soon as this file runs, so it downloads while the page hydrates
+const pluginWindow = () => import("@/components/plugin-window");
+if (typeof window !== "undefined") pluginWindow().catch(() => { /* the provider asks again */ });
 
 declare global {
 	interface Window {
 		__lhImportPlugin?: (url: string) => Promise<PluginFrontendModule>;
 		__lhPluginLoader?: Promise<void>;
-		__lhPluginWindow?: ReturnType<typeof createPluginWindowOwner>;
+		__lhPluginWindow?: PluginWindow;
 	}
 }
 
@@ -86,27 +54,35 @@ export function PluginsProvider({ children }: { children: ReactNode }) {
 	const router = useRouter();
 	const routerRef = useRef(router);
 	routerRef.current = router;
-	const [manager, setManager] = useState<PluginFrontendManager | null>(null);
-	const [uiStore, setUiStore] = useState<ReturnType<typeof createPluginUiStore> | null>(null);
+	const [runtime, setRuntime] = useState(NO_RUNTIME);
+	const { manager } = runtime;
 	useEffect(() => {
-		if (!window.__lhPluginWindow || window.__lhPluginWindow.disposed) {
-			window.__lhPluginWindow = createPluginWindowOwner({
-				reservedCodeBlockLanguages: [BUILTIN_MERMAID_LANGUAGE], reservedToolNames: reservedToolRendererNames(),
-				fetch: (...args) => fetch(...args), importModule: importPluginModule,
-				pathname: () => window.location.pathname, navigate: path => routerRef.current.push(path),
-				openSettings: pluginId => window.dispatchEvent(new CustomEvent("lh:open-plugin-settings", { detail: pluginId })),
-				style: (url, onError) => {
-					const link = document.createElement("link");
-					link.rel = "stylesheet"; link.href = url; link.onerror = onError;
-					document.head.appendChild(link);
-					return () => { link.onerror = null; link.remove(); };
-				},
-			});
-		}
-		const owner = window.__lhPluginWindow;
-		setManager(owner.manager);
-		setUiStore(owner.uiStore);
-		return owner.acquire();
+		let release: (() => void) | undefined;
+		let left = false;
+		const take = (owner: PluginWindow) => {
+			setRuntime({ manager: owner.manager, uiStore: owner.uiStore, Host: owner.Host });
+			release = owner.acquire();
+		};
+		if (window.__lhPluginWindow && !window.__lhPluginWindow.disposed) take(window.__lhPluginWindow);
+		else void pluginWindow().then(({ createPluginWindowOwner }) => {
+			if (left) return;
+			if (!window.__lhPluginWindow || window.__lhPluginWindow.disposed) {
+				window.__lhPluginWindow = createPluginWindowOwner({
+					reservedCodeBlockLanguages: [BUILTIN_MERMAID_LANGUAGE], reservedToolNames: reservedToolRendererNames(),
+					fetch: (...args) => fetch(...args), importModule: importPluginModule,
+					pathname: () => window.location.pathname, navigate: path => routerRef.current.push(path),
+					openSettings: pluginId => window.dispatchEvent(new CustomEvent("lh:open-plugin-settings", { detail: pluginId })),
+					style: (url, onError) => {
+						const link = document.createElement("link");
+						link.rel = "stylesheet"; link.href = url; link.onerror = onError;
+						document.head.appendChild(link);
+						return () => { link.onerror = null; link.remove(); };
+					},
+				});
+			}
+			take(window.__lhPluginWindow);
+		}).catch(error => console.error("The plugin runtime could not be loaded", error));
+		return () => { left = true; release?.(); };
 	}, []);
 	useEffect(() => {
 		if (!manager) return;
@@ -118,7 +94,7 @@ export function PluginsProvider({ children }: { children: ReactNode }) {
 		return () => { for (const off of offs) off(); };
 	}, [hub, manager]);
 	const snapshot = useSyncExternalStore(manager?.subscribe ?? emptySubscribe, manager?.getSnapshot ?? emptySnapshot, emptySnapshot);
-	return <PluginsContext.Provider value={{ manager, snapshot, uiStore }}>{children}</PluginsContext.Provider>;
+	return <PluginsContext.Provider value={{ ...runtime, snapshot }}>{children}</PluginsContext.Provider>;
 }
 
 /** Missing-provider fallback is intentional: existing sidebar render tests and
@@ -127,8 +103,8 @@ export function usePlugins() { return useContext(PluginsContext); }
 
 /** Render inside SettingsDialogProvider: host widgets keep the real app contexts. */
 export function PluginWidgets() {
-	const { uiStore } = usePlugins();
-	return uiStore ? <PluginUiHost store={uiStore} /> : null;
+	const { uiStore, Host } = usePlugins();
+	return uiStore && Host ? <Host store={uiStore} /> : null;
 }
 
 /** Plugins own this DOM subtree (including their own bundled React root if

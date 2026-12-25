@@ -14,10 +14,10 @@ import {
 	HEAD_W,
 	NODE_W_MIN,
 	STROKE_W,
-	type LabelMeasure,
 	type LayoutNode,
 	type PlanLayout,
 } from "@/components/plan-layout";
+import { measuredPlanLayout } from "@/components/plan-measure";
 import type { PlanBlockData, PlanNodeStatus, PlanTree, PluginSurfaceTarget } from "@/src/core";
 import { derivedNodeStatus, derivePlanStatuses } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
@@ -101,71 +101,15 @@ export function PlanLayoutProbe({ probe }: { probe: PlanProbe }) {
 	);
 }
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const HANGUL = /\p{Script=Hangul}/u;
-
-/** The lines the browser itself broke `title` into, read back from where
- *  each grapheme landed: a grapheme on a new row starts a new line. The
- *  breaker never splits words or hyphenates (CSS on the element), so this
- *  is the browser's word-level line breaking, every script's rules
- *  included. */
-function browserLines(box: HTMLDivElement, title: string, maxWidth: number): string[] {
-	box.style.maxWidth = `${maxWidth}px`;
-	// Korean separates words with spaces, but browsers break Hangul between
-	// any two syllables by default; keep-all keeps its words whole. Chinese
-	// and Japanese have no spaces and break between characters by their own
-	// rules, so they keep the default.
-	box.style.wordBreak = HANGUL.test(title) ? "keep-all" : "normal";
-	box.textContent = title;
-	const text = box.firstChild;
-	if (!text) return [""];
-	const range = document.createRange();
-	const lines: string[] = [];
-	let line = "";
-	let top: number | null = null;
-	for (const { segment, index } of graphemes.segment(title)) {
-		range.setStart(text, index);
-		range.setEnd(text, index + segment.length);
-		const rect = [...range.getClientRects()].find((r) => r.width > 0);
-		if (rect && top !== null && Math.abs(rect.top - top) > rect.height / 2) {
-			lines.push(line.trim());
-			line = "";
-		}
-		if (rect) top = rect.top;
-		line += segment;
+/** The chart's layout per plan: a session shows the same plan in many blocks, and the server draws it on every visit. */
+const chartLayouts = new Map<string, PlanLayout>();
+function chartLayout(key: string, nodes: readonly LayoutNode[], edges: ReadonlyArray<{ from: string; to: string }>): PlanLayout {
+	let layout = chartLayouts.get(key);
+	if (!layout) {
+		if (chartLayouts.size >= 300) chartLayouts.clear();
+		chartLayouts.set(key, layout = blockLayout(nodes, edges, chartMeasure));
 	}
-	lines.push(line.trim());
-	const kept = lines.filter((l) => l !== "");
-	return kept.length > 0 ? kept : [""];
-}
-
-/** The real-font measure: the breaker answers line breaks, the SVG
- *  measurer answers widths (PROBE_TYPE on both). Answers are cached per
- *  measure — a new measure is made whenever the font may have changed. */
-function probeMeasure(el: SVGTextElement, box: HTMLDivElement): LabelMeasure {
-	const widths = new Map<string, number>();
-	const breaks = new Map<string, string[]>();
-	return {
-		fontSize: parseFloat(getComputedStyle(el).fontSize),
-		width(text) {
-			let w = widths.get(text);
-			if (w === undefined) {
-				el.textContent = text;
-				w = el.getComputedTextLength();
-				widths.set(text, w);
-			}
-			return w;
-		},
-		lines(title, maxWidth) {
-			const key = `${maxWidth}\n${title}`;
-			let lines = breaks.get(key);
-			if (lines === undefined) {
-				lines = browserLines(box, title, maxWidth);
-				breaks.set(key, lines);
-			}
-			return lines;
-		},
-	};
+	return layout;
 }
 
 /** Stable empties for "no plan yet" (the layout keys on identity). */
@@ -207,19 +151,27 @@ export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: Reado
 	const sentinel = useRef<SVGTextElement>(null);
 	const measurer = useRef<SVGTextElement>(null);
 	const breaker = useRef<HTMLDivElement>(null);
-	const chart = useMemo(() => blockLayout(nodes, edges, chartMeasure), [nodes, edges]);
+	const chart = useMemo(() => chartLayout(geometryKey, nodes, edges), [geometryKey, nodes, edges]);
 	const [measured, setMeasured] = useState<{ nodes: typeof nodes; edges: typeof edges; layout: PlanLayout } | null>(null);
 	useLayoutEffect(() => {
 		const watch = sentinel.current;
 		const el = measurer.current;
 		const box = breaker.current;
 		if (nodes.length === 0 || !watch || !el || !box || typeof el.getComputedTextLength !== "function") return;
-		const measure = () => {
-			if (watch.getComputedTextLength() === 0) return; // not rendered yet
-			setMeasured({ nodes, edges, layout: blockLayout(nodes, edges, probeMeasure(el, box)) });
+		let shown: PlanLayout | undefined;
+		/** The layout in today's font, when it is not the one already shown. */
+		const next = (): PlanLayout | undefined => {
+			const sample = watch.getComputedTextLength();
+			if (sample === 0) return; // not rendered yet
+			const layout = measuredPlanLayout(geometryKey, nodes, edges, el, box, sample);
+			return layout === shown ? undefined : (shown = layout);
 		};
-		measure();
-		const remeasure = () => flushSync(measure);
+		const first = next();
+		if (first) setMeasured({ nodes, edges, layout: first });
+		const remeasure = () => {
+			const layout = next();
+			if (layout) flushSync(() => setMeasured({ nodes, edges, layout }));
+		};
 		const frame = requestAnimationFrame(remeasure);
 		// A loaded subset may affect only glyphs absent from SENTINEL_TEXT.
 		// Do not gate these notifications on the sentinel's dimensions.
@@ -244,7 +196,7 @@ export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: Reado
 			fonts?.removeEventListener("loadingdone", remeasure);
 			observer?.disconnect();
 		};
-	}, [nodes, edges, fontFamily]);
+	}, [nodes, edges, geometryKey, fontFamily]);
 	const layout = measured && measured.nodes === nodes && measured.edges === edges ? measured.layout : chart;
 	const probe: PlanProbe = { sentinel, measurer, breaker };
 	return { layout, probe };

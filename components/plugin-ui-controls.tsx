@@ -14,7 +14,7 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Button } from "./ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible";
-import { HostMarkdown } from "./host-markdown";
+import { HostMarkdown } from "./plugin-ui-lazy";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible, claimPluginWidgetKeys } from "./plugin-input-focus";
 import { composingQuestionKey } from "./plugin-question-keys";

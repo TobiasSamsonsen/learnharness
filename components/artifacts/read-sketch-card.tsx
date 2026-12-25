@@ -4,7 +4,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { useContext, useState } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { NotWhatIWrote } from "@/components/artifacts/not-what-i-wrote";
-import { ChatActionsContext } from "@/components/chat";
+import { ChatActionsContext } from "@/components/chat-actions";
 import { SketchThumbnail } from "@/components/sketch/sketch-thumbnail";
 import { cn } from "@/lib/utils";
 import { healReadSketchArguments, isHintPageId, repairMathForDisplay, type ArtifactPartProps } from "@/src/core";

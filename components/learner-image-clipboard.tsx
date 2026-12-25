@@ -6,7 +6,7 @@ import { claimClipboardImages, ClipboardImageDraft, type ClipboardImage } from "
 import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
-import { useSessionMermaid } from "./session-overlay";
+import { useSessionMermaid } from "@/components/session-mermaid";
 
 /** Images picked with the paperclip under an answer dock (owner, 2026-12-18): a window event carrying `File[]`, taken
  *  by the enabled draft of a dock that opts in (`takesPickedImages`), exactly like pasted images; the composer does not. */

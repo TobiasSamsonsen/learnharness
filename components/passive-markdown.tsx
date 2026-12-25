@@ -4,7 +4,8 @@ import { useState } from "react";
 import { defaultRehypePlugins, type Components, type StreamdownProps } from "streamdown";
 import { COMMUNITY_README_IMAGE_COUNT } from "@/src/core";
 import { MessageResponse, streamdownPlugins } from "@/components/ai-elements/message";
-import { MarkdownCode, MarkdownDisplayOnlyContext, mdComponents } from "@/components/md-blocks";
+import { MarkdownCode, mdComponents } from "@/components/md-blocks";
+import { MarkdownDisplayOnlyContext } from "@/components/markdown-display";
 
 const plainMarkdown = ["a", "blockquote", "br", "code", "del", "em", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "ol", "p", "pre", "strong", "table", "tbody", "td", "th", "thead", "tr", "ul"];
 const readmeElements = [...plainMarkdown, "b", "details", "div", "i", "img", "kbd", "picture", "s", "small", "span", "sub", "summary", "sup"];

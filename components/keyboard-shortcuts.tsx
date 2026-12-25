@@ -38,9 +38,9 @@ import {
 import { pluginQuestionKeySuppressed, composingQuestionKey } from "./plugin-question-keys";
 import { closeFocusedRightPanel, cycleRightPanelTabs, rightPanelOrigin } from "./right-panel-state";
 import { findCurrentSurfaceBoundary } from "./plugin-surface-targets";
-import { isDictationActive } from "@/components/dictation";
+import { isDictationActive } from "@/components/dictation-state";
 import { dispatchFocusedPluginShortcut, hasLegacyInteractionForeground, isInteractionScopeEligible } from "@/components/plugin-input-focus";
-import { useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
+import { useSettingsDialog } from "@/components/settings/settings-host.tsx";
 import { usePlugins } from "./plugins";
 import { isHiddenKeyAction } from "./fork-switches.ts";
 import { dispatchPluginActionShortcut, pluginShortcutScopeLabel, usePluginShortcutRows } from "./plugin-shortcuts";

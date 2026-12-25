@@ -1,11 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fitGraphView, fitZoomFor, zoomedGraphView, type Viewport } from "@/components/pan-zoom";
 import { usePanZoomGestures } from "@/components/use-pan-zoom-gestures";
-import { renderMermaid, resolvedChartFont } from "@/components/mermaid-render";
+import { renderMermaid } from "@/components/mermaid-render";
+import { chartSize, useChartFont, type SessionImage } from "@/components/session-mermaid";
 import { MermaidError } from "@/components/mermaid-error";
 import { Hint } from "@/components/ui/hint";
 import { SvgImage } from "@/components/artifacts/svg-image";
@@ -29,89 +30,6 @@ import { PageSurfaceFrame, usePageSurfaceLayer } from "./page-surface-frame";
  * session area — never inside it (an absolute inset-0 inside the scroller
  * would cover the scrollable extent, not the visible area).
  */
-
-/** The expand seam: md-blocks' mermaid hover button calls openMermaid with
- *  the chart source; the figure card's fullscreen button calls openFigure
- *  with the raw svg (+ its invert state). The chat page (which provides
- *  this context) opens the overlay. Null when no chat page is mounted
- *  (sidebar previews etc.) — the buttons simply don't render there. */
-export interface SessionImage {
-	src: string;
-	width: number;
-	height: number;
-	label?: string;
-	opener?: HTMLButtonElement;
-}
-
-export const SessionMermaidContext = createContext<{
-	openMermaid: (chart: string) => void;
-	openFigure: (svg: string, inverted: boolean) => void;
-	openImage?: (image: SessionImage) => void;
-	/** The demo card's fullscreen button (owner, 2026-11-23): a fresh copy of the demo in the session overlay. */
-	openDemo?: (demo: { html: string; title: string }, inverted: boolean) => void;
-} | null>(null);
-
-export function useSessionMermaid() {
-	return useContext(SessionMermaidContext);
-}
-
-/** A chart svg's natural size — mermaid always emits a viewBox; this is the
- *  extent at zoom 1 (1 svg unit = 1 px), like the plan diagram's natural
- *  size. Figure svgs (2026-10-07) may declare width/height instead — that
- *  pair is the fallback. The final fallback covers a degenerate svg with
- *  neither. Pure. */
-export function chartSize(svg: string): { w: number; h: number } {
-	const m = /<svg[^>]*\bviewBox="([\d.eE+-]+)\s+([\d.eE+-]+)\s+([\d.eE+-]+)\s+([\d.eE+-]+)"/.exec(svg);
-	if (m) {
-		const w = Number.parseFloat(m[3]!);
-		const h = Number.parseFloat(m[4]!);
-		if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) return { w, h };
-	}
-	const attr = (name: string): number | null => {
-		const a = new RegExp(`<svg\\b[^>]*?\\b${name}\\s*=\\s*["'](\\d+(?:\\.\d+)?)(?:px)?["']`, "i").exec(svg);
-		if (!a) return null;
-		const n = Number.parseFloat(a[1]!);
-		return Number.isFinite(n) && n > 0 ? n : null;
-	};
-	const w = attr("width");
-	const h = attr("height");
-	if (w !== null && h !== null) return { w, h };
-	return { w: 600, h: 400 };
-}
-
-/** Resolved reading font stack after mount plus a font-load epoch counter, so
- *  Pele measures the chart's own container font and re-measures when webfonts
- *  finish loading even if the CSS font-family string did not change. */
-export function useChartFont(targetRef?: RefObject<Element | null>): { fontFamily: string | undefined; fontEpoch: number } {
-	const [state, setState] = useState<{ fontFamily: string | undefined; fontEpoch: number }>({
-		fontFamily: undefined,
-		fontEpoch: 0,
-	});
-	useEffect(() => {
-		const refresh = (bumpEpoch = false) => {
-			const next = resolvedChartFont(targetRef?.current);
-			setState((prev) => {
-				const epoch = bumpEpoch ? prev.fontEpoch + 1 : prev.fontEpoch;
-				return prev.fontFamily === next && prev.fontEpoch === epoch ? prev : { fontFamily: next, fontEpoch: epoch };
-			});
-		};
-		refresh(false);
-		let cancelled = false;
-		const onFontsLoaded = () => {
-			if (!cancelled) refresh(true);
-		};
-		void document.fonts?.ready.then(onFontsLoaded);
-		document.fonts?.addEventListener?.("loadingdone", onFontsLoaded);
-		const observer = typeof MutationObserver !== "undefined" ? new MutationObserver(() => refresh(false)) : null;
-		observer?.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
-		return () => {
-			cancelled = true;
-			document.fonts?.removeEventListener?.("loadingdone", onFontsLoaded);
-			observer?.disconnect();
-		};
-	}, [targetRef]);
-	return state;
-}
 
 /** The diagram focus: the chart at natural size inside a pan/zoom viewport
  *  (the plan popup's fit-floor semantics — fitGraphView/zoomedGraphView in

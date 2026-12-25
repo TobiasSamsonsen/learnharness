@@ -3,7 +3,7 @@
 import { useContext, useEffect, useState } from "react";
 import { CheckIcon, CircleHelpIcon, SettingsIcon, XIcon } from "lucide-react";
 import { JobsContext, SavedDispatchReturnsContext, type DispatchOutcome } from "@/components/jobs-context";
-import { ChatActionsContext } from "@/components/chat";
+import { ChatActionsContext } from "@/components/chat-actions";
 import { isModelsRefusal, isProviderKeyRefusal, type DispatchJobStatus, type JobKind } from "@/src/core";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { TranscriptNote } from "@/components/transcript-entry";

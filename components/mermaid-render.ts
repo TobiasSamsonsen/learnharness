@@ -112,24 +112,6 @@ function sanitizeIdPrefix(prefix?: string): string | undefined {
 	return clean || undefined;
 }
 
-/** Resolve the computed CSS prose font stack in the browser so Pele measures
- *  the same font CSS draws (`var(--font-prose)`), preventing box overflow on
- *  non-default or monospace reading fonts. Pass the chart's own container element
- *  so unrelated `.lh-prose` elements elsewhere in the page cannot skew it.
- *  Returns undefined during SSR. */
-export function resolvedChartFont(el?: Element | null): string | undefined {
-	if (typeof document === "undefined" || typeof getComputedStyle !== "function") return undefined;
-	const target = el ?? document.querySelector(".lh-prose");
-	if (target) return getComputedStyle(target).fontFamily || undefined;
-	const probe = document.createElement("span");
-	probe.className = "lh-prose";
-	probe.style.display = "none";
-	document.body?.appendChild(probe);
-	const family = getComputedStyle(probe).fontFamily || undefined;
-	probe.remove();
-	return family;
-}
-
 /** Synchronously render one Mermaid-syntax chart source to an SVG string. */
 export function renderMermaid(chart: string, fontFamily?: string, idPrefix?: string): DiagramRenderResult {
 	let probe: HTMLDivElement | null = null;

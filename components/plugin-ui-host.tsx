@@ -10,14 +10,11 @@ import { PluginToggle, PluginSelect, PluginSlider, PluginSegmentedControl, Plugi
 import type { Dictation } from "@/components/dictation";
 import { PluginComposer, PluginDictation, PluginStandardComposer } from "@/components/plugin-composer";
 import { PluginModelPicker, PluginThinkingPicker } from "@/components/plugin-model-picker";
-import { PluginKnowledgePicker } from "@/components/plugin-knowledge-picker";
 import { PluginSettingsRows } from "@/components/plugin-settings-rows";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { validateBadge } from "./plugin-badge";
-import { PluginWorkerResultSurface } from "@/components/plugin-worker-result";
-import { HostMarkdown } from "@/components/host-markdown";
-import { highlightPluginCode } from "@/components/code-highlighting";
+import { HostMarkdown, PluginKnowledgePicker, PluginWorkerResultSurface } from "@/components/plugin-ui-lazy";
 import { PluginTree, validatePluginTree } from "@/components/plugin-tree";
 import { MenuShell } from "@/components/menu-shell";
 import { AnchoredPopover } from "./anchored-popover";
@@ -383,7 +380,7 @@ export function createPluginUiStore() {
 				mountConfidenceReadout: (target, props, options) => mount(target, props, options, props => <PluginConfidenceReadout {...props} />, undefined, false, validateConfidenceReadout),
 				mountSettingsRows: (target, props, options) => mount(target, props, options, (schema, runtime) => <PluginSettingsRows schema={schema} onError={runtime.report} />),
 				mountMarkdown: (target, props, options) => mount(target, props, options, props => <HostMarkdown text={props.text} />),
-				highlightCode: (props, options) => highlightPluginCode(props, options, lifetime),
+				highlightCode: async (props, options) => (await import("@/components/code-highlighting")).highlightPluginCode(props, options, lifetime),
 				mountTree: (target, tree, options) => mount(target, tree, options, (tree, runtime) => <PluginTree {...tree} signal={runtime.signal} onError={runtime.report}
 					renderContent={content => <PluginContent content={content} runtime={runtime} />} />, undefined, false, validatePluginTree, ["cells"]),
 				mountWorkerResult: (target, props, options) => mount(target, props, options, (props, runtime) => <PluginWorkerResultSurface label={props.label} status={props.status} text={props.text} presentation={props.presentation}>

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { FrontendPlugin } from "@/components/plugin-manager";
 import { PluginMountPoint } from "@/components/plugins";
-import { PluginSettingsRows } from "@/components/plugin-ui-host";
+import { PluginSettingsRows } from "@/components/plugin-settings-rows";
 import { useNotifyHub } from "@/components/server-events";
 import { Button } from "@/components/ui/button";
 import { communitySource, pluginVersionLabel, type PluginUpdateSettings } from "@/src/core";

@@ -54,6 +54,8 @@ export interface LabelMeasure {
 	lines: (title: string, maxWidth: number) => string[];
 	width: (line: string) => number;
 	fontSize: number;
+	/** Asked once, before the rest: everything the layout will want to know, so a measure in the page can do it in one go. */
+	prepare?: (titles: readonly string[], notes: readonly string[], maxWidth: number) => void;
 }
 
 // ─── Box geometry ─────────────────────────────────────────────────────────────
@@ -194,6 +196,7 @@ export function blockLayout(
 	const graphId = (id: string) => `node:${id}`;
 	g.setGraph({ rankdir: "TB", nodesep: GAP_X, ranksep: GAP_Y, marginx: 0, marginy: 0 });
 	const minH = 2 * lineH + 2 * PAD_Y;
+	measure.prepare?.(nodes.map((n) => n.title), nodes.flatMap((n) => n.note ? [n.note] : []), MAX_LINE_EM * measure.fontSize);
 	for (const n of nodes) {
 		const wrapped = measure.lines(n.title, MAX_LINE_EM * measure.fontSize);
 		const widest = Math.max(1, ...wrapped.map(measure.width), ...(n.note ? [measure.width(n.note)] : []));
