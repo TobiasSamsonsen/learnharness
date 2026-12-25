@@ -2,9 +2,10 @@
 
 import { CheckIcon } from "lucide-react";
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { MathPreview } from "@/components/math-preview";
 import { RichText } from "@/components/rich-text";
 import { cn } from "@/lib/utils";
-import { typedLineSource, workLines, type LineMark } from "@/src/core";
+import { hasPlainMath, typedMathSource, workLines, type LineMark } from "@/src/core";
 
 /**
  * Typed work, one step per line (owner, 2026-12-22). To the record it is one plain text with line breaks; here every line is
@@ -123,14 +124,15 @@ export function WorkLines({ value, onChange, sent, marks, disabled = false, auto
 				const number = row.trim() === "" ? null : ++n;
 				const mark = held.get(i);
 				const note = mark ? noteOf(mark) : null;
-				// math in dollars is shown as math until the line is edited
-				const pretty = editing !== i && /\$[^$]+\$/.test(row);
+				// maths, typed plainly or in dollars, is shown as maths: in place until the line is edited, and under the line while it is
+				const maths = hasPlainMath(row);
+				const pretty = maths && editing !== i;
 				return (
 					<div key={i} data-testid="work-line" data-mark={mark?.mark} className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-3 rounded-2xl px-1.5 focus-within:bg-container">
 						<span className="pt-2.5"><LineNumber n={number ?? i + 1} mark={mark} /></span>
 						{pretty ? (
 							<button type="button" disabled={disabled} onClick={() => goTo(i)} aria-label={`Edit line ${number}`} className="min-h-[52px] py-3 text-left text-[19px] leading-7 [--lh-prose-size:1em]">
-								<RichText className="[--lh-prose-size:1em] [&_p]:my-0">{typedLineSource(row)}</RichText>
+								<RichText className="[--lh-prose-size:1em] [&_p]:my-0">{typedMathSource(row)}</RichText>
 							</button>
 						) : (
 							<textarea
@@ -179,6 +181,7 @@ export function WorkLines({ value, onChange, sent, marks, disabled = false, auto
 								className="min-h-[52px] w-full resize-none overflow-hidden bg-transparent py-3 text-[19px] leading-7 text-foreground outline-none placeholder:text-muted-foreground"
 							/>
 						)}
+						{maths && !pretty && <MathPreview text={row} className="col-start-2 -mt-1.5 pb-3 text-[19px]" />}
 						{note && (
 							<div data-testid="line-note" className={cn("lh-card-enter col-start-2 mb-2.5 justify-self-start rounded-2xl rounded-tl-md px-3.5 py-2 text-[15px] leading-snug", NOTE_TONE[mark!.mark])}>
 								<RichText className="[--lh-prose-size:1em] [&_p]:my-0">{note}</RichText>

@@ -16,6 +16,7 @@ import { composingQuestionKey, pluginQuestionKeySuppressed } from "./plugin-ques
 import { rightPanelOrigin } from "./right-panel-state";
 import { PathInput, pathInputClassName } from "@/components/path-input";
 import { MalformedQuestion } from "@/components/malformed-question";
+import { MathPreview } from "@/components/math-preview";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { FigureScope } from "@/components/figures/figure-scope";
 import { ClarifyWording } from "@/components/clarify-wording";
@@ -1401,6 +1402,7 @@ function QuestionDockForm({
 							onSubmit={submit}
 						/>
 					) : qd.mode === "text" ? (
+						<>
 						<PathInput
 							onPasteImages={clipboard.onPasteImages}
 							value={text}
@@ -1430,6 +1432,8 @@ function QuestionDockForm({
 							placeholder="Type your answer…"
 							className="field-sizing-content lh-input max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground"
 						/>
+						<MathPreview text={text} className="px-2.5 pb-2" />
+						</>
 					) : (
 						<PathInput
 							onPasteImages={clipboard.onPasteImages}

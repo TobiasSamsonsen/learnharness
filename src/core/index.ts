@@ -138,6 +138,7 @@ export * from "./themes.ts";
 export * from "./color-roles.ts";
 export * from "./continue.ts";
 export * from "./line-marks.ts";
+export * from "./plain-math.ts";
 export * from "./problem-parts.ts";
 export * from "./dictation.ts";
 export * from "./local-stt.ts";
