@@ -10,7 +10,7 @@ import type { SketchRef } from "./contracts.ts";
 import type { ExamRules, ExamSetup } from "./exam-setup.ts";
 import type { MaterialKind } from "./materials.ts";
 import { GRADES, type Grade } from "./mastery.ts";
-import { newMessageId, newThinkingMessage, PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
+import { GRADED_CALL, newMessageId, newThinkingMessage, PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
 
 export type PaperKind = "exam" | "sheet";
 
@@ -228,7 +228,7 @@ function calls(blocks: ToolCallBlock[], timestamp: number): LhMessage {
 }
 const resultOf = (toolCallId: string, toolName: string, text: string, timestamp: number, details?: unknown): LhMessage =>
 	({ id: newMessageId(), role: "toolResult", toolCallId, toolName, content: [{ type: "text", text }], isError: false, timestamp, ...(details !== undefined ? { details } : {}) }) as unknown as LhMessage;
-const callId = (what: string, attempt: string, task: string) => `call_${what}_${attempt}_${task}`.replace(/[^A-Za-z0-9_-]/g, "_");
+const callId = (what: string, attempt: string, task: string, prefix = `call_${what}_`) => `${prefix}${attempt}_${task}`.replace(/[^A-Za-z0-9_-]/g, "_");
 
 export const problemCall = (paper: ExamPaper, task: PaperTask, sourceName?: string) => ({
 	statement: taskStatement(paper, task, sourceName),
@@ -276,7 +276,7 @@ export function attemptMessages(paper: ExamPaper, attempt: PaperAttempt, sourceN
 				out.push(calls([{ type: "toolCall", id: read, name: "read_sketch", arguments: { sketchId: page.id, reading: i === 0 ? result.reading || "(nothing legible)" : "(read together with the first page)", uncertain: [] } }], when), resultOf(read, "read_sketch", "ok", when));
 			});
 		}
-		const conclude = callId("graded", attempt.id, task.id);
+		const conclude = callId("graded", attempt.id, task.id, GRADED_CALL);
 		const missed = isMiss(result);
 		const counts = countsTask(attempt, task.id);
 		out.push(

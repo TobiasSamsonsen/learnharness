@@ -1394,8 +1394,31 @@ export function probeHandoffOwed(record: readonly LhMessage[]): boolean {
 		nativeInputCause(message, messages.slice(0, concludedAt + 1 + index)) === "learner");
 }
 
+/** The conclude calls of a graded exam, which the app writes and no tutor made. */
+export const GRADED_CALL = "call_graded_";
+const isGradedResult = (m: LhMessage | undefined): boolean => m?.role === "toolResult" && m.toolCallId.startsWith(GRADED_CALL);
+
+/**
+ * Does the opening topic still owe its first send? The topic is the
+ * server's ?prompt= or the sessionStorage stash. The gate is "no real
+ * conversation yet" (no user/assistant message) — NOT emptiness: a
+ * session started with map picks carries a graph-context MARKER as
+ * message[0], and that scaffolding must never swallow the first send
+ * (owner report, 2026-10-04: the turn went dead behind it — the old
+ * `length === 0` check saw the marker and refused to fire).
+ * A graded exam's session is written with its messages, so there the
+ * request is owed until it is in the record.
+ */
+export function initialPromptOwed(messages: readonly LhMessage[], prompt: string | undefined, hasImages = false): boolean {
+	if (!prompt && !hasImages) return false;
+	if (prompt && messages.some(isGradedResult)) return !messages.some((m) => m.role === "user" && JSON.stringify(m.content).includes(JSON.stringify(prompt).slice(1, -1)));
+	return !messages.some((m) => m.role === "user" || m.role === "assistant");
+}
+
 export function needsContinuation(record: readonly LhMessage[]): boolean {
 	const messages = tailIgnoringNeutralMarkers(record);
+	// a graded exam waits for the learner: opening it is not a request
+	if (isGradedResult(messages.at(-1))) return false;
 	if (pluginQuestionCallsOf(messages).some(call => call.status === "answerable" || call.status === "unreadable")) return false;
 	const start = trailingToolResultStart(messages);
 	if (start === undefined) return false;

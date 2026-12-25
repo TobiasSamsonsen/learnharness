@@ -233,7 +233,9 @@ async function makePaper(paper: ExamPaper): Promise<void> {
 					if (written === REWRITES) return;
 					const problem = same ? `It is almost the same as task ${same.label} of ${same.exam}. The exam needs a new problem.` : `Someone who solved it without seeing the solution came to something else, so the task or its solution is wrong. ${check?.note ?? ""}`;
 					const siblings = drafts.filter((t) => t !== task && group(t.label) !== undefined && group(t.label) === group(task.label));
-					const next = await twice(() => paperAgents.rewrite({ task, problem, siblings, known }, { engine: need(engine(false)), signal: AbortSignal.timeout(CALL_MS) }));
+					const others = drafts.filter((t) => t !== task).map((t) => ({ exam: "this exam", label: t.label, text: t.text }));
+					const next = await twice(() => paperAgents.rewrite({ task, problem, siblings, known: [...known, ...others] }, { engine: need(engine(false)), signal: AbortSignal.timeout(CALL_MS) }));
+					if (!next) return; // left out
 					task.text = next.text.trim();
 					task.solution = next.solution.trim();
 				}

@@ -233,6 +233,8 @@ function fakeExam(transcript: string) {
 	] };
 }
 
+let rewritten = 0;
+
 /** The scripted reply for one model request, and its streaming speed. */
 export function fakeReply(messages: readonly Message[]): { message: AssistantMessage; tokensPerSecond: number } {
 	const tools = toolNames(messages);
@@ -246,7 +248,8 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	}
 	if (tools.has("submit_paper")) return quick(fauxAssistantMessage([fauxToolCall("submit_paper", fakePaper(transcript) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }));
 	if (tools.has("submit_exam")) return quick(fauxAssistantMessage([fauxToolCall("submit_exam", fakeExam(transcript) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }));
-	if (tools.has("submit_exam_task")) return quick(fauxAssistantMessage([fauxToolCall("submit_exam_task", { text: "Find the rank of $\\begin{pmatrix} 1 & 2 \\\\ 2 & 5 \\end{pmatrix}$.", solution: "Fake solution: the rank is $2$." })], { stopReason: "toolUse" }));
+	// another matrix each time: a rewritten task must differ from every one before it
+	if (tools.has("submit_exam_task")) return quick(fauxAssistantMessage([fauxToolCall("submit_exam_task", { text: `Find the rank of $\\begin{pmatrix} ${++rewritten} & ${rewritten + 3} \\\\ ${rewritten * 2} & ${rewritten * 7} \\end{pmatrix}$.`, solution: "Fake solution: the rank is $2$." })], { stopReason: "toolUse" }));
 	if (tools.has("submit_solutions")) return quick(fauxAssistantMessage([fauxToolCall("submit_solutions", { solutions: [{ label: "1a", solution: "$\\det A = 3$." }, { label: "1b", solution: "$x = (1, 2)$." }] })], { stopReason: "toolUse" }));
 	if (tools.has("submit_task_solution")) return quick(fauxAssistantMessage([fauxToolCall("submit_task_solution", { solution: "Fake solution: the answer is $42$." })], { stopReason: "toolUse" }));
 	if (tools.has("submit_points")) {

@@ -86,6 +86,9 @@ export async function writeExam(input: {
 	return out.tasks;
 }
 
+const NOT_REWRITTEN = "The task could not be rewritten";
+
+/** Null when nothing new enough came out of it: the exam does without the task. */
 export async function rewriteTask(input: {
 	task: Pick<PaperTask, "label" | "points" | "text"> & { solution: string };
 	/** What is wrong with it. */
@@ -93,18 +96,18 @@ export async function rewriteTask(input: {
 	/** The other parts of the same task. */
 	siblings: ReadonlyArray<Pick<PaperTask, "label" | "text">>;
 	known: readonly KnownTask[];
-}, deps: Deps): Promise<{ text: string; solution: string }> {
+}, deps: Deps): Promise<{ text: string; solution: string } | null> {
 	const { task } = input;
 	return runSubmitAgent({
 		...deps, signal: deps.signal, role: "checker", onStep: () => {}, maxTurns: 3,
 		toolName: "submit_exam_task", toolDescription: "Submit the new task.", parameters: taskSchema, fill: (v: Static<typeof taskSchema>) => v,
 		validate: (v) => { const same = repeats(v.text, input.known); return same ? `This is still almost the same as task ${same.label} of ${same.exam}. Write a different problem.` : null; },
-		systemPrompt: REWRITE, neverSubmitted: "The task could not be rewritten",
+		systemPrompt: REWRITE, neverSubmitted: NOT_REWRITTEN,
 		prompt: [
 			`TASK ${task.label}, ${task.points} points:\n${task.text}`,
 			`ITS SOLUTION:\n${task.solution}`,
 			`WHAT IS WRONG:\n${input.problem}`,
 			...(input.siblings.length > 0 ? [`THE OTHER PARTS OF THE SAME TASK:\n${input.siblings.map((s) => `[${s.label}] ${s.text}`).join("\n\n")}`] : []),
 		].join("\n\n"),
-	});
+	}).catch((err: unknown) => { if (err instanceof Error && err.message === NOT_REWRITTEN) return null; throw err; });
 }

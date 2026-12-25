@@ -340,13 +340,13 @@ function Running({ courseId, view, attempt, onChanged, onPage }: { courseId: str
 				<button type="button" data-testid="exam-hand-in" hidden={nothing || (one && !closed)} disabled={busy} onClick={() => (blank.length > 0 && !handedIn ? setAsking("hand-in") : void handIn())} className={cn(ACTION_PRIMARY, "h-12 px-6 text-base")}>{busy ? "Handing in…" : handedIn ? "Grade the rest" : "Hand in"}</button>
 				</div>
 			</section>
-			{asking === "hand-in-one" && current && (
+			{asking === "hand-in-one" && current && !isAnswered(answers[current.id]) && (
 				<section role="alertdialog" aria-label={`Hand in ${current.label}`} data-testid="exam-confirm" className="grid gap-3 rounded-[24px] bg-review-container p-5 text-on-review-container">
 					<p className="text-base">{current.label} is blank and will get no points. You see its solution, and cannot go back to it.</p>
 					<div className="flex flex-wrap gap-2"><button type="button" data-testid="exam-hand-in-anyway" disabled={busy} onClick={() => void handInOne(current.id)} className={ACTION_PRIMARY}>Hand in anyway</button><button type="button" onClick={() => setAsking(null)} className={ACTION}>Keep working</button></div>
 				</section>
 			)}
-			{asking === "hand-in" && (
+			{asking === "hand-in" && blank.length > 0 && (
 				<section role="alertdialog" aria-label="Hand in" data-testid="exam-confirm" className="grid gap-3 rounded-[24px] bg-review-container p-5 text-on-review-container">
 					<p className="text-base">{blank.length === tasks.length ? "Every task is blank, so there is nothing to grade. Give up below if you started by mistake." : `${blank.map((t) => t.label).join(", ")} ${blank.length === 1 ? "is" : "are"} blank and will get no points.`}</p>
 					<div className="flex flex-wrap gap-2">{blank.length < tasks.length && <button type="button" data-testid="exam-hand-in-anyway" disabled={busy} onClick={() => void handIn()} className={ACTION_PRIMARY}>Hand in anyway</button>}<button type="button" onClick={() => setAsking(null)} className={ACTION}>Keep working</button></div>
@@ -381,8 +381,8 @@ function Running({ courseId, view, attempt, onChanged, onPage }: { courseId: str
 							const r = attempt.results?.[t.id];
 							return r ? <TaskResultRow key={t.id} view={view} task={t} result={r} owner={attempt.id} answer={answers[t.id]} /> : (
 								<li key={t.id} className="flex min-w-0 items-center justify-between gap-4 rounded-md bg-container-low px-4 py-3.5">
-									<span className="min-w-0"><b className="font-semibold">Task {t.label}</b><span className="block text-sm text-muted-foreground">Not graded yet. It can also wait until the end</span></span>
-									<button type="button" data-testid={`exam-grade-${t.id}`} disabled={busy} onClick={() => void handInOne(t.id)} className={ACTION}>Grade it</button>
+									<span className="min-w-0"><b className="font-semibold">Task {t.label}</b><span className="block text-sm text-muted-foreground">Not graded yet{handedIn ? "" : ". It can also wait until the end"}</span></span>
+									{!handedIn && <button type="button" data-testid={`exam-grade-${t.id}`} disabled={busy} onClick={() => void handInOne(t.id)} className={ACTION}>Grade it</button>}
 								</li>
 							);
 						})}

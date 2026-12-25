@@ -26,6 +26,7 @@ const courses = await import("../src/server/courses.ts");
 const { labelKey } = await import("../src/agent/subagents/paper.ts");
 const { sketchStatesOf, isConfirmed } = await import("../src/core/sketch-gate.ts");
 const { concludedProblemsOf, openMisses } = await import("../src/core/missed-problems.ts");
+const { initialPromptOwed, needsContinuation, newUserMessage } = await import("../src/core/native-messages.ts");
 const { mergeFile } = await import("../src/core/sync-merge.ts");
 const { syncScope } = await import("../src/core/sync-plan.ts");
 const { problemSpanOf, taggedSkillsOf } = await import("../src/core/practice-grading.ts");
@@ -186,6 +187,15 @@ describe("from a source to points", () => {
 		assert.equal(new Set(concludes.map((m) => (m as { timestamp: number }).timestamp)).size, concludes.length);
 		const review = exam.reviewAttempt(courseId, id);
 		assert.ok(review.ok && review.value.prompt);
+		// opening the session starts nothing; the button's request goes into it as it is, once
+		const { prompt } = review.value;
+		assert.equal(needsContinuation(chat.messages), false);
+		assert.equal(initialPromptOwed(chat.messages, undefined), false);
+		assert.equal(initialPromptOwed(chat.messages, prompt), true);
+		chatStore.saveMessages(chat.id, [...chat.messages, newUserMessage(prompt)]);
+		assert.equal(initialPromptOwed(chatStore.getChat(chat.id)!.messages, prompt), false, "a reload does not send it again");
+		assert.equal((exam.reviewAttempt(courseId, id) as { value: { prompt?: string } }).value.prompt, undefined);
+		assert.equal(initialPromptOwed([newUserMessage("hello")], "a topic"), false, "any other session only opens with one");
 
 		const after = exam.paperView(courseId, paperId)!;
 		assert.deepEqual([...after.taken].sort(), ["t1", "t2", "t3"]);
@@ -379,6 +389,25 @@ describe("from a source to points", () => {
 		await settled(() => paperStore.papers(courseId).length === 3 && paperStore.papers(courseId).every((x) => x.status !== "reading"));
 		assert.deepEqual(given!.used.map((u) => u.exam), ["Practice exam 1", "Practice exam 1"]);
 		assert.ok(paperStore.papers(courseId).some((x) => x.title === "Practice exam 2"));
+	});
+
+	it("a task nobody can make new is left out, and does not cost the exam", async () => {
+		const { courseId, paperId } = await ready();
+		const { rewrite } = exam.paperAgents;
+		exam.paperAgents.write = (async () => [
+			{ label: "1", points: 5, text: "Find $x$.", solution: "s1", skills: [] },
+			{ label: "2", points: 5, text: "Prove that the sum converges", solution: "s2", skills: [] },
+		]) as typeof exam.paperAgents.write;
+		let known: string[] = [];
+		exam.paperAgents.rewrite = (async (input) => { known = input.known.map((k) => k.text); return null; }) as typeof exam.paperAgents.rewrite;
+		exam.paperAgents.check = (async () => ({ by: "model", agrees: true })) as typeof exam.paperAgents.check;
+		const made = exam.makeExam(courseId, [paperId]);
+		assert.ok(made.ok);
+		await settled(() => paperStore.paper(courseId, made.value.id)!.status !== "reading");
+		const p = paperStore.paper(courseId, made.value.id)!;
+		assert.deepEqual([p.status, p.tasks.map((x) => x.label), p.made!.leftOut], ["ready", ["2"], 1], p.error);
+		assert.ok(known.includes("Prove that the sum converges"), "nor may it repeat another task of the same exam");
+		exam.paperAgents.rewrite = rewrite;
 	});
 
 	it("a made-up exam that fails says why and can be tried again", async () => {

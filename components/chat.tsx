@@ -128,7 +128,7 @@ import { shownWithReply, solvedProblemOf, workReplyOf } from "@/components/works
 import type { WorkReply } from "@/components/workspace/reply-card";
 import { DockHandle } from "@/components/dock-handle";
 import { PluginProblemDockContent, type PluginProblemDockProps } from "./plugin-problem-dock";
-import { practiceProblemForCall } from "@/src/core";
+import { initialPromptOwed, practiceProblemForCall } from "@/src/core";
 import { PluginProblemSubmitted } from "./plugin-problem-submitted";
 import { readPluginProblemSubmission, pluginProblemById } from "@/src/core";
 import { OpenProblemContext, ThinkingCard, ProblemCard, type PracticeThinkingData } from "@/components/practice-cards";
@@ -3217,20 +3217,6 @@ export function Chat({
  *  then setup (self-closing — the gate only must not fire), then the
  *  2026-10-02 abort chain proper (question before turn). */
 export type EscAbortTarget = "side-thread" | "mermaid" | "plan" | "setup" | "result" | "question" | "problem" | "turn" | null;
-	/**
- * Does the opening topic still owe its first send? The topic is the
- * server's ?prompt= or the sessionStorage stash. The gate is "no real
- * conversation yet" (no user/assistant message) — NOT emptiness: a
- * session started with map picks carries a graph-context MARKER as
- * message[0], and that scaffolding must never swallow the first send
- * (owner report, 2026-10-04: the turn went dead behind it — the old
- * `length === 0` check saw the marker and refused to fire).
- */
-export function initialPromptOwed(messages: readonly { role: string }[], prompt: string | undefined, hasImages = false): boolean {
-	if (!prompt && !hasImages) return false;
-	return !messages.some((m) => m.role === "user" || m.role === "assistant");
-}
-
 export function escAbortTarget(s: {
 	abortAsk: boolean;
 	/** An open side thread (#16, F11): Esc closes (and commits) it before
