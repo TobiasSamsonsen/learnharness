@@ -101,7 +101,7 @@ function dayRows(day: ScheduleDay, { busy, onReview, onLearn, onMixed }: DayActi
 		if (last && !last.done) {
 			const sub = [c.title, last.minutes ? minutesLabel(last.minutes) : null].filter(Boolean).join(" · ");
 			open.push(last.kind === "paper"
-				? <DayRow key={`p-${c.courseId}`} testid="week-day-paper" tone="lesson" icon={<FileTextIcon />} title={last.paper?.title ?? FINAL_TITLE.paper} sub={`Old paper · ${sub}`} {...(last.paper ? { href: paperHref(c.courseId, last.paper.id) } : {})} />
+				? <DayRow key={`p-${c.courseId}`} testid="week-day-paper" tone="lesson" icon={<FileTextIcon />} title={last.paper?.title ?? FINAL_TITLE.paper} sub={`Old paper · ${sub}`} {...(last.paper ? { href: paperHref(c.courseId, last.paper.id, last.minutes) } : {})} />
 				: <DayRow key={`m-${c.courseId}`} testid="week-day-mixed" tone="lesson" icon={<ShuffleIcon />} title={FINAL_TITLE[last.kind]} sub={sub} disabled={busy} {...(today && onMixed ? { onClick: () => onMixed(c.courseId, last.minutes) } : {})} />);
 		}
 		for (const w of c.work ?? []) open.push(<DayRow key={`w-${w.id}`} testid="week-day-work" tone="plain" icon={<NotebookPenIcon />} title={w.title} sub={`${c.title} · ${minutesLabel(w.minutes)} · due ${examDateLabel(w.due)}`} href={`/course/${c.courseId}`} />);

@@ -89,6 +89,7 @@ export * from "./grade-failure.ts";
 export * from "./turn-fallback.ts";
 // Exam date, skill weights and the Today/Schedule plan (fork addition, 2026-11-13).
 export * from "./exam-plan.ts";
+export * from "./exam-paper.ts";
 export * from "./schedule.ts";
 export * from "./learning-path.ts";
 export * from "./course-folders.ts";

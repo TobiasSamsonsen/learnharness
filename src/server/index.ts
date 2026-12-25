@@ -140,6 +140,7 @@ export {
 	startCourseDraft,
 	startCourseTermMap,
 } from "./courses.ts";
+export { addPaper, discardAttempt, paperList, paperRunCount, paperView, practiceTask, removePaper, rereadPaper, reviewAttempt, saveAnswer, startAttempt, submitAttempt } from "./exam-papers.ts";
 export { addCalendar, changeCalendar, listCalendars, refreshCalendars, removeCalendar, saveStudySettings, setStudyDay } from "./study.ts";
 // Vocabulary coverage (ported 2026-12-03 from YasushikoX/learnharness WP5).
 export { courseTermMapping, editCourseCoverage } from "./course-vocabulary.ts";

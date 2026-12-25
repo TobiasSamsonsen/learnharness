@@ -300,6 +300,8 @@ export interface ChatCourseLink {
 	minutes?: number;
 	/** Mixed problems across the course, as in the last week before an exam (core/study-plan.ts). */
 	mixed?: true;
+	/** An old exam (core/exam-paper.ts): a graded attempt at it, or one of its tasks to practice. */
+	paper?: { paperId: string; attemptId?: string; taskId?: string; /** The graded attempt's clock (core/study-time.ts ExamTime). */ time?: { until: number; minutes: number } };
 	/** The vocabulary items LISTED to this session when it started (WP5, core/coverage-ledger.ts listVocabulary): the item
 	 *  keys its prompt shows and, for a Learn session, its whole vocabulary obligation at finish. Absent: the class had no
 	 *  vocabulary mapping when the session started, and the session owes none. */

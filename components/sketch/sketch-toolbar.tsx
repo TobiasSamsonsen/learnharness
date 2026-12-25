@@ -347,7 +347,7 @@ export function SketchToolbar(p: SketchToolbarProps) {
 								p.submitBlock !== null && "opacity-50",
 							)}
 						>
-							{p.work ? <><span className="min-[600px]:hidden">Check</span><span className="max-[599px]:hidden">{p.work.sendLabel}</span></> : "Submit"}
+							{p.work ? <><span className="min-[600px]:hidden">{p.work.sendLabel === "Check my work" ? "Check" : p.work.sendLabel}</span><span className="max-[599px]:hidden">{p.work.sendLabel}</span></> : "Submit"}
 						</button>
 					)}
 				</div>

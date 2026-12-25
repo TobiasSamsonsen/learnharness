@@ -60,7 +60,7 @@ export function pickContinue(input: {
 	if (last?.final) {
 		const base = { courseId: last.courseId, courseTitle: last.title, daysLeft: last.daysLeft ?? 0 };
 		return last.final.kind === "paper" && last.final.paper
-			? { kind: "paper", ...base, paperId: last.final.paper.id, name: last.final.paper.title, minutes: last.final.paper.minutes }
+			? { kind: "paper", ...base, paperId: last.final.paper.id, name: last.final.paper.title, minutes: last.final.minutes ?? last.final.paper.minutes }
 			: { kind: "mixed", ...base, ...(last.final.minutes ? { minutes: last.final.minutes } : {}) };
 	}
 	const lesson = input.today.find((c) => c.lessons.length > 0);

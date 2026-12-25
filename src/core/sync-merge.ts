@@ -28,6 +28,7 @@
  */
 
 import { CURRENT_CHAT_VERSION } from "./contracts/chat.ts";
+import { mergeAttempts, type PaperAttempt } from "./exam-paper.ts";
 import { BUILTIN_PROFILES, DEFAULT_PROFILE_NAME, isBuiltinProfile } from "./profiles.ts";
 
 export type Side = "local" | "remote";
@@ -776,6 +777,14 @@ function mergeMaterials(i: MergeInput): MergeResult {
 
 // ─── Entry point ───────────────────────────────────────────────────────────
 
+/** One exam attempt worked on from two devices: each task keeps its newest answer. */
+function mergePaperAttempt(i: MergeInput & { local: string; remote: string }): MergeResult {
+	const l = parseObj(i.local) as unknown as PaperAttempt | null;
+	const r = parseObj(i.remote) as unknown as PaperAttempt | null;
+	if (!l?.answers || !r?.answers) return pickPreferred(i, "an exam attempt could not be read; kept the preferred copy");
+	return result(JSON.stringify(mergeAttempts(l, r), null, "\t"));
+}
+
 /** Resolve one file both devices changed. Never throws on bad data: an unreadable file falls back to the preferred side. */
 export function mergeFile(input: MergeInput): MergeResult {
 	const { local, remote } = input;
@@ -796,6 +805,7 @@ export function mergeFile(input: MergeInput): MergeResult {
 	if (p === "graph/render-settings.json") return mergeSections(i, 1);
 	if (p === "settings.json") return mergeSettings(i);
 	if (p === "study-plan.json") return mergeSections(i, 1);
+	if (/^paper-attempts\//.test(p)) return mergePaperAttempt(i);
 	if (/^materials\/[^/]+\/index\.json$/.test(p)) return mergeMaterials(i);
 	// prompt overrides, material text, sketch files and anything else: the preferred copy wins
 	// (sketch ids are write-once, so a real difference there is rare).

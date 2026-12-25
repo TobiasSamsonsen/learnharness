@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
-import type { AssistantMessage, Message, ToolResultMessage, Usage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, ImageContent, Message, TextContent, ToolResultMessage, Usage } from "@earendil-works/pi-ai";
 import { randomUUID } from "node:crypto";
 import { APP_IDENTITY, piEngineFor, type PiEngine } from "../models.ts";
 import { ANTIGRAVITY_PROVIDER } from "../antigravity/constants.ts";
@@ -34,8 +34,8 @@ export interface SubagentRunOptions {
 	systemPrompt: string;
 	/** Initial transcript (continuation semantics: ends user / toolResult). */
 	messages?: AgentMessage[];
-	/** Fresh-run prompt text (mutually exclusive with a continuation). */
-	prompt?: string;
+	/** Fresh-run prompt: text, or text and pictures (mutually exclusive with a continuation). */
+	prompt?: string | Array<TextContent | ImageContent>;
 	/** Optional assistant-turn cap. Omitted = run until natural completion or a stop rule. */
 	maxTurns?: number;
 	/** Opt-in cap salvage (owner, 2026-11-18): when the maxTurns cap cuts the run off mid-work (its last assistant message

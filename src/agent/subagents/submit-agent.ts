@@ -7,7 +7,7 @@
  * defaults) applies at the capture.
  */
 
-import type { Usage } from "@earendil-works/pi-ai";
+import type { ImageContent, TextContent, Usage } from "@earendil-works/pi-ai";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { TSchema } from "typebox";
 import { invalidInputResult, toToolResult } from "../tool-execute.ts";
@@ -54,7 +54,7 @@ export async function runSubmitAgent<T>(opts: {
 	 *  schema-valid raw input at the submit seam. */
 	fill: (input: any) => T;
 	systemPrompt: string;
-	prompt: string;
+	prompt: string | Array<TextContent | ImageContent>;
 	engine: PiEngine | undefined;
 	signal: AbortSignal | undefined;
 	onStep: (usage: Usage, model: string, step: number, finishReason: string, tools: string) => void;

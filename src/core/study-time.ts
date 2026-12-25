@@ -22,10 +22,19 @@ type Stamped = { role?: string; customType?: string; timestamp?: number };
 
 const isLearner = (m: Stamped) => m.role === "user" || m.role === "custom" || m.role === "toolResult";
 
-/** The counted time between each two messages: when it ended, and how long. */
-function spans(messages: readonly LhMessage[]): Array<{ at: number; ms: number }> {
+/** An exam taken on the clock at the start of a session (core/exam-paper.ts): when it was handed in, and the time it had. */
+export interface ExamTime { until: number; minutes: number }
+
+/** The counted time between each two messages: when it ended, and how long. An exam counts by its clock, as nobody writes a
+ *  message while they work on one; half over its time at most, for the paper that was left open overnight. */
+function spans(messages: readonly LhMessage[], exam?: ExamTime): Array<{ at: number; ms: number }> {
 	const out: Array<{ at: number; ms: number }> = [];
 	let before: number | null = null;
+	const start = (messages[0] as Stamped | undefined)?.timestamp;
+	if (exam && typeof start === "number" && exam.until > start) {
+		out.push({ at: exam.until, ms: Math.min(exam.until - start, exam.minutes * 1.5 * MIN) });
+		before = exam.until;
+	}
 	for (const m of messages as readonly Stamped[]) {
 		const at = m.timestamp;
 		if (typeof at !== "number" || !Number.isFinite(at)) continue;
@@ -36,9 +45,9 @@ function spans(messages: readonly LhMessage[]): Array<{ at: number; ms: number }
 }
 
 /** Minutes at work in one session, by local date. */
-export function activeMinutesByDay(messages: readonly LhMessage[]): Record<string, number> {
+export function activeMinutesByDay(messages: readonly LhMessage[], exam?: ExamTime): Record<string, number> {
 	const out: Record<string, number> = {};
-	for (const s of spans(messages)) {
+	for (const s of spans(messages, exam)) {
 		const day = formatLocalDate(new Date(s.at));
 		out[day] = (out[day] ?? 0) + s.ms / MIN;
 	}

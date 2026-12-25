@@ -52,7 +52,7 @@ function ContinueCard({ item, busy, onReview, onLearn, onMixed }: { item: Contin
 					? <Link href={`/chat/${item.chatId}`} data-testid="continue" className={TODAY_CTA}>Continue</Link>
 					: item.kind === "review"
 						? <button type="button" data-testid="continue" disabled={busy} onClick={() => onReview(item.courseId)} className={TODAY_CTA}>Start review</button>
-						: item.kind === "paper" ? <Link href={paperHref(item.courseId, item.paperId)} data-testid="continue" className={TODAY_CTA}>Open the paper</Link>
+						: item.kind === "paper" ? <Link href={paperHref(item.courseId, item.paperId, item.minutes)} data-testid="continue" className={TODAY_CTA}>Open the paper</Link>
 						: item.kind === "mixed" ? <button type="button" data-testid="continue" disabled={busy} onClick={() => onMixed?.(item.courseId, item.minutes)} className={TODAY_CTA}>Start</button>
 						: <button type="button" data-testid="continue" disabled={busy} onClick={() => onLearn(item.courseId, item.skillId)} className={TODAY_CTA}>Start lesson</button>}
 			</div>
@@ -116,7 +116,7 @@ export function TodayTab({ overview, busy, onReview, onLearn, onMixed, onPlan, i
 		if (last && !last.done && !((item?.kind === "mixed" || item?.kind === "paper") && item.courseId === c.courseId)) {
 			const sub = [c.title, last.minutes ? minutesLabel(last.minutes) : null, c.daysLeft !== undefined && examDaysLine(c.daysLeft)].filter(Boolean).join(" · ");
 			open.push(last.kind === "paper" && last.paper
-				? <DayRow key={`p-${c.courseId}`} testid="today-paper" tone="lesson" icon={<FileTextIcon />} title={last.paper.title} sub={`Old paper · ${sub}`} href={paperHref(c.courseId, last.paper.id)} />
+				? <DayRow key={`p-${c.courseId}`} testid="today-paper" tone="lesson" icon={<FileTextIcon />} title={last.paper.title} sub={`Old paper · ${sub}`} href={paperHref(c.courseId, last.paper.id, last.minutes)} />
 				: <DayRow key={`m-${c.courseId}`} testid="today-mixed" tone="lesson" icon={<ShuffleIcon />} title={FINAL_TITLE[last.kind]} sub={sub} disabled={busy} onClick={() => onMixed?.(c.courseId, last.minutes)} />);
 		}
 		for (const w of c.work ?? []) open.push(<DayRow key={`w-${w.id}`} testid="today-work" tone="plain" icon={<NotebookPenIcon />} title={w.title} sub={`${c.title} · ${minutesLabel(w.minutes)} today · due ${examDateLabel(w.due)}`} href={`/course/${c.courseId}`} />);

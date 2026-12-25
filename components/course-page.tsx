@@ -48,6 +48,7 @@ import { DistributionStrip, DueTimeline, UnderstandingBar, useNow } from "@/comp
 import { ReadinessStrip, WeightChip, WeightEditContext, examCountdown, skillsLeftLabel, useExamActions } from "@/components/exam-plan";
 import { CourseMap } from "@/components/course/course-map";
 import { CoursePathView } from "@/components/course/course-path-view";
+import { ExamList } from "@/components/exam-list";
 import { Segmented } from "@/components/ui/segmented";
 import { timeAgo } from "@/components/sessions/session-list";
 import { SidebarToggle } from "@/components/sidebar";
@@ -80,7 +81,7 @@ import { ACTION, ACTION_MD, ACTION_PRIMARY, filterChip } from "@/components/ui/s
 
 export type CoursePayload = CourseView & { drafting: boolean; weighing?: boolean };
 
-export type CourseTab = "path" | "progress" | "materials";
+export type CourseTab = "path" | "progress" | "papers" | "materials";
 /** How the Skills tab shows them. */
 export type SkillsView = "path" | "list" | "map";
 const VIEW_KEY = "lh:course-view";
@@ -1295,6 +1296,7 @@ export function CourseBody({
 	const tabs: Array<{ id: CourseTab; label: string; badge?: number }> = [
 		{ id: "path", label: "Skills" },
 		{ id: "progress", label: "Progress", ...(missedCount > 0 ? { badge: missedCount } : {}) },
+		{ id: "papers", label: "Exams" },
 		{ id: "materials", label: "Notes and materials" },
 	];
 
@@ -1425,6 +1427,8 @@ export function CourseBody({
 				}}
 			/>
 
+			{shownTab === "papers" && <ExamList courseId={data.course.id} onMaterials={() => setTab("materials")} />}
+
 			{shownTab === "materials" && (
 				<div className="space-y-6" data-testid="course-materials-tab">
 					<LectureNotesRow courseId={data.course.id} layout="grid" createSignal={createNoteSignal} />
@@ -1475,7 +1479,7 @@ export function CoursePage({
 	const [title, setTitle] = useState(initial.course.title);
 	const [materials, setMaterials] = useState<LessonMaterial[]>([]);
 	const [settingsOpen, setSettingsOpen] = useState(false);
-	const [activeTab, setActiveTab] = useState<CourseTab>("path");
+	const [activeTab, setActiveTab] = useState<CourseTab>(searchParams?.get("tab") === "papers" ? "papers" : "path");
 	const [createNoteSignal, setCreateNoteSignal] = useState(0);
 	const [legacySkipped, setLegacySkipped] = useState(false);
 	const [localOnboardingDone, setLocalOnboardingDone] = useState(false);

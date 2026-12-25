@@ -47,7 +47,7 @@ import { addDays, catchUp, daysBetween, finalDay, fitNow, hasStudyDays, lessonsF
 import { activeMinutes, activeMinutesByDay, firstAnswerMinutes, learnerTimes, problemMinutes, timeSection, type LearnerTimes, type SessionTime } from "../core/study-time.ts";
 import { DEFAULT_DIFFICULTY, difficultyInfo, resolveDifficulty, type Difficulty } from "../core/difficulty.ts";
 import { DEFAULT_PACE, resolvePace } from "../core/pace.ts";
-import { papersLeftOf } from "./papers.ts";
+import { papersLeftOf, removeCoursePapers } from "./papers.ts";
 import { refreshCalendars, studyRoom, studySettings, studyTimes, type StudyDayRoom } from "./study.ts";
 import { FOLDER_NAME_MAX, archiveFolderChanges, canonicalFolderName, normalizeFolderName, removeFolderChanges, renameFolderChanges } from "../core/course-folders.ts";
 import {
@@ -294,8 +294,8 @@ function extractChatCourseEvidence(chat: ChatRecord | null): ChatCourseEvidence 
 	const promised = difficultyInfo(resolveDifficulty(chat.settings)).minutes;
 	const finish = link.mode === "learn" ? sessionFinishOf(chat.messages) : null;
 	const time: SessionTime = {
-		days: activeMinutesByDay(chat.messages),
-		problemRatios: link.mode === "learn" || link.mode === "placement" ? [] : firstAnswerMinutes(chat.messages).map((m) => m / promised),
+		days: activeMinutesByDay(chat.messages, link.paper?.time),
+		problemRatios: link.mode === "learn" || link.mode === "placement" || link.paper ? [] : firstAnswerMinutes(chat.messages).map((m) => m / promised),
 		...(finish ? { lesson: { pace: resolvePace(chat.settings), minutes: activeMinutes(chat.messages.filter((m) => m.timestamp <= finish.at)) } } : {}),
 	};
 	return { link, events, note, problems, time, at: chat.createdAt };
@@ -1513,6 +1513,7 @@ export function deleteCourse(courseId: string): boolean {
 	for (const m of stores.materialStore.list(courseId)) removeMaterial(courseId, m.id);
 	stores.materialStore.removeAll(courseId);
 	removeCourseLectureNotes(courseId);
+	removeCoursePapers(courseId);
 	return stores.courseStore.deleteCourse(courseId);
 }
 
@@ -2340,6 +2341,13 @@ export function createCourseSession(
 	stores.courseStore.updateCourse(courseId, {});
 	return { ok: true, value: { id: chat.id, title: chat.title, prompt: opts.mixed ? (courseLanguage(course) === "nb" ? `Blandede oppgaver i ${course.title}` : `Mixed problems in ${course.title}`) : courseFirstMessage(mode, course.title, skills, courseLanguage(course), retest) } };
 }
+
+/** Skills as a session's context lists them, for a session another module starts (exam-papers.ts). */
+export function courseSessionSkills(ids: readonly string[]) {
+	const ctx = readContext();
+	return ids.filter((id) => ctx.skills.has(id)).map((id) => sessionSkill(id, ctx));
+}
+export const courseLanguageOf = (course: CourseRecord): LessonLanguage => courseLanguage(course);
 
 const MIXED_SECTION = `<mixed>
 MIXED PROBLEMS before an exam. Pose problems the way the course's exams do: each combines several of the session's skills, in no announced order, and the learner has to see for themselves which method it needs. Never name the skill or the method in the statement. After each problem say in one sentence what gave the method away. Do not teach a skill from the start here: a gap that shows is named, repaired briefly, and left for a review.

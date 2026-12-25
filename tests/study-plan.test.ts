@@ -132,6 +132,10 @@ describe("study time", () => {
 	it("counts work, not breaks", () => {
 		assert.equal(activeMinutes(log), 1 + 7 + 1 + 20);
 		assert.deepEqual(activeMinutesByDay(log), { [TODAY]: 29 });
+		// an exam counts by its clock, with the talk after it on top; one left open counts half over its time
+		const start = log[0]!.timestamp;
+		assert.deepEqual(activeMinutesByDay(log.slice(0, 1), { until: start + 120 * 60_000, minutes: 120 }), { [TODAY]: 120 });
+		assert.deepEqual(activeMinutesByDay(log.slice(0, 1), { until: start + 300 * 60_000, minutes: 60 }), { [TODAY]: 90 });
 		assert.deepEqual(firstAnswerMinutes(log), [7]);
 	});
 	it("learns the learner's speed once there is enough to go by", () => {

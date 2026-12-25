@@ -204,6 +204,22 @@ function problemOpen(conversation: readonly Message[]): boolean {
 	return open;
 }
 
+/** The dev fixture's exam (scripts/dev-fake.mjs "Exam 2025.pdf"), split. */
+function fakePaper(transcript: string) {
+	const skills = [...(/SKILLS:\n([\s\S]*?)\n\nTHE PAPER/.exec(transcript)?.[1] ?? "").matchAll(/^(\S+): /gm)].map((m) => m[1]!);
+	const task = (label: string, points: number, page: number, text: string, i: number, figure = false) => ({ label, points, pages: [page], text, ...(figure ? { figure } : {}), skills: skills.slice(i, i + 1) });
+	return {
+		title: "Exam 2025", kind: "exam", minutes: 240,
+		tasks: [
+			task("1a", 4, 1, "Let $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$. Find $\\det A$.", 0),
+			task("1b", 6, 1, "With the same $A$, solve $Ax = \\begin{pmatrix} 4 \\\\ 5 \\end{pmatrix}$.", 1),
+			task("2", 10, 1, "Are the vectors $(1,1,1)$, $(2,1,-1)$ and $(1,2,4)$ linearly independent? Give a reason.", 2),
+			task("3a", 8, 2, "Find a basis for the plane drawn in the figure.", 3, true),
+			task("3b", 12, 2, "Find the point of the plane that is closest to $(3,0,0)$.", 4),
+		],
+	};
+}
+
 /** The scripted reply for one model request, and its streaming speed. */
 export function fakeReply(messages: readonly Message[]): { message: AssistantMessage; tokensPerSecond: number } {
 	const tools = toolNames(messages);
@@ -214,6 +230,16 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	// Background calls first: each forced submit tool, then the prompt-identified ones.
 	if (tools.has("submit_check")) {
 		return quick(fauxAssistantMessage([fauxToolCall("submit_check", { solution: "Fake worked solution.", correct: ["Mercury"] })], { stopReason: "toolUse" }));
+	}
+	if (tools.has("submit_paper")) return quick(fauxAssistantMessage([fauxToolCall("submit_paper", fakePaper(transcript) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }));
+	if (tools.has("submit_solutions")) return quick(fauxAssistantMessage([fauxToolCall("submit_solutions", { solutions: [{ label: "1a", solution: "$\\det A = 3$." }, { label: "1b", solution: "$x = (1, 2)$." }] })], { stopReason: "toolUse" }));
+	if (tools.has("submit_task_solution")) return quick(fauxAssistantMessage([fauxToolCall("submit_task_solution", { solution: "Fake solution: the answer is $42$." })], { stopReason: "toolUse" }));
+	if (tools.has("submit_points")) {
+		const max = Number(/^TASK [^,]+, ([\d.]+) points/m.exec(transcript)?.[1] ?? 10);
+		const answer = /THE STUDENT'S ANSWER:\n([\s\S]*)$/.exec(transcript)?.[1] ?? "";
+		const wrong = /wrong/i.test(answer);
+		const skills = [...(/SKILLS:\n([\s\S]*?)\n\n?THE /.exec(transcript)?.[1] ?? "").matchAll(/^(\S+): /gm)].map((m) => m[1]!);
+		return quick(fauxAssistantMessage([fauxToolCall("submit_points", { reading: /HANDWRITTEN PAGES/.test(transcript) ? "$x = 3$" : "", points: wrong ? max / 2 : max, verdict: wrong ? "The method is right, but the sign in the second row is lost." : "Every step is right.", skills: skills.map((skill) => ({ skill, grade: wrong ? "hard" : "good" })) })], { stopReason: "toolUse" }));
 	}
 	if (tools.has("submit_solution")) return quick(fauxAssistantMessage([fauxToolCall("submit_solution", { answers: "a) k = 4" })], { stopReason: "toolUse" }));
 	if (tools.has("submit_comparison")) {

@@ -82,6 +82,10 @@ export interface SketchWork {
 	/** The same pictures in a tray outside the page, whichever surface is up; then nothing stands on the page. */
 	tray?: React.ReactNode;
 	hasAttachments?: boolean;
+	/** Under the statement: the page of an old exam with the figure a task needs. */
+	figure?: React.ReactNode;
+	/** Nobody reads the page until it is handed in (an exam): the page says nothing about a tutor. */
+	alone?: boolean;
 	/** Something the dock has to say about the last send. */
 	note?: string | null;
 }
@@ -675,7 +679,7 @@ export function SketchView({
 					key={activePart ?? "problem"}
 					label={partsLabel(label, work.parts)}
 					statement={statement}
-					parts={parts}
+					parts={parts ?? work.figure}
 					lessonText={lessonText}
 					passage={passage}
 					startOpen={fresh || activePart !== firstPart.current}
@@ -780,7 +784,7 @@ export function SketchView({
 						hints={hint?.lines}
 						answered={choices !== undefined && !blocked}
 					>
-						{choices ?? parts}
+						{choices ?? parts ?? work?.figure}
 					</ProblemPanel>
 				)}
 				{typing && layout !== "phone" && (
@@ -796,7 +800,7 @@ export function SketchView({
 						<div ref={typedRef} className="w-full max-w-3xl flex-1 px-6 pb-8 sm:pl-10" onFocusCapture={tuck}>
 							{typedWork(layout === "computer")}
 							{work!.attachments}
-							{layout === "computer" && !work!.hasAttachments && work!.onDropImages && <p className="mt-5 pl-12 text-sm text-muted-foreground">Paste or drop images, like screenshots of handwritten work. They are sent to the tutor with your answer.</p>}
+							{layout === "computer" && !work!.hasAttachments && work!.onDropImages && <p className="mt-5 pl-12 text-sm text-muted-foreground">Paste or drop images, like screenshots of handwritten work. {work!.alone ? "They are graded with your answer." : "They are sent to the tutor with your answer."}</p>}
 						</div>
 					</div>
 				)}
