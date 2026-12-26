@@ -335,7 +335,7 @@ export function scanChats(): ChatScanResult {
 			stats.set(id, statKey);
 			let hit = cache.get(file);
 			if (!hit || hit.mtimeMs !== st.mtimeMs || hit.size !== st.size || hit.ino !== st.ino) {
-				const record = chatStore.getChat(id);
+				const record = getChat(id);
 				if (record?.course) freshCourseRecords.set(id, record);
 				hit = { ...statKey, summary: record ? summarize(record) : null };
 				cache.set(file, hit);

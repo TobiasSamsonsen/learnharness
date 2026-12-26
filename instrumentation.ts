@@ -63,11 +63,11 @@ export async function register(): Promise<void> {
 			.then(({ keepCourseVocabularyWarm }) => keepCourseVocabularyWarm())
 			.catch((error: unknown) => console.error("[coverage] Reading ahead could not start:", error));
 	}, 1_500).unref();
-	// Start plugin discovery/activation in the background so GET /api/health and GET / never block on it;
-	// every plugin consumer (getPluginHost, getPluginAgentContributions, getPluginQuestionTypeResolver) awaits runtime().ready.
-	setImmediate(() => {
+	// Start plugin discovery/activation after the first page so importing plugins.ts (and pi-ai/openai)
+	// never competes with GET /api/health or GET /; every plugin consumer awaits runtime().ready on demand.
+	setTimeout(() => {
 		void import("./src/server/plugins.ts")
 			.then(({ initializePlugins }) => initializePlugins())
 			.catch((error: unknown) => console.error("[plugins] Initialization failed; plugin management will report the error:", error));
-	}).unref();
+	}, 1_500).unref();
 }
