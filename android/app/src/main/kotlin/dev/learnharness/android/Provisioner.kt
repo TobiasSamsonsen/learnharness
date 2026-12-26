@@ -112,6 +112,7 @@ class Provisioner(private val guest: Guest, private val stateDir: File, private 
 		}
 		deleteTree(guest.rootfs)
 		if (!next.renameTo(guest.rootfs)) throw Failure("Could not move the unpacked Linux environment into place.")
+		deleteTree(File(guest.home, ServerEnv.COMPILE_CACHE_HOME_REL)) // a new Node version invalidates cached bytecode
 		archive.delete()
 		rootfsMarker.writeText(version + "\n")
 	}
@@ -136,6 +137,7 @@ class Provisioner(private val guest: Guest, private val stateDir: File, private 
 			throw Failure("Could not move the unpacked server into place.")
 		}
 		deleteTree(old)
+		deleteTree(File(guest.home, ServerEnv.COMPILE_CACHE_HOME_REL)) // drop stale bytecode from the previous server bundle
 		archive.delete()
 		serverMarker.writeText(version + "\n")
 	}

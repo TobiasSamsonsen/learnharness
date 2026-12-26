@@ -33,7 +33,7 @@ const { createChatGPT, fileStore } = require("./chatgpt.cjs");
 const { attachChatGPTChild, trustedSender, chatGPTControl } = require("./chatgpt-ipc.cjs");
 const { createSubscriptions, loadSubscriptionSDK } = require("./subscriptions.cjs");
 const { attachSubscriptionChild, subscriptionControl } = require("./subscription-ipc.cjs");
-const { desktopAPIHeaders } = require("./desktop-api.cjs");
+const { desktopAPIHeaders, HEADER: DESKTOP_API_HEADER } = require("./desktop-api.cjs");
 const { repointDesktopEntries } = require("./desktop-entry.cjs");
 const { registerUIPreferences } = require("./ui-preferences.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
@@ -294,16 +294,49 @@ function startServer(port) {
 }
 
 /** No "ready" event exists — poll until the server answers (docs-confirmed). */
-function waitUntilUp(url, tries = 1200) {
+function waitUntilUp(url, triesOrOptions = 1200) {
+	const { tries = 1200, headers, signal } = typeof triesOrOptions === "number"
+		? { tries: triesOrOptions }
+		: (triesOrOptions ?? {});
 	return new Promise((resolve, reject) => {
+		let settled = false;
+		let activeReq = null;
+		let retryTimer = null;
+		const finish = (err, value) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(retryTimer);
+			signal?.removeEventListener("abort", onAbort);
+			activeReq?.destroy();
+			if (err) reject(err);
+			else resolve(value);
+		};
+		const onAbort = () => finish(signal.reason instanceof Error ? signal.reason : new Error(`server readiness wait cancelled for ${url}`));
+		signal?.addEventListener("abort", onAbort, { once: true });
+		if (signal?.aborted) {
+			onAbort();
+			return;
+		}
+		const reqOptions = headers ? { headers, agent: false } : { agent: false };
 		const attempt = (n) => {
-			const req = http.get(url, (res) => {
+			if (settled) return;
+			const retry = (err) => {
+				if (settled) return;
+				activeReq = null;
+				if (n <= 0) finish(err ?? new Error(`server never answered on ${url}`));
+				else retryTimer = setTimeout(() => attempt(n - 1), 25);
+			};
+			const req = http.get(url, reqOptions, (res) => {
+				res.on("error", () => {});
 				res.resume();
-				resolve(res.statusCode !== undefined);
+				activeReq = null;
+				if (res.statusCode === 200) finish(null, true);
+				else retry(new Error(`server answered ${res.statusCode} on ${url}`));
 			});
+			activeReq = req;
 			req.on("error", () => {
-				if (n <= 0) reject(new Error(`server never answered on ${url}`));
-				else setTimeout(() => attempt(n - 1), 25);
+				req.destroy();
+				retry();
 			});
 		};
 		attempt(tries);
@@ -343,6 +376,8 @@ function openExternalLink(target) {
 	log(`external link blocked (scheme ${scheme.slice(0, 40)})`);
 }
 
+const deferredWindowLoads = new WeakMap();
+
 /** Security posture (all defaults asserted explicitly; the guards are the
  *  checklist's own recommendations for localhost-app shells):
  *  - deny-by-default permission handler allowing only our loopback origin
@@ -351,7 +386,7 @@ function openExternalLink(target) {
  *  - will-navigate pinned to the app origin; window.open always denied —
  *    external links go to the real browser via shell.openExternal, for
  *    http, https and mailto only (openExternalLink). */
-function createWindow(url, beforeLoad) {
+function createWindow(url, beforeLoad, { deferLoad = false } = {}) {
 	const win = new BrowserWindow({
 		width: 1440,
 		height: 900,
@@ -440,7 +475,6 @@ function createWindow(url, beforeLoad) {
 	attachContextMenu(win, { Menu });
 
 	beforeLoad?.(win);
-	void win.loadURL(url);
 	// Zoom truth reaches the renderer for EVERY load (reload, nav): the
 	// renderer's --lh-zoom must never go stale. The fallback catcher below
 	// covers ⌘= / layout variants the menu's ⌘Plus may not claim — menu-
@@ -458,7 +492,22 @@ function createWindow(url, beforeLoad) {
 		event.preventDefault();
 	});
 
-	win.once("ready-to-show", () => win.show());
+	let loadStarted = !deferLoad;
+	let readyToShow = false;
+	win.once("ready-to-show", () => {
+		readyToShow = true;
+		if (loadStarted && !win.isDestroyed()) win.show();
+	});
+	if (deferLoad) {
+		deferredWindowLoads.set(win, () => {
+			if (win.isDestroyed()) return;
+			loadStarted = true;
+			if (readyToShow) win.webContents.once("did-finish-load", () => { if (!win.isDestroyed()) win.show(); });
+			void win.loadURL(url);
+		});
+	} else {
+		void win.loadURL(url);
+	}
 	return win;
 }
 
@@ -729,7 +778,93 @@ async function main() {
 	process.on("exit", killServer);
 	process.on("SIGHUP", killServer);
 
-	await app.whenReady();
+	// Dev mode: point at a running `next dev` server (LH_DEV_URL) — no
+	// spawn, no packaging, full HMR. The rest of this shell still applies
+	// (guards, menu, single instance).
+	const devUrl = process.env.LH_DEV_URL;
+	const readyPromise = app.whenReady();
+	let url = devUrl;
+	let serverReady = null;
+	let startup = null;
+	let quitting = false;
+	let cleanupStartupListeners = null;
+
+	// In packaged mode, spawn the child server immediately — in parallel with
+	// app.whenReady(), subscription SDK loading, and hidden BrowserWindow setup.
+	if (!devUrl) {
+		const port = await freePort();
+		url = `http://127.0.0.1:${port}`;
+		desktopAPISecret = randomBytes(32).toString("hex");
+		const notifyWindows = (channel, ...args) => {
+			if (!(app.isReady?.() ?? true)) return;
+			for (const win of BrowserWindow.getAllWindows()) {
+				try {
+					if (!win.isDestroyed()) win.webContents.send(channel, ...args);
+				} catch {
+					/* window mid-teardown */
+				}
+			}
+		};
+		chatgpt = createChatGPT({
+			store: fileStore(path.join(app.getPath("userData"), "chatgpt-credentials.json")),
+			openExternal: (target) => shell.openExternal(target),
+			onChange: (value) => {
+				chatgptChild?.send(value);
+				notifyWindows("lh:chatgpt:changed", value.notifyCatalogReaders);
+			},
+		});
+		subscriptions = createSubscriptions({
+			directory: app.getPath("userData"),
+			// Yield one turn so spawning the server and constructing the hidden
+			// BrowserWindow are not delayed by loading the subscription SDKs;
+			// every subscription IPC/RPC method awaits subscriptions.ready.
+			loadSDK: async () => {
+				await new Promise((resolve) => setImmediate(resolve));
+				return loadSubscriptionSDK(path.dirname(serverEntry()));
+			},
+			openExternal: (target) => shell.openExternal(target),
+			onChange: (snapshot) => {
+				subscriptionChild?.send(snapshot);
+				notifyWindows("lh:subscriptions:changed");
+			},
+		});
+		const child = await startServer(port);
+		log(`starting server: ${serverEntry()}`);
+		log(`data dir: ${DATA_DIR()}${fs.existsSync(AUTH_FILE()) ? " · auth.json: present" : " · auth.json: ABSENT (no BYOK keys yet)"}`);
+		startup = new AbortController();
+		const cancelStartup = () => {
+			quitting = true;
+			startup.abort(new Error("Startup cancelled by application quit"));
+		};
+		const abortOnExit = (code, signal) => {
+			startup.abort(new Error(`server exited before ready (code=${code} signal=${signal})`));
+		};
+		const abortOnError = (err) => {
+			startup.abort(err instanceof Error ? err : new Error(String(err)));
+		};
+		app.once("before-quit", cancelStartup);
+		child.once("exit", abortOnExit);
+		child.once("error", abortOnError);
+		cleanupStartupListeners = () => {
+			app.removeListener("before-quit", cancelStartup);
+			child.removeListener("exit", abortOnExit);
+			child.removeListener("error", abortOnError);
+		};
+		// Poll /api/health with the desktop capability header instead of GET /,
+		// avoiding a discarded SSR render of HomePage + RootLayout before loadURL.
+		serverReady = waitUntilUp(new URL("/api/health", url).toString(), {
+			headers: { [DESKTOP_API_HEADER]: desktopAPISecret },
+			signal: startup.signal,
+		});
+		// Prevent unhandled rejection if the child fails before readyPromise settles.
+		serverReady.catch(() => {});
+	}
+
+	await readyPromise;
+	if (quitting) {
+		cleanupStartupListeners?.();
+		return;
+	}
 
 	// Read the same record/custom theme the server uses before constructing
 	// any native window, including the external development shell.
@@ -740,53 +875,24 @@ async function main() {
 	appearance = readAppearance(dataDir);
 	nativeTheme.themeSource = themeSourceFor(appearance.mode);
 
-	// Dev mode: point at a running `next dev` server (LH_DEV_URL) — no
-	// spawn, no packaging, full HMR. The rest of this shell still applies
-	// (guards, menu, single instance).
-	const devUrl = process.env.LH_DEV_URL;
-	const url = devUrl ?? `http://127.0.0.1:${await freePort()}`;
 	if (!devUrl) {
-		desktopAPISecret = randomBytes(32).toString("hex");
 		const ownedOrigin = new URL(url).origin;
 		// All URLs, not only /api: remove the header again on external redirects.
 		session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["<all_urls>"] }, (details, callback) => {
 			callback({ requestHeaders: desktopAPIHeaders(details, ownedOrigin, desktopAPISecret, [...trustedAppWindows]) });
 		});
-		chatgpt = createChatGPT({
-			store: fileStore(path.join(app.getPath("userData"), "chatgpt-credentials.json")),
-			openExternal: (target) => shell.openExternal(target),
-			onChange: (value) => {
-				chatgptChild?.send(value);
-				for (const win of BrowserWindow.getAllWindows()) win.webContents.send("lh:chatgpt:changed", value.notifyCatalogReaders);
-			},
-		});
-		subscriptions = createSubscriptions({
-			directory: app.getPath("userData"),
-			loadSDK: () => loadSubscriptionSDK(path.dirname(serverEntry())),
-			openExternal: (target) => shell.openExternal(target),
-			onChange: (snapshot) => {
-				subscriptionChild?.send(snapshot);
-				for (const win of BrowserWindow.getAllWindows()) win.webContents.send("lh:subscriptions:changed");
-			},
-		});
-		await subscriptions.ready;
-		log(`starting server: ${serverEntry()}`);
-		log(`data dir: ${DATA_DIR()}${fs.existsSync(AUTH_FILE()) ? " · auth.json: present" : " · auth.json: ABSENT (no BYOK keys yet)"}`);
-		await startServer(new URL(url).port);
-		await waitUntilUp(url);
-		log(`server up: ${url}`);
 	} else {
 		log(`dev mode: ${devUrl} — waiting for server`);
 		const { waitForDevServer } = require("./dev-server-readiness.cjs");
-		const startup = new AbortController();
-		const cancelStartup = () => startup.abort(new Error("Development startup cancelled by application quit"));
+		const devStartup = new AbortController();
+		const cancelStartup = () => devStartup.abort(new Error("Development startup cancelled by application quit"));
 		app.once("before-quit", cancelStartup);
 		try {
-			await waitForDevServer(devUrl, { signal: startup.signal });
-			if (startup.signal.aborted) return;
+			await waitForDevServer(devUrl, { signal: devStartup.signal });
+			if (devStartup.signal.aborted) return;
 			log(`dev server ready: ${devUrl}`);
 		} catch (error) {
-			if (!startup.signal.aborted) {
+			if (!devStartup.signal.aborted) {
 				log(`dev server startup failed: ${error?.message ?? error}`);
 				app.exit(1);
 			}
@@ -883,7 +989,7 @@ async function main() {
 	app.on("activate", () => {
 		if (BrowserWindow.getAllWindows().length === 0) reopenWindow();
 	});
-	createWindow(url, firstWindow => {
+	const firstWindowBeforeLoad = firstWindow => {
 		const fromFirstWindow = event => !firstWindow.isDestroyed() && event.sender === firstWindow.webContents &&
 			trustedSender(event, new URL(url).origin, BrowserWindow);
 		let messages;
@@ -895,7 +1001,25 @@ async function main() {
 		}
 		ipcMain.handle("lh:startup-message:take", event => messages && fromFirstWindow(event) ? messages.take() : null);
 		ipcMain.handle("lh:startup-message:dismiss", (event, id) => !!messages && fromFirstWindow(event) && messages.dismiss(id));
-	});
+	};
+	if (!devUrl) {
+		const firstWindow = createWindow(url, firstWindowBeforeLoad, { deferLoad: true });
+		try {
+			await serverReady;
+		} catch (error) {
+			if (!firstWindow.isDestroyed()) firstWindow.destroy();
+			if (quitting) return;
+			throw error;
+		} finally {
+			cleanupStartupListeners?.();
+		}
+		log(`server up: ${url}`);
+		const loadFirstWindow = deferredWindowLoads.get(firstWindow);
+		deferredWindowLoads.delete(firstWindow);
+		loadFirstWindow?.();
+	} else {
+		createWindow(url, firstWindowBeforeLoad);
+	}
 	log(`window open: ${url}`);
 	// Startup + 24h checks stay main-owned and read the current preference.
 	// No renderer subscription is required; late loads retrieve the snapshot.

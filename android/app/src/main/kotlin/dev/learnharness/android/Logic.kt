@@ -57,6 +57,10 @@ object Flow {
 }
 
 object ServerEnv {
+	/** Relative to the guest home (/root) — outside lh-data (never synced) and cleared by Provisioner on server/rootfs updates. */
+	const val COMPILE_CACHE_HOME_REL = ".cache/node-compile-cache"
+	const val COMPILE_CACHE_DIR = "/root/$COMPILE_CACHE_HOME_REL"
+
 	/** What `lh start` exported to the server (android/termux/lh), plus the demo bridge's address when the shell has one (no Chromium inside the guest). */
 	fun of(port: Int, token: String, bridgePort: Int = 0, bridgeToken: String = ""): Map<String, String> = mapOf(
 		"NODE_ENV" to "production",
@@ -68,6 +72,7 @@ object ServerEnv {
 		"LH_CLAUDE_CODE_MAX_SESSIONS" to "2",
 		"LH_CLAUDE_IDLE_REUSE" to "1",
 		"LH_ACCESS_TOKEN" to token,
+		"NODE_COMPILE_CACHE" to COMPILE_CACHE_DIR,
 	) + if (bridgePort > 0) mapOf("LH_DEMO_BRIDGE_URL" to "http://127.0.0.1:$bridgePort", "LH_DEMO_BRIDGE_TOKEN" to bridgeToken) else emptyMap()
 }
 
@@ -181,6 +186,10 @@ object LoginOutput {
 
 	/** `claude auth status` prints JSON with `"loggedIn": true` when a subscription login is stored. */
 	fun loggedIn(statusJson: String): Boolean = Regex(""""loggedIn"\s*:\s*true""").containsMatchIn(statusJson)
+
+	/** True when `~/.claude/.credentials.json` holds a non-empty refresh token: signed in without spawning a second guest process. */
+	fun hasStoredLogin(credentialsJson: String?): Boolean =
+		!credentialsJson.isNullOrBlank() && !LoginWire.signedOutByFile(credentialsJson)
 }
 
 enum class BackAction { NONE, GO_BACK, LEAVE }

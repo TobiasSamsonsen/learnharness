@@ -171,6 +171,7 @@ class ServerService : Service() {
 		val token = TokenStore(File(filesDir, "token")).get()
 		File(guest.home, ".lh").mkdirs()
 		File(guest.home, "lh-data").mkdirs()
+		File(guest.home, ServerEnv.COMPILE_CACHE_HOME_REL).mkdirs()
 		val log = File(filesDir, "server.log")
 		// the demo browser: the server runs demos in the shell's WebView through this loopback service (M12 step 5)
 		val bridgeToken = Token.fromBytes(ByteArray(24).also { SecureRandom().nextBytes(it) })

@@ -127,6 +127,15 @@ class LogicTest {
 		assertFalse(LoginOutput.loggedIn("claude: command not found"))
 	}
 
+	@Test fun storedLoginFastPathNeedsANonEmptyRefreshToken() {
+		assertTrue(LoginOutput.hasStoredLogin("""{"claudeAiOauth":{"accessToken":"a","refreshToken":"r","expiresAt":1000}}"""))
+		assertFalse(LoginOutput.hasStoredLogin(null))
+		assertFalse(LoginOutput.hasStoredLogin(""))
+		assertFalse(LoginOutput.hasStoredLogin("   "))
+		assertFalse(LoginOutput.hasStoredLogin("""{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0}}"""))
+		assertFalse(LoginOutput.hasStoredLogin("""{"claudeAiOauth":{"accessToken":"x"}}"""))
+	}
+
 	@Test fun serverEnvironmentCarriesThePortAndTheToken() {
 		val env = ServerEnv.of(3001, token)
 		assertEquals("3001", env["PORT"])
@@ -134,6 +143,7 @@ class LogicTest {
 		assertEquals("127.0.0.1", env["HOSTNAME"])
 		assertEquals("1", env["LH_CLAUDE_IDLE_REUSE"])
 		assertEquals("/root/lh-data", env["LH_DATA_DIR"])
+		assertEquals(ServerEnv.COMPILE_CACHE_DIR, env["NODE_COMPILE_CACHE"])
 		assertFalse(env.containsKey("CHROME_PATH"))
 	}
 

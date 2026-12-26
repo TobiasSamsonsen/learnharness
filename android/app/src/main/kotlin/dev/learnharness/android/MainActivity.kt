@@ -289,8 +289,15 @@ class MainActivity : ComponentActivity() {
 					return@thread
 				}
 				val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
-				while (System.currentTimeMillis() < deadline && !checkHealth(p)) Thread.sleep(150)
-				if (!checkHealth(p)) runOnUiThread {
+				var up = false
+				while (System.currentTimeMillis() < deadline) {
+					if (checkHealth(p)) {
+						up = true
+						break
+					}
+					Thread.sleep(HEALTH_POLL_MS)
+				}
+				if (!up) runOnUiThread {
 					if (pageShown && !busy && !loginActive) {
 						pageShown = false
 						begin()
@@ -569,8 +576,10 @@ class MainActivity : ComponentActivity() {
 					// not allowed right now: startServer() does it when it is
 				}
 			}
-			// null: the check did not answer in time (ClaudeLogin.STATUS_TIMEOUT_MS), so the sign-in is unknown
-			val signedIn: Boolean? = if (!down || !installed) true else login.loggedIn()
+			// Fast path: when ~/.claude/.credentials.json holds a refresh token, avoid spawning a second proot + claude
+			// process (1-2 s) while the server is booting. Fall back to `claude auth status` when missing, blank, or empty.
+			// null: the check did not answer in time (ClaudeLogin.STATUS_TIMEOUT_MS), so the sign-in is unknown.
+			val signedIn: Boolean? = if (!down || !installed || hasStoredClaudeLogin()) true else login.loggedIn()
 			runOnUiThread {
 				if (my != attempt) return@runOnUiThread
 				busy = false
@@ -606,6 +615,12 @@ class MainActivity : ComponentActivity() {
 	private fun pastFirstRun(): Boolean =
 		File(guest.home, "lh-data/settings.json").exists() &&
 			(askedNotifications || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+
+	private fun hasStoredClaudeLogin(): Boolean {
+		val creds = File(guest.home, ".claude/.credentials.json")
+		val text = try { if (creds.isFile) creds.readText() else null } catch (_: Exception) { null }
+		return LoginOutput.hasStoredLogin(text)
+	}
 
 	private fun checkHealth(p: Int): Boolean = try {
 		val c = URL(Server.healthUrl(p)).openConnection() as HttpURLConnection
@@ -1101,13 +1116,22 @@ class MainActivity : ComponentActivity() {
 		File(guest.home, "lh-data").mkdirs()
 		File(guest.home, "lh-data/settings.json").let { if (!it.exists()) it.writeText(FirstRun.MODELS_SETTINGS) }
 		ServerService.start(this, port)
+		val my = attempt
 		val p = port
 		thread {
 			val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
-			while (System.currentTimeMillis() < deadline && !checkHealth(p)) Thread.sleep(150)
+			var up = false
+			while (System.currentTimeMillis() < deadline) {
+				if (checkHealth(p)) {
+					up = true
+					break
+				}
+				Thread.sleep(HEALTH_POLL_MS)
+			}
 			runOnUiThread {
+				if (my != attempt) return@runOnUiThread
 				busy = false
-				begin(afterStart = true)
+				if (up) load() else begin(afterStart = true)
 			}
 		}
 	}
@@ -1474,6 +1498,8 @@ base64` here; the system picker picks where the
 		const val MUTED = 0xFFB0B0B0.toInt()
 		/** How long a freshly started server may take before the shell reads its log and reports. */
 		const val START_TIMEOUT_MS = 90_000L
+		/** How often startup/revival polls GET /api/health while waiting for the server to listen. */
+		const val HEALTH_POLL_MS = 30L
 		/** How often the visible page's server is checked (a health request to the loopback, off the UI thread). */
 		const val SERVER_WATCH_MS = 20_000L
 		/** After the check found an update: how long the page may stay silent before the shell offers it on its own screen. */

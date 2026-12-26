@@ -89,6 +89,259 @@ describe("desktop development startup", () => {
 	});
 });
 
+describe("desktop packaged startup", () => {
+	function runPackagedBoot(options: { failChildBeforeReady?: boolean; earlyReadyToShow?: boolean } = {}) {
+		const events: string[] = [];
+		const healthRequests: { url: string; headers: Record<string, string | undefined> | undefined }[] = [];
+		const loaded: string[] = [];
+		const windows: FakeWindow[] = [];
+		const ipcHandles = new Set<string>();
+		let resolveWhenReady!: () => void;
+		let resolveSDK!: (sdk: unknown) => void;
+		let resolveHealth!: (statusCode: number) => void;
+		let spawnedEnv: Record<string, string> | undefined;
+		let onBeforeSendHeadersInstalled = false;
+		let appReady = false;
+
+		const listeners = new Map<string, ((...args: unknown[]) => void)[]>();
+		const fakeChild = {
+			connected: true,
+			stdout: { on() {} },
+			stderr: { on() {} },
+			on(name: string, fn: (...args: unknown[]) => void) { (listeners.get(name) ?? listeners.set(name, []).get(name)!).push(fn); },
+			once(name: string, fn: (...args: unknown[]) => void) {
+				const wrapper = (...args: unknown[]) => {
+					fakeChild.removeListener(name, wrapper);
+					fn(...args);
+				};
+				fakeChild.on(name, wrapper);
+			},
+			removeListener(name: string, fn: (...args: unknown[]) => void) {
+				const list = listeners.get(name);
+				if (list) listeners.set(name, list.filter(item => item !== fn));
+			},
+			emit(name: string, ...args: unknown[]) {
+				for (const fn of [...(listeners.get(name) ?? [])]) fn(...args);
+			},
+			send() {},
+			kill() {},
+		};
+
+		class FakeWindow {
+			static getAllWindows() { return windows; }
+			static fromWebContents(sender: unknown) { return windows.find(win => win.webContents === sender); }
+			destroyed = false;
+			shown = false;
+			private winOnce = new Map<string, (() => void)[]>();
+			private wcHandlers = new Map<string, (() => void)[]>();
+			webContents = {
+				on: (name: string, fn: () => void) => { (this.wcHandlers.get(name) ?? this.wcHandlers.set(name, []).get(name)!).push(fn); },
+				once: (name: string, fn: () => void) => {
+					const wrapped = () => {
+						this.wcHandlers.set(name, (this.wcHandlers.get(name) ?? []).filter(f => f !== wrapped));
+						fn();
+					};
+					this.webContents.on(name, wrapped);
+				},
+				send() {},
+				getZoomFactor: () => 1,
+				setWindowOpenHandler() {},
+			};
+			constructor(readonly options: Record<string, unknown>) {
+				events.push("window:created");
+				windows.push(this);
+			}
+			once(name: string, fn: () => void) {
+				(this.winOnce.get(name) ?? this.winOnce.set(name, []).get(name)!).push(fn);
+				if (name === "ready-to-show" && options.earlyReadyToShow) {
+					this.emitWinOnce("ready-to-show");
+				}
+			}
+			emitWinOnce(name: string) {
+				const fns = this.winOnce.get(name) ?? [];
+				this.winOnce.delete(name);
+				for (const fn of fns) fn();
+			}
+			emitWebContents(name: string) {
+				for (const fn of [...(this.wcHandlers.get(name) ?? [])]) fn();
+			}
+			loadURL(url: string) {
+				events.push("window:loadURL");
+				loaded.push(url);
+			}
+			show() {
+				this.shown = true;
+				events.push("window:show");
+			}
+			isDestroyed() { return this.destroyed; }
+			destroy() {
+				this.destroyed = true;
+				events.push("window:destroyed");
+			}
+		}
+
+		const electron = {
+			app: {
+				name: "LearnHarness",
+				isPackaged: false,
+				isReady: () => appReady,
+				setName() {}, getPath: () => "/fixture/LearnHarness", getVersion: () => "0.9.2", setPath() {},
+				requestSingleInstanceLock: () => false, quit() {}, on() {}, once() {}, removeListener() {},
+				whenReady: () => new Promise<void>(resolve => {
+					resolveWhenReady = () => { appReady = true; events.push("app:ready"); resolve(); };
+				}),
+			},
+			BrowserWindow: FakeWindow,
+			nativeTheme: { themeSource: "system" },
+			Menu: { buildFromTemplate() {}, setApplicationMenu() {} },
+			ipcMain: {
+				handle: (name: string) => { ipcHandles.add(name); },
+				on() {},
+			},
+			shell: { openExternal: async () => {} },
+			session: {
+				defaultSession: {
+					setPermissionRequestHandler() {},
+					setPermissionCheckHandler() {},
+					webRequest: {
+						onBeforeSendHeaders: () => {
+							onBeforeSendHeadersInstalled = true;
+							events.push("session:onBeforeSendHeaders");
+						},
+					},
+				},
+			},
+		};
+
+		const context = {
+			require: (id: string) => {
+				if (id === "electron") return electron;
+				if (id === "node:fs") return {
+					mkdirSync() {}, appendFileSync() {}, existsSync: () => false, readdir: (_: string, cb: (err: Error) => void) => cb(new Error("ENOENT")),
+					lstatSync: () => { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); },
+				};
+				if (id === "node:net") return {
+					createServer: () => ({
+						listen: (_p: number, _h: string, cb: () => void) => cb(),
+						address: () => ({ port: 43210 }),
+						close: (cb: () => void) => cb(),
+						on() {},
+					}),
+				};
+				if (id === "node:child_process") return {
+					spawn: (_cmd: string, _args: string[], opts: { env: Record<string, string> }) => {
+						events.push("server:spawn");
+						spawnedEnv = opts.env;
+						return fakeChild;
+					},
+				};
+				if (id === "node:http") return {
+					get: (url: string, opts: { headers?: Record<string, string | undefined> }, cb: (res: unknown) => void) => {
+						events.push("health:get");
+						healthRequests.push({ url, headers: opts?.headers });
+						let reqDestroyed = false;
+						resolveHealth = (statusCode: number) => {
+							if (reqDestroyed) return;
+							cb({ statusCode, on() {}, resume() {} });
+						};
+						return {
+							on() {},
+							destroy() { reqDestroyed = true; },
+						};
+					},
+				};
+				if (id === "./subscriptions.cjs") {
+					const real = mainRequire(id);
+					return {
+						...real,
+						loadSubscriptionSDK: () => {
+							events.push("subscriptions:loadSDK");
+							return new Promise(resolve => { resolveSDK = resolve; });
+						},
+					};
+				}
+				return mainRequire(id);
+			},
+			process: { platform: "linux", argv: [], env: {}, execPath: "/bin/electron", resourcesPath: "/app/resources", on() {} },
+			AbortController, URL, setImmediate, setTimeout, clearTimeout,
+			__dirname: dirname(mainFile),
+		};
+
+		runInNewContext(mainSource, context, { filename: mainFile });
+		const boot = runInNewContext("main()", context) as Promise<void>;
+		return {
+			boot, events, healthRequests, loaded, windows, ipcHandles, fakeChild,
+			get spawnedEnv() { return spawnedEnv; },
+			get onBeforeSendHeadersInstalled() { return onBeforeSendHeadersInstalled; },
+			resolveWhenReady: () => resolveWhenReady(),
+			resolveSDK: (sdk: unknown) => resolveSDK?.(sdk),
+			resolveHealth: (code: number) => resolveHealth(code),
+		};
+	}
+
+	it("spawns the server before app.whenReady and subscriptions.ready, polls /api/health with the desktop secret, and overlaps hidden window creation", async () => {
+		const run = runPackagedBoot();
+		await new Promise<void>(resolve => setImmediate(resolve));
+
+		assert.ok(run.events.includes("server:spawn"), "server spawns before app.whenReady() and subscriptions.ready resolve");
+		assert.equal(run.windows.length, 0, "BrowserWindow is not created before app.whenReady()");
+		assert.equal(run.healthRequests.length, 1, "health polling starts immediately after spawn");
+		assert.equal(run.healthRequests[0]!.url, "http://127.0.0.1:43210/api/health", "polls /api/health instead of SSR GET /");
+		assert.equal(
+			run.healthRequests[0]!.headers?.["x-learnharness-desktop"],
+			run.spawnedEnv?.LH_DESKTOP_API_SECRET,
+			"sends the desktop API capability header required by proxy.ts",
+		);
+
+		// app.whenReady resolves while /api/health and subscriptions.ready are still pending
+		run.resolveWhenReady();
+		await new Promise<void>(resolve => setImmediate(resolve));
+
+		assert.equal(run.onBeforeSendHeadersInstalled, true, "desktop API header hook installed before window creation");
+		assert.equal(run.windows.length, 1, "hidden BrowserWindow is created while server is still booting");
+		assert.equal(run.windows[0]!.options.show, false);
+		assert.ok(run.ipcHandles.has("lh:startup-message:take"), "beforeLoad IPC registered before loadURL");
+		assert.ok(run.ipcHandles.has("lh:subscriptions:control"), "subscription IPC registered before loadURL");
+		assert.deepEqual(run.loaded, [], "loadURL waits until /api/health responds 200");
+
+		// Server becomes healthy while subscriptions SDK is STILL loading
+		run.resolveHealth(200);
+		await run.boot;
+
+		assert.deepEqual(run.loaded, ["http://127.0.0.1:43210"], "window navigates as soon as /api/health answers 200");
+		assert.equal(run.windows[0]!.shown, false, "stays hidden until ready-to-show");
+		run.windows[0]!.emitWinOnce("ready-to-show");
+		assert.equal(run.windows[0]!.shown, true, "shows on ready-to-show after loadURL");
+		run.resolveSDK({ githubCopilotProvider: () => ({ getModels: () => [], auth: { oauth: { toAuth: async () => ({}) } } }), xaiProvider: () => ({ getModels: () => [], auth: { oauth: { toAuth: async () => ({}) } } }), createModels: () => ({ setProvider() {} }) });
+	});
+
+	it("destroys the hidden window and fails fast when the server exits before becoming ready", async () => {
+		const run = runPackagedBoot();
+		await new Promise<void>(resolve => setImmediate(resolve));
+		run.resolveWhenReady();
+		await new Promise<void>(resolve => setImmediate(resolve));
+		assert.equal(run.windows.length, 1);
+
+		run.fakeChild.emit("exit", 1, null);
+		await assert.rejects(run.boot, /server exited before ready/);
+		assert.equal(run.windows[0]!.destroyed, true, "hidden window does not leak when startup fails");
+	});
+
+	it("does not show prematurely if ready-to-show fires before loadURL, and falls back to did-finish-load", async () => {
+		const run = runPackagedBoot({ earlyReadyToShow: true });
+		await new Promise<void>(resolve => setImmediate(resolve));
+		run.resolveWhenReady();
+		await new Promise<void>(resolve => setImmediate(resolve));
+		assert.equal(run.windows[0]!.shown, false, "suppressed early ready-to-show before loadURL");
+
+		run.resolveHealth(200);
+		await run.boot;
+		assert.equal(run.windows[0]!.shown, false, "waits for did-finish-load fallback");
+		run.windows[0]!.emitWebContents("did-finish-load");
+		assert.equal(run.windows[0]!.shown, true, "shows once page finishes loading");
+	});
+});
+
 describe("desktop appearance boot and IPC", () => {
 	it("constructs light native chrome before renderer reporting and accepts appearance only from its exact main-frame origin", async () => {
 		const origin = "http://127.0.0.1:9000";
