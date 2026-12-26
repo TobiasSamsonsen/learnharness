@@ -2,6 +2,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { crc32 } from "node:zlib";
@@ -99,11 +100,211 @@ function ownedOutput(root, destination) {
 	}
 }
 
-export function buildPluginAuthoring({ root = path.resolve(import.meta.dirname, ".."), standalone = false } = {}) {
+const AUTHORING_STAMP_VERSION = 1;
+const TYPE_ENTRYPOINTS = [
+	"src/core/plugins.ts", "src/core/plugin-agents.ts", "src/core/plugin-ui.ts",
+	"src/core/plugin-questions.ts", "src/core/plugin-submissions.ts",
+	"src/core/plugin-problems.ts", "src/core/plugin-view-context.ts",
+];
+
+function authoringStampPath(root, standalone) {
+	return path.join(root, ".next", "cache", standalone ? "lh-plugin-authoring-standalone.stamp" : "lh-plugin-authoring.stamp");
+}
+function ensureSafeStampParent(root, file) {
+	const relative = path.relative(root, file);
+	if (relative.startsWith("..") || path.isAbsolute(relative)) throw Error(`Refusing authoring stamp outside root: ${file}`);
+	let current = root;
+	const parts = relative.split(path.sep);
+	for (let i = 0; i < parts.length - 1; i++) {
+		current = path.join(current, parts[i]);
+		const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+		if (stat) {
+			if (stat.isSymbolicLink() || !stat.isDirectory()) throw Error(`Refusing unsafe authoring stamp directory: ${current}`);
+		} else {
+			fs.mkdirSync(current);
+		}
+	}
+	const existing = fs.lstatSync(file, { throwIfNoEntry: false });
+	if (existing && (existing.isSymbolicLink() || !existing.isFile())) throw Error(`Refusing unsafe authoring stamp file: ${file}`);
+}
+function readAuthoringStamp(root, standalone) {
+	const file = authoringStampPath(root, standalone);
+	try {
+		let current = root;
+		for (const part of path.relative(root, file).split(path.sep)) {
+			current = path.join(current, part);
+			if (fs.lstatSync(current).isSymbolicLink()) return null;
+		}
+		if (!fs.lstatSync(file).isFile()) return null;
+		const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+		if (parsed?.version !== AUTHORING_STAMP_VERSION || parsed.standalone !== standalone) return null;
+		if (!Array.isArray(parsed.typeSources) || !TYPE_ENTRYPOINTS.every(entry => parsed.typeSources.includes(entry))) return null;
+		return parsed;
+	} catch {
+		return null;
+	}
+}
+function writeAuthoringStamp(root, standalone, data) {
+	const file = authoringStampPath(root, standalone);
+	ensureSafeStampParent(root, file);
+	const tmp = `${file}.${randomUUID()}.tmp`;
+	fs.writeFileSync(tmp, JSON.stringify({ version: AUTHORING_STAMP_VERSION, standalone, ...data }, null, "\t") + "\n");
+	fs.renameSync(tmp, file);
+}
+function collectTypeSources(root, typesDir) {
+	const sources = [];
+	const srcRoot = path.join(typesDir, "src");
+	function walk(current, prefix) {
+		for (const entry of fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, "en"))) {
+			if (entry.isSymbolicLink()) throw Error(`Refusing symlinked type declaration: ${path.join(current, entry.name)}`);
+			const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+			const full = path.join(current, entry.name);
+			if (entry.isDirectory()) walk(full, rel);
+			else if (entry.isFile() && entry.name.endsWith(".d.ts")) {
+				const tsRel = `src/${rel.slice(0, -".d.ts".length)}.ts`;
+				sourcePath(root, path.join(root, tsRel), "file");
+				sources.push(tsRel);
+			}
+		}
+	}
+	if (fs.lstatSync(srcRoot, { throwIfNoEntry: false })?.isDirectory()) walk(srcRoot, "");
+	for (const entry of TYPE_ENTRYPOINTS) {
+		sourcePath(root, path.join(root, entry), "file");
+		if (!sources.includes(entry)) sources.push(entry);
+	}
+	return sources.sort((a, b) => a.localeCompare(b, "en"));
+}
+export function authoringInputHash(root, typeSources) {
+	const resolvedRoot = path.resolve(root);
+	const verifiedDirs = new Set();
+	const verifyDir = (dir) => {
+		const resolved = path.resolve(dir);
+		if (verifiedDirs.has(resolved)) return resolved;
+		const relative = path.relative(resolvedRoot, resolved);
+		if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) throw Error(`Refusing authoring source outside root: ${resolved}`);
+		let current = resolvedRoot;
+		const parts = relative ? ["", ...relative.split(path.sep)] : [""];
+		for (const part of parts) {
+			current = path.join(current, part);
+			if (verifiedDirs.has(current)) continue;
+			const stat = fs.lstatSync(current);
+			if (stat.isSymbolicLink()) throw Error(`Refusing authoring source symlink: ${current}`);
+			if (!stat.isDirectory()) throw Error(`Refusing non-directory authoring source: ${current}`);
+			verifiedDirs.add(current);
+		}
+		return resolved;
+	};
+	const hash = createHash("sha256");
+	hash.update(`plugin-authoring-v${AUTHORING_STAMP_VERSION}\0`);
+	const addFile = (label, file) => {
+		const resolved = path.resolve(file);
+		verifyDir(path.dirname(resolved));
+		const stat = fs.lstatSync(resolved);
+		if (stat.isSymbolicLink()) throw Error(`Refusing authoring source symlink: ${resolved}`);
+		if (!stat.isFile()) throw Error(`Refusing non-file authoring source: ${resolved}`);
+		hash.update(`f:${label}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}\0`);
+	};
+	const addDir = (label, dir) => {
+		const base = verifyDir(dir);
+		function walk(current, prefix) {
+			for (const entry of fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, "en"))) {
+				const filename = path.join(current, entry.name);
+				const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+				if (entry.isSymbolicLink()) throw Error(`Refusing authoring symlink: ${filename}`);
+				if (entry.isDirectory()) {
+					if (["data", "node_modules", ".git"].includes(entry.name)) throw Error(`Refusing non-authoring directory: ${filename}`);
+					hash.update(`d:${label}/${rel}\0`);
+					walk(filename, rel);
+				} else {
+					if (/^(?:\.env(?:\..*)?|auth\.json|.*-credentials\.json.*)$/.test(entry.name)) throw Error(`Refusing non-authoring file: ${filename}`);
+					const stat = fs.lstatSync(filename);
+					if (stat.isSymbolicLink()) throw Error(`Refusing authoring symlink: ${filename}`);
+					if (stat.isDirectory()) {
+						if (["data", "node_modules", ".git"].includes(entry.name)) throw Error(`Refusing non-authoring directory: ${filename}`);
+						hash.update(`d:${label}/${rel}\0`);
+						walk(filename, rel);
+					} else if (stat.isFile()) {
+						hash.update(`f:${label}/${rel}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}\0`);
+					} else {
+						throw Error(`Refusing non-authoring file: ${filename}`);
+					}
+				}
+			}
+		}
+		walk(base, "");
+	};
+	addFile("package.json", path.join(resolvedRoot, "package.json"));
+	addFile("LICENSE", path.join(resolvedRoot, "LICENSE"));
+	addFile("scripts/install-plugin-local.mjs", path.join(resolvedRoot, "scripts", "install-plugin-local.mjs"));
+	addFile("scripts/build-plugin-authoring.mjs", path.join(resolvedRoot, "scripts", "build-plugin-authoring.mjs"));
+	addFile("scripts/build-plugin-types.mjs", path.join(resolvedRoot, "scripts", "build-plugin-types.mjs"));
+	addFile("scripts/build-plugin-api-reference.mjs", path.join(resolvedRoot, "scripts", "build-plugin-api-reference.mjs"));
+	for (const filename of AUTHORING_DOCS) addFile(`docs/${filename}`, path.join(resolvedRoot, "docs", filename));
+	for (const id of AUTHORING_EXAMPLES) {
+		const source = path.join(resolvedRoot, "examples", "plugins", id);
+		addFile(`examples/plugins/${id}/README.md`, path.join(source, "README.md"));
+		addDir(`examples/plugins/${id}/dist`, path.join(source, "dist"));
+	}
+	for (const id of AUTHORING_PROJECTS) {
+		const source = verifyDir(path.join(resolvedRoot, "plugins", id));
+		for (const filename of PROJECT_FILES) {
+			const candidate = path.join(source, filename);
+			if (fs.lstatSync(candidate, { throwIfNoEntry: false })) addFile(`plugins/${id}/${filename}`, candidate);
+		}
+		for (const dirname of PROJECT_DIRECTORIES) {
+			const candidate = path.join(source, dirname);
+			if (fs.lstatSync(candidate, { throwIfNoEntry: false })) addDir(`plugins/${id}/${dirname}`, candidate);
+		}
+	}
+	addFile("skills/learnharness-plugins/SKILL.md", path.join(resolvedRoot, "skills", "learnharness-plugins", "SKILL.md"));
+	addFile("skills/learnharness-plugins/README.md", path.join(resolvedRoot, "skills", "learnharness-plugins", "README.md"));
+	for (const rel of [...typeSources].sort((a, b) => a.localeCompare(b, "en"))) {
+		addFile(rel, path.join(resolvedRoot, rel));
+	}
+	return hash.digest("hex");
+}
+function authoringOutputDigest(root, directory, archive) {
+	ownedOutput(root, directory);
+	ownedOutput(root, path.dirname(archive));
+	const archiveStat = fs.lstatSync(archive);
+	if (archiveStat.isSymbolicLink() || !archiveStat.isFile()) throw Error(`Missing or invalid authoring archive: ${archive}`);
+	const dirStat = fs.lstatSync(directory);
+	if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) throw Error(`Missing or invalid authoring directory: ${directory}`);
+	const hash = createHash("sha256");
+	hash.update(`zip:${archiveStat.size}:${archiveStat.mtimeMs}\0`);
+	for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, "en"))) {
+		if (entry.isSymbolicLink()) throw Error(`Refusing symlinked authoring output: ${path.join(directory, entry.name)}`);
+		hash.update(`top:${entry.name}:${entry.isDirectory() ? "d" : "f"}\0`);
+	}
+	for (const sentinel of ["bundle.json", "SKILL.md", "README.md", path.join("types", "index.d.ts"), path.join("docs", "plugin-api", "README.md")]) {
+		const full = path.join(directory, sentinel);
+		const stat = fs.lstatSync(full);
+		if (stat.isSymbolicLink() || !stat.isFile()) throw Error(`Missing authoring output: ${full}`);
+		hash.update(`s:${sentinel}:${stat.size}:${stat.mtimeMs}\0`);
+	}
+	return hash.digest("hex");
+}
+
+export function buildPluginAuthoring({ root = path.resolve(import.meta.dirname, ".."), standalone = false, ifStale = false } = {}) {
 	const base = standalone ? path.join(root, ".next", "standalone") : root;
 	const directory = path.join(base, standalone ? "plugin-authoring" : "dist/plugin-authoring");
 	const publicDirectory = path.join(base, "public", "plugin-authoring");
+	const output = path.join(publicDirectory, AUTHORING_ZIP);
 	ownedOutput(root, directory); ownedOutput(root, publicDirectory);
+	if (ifStale) {
+		const stamp = readAuthoringStamp(root, standalone);
+		if (stamp) {
+			try {
+				const inputHash = authoringInputHash(root, stamp.typeSources);
+				if (inputHash === stamp.inputHash && authoringOutputDigest(root, directory, output) === stamp.outputDigest) {
+					console.log("[plugin-authoring] up to date:", output);
+					return { directory, archive: output, metadata: stamp.metadata, entries: stamp.entries, skipped: true };
+				}
+			} catch {
+				/* invalid or incomplete outputs/inputs — fall through to full build */
+			}
+		}
+	}
 	const app = JSON.parse(fs.readFileSync(sourcePath(root, path.join(root, "package.json"), "file"), "utf8"));
 	if (!/^\d+\.\d+\.\d+$/.test(app.version)) throw Error("Authoring requires a numeric app version");
 	const stage = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lh-authoring-")));
@@ -142,15 +343,23 @@ export function buildPluginAuthoring({ root = path.resolve(import.meta.dirname, 
 		fs.rmSync(directory, { recursive: true, force: true }); fs.mkdirSync(directory, { recursive: true });
 		fs.cpSync(stage, directory, { recursive: true });
 		fs.mkdirSync(publicDirectory, { recursive: true });
-		const output = path.join(publicDirectory, AUTHORING_ZIP);
 		if (fs.lstatSync(output, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error(`Refusing symlinked authoring ZIP: ${output}`);
 		fs.writeFileSync(output, archive);
+		const typeSources = collectTypeSources(root, path.join(directory, "types"));
+		writeAuthoringStamp(root, standalone, {
+			typeSources,
+			inputHash: authoringInputHash(root, typeSources),
+			outputDigest: authoringOutputDigest(root, directory, output),
+			metadata,
+			entries: entries.length,
+		});
 		console.log("[plugin-authoring] complete skill ready:", output);
-		return { directory, archive: output, metadata, entries: entries.length };
+		return { directory, archive: output, metadata, entries: entries.length, skipped: false };
 	} finally { fs.rmSync(stage, { recursive: true, force: true }); }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-	if (process.argv.slice(2).some(argument => argument !== "--standalone")) throw Error("Usage: node scripts/build-plugin-authoring.mjs [--standalone]");
-	buildPluginAuthoring({ standalone: process.argv.includes("--standalone") });
+	const args = process.argv.slice(2);
+	if (args.some(argument => argument !== "--standalone" && argument !== "--if-stale")) throw Error("Usage: node scripts/build-plugin-authoring.mjs [--standalone] [--if-stale]");
+	buildPluginAuthoring({ standalone: args.includes("--standalone"), ifStale: args.includes("--if-stale") });
 }
