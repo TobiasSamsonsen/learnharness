@@ -127,3 +127,126 @@ process.exit(0);
 		assert.equal(out.pluginsGlobalAtResolve, false);
 	});
 });
+
+describe("Wave 2A: lightweight home SSR & single-pass chat scan", () => {
+	it("today-overview.ts and firstComposerModel load zero pi-ai / undici / stores / keys / courses modules", () => {
+		const dataDir = path.join(TMP, "clean-today");
+		fs.mkdirSync(dataDir, { recursive: true });
+		const out = runChild(
+			`
+import { registerHooks } from "node:module";
+const forbidden: string[] = [];
+registerHooks({
+	resolve(specifier, context, next) {
+		if (/pi-ai|pi-agent-core|undici|ajv|openai|src\\/server\\/(?:stores|keys|courses|model-catalog|study|custom-provider)/.test(specifier)) {
+			forbidden.push(specifier);
+		}
+		return next(specifier, context);
+	},
+});
+const { todayOverview, todayOverviewAsync, firstComposerModel } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, "src", "server", "today-overview.ts")).href)});
+const seed = firstComposerModel({ strong: { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "medium" } });
+const syncRes = todayOverview();
+const asyncRes = await todayOverviewAsync();
+console.log(JSON.stringify({
+	forbidden,
+	seed,
+	parity: JSON.stringify(syncRes) === JSON.stringify(asyncRes),
+	totalActive: syncRes.totalActive,
+}));
+`,
+			{ LH_DATA_DIR: dataDir, LH_AUTH_FILE: path.join(dataDir, "auth.json") },
+		);
+		assert.deepEqual(out.forbidden, []);
+		assert.deepEqual(out.seed, { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "medium" });
+		assert.equal(out.parity, true);
+		assert.equal(out.totalActive, 0);
+	});
+
+	it("importing src/server/stores.ts does not eagerly load pi-ai/providers/all or custom-provider", () => {
+		const dataDir = path.join(TMP, "clean-stores");
+		fs.mkdirSync(dataDir, { recursive: true });
+		const out = runChild(
+			`
+import { registerHooks } from "node:module";
+const loaded: string[] = [];
+registerHooks({
+	resolve(specifier, context, next) {
+		if (/pi-ai\\/providers\\/all|custom-provider/.test(specifier)) loaded.push(specifier);
+		return next(specifier, context);
+	},
+});
+const { stores } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, "src", "server", "stores.ts")).href)});
+console.log(JSON.stringify({ loaded, hasChatStore: Boolean(stores.chatStore) }));
+`,
+			{ LH_DATA_DIR: dataDir, LH_AUTH_FILE: path.join(dataDir, "auth.json") },
+		);
+		assert.deepEqual(out.loaded, []);
+		assert.equal(out.hasChatStore, true);
+	});
+
+	it("todayOverviewAsync scans each chat file once (stat once, read once cold, 0 reads warm) and matches sync output", () => {
+		const dataDir = path.join(TMP, "single-pass-today");
+		fs.mkdirSync(dataDir, { recursive: true });
+		const out = runChild(
+			`
+import { createRequire, syncBuiltinESMExports } from "node:module";
+const require = createRequire(import.meta.url);
+const fs = require("node:fs") as typeof import("node:fs");
+const { seed } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, "scripts", "perf", "seed.mjs")).href)});
+seed(process.env.LH_DATA_DIR!, { chats: 20, nodes: 10, longTurns: 3 });
+
+let statSync = 0, statAsync = 0, readSync = 0, readAsync = 0;
+const oStatSync = fs.statSync, oStatAsync = fs.promises.stat, oReadSync = fs.readFileSync, oReadAsync = fs.promises.readFile;
+fs.statSync = ((...a: Parameters<typeof oStatSync>) => { statSync++; return oStatSync.apply(fs, a); }) as typeof oStatSync;
+fs.promises.stat = ((...a: Parameters<typeof oStatAsync>) => { statAsync++; return oStatAsync.apply(fs.promises, a); }) as typeof oStatAsync;
+fs.readFileSync = ((...a: Parameters<typeof oReadSync>) => { readSync++; return oReadSync.apply(fs, a); }) as typeof oReadSync;
+fs.promises.readFile = ((...a: Parameters<typeof oReadAsync>) => { readAsync++; return oReadAsync.apply(fs.promises, a); }) as typeof oReadAsync;
+syncBuiltinESMExports();
+
+const { todayOverview, todayOverviewAsync } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, "src", "server", "today-overview.ts")).href)});
+const totalChats = fs.readdirSync(process.env.LH_DATA_DIR! + "/chats").filter((f) => f.endsWith(".json")).length;
+
+const fixedNow = Date.now();
+const realNow = Date.now;
+Date.now = () => fixedNow;
+try {
+	statSync = statAsync = readSync = readAsync = 0;
+	const coldAsync = await todayOverviewAsync();
+	const coldCounts = { statSync, statAsync, readSync, readAsync };
+
+	statSync = statAsync = readSync = readAsync = 0;
+	const warmAsync = await todayOverviewAsync();
+	const warmCounts = { statSync, statAsync, readSync, readAsync };
+
+	statSync = statAsync = readSync = readAsync = 0;
+	const warmSync = todayOverview();
+	const warmSyncCounts = { statSync, statAsync, readSync, readAsync };
+
+	console.log(JSON.stringify({
+		totalChats,
+		coldCounts,
+		warmCounts,
+		warmSyncCounts,
+		parity: JSON.stringify(coldAsync) === JSON.stringify(warmAsync) && JSON.stringify(warmAsync) === JSON.stringify(warmSync),
+	}));
+} finally {
+	Date.now = realNow;
+}
+`,
+			{ LH_DATA_DIR: dataDir, LH_AUTH_FILE: path.join(dataDir, "auth.json") },
+		);
+		const totalChats = out.totalChats as number;
+		const coldCounts = out.coldCounts as { statSync: number; statAsync: number; readSync: number; readAsync: number };
+		const warmCounts = out.warmCounts as { statSync: number; statAsync: number; readSync: number; readAsync: number };
+		const warmSyncCounts = out.warmSyncCounts as { statSync: number; statAsync: number; readSync: number; readAsync: number };
+		assert.equal(out.parity, true);
+		assert.equal(coldCounts.statSync, 0);
+		assert.equal(coldCounts.statAsync, totalChats, "cold async must stat each chat file exactly once");
+		assert.equal(coldCounts.readAsync, totalChats, "cold async must read each chat file exactly once (no duplicate course-chat reads)");
+		assert.equal(warmCounts.statSync, 0);
+		assert.equal(warmCounts.statAsync, totalChats, "warm async must stat each chat file once");
+		assert.equal(warmCounts.readAsync, 0, "warm async must not re-read any unchanged chat file");
+		assert.equal(warmSyncCounts.statSync, totalChats, "warm sync must stat each chat file once");
+	});
+});

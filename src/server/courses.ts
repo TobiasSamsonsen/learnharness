@@ -145,6 +145,53 @@ import { lectureNoteDigests, removeCourseLectureNotes } from "./lecture-notes.ts
 import { onDigestBatchComplete } from "./material-digest-run.ts";
 import { listMaterials, removeMaterial, waitForMaterials } from "./materials.ts";
 import { effectiveSettings, stores } from "./stores.ts";
+import { scanChats } from "../store/chats.ts";
+import {
+	allSkills,
+	buildCourseContext,
+	clearCourseEvidenceCache,
+	COURSE_EVIDENCE_CACHE_CEILING,
+	COURSE_EVIDENCE_CACHE_FLOOR,
+	COURSE_EVIDENCE_CACHE_KEY,
+	COURSE_EVIDENCE_CACHE_VERSION,
+	courseEvidenceCacheLimit,
+	courseEvidenceCacheSize,
+	coursePathPlanCount,
+	defaultDifficulty,
+	examPlanOf,
+	partitionOf,
+	pathRuns,
+	reviewMinutesOf,
+	setCourseEvidenceCacheBounds,
+	setCourseEvidenceCacheLimit,
+	studyNow,
+	studyPlanEntries,
+	studyPlanView,
+	todayCourses,
+	todayOverview,
+	todayOverviewAsync,
+	type CourseContext,
+	type LessonNote,
+} from "./today-overview.ts";
+
+export {
+	clearCourseEvidenceCache,
+	COURSE_EVIDENCE_CACHE_CEILING,
+	COURSE_EVIDENCE_CACHE_FLOOR,
+	COURSE_EVIDENCE_CACHE_KEY,
+	COURSE_EVIDENCE_CACHE_VERSION,
+	courseEvidenceCacheLimit,
+	courseEvidenceCacheSize,
+	coursePathPlanCount,
+	studyNow,
+	studyPlanEntries,
+	studyPlanView,
+	todayCourses,
+	todayOverview,
+	todayOverviewAsync,
+	setCourseEvidenceCacheBounds,
+	setCourseEvidenceCacheLimit,
+};
 
 /**
  * Courses — the service seam (fork addition, 2026-10-24; spec:
@@ -166,177 +213,6 @@ type Result<T> = { ok: true; value: T } | { ok: false; status: number; error: st
 
 // ─── derived reads ───────────────────────────────────────────────────────────
 
-/** Every skill in the graph (merged; dead proposition links dropped). */
-function allSkills(nodeIds: ReadonlySet<string>): Map<string, Skill> {
-	return new Map(mergeSkillLines(stores.skillStore.readSkillLines(), nodeIds).map((s) => [s.id, s]));
-}
-
-/** Derived course evidence for one chat file (never holds the ChatRecord or its messages). */
-interface ChatCourseEvidence {
-	readonly link: ChatCourseLink;
-	readonly events: readonly SkillEvent[];
-	readonly note: LessonNote | null;
-	readonly problems: readonly ConcludedProblem[];
-	/** How long the learner was at it (core/study-time.ts). */
-	readonly time: SessionTime;
-	readonly at: string;
-}
-
-interface EvidenceCacheEntry {
-	readonly mtimeMs: number;
-	readonly size: number;
-	readonly ino: number;
-	readonly evidence: ChatCourseEvidence | null;
-}
-
-interface EvidenceCacheState {
-	entries: Map<string, EvidenceCacheEntry>;
-	floor: number;
-	ceiling: number;
-	maxEntries: number;
-}
-
-/** Bump whenever `extractChatCourseEvidence` or `ChatCourseEvidence` changes so dev hot reloads never serve stale cached extractions. */
-export const COURSE_EVIDENCE_CACHE_VERSION = 2;
-export const COURSE_EVIDENCE_CACHE_KEY = Symbol.for(`lh.courseEvidenceCache.v${COURSE_EVIDENCE_CACHE_VERSION}`);
-/** Minimum LRU capacity even for small data directories. */
-export const COURSE_EVIDENCE_CACHE_FLOOR = 1_000;
-/** Hard memory-minded ceiling (~2–5 KB/entry -> ~40–100 MB worst-case). */
-export const COURSE_EVIDENCE_CACHE_CEILING = 20_000;
-const EVIDENCE_CACHE_HEADROOM = 1.25;
-
-function computeEvidenceCacheLimit(scannedCourseChats: number, floor: number, ceiling: number): number {
-	const target = Math.max(floor, Math.ceil(scannedCourseChats * EVIDENCE_CACHE_HEADROOM));
-	return Math.min(ceiling, Math.max(1, target));
-}
-
-function evictOverflow(state: EvidenceCacheState): void {
-	while (state.entries.size > state.maxEntries) {
-		const oldest = state.entries.keys().next().value;
-		if (oldest === undefined) break;
-		state.entries.delete(oldest);
-	}
-}
-
-/** Process-shared bounded LRU cache across Next.js route bundles (same pattern as draftRuns/weighRuns). */
-function evidenceCacheState(): EvidenceCacheState {
-	const g = globalThis as Record<symbol, EvidenceCacheState | undefined>;
-	g[COURSE_EVIDENCE_CACHE_KEY] ??= {
-		entries: new Map(),
-		floor: COURSE_EVIDENCE_CACHE_FLOOR,
-		ceiling: COURSE_EVIDENCE_CACHE_CEILING,
-		maxEntries: COURSE_EVIDENCE_CACHE_FLOOR,
-	};
-	return g[COURSE_EVIDENCE_CACHE_KEY];
-}
-
-/** Test/diagnostic seam: clear the per-chat course evidence cache. */
-export function clearCourseEvidenceCache(): void {
-	evidenceCacheState().entries.clear();
-}
-
-/** Test/diagnostic seam: current number of cached chat evidence entries. */
-export function courseEvidenceCacheSize(): number {
-	return evidenceCacheState().entries.size;
-}
-
-/** Test/diagnostic seam: active effective cache entry limit. */
-export function courseEvidenceCacheLimit(): number {
-	return evidenceCacheState().maxEntries;
-}
-
-/** Test/diagnostic seam: configure floor and ceiling bounds (restoring defaults when omitted). */
-export function setCourseEvidenceCacheBounds(bounds?: { floor?: number; ceiling?: number }): void {
-	const state = evidenceCacheState();
-	const ceiling = Math.max(1, Math.floor(bounds?.ceiling ?? COURSE_EVIDENCE_CACHE_CEILING));
-	const floor = Math.min(ceiling, Math.max(1, Math.floor(bounds?.floor ?? COURSE_EVIDENCE_CACHE_FLOOR)));
-	state.ceiling = ceiling;
-	state.floor = floor;
-	state.maxEntries = Math.min(ceiling, Math.max(floor, state.maxEntries));
-	evictOverflow(state);
-}
-
-/** Test/diagnostic seam: pin the hard ceiling (or restore default floor/ceiling when omitted). */
-export function setCourseEvidenceCacheLimit(maxEntries?: number): void {
-	const state = evidenceCacheState();
-	if (maxEntries === undefined) {
-		state.floor = COURSE_EVIDENCE_CACHE_FLOOR;
-		state.ceiling = COURSE_EVIDENCE_CACHE_CEILING;
-		state.maxEntries = COURSE_EVIDENCE_CACHE_FLOOR;
-		evictOverflow(state);
-		return;
-	}
-	const cap = Math.max(1, Math.floor(maxEntries));
-	state.ceiling = cap;
-	state.floor = Math.min(state.floor, cap);
-	state.maxEntries = Math.min(state.maxEntries, cap);
-	evictOverflow(state);
-}
-
-function chatEvidenceFile(id: string): string | null {
-	if (!/^[A-Za-z0-9_-]+$/.test(id)) return null;
-	return path.join(/* turbopackIgnore: true */ PATHS.chats, `${id}.json`);
-}
-
-function extractChatCourseEvidence(chat: ChatRecord | null): ChatCourseEvidence | null {
-	const link = chat?.course;
-	if (!chat || !link) return null;
-	const events = skillEventsOf(chat.messages, link);
-	// a learn session's skipped lesson parts are misses too (core/missed-problems.ts), cached with the rest of the chat
-	const problems =
-		link.mode === "practice" || link.mode === "review" || link.mode === "check"
-			? concludedProblemsOf(chat.messages, chat.id)
-			: link.mode === "learn"
-				? skippedLessonPartsOf(chat.messages, chat.tree, chat.id, link.skillIds)
-				: [];
-	const rawNote = link.mode === "learn" ? finishSummaryOf(chat.messages) : null;
-	const note = rawNote ? { summary: rawNote.summary, at: rawNote.at, chatId: chat.id } : null;
-	const promised = difficultyInfo(resolveDifficulty(chat.settings)).minutes;
-	const finish = link.mode === "learn" ? sessionFinishOf(chat.messages) : null;
-	const time: SessionTime = {
-		days: activeMinutesByDay(chat.messages, link.paper?.time),
-		problemRatios: link.mode === "learn" || link.mode === "placement" || link.paper ? [] : firstAnswerMinutes(chat.messages).map((m) => m / promised),
-		...(finish ? { lesson: { pace: resolvePace(chat.settings), minutes: activeMinutes(chat.messages.filter((m) => m.timestamp <= finish.at)) } } : {}),
-	};
-	return { link, events, note, problems, time, at: chat.createdAt };
-}
-
-/**
- * Read one chat's derived course evidence, reusing the cached extraction while the file's mtime, size, and inode match.
- * Accepted limit: a same-size rewrite within one mtime tick can serve stale data, since the stat key cannot see it.
- */
-function chatCourseEvidence(id: string): ChatCourseEvidence | null {
-	const file = chatEvidenceFile(id);
-	if (!file) return null;
-	const state = evidenceCacheState();
-	let st: fs.Stats;
-	try {
-		st = fs.statSync(/* turbopackIgnore: true */ file);
-	} catch {
-		state.entries.delete(file);
-		// Fallback for non-filesystem chat stores in tests without caching.
-		return extractChatCourseEvidence(stores.chatStore.getChat(id));
-	}
-	const hit = state.entries.get(file);
-	if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && hit.ino === st.ino) {
-		state.entries.delete(file);
-		state.entries.set(file, hit);
-		return hit.evidence;
-	}
-	const evidence = extractChatCourseEvidence(stores.chatStore.getChat(id));
-	state.entries.delete(file);
-	state.entries.set(file, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, evidence });
-	evictOverflow(state);
-	return evidence;
-}
-
-/** A skill's lesson note: the summary its newest finished lesson gave (core/course-session.ts finishSummaryOf). */
-interface LessonNote {
-	summary: string;
-	at: number;
-	chatId: string;
-}
-
 /** The course page's list of open misses: newest first, the skills that still exist in the course map, at most 20. */
 function missedViews(open: readonly MissedProblem[], ctx: ReadContext): MissedProblemView[] {
 	const out: MissedProblemView[] = [];
@@ -352,126 +228,16 @@ function missedViews(open: readonly MissedProblem[], ctx: ReadContext): MissedPr
 /** How a miss is put to the tutor. */
 const MISS_HOW: Partial<Record<string, string>> = { surrendered: "gave up", movedOn: "moved on", taught: "was taught the answer", solvedWithHints: "needed hints" };
 
-/** Every course session's skill evidence, by course, and each skill's lesson note, in one pass over the chats (through the per-chat evidence cache). */
-function courseEvidence(): { byCourse: Map<string, SkillEvent[]>; notes: Map<string, LessonNote>; problems: Map<string, ConcludedProblem[]>; sessions: Array<{ link: ChatCourseLink; time: SessionTime; at: string }> } {
-	const sessions: Array<{ link: ChatCourseLink; time: SessionTime; at: string }> = [];
-	const byCourse = new Map<string, SkillEvent[]>();
-	const problems = new Map<string, ConcludedProblem[]>();
-	const notes = new Map<string, LessonNote>();
-	const presentFiles = new Set<string>();
-	const courseChats = stores.chatStore.listChats().filter((summary) => Boolean(summary.course));
-	const state = evidenceCacheState();
-	// Size the LRU cap from the number of course chats in this scan (bounded by [floor, ceiling])
-	// so scanning more chats than the floor never thrashes the cache.
-	state.maxEntries = computeEvidenceCacheLimit(courseChats.length, state.floor, state.ceiling);
-	for (const summary of courseChats) {
-		const file = chatEvidenceFile(summary.id);
-		if (file) presentFiles.add(file);
-		const ev = chatCourseEvidence(summary.id);
-		if (!ev) continue;
-		const { link, events, note, problems: chatProblems } = ev;
-		sessions.push({ link, time: ev.time, at: ev.at });
-		byCourse.set(link.courseId, [...(byCourse.get(link.courseId) ?? []), ...events]);
-		// a concluding session opens its course's problem list even when it holds none yet
-		if (link.mode === "practice" || link.mode === "review" || link.mode === "check" || chatProblems.length > 0) {
-			problems.set(link.courseId, [...(problems.get(link.courseId) ?? []), ...chatProblems]);
-		}
-		if (link.mode !== "learn" || !note) continue;
-		for (const skillId of link.skillIds) {
-			const held = notes.get(skillId);
-			if (!held || held.at < note.at) notes.set(skillId, { ...note });
-		}
-	}
-	const chatsPrefix = PATHS.chats.endsWith(path.sep) ? PATHS.chats : `${PATHS.chats}${path.sep}`;
-	for (const key of [...state.entries.keys()]) {
-		if (key.startsWith(chatsPrefix) && !presentFiles.has(key)) {
-			// Pruning deleted/non-course files keeps memory tight.
-			state.entries.delete(key);
-		}
-	}
-	evictOverflow(state);
-	sessions.sort((a, b) => a.at.localeCompare(b.at));
-	return { byCourse, notes, problems, sessions };
-}
-
-interface ReadContext {
+interface ReadContext extends CourseContext {
 	graph: ReturnType<typeof getGraph>;
 	nodeIds: Set<string>;
-	skills: Map<string, Skill>;
-	/** A skill's memory state is global: evidence from every course counts. */
-	skillStates: Map<string, SkillState>;
-	byCourse: Map<string, SkillEvent[]>;
-	sessions: ReadonlyArray<{ link: ChatCourseLink; time: SessionTime }>;
-	/** The learner's own pace, and the minutes they studied per day. */
-	times: LearnerTimes;
-	/** Each skill's newest lesson note. */
-	notes: Map<string, LessonNote>;
-	/** Per course: its concluded practice, review and check problems (core/missed-problems.ts). */
-	problems: Map<string, ConcludedProblem[]>;
-	/** Skill ids not learned before local midnight that received a Learn `finished` event today, in finish order. */
-	newlyFinishedToday: string[];
-	/** Reviews today (`dayStart <= at <= now`) on already-learned skills (`prev !== undefined`). */
-	todayReviews: Array<{ skillId: string; prev: SkillState; at: number }>;
-	/** Current Mon–Sun local calendar week window. */
-	weekDays: LocalWeekWindow;
-	/** Per Mon–Sun day (0..6): skill ids not learned before that calendar day that received a Learn `finished` event that day, in finish order. */
-	weekFinishedByDay: string[][];
-	/** Per Mon–Sun day (0..6): distinct already-learned skill ids reviewed on that day. */
-	weekReviewedByDay: Array<Set<string>>;
-	now: number;
 }
 
 function readContext(): ReadContext {
 	const graph = getGraph(stores.graphStore);
 	const nodeIds = new Set(graph.nodes.map((n) => n.id));
-	const skills = allSkills(nodeIds);
-	const { byCourse, notes, problems, sessions } = courseEvidence();
-	const now = Date.now();
-	const dayStart = localMidnight(now);
-	const weekDays = localWeekDays(now);
-	const weekStart = weekDays.days[0]!.startMs;
-	const learnedBeforeToday = new Set<string>();
-	const seenFinishedToday = new Set<string>();
-	const newlyFinishedToday: string[] = [];
-	const todayReviews: Array<{ skillId: string; prev: SkillState; at: number }> = [];
-	const firstEventAt = new Map<string, number>();
-	const weekFinishedByDay: string[][] = Array.from({ length: 7 }, () => []);
-	const weekFinishedSeen: Array<Set<string>> = Array.from({ length: 7 }, () => new Set<string>());
-	const weekReviewedByDay: Array<Set<string>> = Array.from({ length: 7 }, () => new Set<string>());
-	const skillStates = foldSkills(
-		[...byCourse.values()].flat(),
-		(id) => skills.get(id)?.requires ?? [],
-		({ skillId, prev, at, event }) => {
-			if (!firstEventAt.has(skillId)) firstEventAt.set(skillId, at);
-			if (at < dayStart) {
-				learnedBeforeToday.add(skillId);
-			} else if (at <= now) {
-				if (prev !== undefined) todayReviews.push({ skillId, prev, at });
-				if (event.outcome === "finished" && event.skillId === skillId && !learnedBeforeToday.has(skillId) && !seenFinishedToday.has(skillId)) {
-					seenFinishedToday.add(skillId);
-					newlyFinishedToday.push(skillId);
-				}
-			}
-			if (at >= weekStart && at <= now) {
-				const dIdx = localDayIndexInWeek(at, weekDays.days);
-				if (dIdx >= 0) {
-					if (prev !== undefined) weekReviewedByDay[dIdx]!.add(skillId);
-					const dayStartMs = weekDays.days[dIdx]!.startMs;
-					const earliest = firstEventAt.get(skillId) ?? at;
-					if (
-						event.outcome === "finished" &&
-						event.skillId === skillId &&
-						earliest >= dayStartMs &&
-						!weekFinishedSeen[dIdx]!.has(skillId)
-					) {
-						weekFinishedSeen[dIdx]!.add(skillId);
-						weekFinishedByDay[dIdx]!.push(skillId);
-					}
-				}
-			}
-		},
-	);
-	return { graph, nodeIds, skills, skillStates, byCourse, notes, problems, sessions, times: learnerTimes(sessions.map((s) => s.time)), newlyFinishedToday, todayReviews, weekDays, weekFinishedByDay, weekReviewedByDay, now };
+	const base = buildCourseContext(scanChats(), nodeIds);
+	return { ...base, graph, nodeIds };
 }
 
 function checkContext(ctx = readContext()): DraftCheckContext {
@@ -492,9 +258,9 @@ function skillPropositionIds(skill: Skill, ctx: ReadContext, learnChats: Readonl
 }
 
 /** skill id → the Learn sessions started on it. */
-function learnChatsBySkill(): Map<string, Set<string>> {
+function learnChatsBySkill(chats = stores.chatStore.listChats()): Map<string, Set<string>> {
 	const out = new Map<string, Set<string>>();
-	for (const chat of stores.chatStore.listChats()) {
+	for (const chat of chats) {
 		if (chat.course?.mode !== "learn") continue;
 		for (const id of chat.course.skillIds) {
 			if (!out.has(id)) out.set(id, new Set());
@@ -504,16 +270,11 @@ function learnChatsBySkill(): Map<string, Set<string>> {
 	return out;
 }
 
-function partitionOf(course: CourseRecord, ctx: ReadContext): SkillPartition {
-	const inCourse = inCourseEvidence(ctx.byCourse.get(course.id) ?? [], (id) => ctx.skills.get(id)?.requires ?? []);
-	return partitionSkills(course.skills, ctx.skills, ctx.skillStates, ctx.now, inCourse, examInstant(course.examDate, ctx.now));
-}
-
 export function listCourseSummaries(): CourseSummary[] {
 	const courses = stores.courseStore.listCourses().map(healOrphanDraft);
 	if (courses.length === 0) return [];
 	const ctx = readContext();
-	const coursesWithSessions = new Set(stores.chatStore.listChats().flatMap((c) => (c.course ? [c.course.courseId] : [])));
+	const coursesWithSessions = new Set(ctx.chats.flatMap((c) => (c.course ? [c.course.courseId] : [])));
 	return courses.map((course) => {
 		const p = partitionOf(course, ctx);
 		return {
@@ -549,7 +310,7 @@ export function graphSkillLayer(): GraphSkillLayer | undefined {
 	for (const course of courses) {
 		for (const id of course.skills) coursesOf.set(id, [...(coursesOf.get(id) ?? []), { id: course.id, title: course.title }]);
 	}
-	const learnChats = learnChatsBySkill();
+	const learnChats = learnChatsBySkill(ctx.chats);
 	const nodes: GraphSkillNode[] = [];
 	for (const [id, state] of ctx.skillStates) {
 		const skill = ctx.skills.get(id);
@@ -579,110 +340,6 @@ export function graphSkillLayer(): GraphSkillLayer | undefined {
 	return { nodes, edges, regions };
 }
 
-/** Courses whose path planner (agent/subagents/path-planner.ts) is running. */
-const PATH_RUNS_KEY = Symbol.for("lh.coursePathRuns");
-function pathRuns(): Map<string, AbortController> {
-	const g = globalThis as Record<symbol, Map<string, AbortController> | undefined>;
-	g[PATH_RUNS_KEY] ??= new Map();
-	return g[PATH_RUNS_KEY];
-}
-const pathPlanning = { has: (courseId: string) => pathRuns().has(courseId) };
-
-/** How many path planner passes are running (the idle check reads this). */
-export function coursePathPlanCount(): number {
-	return pathRuns().size;
-}
-
-/** The exam plan of a course (core/exam-plan.ts): priorities, the ordered Next up, the countdown, the forecast and today's
- *  lessons. `ids` are the course's skills in topological order. */
-function examPlanOf(
-	course: CourseRecord,
-	p: SkillPartition,
-	ctx: ReadContext,
-): { plan: CoursePlan; nextUp: string[]; notExamined: string[]; priority: Map<string, number>; order: CourseView["order"]; trackBySkill: Map<string, string> } {
-	const weights = sanitizeWeights(course.skillWeights);
-	const priority = priorities(p.order, (id) => ctx.skills.get(id)?.requires ?? [], weights);
-	const requiresOf = (id: string) => ctx.skills.get(id)?.requires ?? [];
-	const events = ctx.byCourse.get(course.id) ?? [];
-	const daysLeft = course.examDate ? daysUntil(course.examDate, ctx.now) : undefined;
-	// the learning order (2026-12-21, core/learning-path.ts): My path or Exam priority
-	const examAtForCredit = examInstant(course.examDate, ctx.now) ?? ctx.now;
-	const readiness = examReadiness(
-		p.order.map((id) => ({ priority: priority.get(id) ?? 1, credit: effectiveCredit(p.states.get(id)?.state ?? null, examAtForCredit) })),
-		course.pastExams,
-	);
-	const learningPath = sanitizeLearningPath(course.learningPath, p.order, course.updatedAt) ?? { pinned: [], updatedAt: course.updatedAt };
-	const { mode, auto } = autoOrderMode(learningPath, daysLeft, readiness?.score);
-	const lastLessonBySkill = new Map<string, number>();
-	for (const e of events) if (e.outcome === "finished" && e.at > (lastLessonBySkill.get(e.skillId) ?? -Infinity)) lastLessonBySkill.set(e.skillId, e.at);
-	const lastReviewBySkill = new Map<string, number>();
-	for (const id of p.order) {
-		const state = p.states.get(id)?.state;
-		if (state) lastReviewBySkill.set(id, state.lastReview);
-	}
-	const resolved = resolveLearningOrder({
-		allIds: p.order,
-		learned: new Set(p.order.filter((id) => p.states.get(id)?.learned)),
-		lastLessonBySkill,
-		lastReviewBySkill,
-		requiresOf,
-		priority,
-		path: learningPath,
-		mode,
-		examOrder: orderNextUp(p.nextUp, priority, requiresOf, p.order),
-	});
-	const { nextUp, notExamined } = resolved;
-	const order: CourseView["order"] = {
-		path: learningPath,
-		mode,
-		...(auto ? { auto } : {}),
-		...(resolved.activeTrack ? { activeTrack: resolved.activeTrack } : {}),
-		...(pathPlanning.has(course.id) ? { planning: true } : {}),
-	};
-	// every examined skill not learned yet (My path may list skills with unlearned prerequisites, or pinned weight-0 ones)
-	const skillsLeft = p.order.filter((id) => !p.states.get(id)?.learned && (priority.get(id) ?? 1) > 0).length;
-	const finishes = events.filter((e) => e.outcome === "finished").map((e) => e.at);
-	const firstActivity = events.length > 0 ? Math.min(...events.map((e) => e.at)) : undefined;
-	const f = daysLeft === undefined ? undefined : forecast({ skillsLeft, daysLeft, pacePerDay: lessonsPerDay(finishes, ctx.now, firstActivity), learningCount: p.learning.length, reviewDue: p.review.length });
-	const inCourse = new Set(p.order);
-	const doneLessons = ctx.newlyFinishedToday.filter((id) => inCourse.has(id) && (priority.get(id) ?? 1) > 0);
-	const startSkillsLeft = skillsLeft + doneLessons.length;
-	const startNeededPerDay = daysLeft === undefined ? null : forecast({ skillsLeft: startSkillsLeft, daysLeft, pacePerDay: 0 }).neededPerDay;
-	const quota = lessonsToday(startNeededPerDay, nextUp.length, doneLessons.length, daysLeft);
-	// the last week before the exam (core/study-plan.ts): new lessons fade out, mixed problems and old papers take over
-	const today = ctx.weekDays.todayDate;
-	const examined = p.order.filter((id) => (priority.get(id) ?? 1) > 0).length;
-	const canPractice = p.order.some((id) => p.states.get(id)?.learned);
-	const papers = papersLeftOf(course.id, today);
-	const last = canPractice || papers.left.length > 0 || papers.today ? finalDay(daysLeft, examined > 0 ? 1 - startSkillsLeft / examined : 1, papers.left.length, papers.today) : null;
-	const lessons = !last ? nextUp.slice(0, quota)
-		: last.lessons === "none" ? []
-		: (last.lessons === "important" ? nextUp.filter((id) => (priority.get(id) ?? 1) >= 2) : nextUp).slice(0, Math.min(quota, Math.max(0, last.maxLessons - doneLessons.length)));
-	const mixedToday = ctx.sessions.some((s) => s.link.courseId === course.id && s.link.mixed === true && (s.time.days[today] ?? 0) >= 5);
-	const final: CoursePlan["final"] = last && (last.kind === "paper" || canPractice)
-		? { kind: last.kind, ...(last.kind !== "paper" && (mixedToday || papers.today) ? { done: true as const } : {}), ...(last.kind === "paper" ? { paper: papers.left[0]! } : {}) }
-		: undefined;
-	const examAt = examInstant(course.examDate, ctx.now);
-	const reviewDoneToday =
-		p.review.length === 0 &&
-		ctx.todayReviews.some((r) => inCourse.has(r.skillId) && (needsReview(r.prev, r.at) || (examAt !== undefined && needsFadingReview(r.prev, r.at, examAt))));
-	const plan: CoursePlan = {
-		...(course.examDate ? { examDate: course.examDate } : {}),
-		...(daysLeft !== undefined ? { daysLeft } : {}),
-		skillsLeft,
-		...(f ? { forecast: f } : {}),
-		reviewDue: p.review.length,
-		reviewFading: p.fading.length,
-		retestCount: p.order.some((id) => p.states.get(id)?.learned) ? retestSkills(p).length : 0,
-		reviewBatch: Math.min(p.review.length, REVIEW_SESSION_SIZE),
-		lessons,
-		...(final ? { final } : {}),
-		...(doneLessons.length > 0 ? { doneLessons } : {}),
-		...(reviewDoneToday ? { reviewDoneToday: true } : {}),
-	};
-	return { plan, nextUp, notExamined, priority, order, trackBySkill: resolved.trackBySkill };
-}
-
 /** The review pick's ranking for a course with an upcoming exam (core/exam-plan.ts examReviewScore); undefined without one,
  *  which leaves the pick exactly as it was (the lowest understanding first). */
 function examReviewScoreOf(course: CourseRecord, p: SkillPartition, ctx: ReadContext): ((id: string) => number) | undefined {
@@ -693,233 +350,6 @@ function examReviewScoreOf(course: CourseRecord, p: SkillPartition, ctx: ReadCon
 		const state = p.states.get(id)?.state;
 		return state ? examReviewScore(priority.get(id) ?? 1, course.pastExams, retrievability(state, examAt)) : 0;
 	};
-}
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-function dueThisWeekCount(p: SkillPartition, now: number): number {
-	let count = 0;
-	for (const id of p.order) {
-		const s = p.states.get(id);
-		if (!s?.learned || !s.state) continue;
-		const ra = reviewAt(s.state);
-		if (s.needsReview || ra <= now) continue;
-		if (ra - now <= WEEK_MS) count++;
-	}
-	return count;
-}
-
-function progressOfPartition(p: SkillPartition): number {
-	return courseProgressPercent(p.order.map((id) => {
-		const state = p.states.get(id)?.state;
-		return state ? understandingOf(state) : 0;
-	}));
-}
-
-/** The big card of the start screen (core/continue.ts), with how far the chosen session got: the one record read in full. */
-function continueOf(today: readonly TodayCourse[], active: readonly CourseRecord[]): ContinueItem | null {
-	const item = pickContinue({ chats: stores.chatStore.listChats(), today, courseTitles: new Map(active.map((c) => [c.id, c.title])), now: Date.now() });
-	if (item?.kind !== "session") return item;
-	const chat = stores.chatStore.getChat(item.chatId);
-	if (!chat?.course) return item;
-	const tree = chat.tree ?? null;
-	const progress = sessionProgress(chat.course.mode, {
-		messages: chat.messages,
-		skillCount: chat.course.skillIds.length,
-		tree,
-		statuses: tree ? derivePlanStatusesLh(tree, chat.messages) : null,
-		finished: false,
-	});
-	// something is still waiting in it: a full bar would say it is done
-	return progress > 0 && progress < 1 ? { ...item, progress } : item;
-}
-
-// ─── the study plan across courses (docs/student-tools.md 2 to 4) ───────────
-
-interface Gathered {
-	course: CourseRecord;
-	p: SkillPartition;
-	exam: ReturnType<typeof examPlanOf>;
-	/** The exam is over: the course asks for nothing more on its own. */
-	over: boolean;
-	/** Every lesson left, in the order to take them. */
-	queue: string[];
-}
-
-function gather(course: CourseRecord, ctx: ReadContext): Gathered {
-	const p = partitionOf(course, ctx);
-	const exam = examPlanOf(course, p, ctx);
-	const queue = examProjectionQueue({
-		allIds: p.order,
-		learned: new Set(p.order.filter((id) => p.states.get(id)?.learned)),
-		nextUp: exam.nextUp,
-		priority: exam.priority as ReadonlyMap<string, 0 | 1 | 2 | 3>,
-		requiresOf: (id) => ctx.skills.get(id)?.requires ?? [],
-		mode: exam.order.mode,
-	});
-	return { course, p, exam, queue, over: exam.plan.daysLeft !== undefined && exam.plan.daysLeft < 0 };
-}
-
-const activeCourses = (): CourseRecord[] => stores.courseStore.listCourses().filter((c) => !c.archived && c.status === "active" && c.skills.length > 0);
-
-const defaultDifficulty = (): Difficulty => stores.settingsStore.readSettings()?.general?.difficulty ?? DEFAULT_DIFFICULTY;
-const paceOf = (course: CourseRecord): Pace => course.pace ?? stores.settingsStore.readSettings()?.general?.pace ?? DEFAULT_PACE;
-/** The minutes one reviewed skill takes: a larger problem covers several. */
-const reviewMinutesOf = (ctx: ReadContext, difficulty = defaultDifficulty()): number => problemMinutes(difficulty, ctx.times.factor) / difficultyInfo(difficulty).maxSkills;
-
-const deadlinesOf = (course: CourseRecord): CourseDeadline[] => sanitizeDeadlines(course.deadlines, course.skills);
-
-function planInputOf(g: Gathered, ctx: ReadContext): PlanCourse {
-	const { course, p, exam, queue } = g;
-	const today = ctx.weekDays.todayDate;
-	const weights = sanitizeWeights(course.skillWeights);
-	const minutes = ctx.times.lesson[paceOf(course)];
-	const reviews: Record<string, number> = { [today]: p.review.length };
-	const due = new Set(p.review);
-	for (const id of p.order) {
-		const s = p.states.get(id);
-		if (due.has(id) || !s?.learned || !s.state) continue;
-		const date = formatLocalDate(new Date(reviewAt(s.state)));
-		if (date > today) reviews[date] = (reviews[date] ?? 0) + 1;
-	}
-	const examined = p.order.filter((id) => (exam.priority.get(id) ?? 1) > 0);
-	const papers = papersLeftOf(course.id, today);
-	return {
-		courseId: course.id,
-		title: course.title,
-		...(course.examDate ? { examDate: course.examDate } : {}),
-		lessons: lessonsForDeadlines(queue, deadlinesOf(course), today, (id) => ctx.skills.get(id)?.requires ?? []).map((l) => ({
-			skillId: l.id, name: ctx.skills.get(l.id)?.name ?? l.id, minutes, weight: exam.priority.get(l.id) ?? weightOf(weights, l.id), ...(l.due ? { due: l.due } : {}),
-		})),
-		reviews,
-		reviewMinutes: reviewMinutesOf(ctx),
-		learnedShare: examined.length > 0 ? examined.filter((id) => p.states.get(id)?.learned).length / examined.length : 1,
-		deadlines: deadlinesOf(course),
-		papers: papers.left,
-		paperToday: papers.today,
-		canPractice: p.order.some((id) => p.states.get(id)?.learned),
-	};
-}
-
-/** The plan reaches this far at most, and at least two weeks. */
-const PLAN_MAX_DAYS = 180;
-
-interface StudyState { settings: StudySettings; rooms: StudyDayRoom[]; inputs: PlanCourse[]; plan: StudyPlanResult }
-
-/** The study plan from today to the last date of any course; null when the learner has set no study days. */
-function studyOf(gathered: readonly Gathered[], ctx: ReadContext): StudyState | null {
-	const settings = studySettings();
-	if (!hasStudyDays(settings)) return null;
-	void refreshCalendars().catch(() => {});
-	const today = ctx.weekDays.todayDate;
-	const open = gathered.filter((g) => !g.over);
-	const last = open.flatMap((g) => [g.course.examDate, ...deadlinesOf(g.course).map((d) => d.date)]).filter((d): d is string => d !== undefined).sort().at(-1);
-	const count = Math.min(PLAN_MAX_DAYS, Math.max(14, last ? daysBetween(today, last) + 1 : 0));
-	const rooms = studyRoom(settings, today, count, ctx.now, ctx.times.days[today] ?? 0);
-	const inputs = open.map((g) => planInputOf(g, ctx));
-	return { settings, rooms, inputs, plan: planStudy(rooms.map((r) => ({ date: r.date, minutes: r.minutes })), inputs) };
-}
-
-/** Every open test and hand-in, soonest first. */
-function openDeadlines(courses: readonly CourseRecord[], today: string): UpcomingDeadline[] {
-	return courses.flatMap((c) => deadlinesOf(c).filter((d) => !d.done && d.date >= today).map((d) => ({ ...d, courseId: c.id, courseTitle: c.title, daysLeft: daysBetween(today, d.date) })))
-		.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
-}
-
-function todayStudy(state: StudyState, ctx: ReadContext): TodayStudy {
-	const room = state.rooms[0]!;
-	const done = Math.round(ctx.times.days[room.date] ?? 0);
-	const week = ctx.weekDays.days.map((d) => wishedMinutes(state.settings, d.date, d.weekday));
-	return {
-		wished: room.wished,
-		done,
-		left: room.minutes,
-		times: studyTimes(room),
-		week: { planned: week.reduce((a, b) => a + b, 0), done: Math.round(ctx.weekDays.days.reduce((n, d) => n + (ctx.times.days[d.date] ?? 0), 0)) },
-		short: state.plan.fit.filter((f) => f.status === "short").map((f) => ({ courseId: f.courseId, title: f.title })),
-	};
-}
-
-export function studyPlanView(): StudyPlanView {
-	const courses = activeCourses();
-	const ctx = readContext();
-	const today = ctx.weekDays.todayDate;
-	const gathered = courses.map((c) => gather(c, ctx));
-	const state = studyOf(gathered, ctx);
-	const view: StudyPlanView = {
-		settings: studySettings(),
-		today,
-		courses: courses.map((c) => ({
-			id: c.id, title: c.title, ...(c.examDate ? { examDate: c.examDate } : {}), pace: paceOf(c),
-			skills: c.skills.flatMap((id) => (ctx.skills.has(id) ? [{ id, name: ctx.skills.get(id)!.name }] : [])),
-			deadlines: deadlinesOf(c),
-		})),
-		basis: { lessonMinutes: ctx.times.lesson[stores.settingsStore.readSettings()?.general?.pace ?? DEFAULT_PACE], lessonMeasured: ctx.times.lessonMeasured, factor: ctx.times.factor, problems: ctx.times.problems },
-	};
-	if (!state) return view;
-	const weeks: NonNullable<StudyPlanView["weeks"]> = [];
-	state.plan.days.forEach((d, i) => {
-		const start = addDays(d.date, -state.rooms[i]!.weekday);
-		let week = weeks.at(-1);
-		if (week?.start !== start) weeks.push((week = { start, minutes: 0, byCourse: [], exams: [], deadlines: [] }));
-		for (const b of d.blocks) {
-			week.minutes += b.minutes;
-			const own = week.byCourse.find((c) => c.courseId === b.courseId);
-			if (own) own.minutes += b.minutes;
-			else week.byCourse.push({ courseId: b.courseId, minutes: b.minutes });
-		}
-		for (const c of courses) {
-			if (c.examDate === d.date) week.exams.push({ courseId: c.id, title: c.title, date: d.date });
-			for (const x of deadlinesOf(c)) if (x.date === d.date && !x.done) week.deadlines.push({ courseId: c.id, title: x.title, date: d.date });
-		}
-	});
-	const help = catchUp(state.rooms.map((r) => ({ date: r.date, minutes: r.minutes })), state.inputs, state.plan.fit, (m) => m * 0.62, (date) => {
-		// more time only helps where the calendar has room for it
-		const room = state.rooms.find((r) => r.date === date);
-		return room ? room.free.reduce((n, s) => n + s.end - s.start, 0) / 60_000 : 0;
-	});
-	return { ...view, study: todayStudy(state, ctx), weeks, fit: state.plan.fit, ...(help ? { catchUp: help } : {}) };
-}
-
-/** The plan's coming sessions and dates, as entries for a calendar file. */
-export function studyPlanEntries(days = 28): Array<{ id: string; title: string; note?: string; span?: { start: number; end: number }; date?: string }> {
-	const courses = activeCourses();
-	const ctx = readContext();
-	const state = studyOf(courses.map((c) => gather(c, ctx)), ctx);
-	const entries: ReturnType<typeof studyPlanEntries> = [];
-	for (const [i, day] of (state?.plan.days ?? []).slice(0, days).entries()) {
-		if (day.blocks.length === 0) continue;
-		const titles = [...new Set(day.blocks.map((b) => b.title))];
-		const note = day.blocks.map((b) => `${b.title}: ${b.kind === "review" ? `review ${b.skills}` : b.kind === "mixed" ? "mixed problems" : b.name} (${b.minutes} min)`).join("\n");
-		studyTimes(state!.rooms[i]!, day.blocks.reduce((n, b) => n + b.minutes, 0)).forEach((span, k) => entries.push({ id: `${day.date}-${k}`, title: `Study: ${titles.join(", ")}`, note, span }));
-	}
-	for (const c of courses) {
-		if (c.examDate && c.examDate >= ctx.weekDays.todayDate) entries.push({ id: `exam-${c.id}`, title: `Exam: ${c.title}`, date: c.examDate });
-	}
-	for (const d of openDeadlines(courses, ctx.weekDays.todayDate)) entries.push({ id: `deadline-${d.id}`, title: `${d.title} (${d.courseTitle})`, date: d.date });
-	return entries;
-}
-
-/** "I have 20 minutes": what to do with them, best first (core/study-plan.ts fitNow). */
-export function studyNow(minutes: number): NowBlock[] {
-	const ctx = readContext();
-	const gathered = activeCourses().map((c) => gather(c, ctx)).filter((g) => !g.over && g.exam.plan.daysLeft !== 0);
-	const state = studyOf(gathered, ctx);
-	// the plan's own order for today, else the soonest exam first
-	const planned = state?.plan.days[0]?.blocks.map((b) => b.courseId) ?? [];
-	const rank = (g: Gathered) => { const at = planned.indexOf(g.course.id); return at < 0 ? 1000 + (g.exam.plan.daysLeft ?? 900) : at; };
-	const reviewMinutes = reviewMinutesOf(ctx);
-	return fitNow(minutes, gathered.sort((a, b) => rank(a) - rank(b)).map((g) => {
-		const due = lessonsForDeadlines(g.queue, deadlinesOf(g.course), ctx.weekDays.todayDate, (id) => ctx.skills.get(id)?.requires ?? [])[0]?.id;
-		const { plan, priority } = g.exam;
-		return {
-			courseId: g.course.id, title: g.course.title, reviewDue: plan.reviewDue, reviewMinutes,
-			...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
-			...(due ? { lesson: { skillId: due, name: ctx.skills.get(due)?.name ?? due, weight: priority.get(due) ?? 1, minutes: ctx.times.lesson[paceOf(g.course)], efficient: ctx.times.lesson.efficient, crash: ctx.times.lesson.crash } } : {}),
-			practice: g.p.learning.length + g.p.known.length,
-			...(plan.final && !plan.final.done ? { final: { kind: plan.final.kind, lessons: plan.lessons.length > 0 ? "all" as const : "none" as const, maxLessons: plan.lessons.length }, ...(plan.final.paper ? { paper: plan.final.paper } : {}) } : {}),
-		};
-	}));
 }
 
 /** Set a course's tests and hand-ins (the whole list). */
@@ -934,339 +364,14 @@ export function setCourseDeadlines(courseId: string, raw: unknown): Result<Cours
 	return { ok: true, value: updated };
 }
 
-/** Daily and weekly study overview (GET /api/today and GET /api/schedule). */
-export function todayOverview(): TodayOverview {
-	const courses = activeCourses();
-	const ctx = readContext();
-	const { weekDays } = ctx;
-	if (courses.length === 0) {
-		return {
-			continue: continueOf([], courses),
-			courses: [],
-			upcoming: [],
-			totalActive: 0,
-			week: {
-				startDate: weekDays.startDate,
-				endDate: weekDays.endDate,
-				todayDate: weekDays.todayDate,
-				days: weekDays.days.map((d) => ({
-					date: d.date,
-					weekday: d.weekday,
-					relation: d.relation,
-					courses: [],
-					reviewsDue: 0,
-					reviewsDone: 0,
-					lessonsPlanned: 0,
-					lessonsDone: 0,
-					exams: [],
-				})),
-				courses: [],
-			},
-		};
-	}
-
-	const todayOut: Array<TodayCourse & { updatedAt: string }> = [];
-	const upcomingOut: Array<TodayUpcomingCourse & { updatedAt: string }> = [];
-	type SortableDayCourse = ScheduleDayCourse & { daysLeft?: number; updatedAt: string };
-	const dayCourseBuckets: SortableDayCourse[][] = Array.from({ length: 7 }, () => []);
-	const dayExamBuckets: Array<Array<{ courseId: string; title: string }>> = Array.from({ length: 7 }, () => []);
-	const weekCoursesOut: Array<ScheduleCourseWeek & { updatedAt: string }> = [];
-	const tomorrowStartMs = weekDays.days[weekDays.todayIndex]!.endMs;
-	const futureDays = weekDays.days.filter((d) => d.relation === "future");
-
-	const gathered = courses.map((c) => gather(c, ctx));
-	const state = studyOf(gathered, ctx);
-	const plannedDays = new Map(state?.plan.days.map((d) => [d.date, d.blocks]) ?? []);
-	const deadlines = openDeadlines(courses, weekDays.todayDate);
-
-	for (const g of gathered) {
-		const { course, p, queue, over: examOver } = g;
-		const { plan: coursePlan, nextUp, priority, order } = g.exam;
-		const blocksOn = (date: string) => (plannedDays.get(date) ?? []).filter((b) => b.courseId === course.id);
-		const workOn = (date: string) => blocksOn(date).flatMap((b) => (b.kind === "work" ? [{ id: b.deadlineId, title: b.name, due: b.due, minutes: b.minutes }] : []));
-		// The exam is over: the course asks for nothing more on its own. What was done still counts, and its page still
-		// offers its reviews to whoever wants to keep the subject fresh.
-		let plan: CoursePlan = examOver ? { ...coursePlan, reviewDue: 0, reviewBatch: 0, lessons: [], final: undefined } : coursePlan;
-		if (state && !examOver) {
-			// The learner said when they study: today holds what the plan puts in it, across all courses.
-			const own = blocksOn(weekDays.todayDate);
-			const review = own.find((b) => b.kind === "review");
-			const last = own.find((b) => b.kind === "mixed" || b.kind === "paper");
-			plan = {
-				...plan,
-				lessons: own.flatMap((b) => (b.kind === "lesson" ? [b.skillId] : [])),
-				...(review?.kind === "review" ? { reviewBatch: review.skills } : { reviewDue: 0, reviewBatch: 0 }),
-				final: plan.final?.done ? plan.final : last && plan.final ? { ...plan.final, minutes: last.minutes } : last?.kind === "mixed" ? { kind: "mixed", minutes: last.minutes } : undefined,
-			};
-		}
-		const work = workOn(weekDays.todayDate);
-		const doneLessons = plan.doneLessons ?? [];
-		const dueThisWeek = dueThisWeekCount(p, ctx.now);
-		const known = p.known.length;
-		const total = p.order.length;
-		const progress = progressOfPartition(p);
-		const weights = sanitizeWeights(course.skillWeights);
-		const toLessonItems = (ids: readonly string[]): ScheduleLessonItem[] =>
-			ids.map((id) => ({ skillId: id, name: ctx.skills.get(id)?.name ?? id, weight: weightOf(weights, id) }));
-		const hasToday = !(plan.reviewDue === 0 && plan.lessons.length === 0 && !plan.reviewDoneToday && doneLessons.length === 0 && !plan.final && work.length === 0);
-		if (hasToday) {
-			todayOut.push({
-				courseId: course.id,
-				title: course.title,
-				...(plan.examDate ? { examDate: plan.examDate } : {}),
-				...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
-				reviewDue: plan.reviewDue,
-				reviewBatch: plan.reviewBatch,
-				...(plan.reviewDoneToday ? { reviewDoneToday: true } : {}),
-				lessons: toLessonItems(plan.lessons),
-				...(order.mode === "path" && order.activeTrack && plan.lessons.length > 0 ? { activeTrack: order.activeTrack } : {}),
-				...(doneLessons.length > 0 ? { doneLessons: toLessonItems(doneLessons) } : {}),
-				...(plan.final ? { final: plan.final } : {}),
-				...(work.length > 0 ? { work } : {}),
-				dueThisWeek,
-				known,
-				total,
-				progress,
-				updatedAt: course.updatedAt,
-			});
-		}
-		const firstNextId = nextUp[0];
-		const nextSkill = firstNextId && !examOver ? { skillId: firstNextId, name: ctx.skills.get(firstNextId)?.name ?? firstNextId } : undefined;
-		if (!hasToday && !examOver) {
-			upcomingOut.push({
-				courseId: course.id,
-				title: course.title,
-				...(plan.examDate ? { examDate: plan.examDate } : {}),
-				...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
-				dueThisWeek,
-				known,
-				total,
-				progress,
-				...(nextSkill ? { nextSkill } : {}),
-				updatedAt: course.updatedAt,
-			});
-		}
-
-		// Weekly Mon–Sun breakdown for this course
-		const inCourse = new Set(p.order);
-		const todayReviewIds = new Set(p.review);
-		const futureReviewsByDay = Array<number>(7).fill(0);
-		for (const id of examOver ? [] : p.order) {
-			if (todayReviewIds.has(id)) continue;
-			const s = p.states.get(id);
-			if (!s?.learned || !s.state) continue;
-			const ra = reviewAt(s.state);
-			if (ra >= tomorrowStartMs && ra < weekDays.nextWeekStartMs) {
-				const dIdx = localDayIndexInWeek(ra, weekDays.days);
-				if (dIdx >= 0) futureReviewsByDay[dIdx] = (futureReviewsByDay[dIdx] ?? 0) + 1;
-			}
-		}
-
-		const startSkillsLeft = plan.skillsLeft + doneLessons.length;
-		const startNeededPerDay = plan.daysLeft === undefined ? null : forecast({ skillsLeft: startSkillsLeft, daysLeft: plan.daysLeft, pacePerDay: 0 }).neededPerDay;
-		const dailyPace = dailyLessonPace(startNeededPerDay, plan.daysLeft, plan.skillsLeft);
-		const projected = projectFutureLessons({
-			queue,
-			alreadyToday: new Set(plan.lessons),
-			dailyPace,
-			futureDays,
-			...(course.examDate ? { examDate: course.examDate } : {}),
-		});
-
-		let reviewsDueWeek = 0;
-		let reviewsDoneWeek = 0;
-		let lessonsPlannedWeek = 0;
-		let lessonsDoneWeek = 0;
-		let examThisWeek: string | undefined;
-
-		for (let i = 0; i < 7; i++) {
-			const day = weekDays.days[i]!;
-			const isExamDay = course.examDate === day.date;
-			if (isExamDay) {
-				examThisWeek = day.date;
-				dayExamBuckets[i]!.push({ courseId: course.id, title: course.title });
-			}
-
-			if (day.relation === "past") {
-				let reviewsDone = 0;
-				for (const id of ctx.weekReviewedByDay[i]!) if (inCourse.has(id)) reviewsDone++;
-				const dayDoneIds = ctx.weekFinishedByDay[i]!.filter((id) => inCourse.has(id) && (priority.get(id) ?? 1) > 0);
-				reviewsDoneWeek += reviewsDone;
-				lessonsDoneWeek += dayDoneIds.length;
-				if (isExamDay || reviewsDone > 0 || dayDoneIds.length > 0) {
-					dayCourseBuckets[i]!.push({
-						courseId: course.id,
-						title: course.title,
-						...(isExamDay ? { isExamDay: true } : {}),
-						reviewsDue: 0,
-						reviewsDone,
-						lessons: [],
-						doneLessons: toLessonItems(dayDoneIds),
-						...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
-						updatedAt: course.updatedAt,
-					});
-				}
-			} else if (day.relation === "today") {
-				let reviewsDone = 0;
-				for (const id of ctx.weekReviewedByDay[i]!) if (inCourse.has(id)) reviewsDone++;
-				reviewsDueWeek += plan.reviewDue;
-				reviewsDoneWeek += reviewsDone;
-				lessonsPlannedWeek += plan.lessons.length;
-				lessonsDoneWeek += doneLessons.length;
-				if (isExamDay || plan.reviewDue > 0 || reviewsDone > 0 || plan.reviewDoneToday || plan.lessons.length > 0 || doneLessons.length > 0 || plan.final || work.length > 0) {
-					dayCourseBuckets[i]!.push({
-						courseId: course.id,
-						title: course.title,
-						...(isExamDay ? { isExamDay: true } : {}),
-						reviewsDue: plan.reviewDue,
-						...(plan.reviewDue > 0 ? { reviewBatch: plan.reviewBatch } : {}),
-						reviewsDone,
-						...(plan.reviewDoneToday ? { reviewDoneToday: true } : {}),
-						lessons: toLessonItems(plan.lessons),
-						doneLessons: toLessonItems(doneLessons),
-						...(plan.final ? { final: plan.final } : {}),
-						...(work.length > 0 ? { work } : {}),
-						...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
-						updatedAt: course.updatedAt,
-					});
-				}
-			} else {
-				const reviewsDue = futureReviewsByDay[i] ?? 0;
-				const own = blocksOn(day.date);
-				const k = plan.daysLeft === undefined ? undefined : plan.daysLeft - (i - weekDays.todayIndex);
-				const ahead = !state && coursePlan.final && k !== undefined ? finalDay(k, 1, 0) : null;
-				const futureLessonIds = state ? own.flatMap((b) => (b.kind === "lesson" ? [b.skillId] : [])) : (projected.get(day.date) ?? []).slice(0, ahead ? ahead.maxLessons : undefined);
-				const last = own.find((b) => b.kind === "mixed" || b.kind === "paper");
-				const final: ScheduleDayCourse["final"] = last
-					? { kind: last.kind === "paper" ? "paper" : "mixed", minutes: last.minutes, ...(last.kind === "paper" ? { paper: { id: last.paperId, title: last.name, minutes: last.minutes } } : {}) }
-					: ahead ? { kind: ahead.kind } : undefined;
-				const dayWork = workOn(day.date);
-				reviewsDueWeek += reviewsDue;
-				lessonsPlannedWeek += futureLessonIds.length;
-				if (isExamDay || reviewsDue > 0 || futureLessonIds.length > 0 || final || dayWork.length > 0) {
-					dayCourseBuckets[i]!.push({
-						courseId: course.id,
-						title: course.title,
-						...(isExamDay ? { isExamDay: true } : {}),
-						reviewsDue,
-						reviewsDone: 0,
-						lessons: toLessonItems(futureLessonIds),
-						doneLessons: [],
-						...(final ? { final } : {}),
-						...(dayWork.length > 0 ? { work: dayWork } : {}),
-						...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
-						updatedAt: course.updatedAt,
-					});
-				}
-			}
-		}
-
-		const fitting = state?.plan.fit.find((f) => f.courseId === course.id)?.status;
-		const planned = !course.examDate || !fitting || plan.daysLeft === 0 ? undefined : fitting === "short" ? "behind" as const : fitting === "done" ? "done" as const : "on-track" as const;
-		weekCoursesOut.push({
-			courseId: course.id,
-			title: course.title,
-			...(plan.examDate ? { examDate: plan.examDate } : {}),
-			...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
-			...(examThisWeek ? { examThisWeek } : {}),
-			known,
-			total,
-			progress,
-			reviewsDueWeek,
-			reviewsDoneWeek,
-			lessonsPlannedWeek,
-			lessonsDoneWeek,
-			// with study days set, the plan decides the days and says whether it all fits
-			dailyPace: state ? 0 : dailyPace,
-			...(planned ? { forecastStatus: planned } : plan.forecast ? { forecastStatus: plan.forecast.status } : {}),
-			...(nextSkill ? { nextSkill } : {}),
-			updatedAt: course.updatedAt,
-		});
-	}
-
-	const isUpcomingExam = (c: { daysLeft?: number }): boolean => c.daysLeft !== undefined && c.daysLeft >= 0;
-	todayOut.sort((a, b) => {
-		if (isUpcomingExam(a) !== isUpcomingExam(b)) return isUpcomingExam(a) ? -1 : 1;
-		if (isUpcomingExam(a) && isUpcomingExam(b)) return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
-		return b.updatedAt.localeCompare(a.updatedAt);
-	});
-	upcomingOut.sort((a, b) => {
-		if (isUpcomingExam(a) !== isUpcomingExam(b)) return isUpcomingExam(a) ? -1 : 1;
-		if (isUpcomingExam(a) && isUpcomingExam(b)) return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
-		if (a.dueThisWeek !== b.dueThisWeek) return b.dueThisWeek - a.dueThisWeek;
-		return b.updatedAt.localeCompare(a.updatedAt);
-	});
-	const today = todayOut.map(({ updatedAt: _updatedAt, ...rest }) => rest);
-	weekCoursesOut.sort((a, b) => {
-		if (isUpcomingExam(a) !== isUpcomingExam(b)) return isUpcomingExam(a) ? -1 : 1;
-		if (isUpcomingExam(a) && isUpcomingExam(b)) return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
-		const loadA = a.reviewsDueWeek + a.lessonsPlannedWeek > 0 ? 1 : 0;
-		const loadB = b.reviewsDueWeek + b.lessonsPlannedWeek > 0 ? 1 : 0;
-		if (loadA !== loadB) return loadB - loadA;
-		return b.updatedAt.localeCompare(a.updatedAt);
-	});
-
-	const studyDayOf = (date: string, weekday: number): NonNullable<ScheduleDay["study"]> => {
-		const done = Math.round(ctx.times.days[date] ?? 0);
-		const room = state!.rooms.find((r) => r.date === date);
-		if (!room) return { wished: wishedMinutes(state!.settings, date, weekday), minutes: 0, done, times: [], events: [] };
-		return { wished: room.wished, minutes: room.minutes, done, times: studyTimes(room), events: room.events.map((e) => ({ start: e.start, end: e.end, title: e.title, ...(e.allDay ? { allDay: true as const } : {}) })) };
-	};
-	const days: ScheduleDay[] = weekDays.days.map((d, i) => {
-		const bucket = dayCourseBuckets[i]!;
-		bucket.sort((a, b) => {
-			if (Boolean(a.isExamDay) !== Boolean(b.isExamDay)) return a.isExamDay ? -1 : 1;
-			if (isUpcomingExam(a) !== isUpcomingExam(b)) return isUpcomingExam(a) ? -1 : 1;
-			if (isUpcomingExam(a) && isUpcomingExam(b)) return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
-			return b.updatedAt.localeCompare(a.updatedAt);
-		});
-		const cleaned: ScheduleDayCourse[] = bucket.map(({ daysLeft: _daysLeft, updatedAt: _updatedAt, ...rest }) => rest);
-		return {
-			date: d.date,
-			weekday: d.weekday,
-			relation: d.relation,
-			courses: cleaned,
-			reviewsDue: cleaned.reduce((sum, c) => sum + c.reviewsDue, 0),
-			reviewsDone: cleaned.reduce((sum, c) => sum + c.reviewsDone, 0),
-			lessonsPlanned: cleaned.reduce((sum, c) => sum + c.lessons.length, 0),
-			lessonsDone: cleaned.reduce((sum, c) => sum + c.doneLessons.length, 0),
-			exams: dayExamBuckets[i]!,
-			...((due) => (due.length > 0 ? { deadlines: due } : {}))(deadlines.filter((x) => x.date === d.date)),
-			...(state ? { study: studyDayOf(d.date, d.weekday) } : {}),
-		};
-	});
-
-	return {
-		continue: continueOf(today, courses),
-		courses: today,
-		upcoming: upcomingOut.map(({ updatedAt: _updatedAt, ...rest }) => rest),
-		totalActive: courses.length,
-		week: {
-			startDate: weekDays.startDate,
-			endDate: weekDays.endDate,
-			todayDate: weekDays.todayDate,
-			days,
-			courses: weekCoursesOut.map(({ updatedAt: _updatedAt, ...rest }) => rest),
-		},
-		...(state ? { study: todayStudy(state, ctx) } : {}),
-		...(deadlines.length > 0 ? { deadlines } : {}),
-	};
-}
-
-/** The sidebar's Today list (GET /api/today, owner 2026-11-13): per active course with something to do, the reviews
- *  that are due and the lessons to take today. Courses with the soonest exam first, then the rest by recent use. */
-export function todayCourses(): TodayCourse[] {
-	return todayOverview().courses;
-}
-
 export function courseView(courseId: string): CourseView | null {
 	const found = stores.courseStore.getCourse(courseId);
 	if (!found) return null;
 	const course = healOrphanDraft(found);
 	const ctx = readContext();
 	const p = partitionOf(course, ctx);
-	const learnChats = learnChatsBySkill();
-	const titles = new Map(stores.chatStore.listChats().map((c) => [c.id, c.title]));
+	const learnChats = learnChatsBySkill(ctx.chats);
+	const titles = new Map(ctx.chats.map((c) => [c.id, c.title]));
 	const nodes = new Map(ctx.graph.nodes.map((n) => [n.id, n]));
 	const exam = examPlanOf(course, p, ctx);
 	const examAt = examInstant(course.examDate, ctx.now);

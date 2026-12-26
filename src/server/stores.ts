@@ -17,7 +17,6 @@ import { courseStore } from "../store/courses.ts";
 import { sketchStore } from "../store/sketches.ts";
 import { themeStore } from "../store/themes.ts";
 import { resolveSettings, type EffectiveSettings } from "../core/settings-resolution.ts";
-import { syncCustomProvider } from "./custom-provider.ts";
 import { configureWorkerRequestAdmission } from "../agent/worker-request-admission.ts";
 /** The wired adapters. Satisfies core/graph.ts's GraphDeps structurally. */
 export const stores = {
@@ -51,8 +50,6 @@ export function effectiveSettings(): EffectiveSettings {
 }
 
 // Runtime policy is supplied at the composition root, never imported by agents.
+// Custom endpoint sync runs lazily on first piModels() call (via keys.ts's
+// installCustomProviderSource + providerSource.sync), never eagerly at import time.
 configureWorkerRequestAdmission(() => effectiveSettings().agent.workerRequestConcurrency);
-
-// Boot: register the custom endpoint (when configured) into piModels(); the
-// POST /api/custom-provider route re-syncs after every connect.
-syncCustomProvider();

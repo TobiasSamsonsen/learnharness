@@ -60,7 +60,25 @@ export { sideChats, createSideChatService, type SideChatService, type SideChatDe
 export { runPiTurn, piTurnResponse, type PiTurnHandle, type PiTurnSpec } from "./pi/ui-stream.ts";
 export * from "./observability.ts";
 export { abortPluginWorkerActivity } from "./plugin-worker-activity.ts";
-export * from "./model-catalog.ts";
+export {
+	catalogContextLimits,
+	catalogDefaults,
+	catalogDefaultsFor,
+	catalogProviders,
+	catalogRolePins,
+	catalogSlots,
+	clampChatLevel,
+	clampModelsLevels,
+	modelCatalog,
+	modelCatalogHttp,
+	refreshConnectionCatalog,
+	rolePinsFor,
+	toModelDto,
+	validateChatSettings,
+	validateModelsSettings,
+	type ModelDto,
+	type SettingsValidation,
+} from "./model-catalog.ts";
 export { claudeCodeAvailable } from "./claude-code-config.ts";
 export { claudePlanUsage } from "../agent/claude-code/plan-usage.ts";
 export { killLiveProcesses } from "../agent/claude-code/live-processes.ts";
@@ -123,9 +141,6 @@ export {
 	setCoursePace,
 	setCourseExamDate,
 	setCourseDeadlines,
-	studyNow,
-	studyPlanEntries,
-	studyPlanView,
 	setCourseFolder,
 	setCourseArchived,
 	changeCourseFolders,
@@ -134,12 +149,19 @@ export {
 	parseExamDateField,
 	parseWeightsField,
 	startCourseWeighing,
-	todayCourses,
-	todayOverview,
 	graphSkillLayer,
 	startCourseDraft,
 	startCourseTermMap,
 } from "./courses.ts";
+export {
+	firstComposerModel,
+	studyNow,
+	studyPlanEntries,
+	studyPlanView,
+	todayCourses,
+	todayOverview,
+	todayOverviewAsync,
+} from "./today-overview.ts";
 export { addPaper, discardAttempt, paperList, paperRunCount, handInTask, makeExam, openTask, paperView, pauseAttempt, practiceTask, removePaper, rereadPaper, reviewAttempt, saveAnswer, saveExamSetup, startAttempt, submitAttempt } from "./exam-papers.ts";
 export { addCalendar, changeCalendar, listCalendars, refreshCalendars, removeCalendar, saveStudySettings, setStudyDay } from "./study.ts";
 // Vocabulary coverage (ported 2026-12-03 from YasushikoX/learnharness WP5).

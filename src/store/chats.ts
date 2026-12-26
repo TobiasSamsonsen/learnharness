@@ -69,18 +69,19 @@ function publicChat(record: StoredChatWithSideResume): StoredChatRecord {
 // Ordinary saves keep the Windows in-place fallback even if they carry a
 // resume reference forward. Native input, settlement and reference barriers do not.
 function writeChat(record: StoredChatWithSideResume, requireAtomic = false): void {
-	writeFileAtomicSync(chatFile(record.id), JSON.stringify({ ...record, version: CURRENT_CHAT_VERSION }, null, "\t"), { allowInPlaceFallback: !requireAtomic });
-	summaryCache.delete(record.id); // our own write: never trust the stat when we know the file changed
+	const file = chatFile(record.id);
+	writeFileAtomicSync(file, JSON.stringify({ ...record, version: CURRENT_CHAT_VERSION }, null, "\t"), { allowInPlaceFallback: !requireAtomic });
+	summaryCache().delete(file); // our own write: never trust the stat when we know the file changed
 }
 
 function isJsonObject(value: unknown): value is object {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function getStoredChat(id: string): StoredChatWithSideResume | null {
+function parseStoredChat(id: string, raw: string): StoredChatWithSideResume | null {
 	let parsed: unknown;
 	try {
-		parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ chatFile(id), "utf-8"));
+		parsed = JSON.parse(raw);
 	} catch {
 		return null;
 	}
@@ -109,6 +110,16 @@ function getStoredChat(id: string): StoredChatWithSideResume | null {
 	if (!validAntigravityResume(record.antigravityResume, record.messages?.length ?? 0)) delete record.antigravityResume;
 	for (const thread of record.sideChats ?? []) if (!validAntigravityResume(thread.antigravityResume, thread.messages?.length ?? 0)) delete thread.antigravityResume;
 	return record;
+}
+
+function getStoredChat(id: string): StoredChatWithSideResume | null {
+	let raw: string;
+	try {
+		raw = fs.readFileSync(/* turbopackIgnore: true */ chatFile(id), "utf-8");
+	} catch {
+		return null;
+	}
+	return parseStoredChat(id, raw);
 }
 
 function getChat(id: string): StoredChatRecord | null {
@@ -245,51 +256,191 @@ async function readEvidenceFile(id: string, maxFileBytes: number, signal: AbortS
 
 /** M11 (docs/android/m11-plan.md Q4, owner: in-memory cache): the list used to
  *  read and parse EVERY chat file on every call (the sidebar asks several times a
- *  turn). A summary is now kept per file and reused while the file's mtime and size
- *  are unchanged; our own writes and deletes drop the entry, so only a foreign edit
+ *  turn). A summary is now kept per file on globalThis (shared across Next route
+ *  bundles) and reused while the file's mtime, size, and inode are unchanged;
+ *  our own writes and deletes drop the entry, so only a foreign in-place edit
  *  that keeps both mtime and size could go unseen. No file-format change. */
-const summaryCache = new Map<string, { mtimeMs: number; size: number; summary: ChatSummary | null }>();
+interface SummaryCacheEntry {
+	readonly mtimeMs: number;
+	readonly size: number;
+	readonly ino: number;
+	readonly summary: ChatSummary | null;
+}
+
+const SUMMARY_CACHE_KEY = Symbol.for("lh.chatSummaryCache.v1");
+function summaryCache(): Map<string, SummaryCacheEntry> {
+	const g = globalThis as Record<symbol, Map<string, SummaryCacheEntry> | undefined>;
+	return (g[SUMMARY_CACHE_KEY] ??= new Map());
+}
+
+export interface ChatFileStat {
+	readonly mtimeMs: number;
+	readonly size: number;
+	readonly ino: number;
+}
+
+export interface ChatScanResult {
+	summaries: ChatSummary[];
+	stats: Map<string, ChatFileStat>;
+	/** Freshly parsed course chat records from cache misses in this scan, so callers avoid a second read+parse. */
+	freshCourseRecords: Map<string, StoredChatRecord>;
+}
+
+const sortByUpdatedAtDesc = (a: ChatSummary, b: ChatSummary) => (b.updatedAt > a.updatedAt ? 1 : b.updatedAt < a.updatedAt ? -1 : 0);
+
+function pruneSummaryCache(cache: Map<string, SummaryCacheEntry>, presentFiles: ReadonlySet<string>): void {
+	const prefix = PATHS.chats.endsWith(path.sep) ? PATHS.chats : `${PATHS.chats}${path.sep}`;
+	for (const key of [...cache.keys()]) {
+		if (key.startsWith(prefix) && !presentFiles.has(key)) cache.delete(key);
+	}
+}
+
+/** Single-pass synchronous scan: stats each file once, updates the process-wide summary cache,
+ *  and returns the measured stats + freshly parsed course records so course evidence never re-stats or re-reads. */
+export function scanChats(): ChatScanResult {
+	const stats = new Map<string, ChatFileStat>();
+	const freshCourseRecords = new Map<string, StoredChatRecord>();
+	const cache = summaryCache();
+	try {
+		let files: string[];
+		try {
+			files = fs.readdirSync(/* turbopackIgnore: true */ PATHS.chats);
+		} catch (err) {
+			if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+				pruneSummaryCache(cache, new Set());
+				return { summaries: [], stats, freshCourseRecords };
+			}
+			throw err;
+		}
+		const presentFiles = new Set<string>();
+		const out: ChatSummary[] = [];
+		for (const f of files) {
+			if (!f.endsWith(".json")) continue;
+			const id = f.slice(0, -5);
+			let file: string;
+			try {
+				file = chatFile(id);
+			} catch {
+				continue;
+			}
+			presentFiles.add(file);
+			let st: fs.Stats;
+			try {
+				st = fs.statSync(/* turbopackIgnore: true */ file);
+			} catch {
+				cache.delete(file);
+				continue; // vanished between readdir and stat
+			}
+			const statKey: ChatFileStat = { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino };
+			stats.set(id, statKey);
+			let hit = cache.get(file);
+			if (!hit || hit.mtimeMs !== st.mtimeMs || hit.size !== st.size || hit.ino !== st.ino) {
+				const record = chatStore.getChat(id);
+				if (record?.course) freshCourseRecords.set(id, record);
+				hit = { ...statKey, summary: record ? summarize(record) : null };
+				cache.set(file, hit);
+			}
+			// a copy, so a caller that decorates its list never edits the cache
+			if (hit.summary) out.push({ ...hit.summary });
+		}
+		pruneSummaryCache(cache, presentFiles);
+		out.sort(sortByUpdatedAtDesc);
+		return { summaries: out, stats, freshCourseRecords };
+	} catch {
+		return { summaries: [], stats, freshCourseRecords };
+	}
+}
+
+const ASYNC_SCAN_CONCURRENCY = 16;
+
+/** Bounded-parallel async twin of scanChats() for SSR/route handlers: runs stat + cold file reads across libuv's thread pool. */
+export async function scanChatsAsync(): Promise<ChatScanResult> {
+	const stats = new Map<string, ChatFileStat>();
+	const freshCourseRecords = new Map<string, StoredChatRecord>();
+	const cache = summaryCache();
+	try {
+		let files: string[];
+		try {
+			files = await fs.promises.readdir(/* turbopackIgnore: true */ PATHS.chats);
+		} catch (err) {
+			if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+				pruneSummaryCache(cache, new Set());
+				return { summaries: [], stats, freshCourseRecords };
+			}
+			throw err;
+		}
+		const items: Array<{ id: string; file: string }> = [];
+		const presentFiles = new Set<string>();
+		for (const f of files) {
+			if (!f.endsWith(".json")) continue;
+			const id = f.slice(0, -5);
+			let file: string;
+			try {
+				file = chatFile(id);
+			} catch {
+				continue;
+			}
+			presentFiles.add(file);
+			items.push({ id, file });
+		}
+		const out: ChatSummary[] = [];
+		let next = 0;
+		const worker = async () => {
+			for (;;) {
+				const idx = next++;
+				const item = items[idx];
+				if (!item) return;
+				let st: fs.Stats;
+				try {
+					st = await fs.promises.stat(/* turbopackIgnore: true */ item.file);
+				} catch {
+					cache.delete(item.file);
+					continue;
+				}
+				const statKey: ChatFileStat = { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino };
+				stats.set(item.id, statKey);
+				let hit = cache.get(item.file);
+				if (!hit || hit.mtimeMs !== st.mtimeMs || hit.size !== st.size || hit.ino !== st.ino) {
+					let record: StoredChatRecord | null = null;
+					try {
+						const raw = await fs.promises.readFile(/* turbopackIgnore: true */ item.file, "utf-8");
+						const stored = parseStoredChat(item.id, raw);
+						record = stored && publicChat(stored);
+					} catch {
+						record = null;
+					}
+					if (record?.course) freshCourseRecords.set(item.id, record);
+					hit = { ...statKey, summary: record ? summarize(record) : null };
+					cache.set(item.file, hit);
+				}
+				if (hit.summary) out.push({ ...hit.summary });
+			}
+		};
+		await Promise.all(Array.from({ length: Math.min(ASYNC_SCAN_CONCURRENCY, items.length) }, worker));
+		pruneSummaryCache(cache, presentFiles);
+		out.sort(sortByUpdatedAtDesc);
+		return { summaries: out, stats, freshCourseRecords };
+	} catch {
+		return { summaries: [], stats, freshCourseRecords };
+	}
+}
 
 function listChats(projectMessages?: (record: StoredChatRecord) => readonly LhMessage[]): ChatSummary[] {
-	try {
-		fs.mkdirSync(PATHS.chats, { recursive: true });
-		// A projected list (upstream) reads every record fresh: the cache holds only the record's own projection.
-		if (projectMessages) {
+	// A projected list (upstream) reads every record fresh: the cache holds only the record's own projection.
+	if (projectMessages) {
+		try {
 			return fs.readdirSync(/* turbopackIgnore: true */ PATHS.chats)
 				.filter((f) => f.endsWith(".json"))
 				.map((f) => getChat(f.slice(0, -5)))
 				.filter((r): r is StoredChatRecord => r !== null)
 				.map((record) => summarize(record, projectMessages))
 				.filter((s): s is ChatSummary => s !== null)
-				.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+				.sort(sortByUpdatedAtDesc);
+		} catch {
+			return [];
 		}
-		const present = new Set<string>();
-		const out: ChatSummary[] = [];
-		for (const f of fs.readdirSync(/* turbopackIgnore: true */ PATHS.chats)) {
-			if (!f.endsWith(".json")) continue;
-			const id = f.slice(0, -5);
-			present.add(id);
-			let st: fs.Stats;
-			try {
-				st = fs.statSync(/* turbopackIgnore: true */ chatFile(id));
-			} catch {
-				summaryCache.delete(id);
-				continue; // vanished between readdir and stat
-			}
-			let hit = summaryCache.get(id);
-			if (!hit || hit.mtimeMs !== st.mtimeMs || hit.size !== st.size) {
-				const record = getChat(id);
-				hit = { mtimeMs: st.mtimeMs, size: st.size, summary: record ? summarize(record) : null };
-				summaryCache.set(id, hit);
-			}
-			// a copy, so a caller that decorates its list never edits the cache
-			if (hit.summary) out.push({ ...hit.summary });
-		}
-		for (const id of [...summaryCache.keys()]) if (!present.has(id)) summaryCache.delete(id);
-		return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-	} catch {
-		return [];
 	}
+	return scanChats().summaries;
 }
 
 /** Persist the full native message list (the record IS the agent state —
@@ -422,9 +573,10 @@ function renameChat(id: string, title: string): ChatRecord {
  *  choreography (core/graph-deletion.ts), not the store's. */
 function deleteChat(id: string): boolean {
 	try {
-		fs.unlinkSync(chatFile(id));
-		summaryCache.delete(id);
-		removeLeftoverTemps(chatFile(id));
+		const file = chatFile(id);
+		fs.unlinkSync(file);
+		summaryCache().delete(file);
+		removeLeftoverTemps(file);
 		emit("chats-changed", {}); // only a real removal — the present-entry law
 		return true;
 	} catch {

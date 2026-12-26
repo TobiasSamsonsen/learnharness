@@ -71,14 +71,8 @@ import {
 	type ModelsSettings,
 } from "../core/settings.ts";
 
-/** First-paint picker display only. Do not fetch a connection catalog or use
- * this snapshot as permission to send; the client still reads the record. */
-export function firstComposerModel(models: ModelsSettings | undefined, session?: ChatSettings) {
-	const model = session?.model ?? models?.strong?.model;
-	const thinkingLevel = session?.thinkingLevel ?? models?.strong?.thinkingLevel;
-	const entry = model && connectionModel(model.provider, model.id);
-	return { model, thinkingLevel, levels: entry ? getSupportedThinkingLevels(entry) : undefined };
-}
+/** Re-exported from today-overview.ts so callers importing from model-catalog.ts keep working without duplicating logic. */
+export { firstComposerModel } from "./today-overview.ts";
 
 /** The picker's client-safe model entry (contract: core/contracts/models.ts). */
 export type ModelDto = ModelCatalogEntry;
