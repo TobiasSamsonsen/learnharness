@@ -64,8 +64,11 @@ import { RefreshCw } from "lucide-react";
 import { CATALOG_REFRESH_MESSAGES, MODEL_CATALOG_LOAD_ERROR, refreshRemoteModelCatalog, useModelCatalog } from "@/components/model-catalog";
 import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
-import { PromptSegmentDialog, type PromptDeleteOutcome, type PromptSaveOutcome } from "./prompt-segment-dialog";
+import { lazyPart } from "@/components/lazy-part";
+import type { PromptDeleteOutcome, PromptSaveOutcome } from "./prompt-segment-dialog";
 import { PromptSegmentRow, promptSegmentName } from "./prompt-segment-row";
+
+const PromptSegmentDialog = lazyPart(() => import("./prompt-segment-dialog").then((m) => m.PromptSegmentDialog));
 import type React from "react";
 import {
 	COMPACTION_THRESHOLD_FLOOR,

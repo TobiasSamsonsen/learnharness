@@ -6,7 +6,7 @@ import { BookOpenIcon, CalendarClockIcon, CheckIcon, ChevronRightIcon, FileTextI
 import { dayOfMonth, examDateLabel, formatScheduleDayHeading, minutesLabel, WEEKDAY_SHORT, type ForecastStatus, type ScheduleCourseWeek, type ScheduleDay, type ScheduleWeek } from "@/src/core";
 import { priorityShort } from "@/components/course-labels";
 import { DayGroup, DayRow, examDaysLine, plural, reviewSub } from "@/components/day-rows";
-import { RichLine } from "@/components/rich-text";
+import { LazyRichLine as RichLine } from "@/components/rich-text-lazy";
 import { clockOf, FINAL_TITLE, paperHref, timesLabel } from "@/components/study-start";
 import { useFadeThrough } from "@/components/motion/slide";
 import { cn } from "@/lib/utils";

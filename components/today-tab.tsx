@@ -7,7 +7,7 @@ import { AskBox } from "@/components/ask-box";
 import { priorityShort } from "@/components/course-labels";
 import { DayGroup, DayRow, examDaysLine, plural, reviewSub } from "@/components/day-rows";
 import { ACTION } from "@/components/ui/styles";
-import { RichLine, RichTitle } from "@/components/rich-text";
+import { LazyRichLine as RichLine, LazyRichTitle as RichTitle } from "@/components/rich-text-lazy";
 import { todayDoneCount, todayItemCount } from "@/components/today-section";
 import { FINAL_TITLE, paperHref, timesLabel } from "@/components/study-start";
 import { TimeNow } from "@/components/time-now";

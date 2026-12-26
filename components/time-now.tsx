@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { BookOpenIcon, FileTextIcon, PencilIcon, RotateCcwIcon, ShuffleIcon } from "lucide-react";
 import { minutesLabel, TIME_CHOICES, type NowBlock } from "@/src/core";
 import { DayGroup, DayRow, plural } from "@/components/day-rows";
-import { RichLine } from "@/components/rich-text";
+import { LazyRichLine as RichLine } from "@/components/rich-text-lazy";
 import { FINAL_TITLE, paperHref, sessionFor, useStartSession } from "@/components/study-start";
 import { filterChip } from "@/components/ui/styles";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { HostMarkdown } from "@/components/host-markdown";
+import { HostMarkdown } from "@/components/plugin-ui-lazy";
 import { cn } from "@/lib/utils";
 
 export function PromptText({ text, preview, fieldRef, onChange, busy }: {

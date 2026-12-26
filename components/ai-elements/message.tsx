@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
 
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
@@ -358,13 +357,50 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown> & {
 // MERMAID is app-owned since the chrome-melt wave (2026-09-19): the md-blocks
 // `code` override intercepts mermaid fences and renders via
 // components/mermaid-render.ts — streamdown's internal mermaid machinery
+type CodePlugin = typeof import("@streamdown/code").code;
+let loadedCodePlugin: CodePlugin | undefined;
+let loadingCodePlugin: Promise<CodePlugin> | undefined;
+function loadCodePlugin(): Promise<CodePlugin> {
+  return (loadingCodePlugin ??= import("@streamdown/code").then(
+    (mod) => (loadedCodePlugin = mod.code),
+    (error) => {
+      loadingCodePlugin = undefined;
+      throw error;
+    }
+  ));
+}
+const lazyCodePlugin = {
+  name: "shiki",
+  type: "code-highlighter",
+  getThemes: () => ["github-light", "github-dark"] as const,
+  supportsLanguage: (language: Parameters<CodePlugin["supportsLanguage"]>[0]) =>
+    loadedCodePlugin ? loadedCodePlugin.supportsLanguage(language) : Boolean(language.trim()),
+  getSupportedLanguages: () =>
+    loadedCodePlugin ? loadedCodePlugin.getSupportedLanguages() : [],
+  highlight(
+    options: Parameters<CodePlugin["highlight"]>[0],
+    callback?: Parameters<CodePlugin["highlight"]>[1]
+  ) {
+    if (loadedCodePlugin) return loadedCodePlugin.highlight(options, callback);
+    void loadCodePlugin()
+      .then((plugin) => {
+        const immediate = plugin.highlight(options, callback);
+        if (immediate) callback?.(immediate);
+      })
+      .catch(() => {
+        /* Keep plain code fallback if the syntax highlighter chunk fails to load. */
+      });
+    return null;
+  },
+};
+
 // (the plugin entry + the `mermaid` prop) is retired with it.
 export const streamdownPlugins = {
   cjk: {
     ...cjk,
     remarkPluginsAfter: [...cjk.remarkPluginsAfter, remarkBreaks],
   },
-  code,
+  code: lazyCodePlugin,
   math: transcriptMath,
 } as unknown as PluginConfig;
 
