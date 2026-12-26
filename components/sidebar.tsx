@@ -8,6 +8,7 @@ import type { ThemeMode } from "@/src/core";
 import { NavBar, NavRail, isFocusRoute } from "@/components/shell/nav";
 import { SessionList } from "@/components/sessions/session-list";
 import { KeyboardShortcuts } from "@/components/keyboard-shortcuts";
+import { keepShortcutsAcrossLaunches } from "@/components/saved-shortcuts";
 import { SettingsDialogProvider } from "@/components/settings/settings-host.tsx";
 import { Hint } from "@/components/ui/hint";
 import { whenIdle } from "@/components/lazy-part";
@@ -42,6 +43,9 @@ export const SIDEBAR_AUTOCLOSE = 928;
 
 // Module scope, guarded for SSR (the server has no navigator).
 const IS_ELECTRON = typeof navigator !== "undefined" && navigator.userAgent.includes("Electron");
+
+// At module scope, so saved shortcuts are in place before anything takes a key.
+if (typeof window !== "undefined") keepShortcutsAcrossLaunches(window);
 
 declare global {
 	interface Window {

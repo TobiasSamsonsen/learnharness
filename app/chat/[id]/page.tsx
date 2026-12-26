@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
-import { Chat } from "@/components/chat";
-import { ComposerModelDisplay } from "@/components/model-picker";
+import { ChatFromSeed } from "@/components/chat";
 import { PageMotion } from "@/components/motion/pages";
+import { serializeSessionSeed } from "@/components/session-seed";
 import { slotsConfigured } from "@/src/core";
-import { compactionInFlight, firstComposerModel, getChat, isTurnRunning, readDispatchJobStatuses, readSettingsRecord, turnFailure } from "@/src/server";
+import { compactionInFlight, firstComposerModel, getChat, isTurnRunning, projectNativePoseMessages, readDispatchJobStatuses, readSettingsRecord, turnFailure } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -21,27 +21,30 @@ export default async function ChatPage({
 	// over the settings record, server-read — the same gate home/new read. The
 	// server's 503 stays the truth; this only decides whether the pill rides.
 	const record = readSettingsRecord();
+	const inFlight = isTurnRunning(chat.id);
+	const seedJson = serializeSessionSeed({
+		// Same projection and JSON representation as GET /api/chats/[id].
+		messages: projectNativePoseMessages(chat, inFlight),
+		jobs: readDispatchJobStatuses(chat.id),
+		modelDisplay: firstComposerModel(record?.models, chat.settings),
+	});
 	return (
-		<PageMotion><ComposerModelDisplay seed={firstComposerModel(record?.models, chat.settings)}>
-		<Chat
+		<PageMotion>
+		<ChatFromSeed
 			key={chat.id}
 			chatId={chat.id}
 			title={chat.title}
 			kind={chat.kind ?? "teach"}
 			courseId={chat.course?.courseId}
-			// Wave D: the record IS native agent history — the client view is
-				// derived app-side (core/view.ts projectView; GET serves the same
-				// native messages).
-				initialMessages={chat.messages}
-			initialJobs={readDispatchJobStatuses(chat.id)}
+			seedJson={seedJson}
 			initialError={turnFailure(chat.id)}
 			initialConfigured={slotsConfigured(record?.models)}
 			initialPrompt={prompt}
 			// A teacher turn that outlived its client: the remounted view must
 			// attach (busy shimmer + poll), never resurrect the stale record.
-			initiallyInFlight={isTurnRunning(chat.id)}
+			initiallyInFlight={inFlight}
 			initiallyCompacting={compactionInFlight(chat.id)}
 		/>
-		</ComposerModelDisplay></PageMotion>
+		</PageMotion>
 	);
 }

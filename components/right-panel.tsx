@@ -168,7 +168,7 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 			/>
 		)}
 		<aside ref={region} id={id} data-right-panel="" aria-label="Right panel" hidden={!open} inert={!open} aria-hidden={!open || undefined}
-		className="lh-right-panel lh-no-drag relative flex min-h-0 min-w-0 shrink-0 flex-col items-end border-l border-border bg-background max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-[45] max-md:w-[min(24rem,100vw)] max-md:max-w-full max-md:shadow-2xl"
+		className="lh-right-panel lh-no-drag relative flex min-h-0 min-w-0 shrink-0 flex-col items-end bg-background max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-[45] max-md:w-[min(24rem,100vw)] max-md:max-w-full max-md:shadow-2xl"
 		style={{ "--lh-panel-width": active?.wide && geometry.total > 0 && geometry.total < 768 ? `${geometry.total}px` : geometry.total ? `${geometry.width}px` : "22rem", maxWidth: "100%" } as React.CSSProperties}>
 		<div data-right-panel-inner="" className="flex h-full min-h-0 shrink-0 flex-col max-md:w-full" style={{ width: "calc(var(--lh-panel-width) - 1px)" }}>
 			{state && snapshot.entries.length > 0 && <div data-right-panel-header="" className="shrink-0"><TopBar sidebarToggle={false}>

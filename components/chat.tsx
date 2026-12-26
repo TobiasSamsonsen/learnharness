@@ -1,7 +1,7 @@
 "use client";
 
 import { waitForMaterialsRead } from "@/components/materials-client";
-import { createContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ContextType, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ContextType, type CSSProperties, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useChatSession } from "@/components/session";
 import { usePlugins } from "./plugins";
@@ -22,6 +22,7 @@ import { scheduleOpeningSubmission } from "./plugin-submission-opening";
 import { activeProblemOccurrenceOf, nativeSubmissionDraftKey, buildAnswer, toClientQuestion, type PluginSubmission, type PluginSubmissionTarget, type QuestionData } from "@/src/core";
 import { validatePluginBuiltinSubmissionAnswer } from "@/src/core";
 import { derivePlanStatuses, resolveLessonLanguage, sessionProgress, type LessonLanguage } from "@/src/core";
+import { parseSessionSeed } from "@/components/session-seed";
 import { visibleQueuedSteers } from "@/components/session-core";
 import { SetupDialog } from "@/components/setup-dialog";
 import { useSettingsDialog } from "@/components/settings/settings-host.tsx";
@@ -146,7 +147,7 @@ import { SketchDisputeLine } from "@/components/artifacts/read-sketch-card";
 import { ChatActionsContext } from "@/components/chat-actions";
 import { buildSketchReadings, type BuiltSketchReadings } from "@/components/sketch-readings";
 import { carryInkToReask } from "@/components/sketch/reask-carry";
-import { useModelCatalog } from "@/components/model-picker";
+import { ComposerModelDisplay, useModelCatalog } from "@/components/model-picker";
 import { Leave } from "@/components/motion/leave";
 import { lessMotion } from "@/components/motion/less-motion";
 import { CHIP_LABEL, PhaseChip, PhaseDivider } from "@/components/phase-divider";
@@ -302,6 +303,14 @@ export function PendingTurnIndicator({ evaluating, label = "Thinking", quiet = f
 			<Shimmer duration={1}>{`${text}…`}</Shimmer>
 		</span>
 	);
+}
+
+/** The Server Component handoff. Decode once per seed, before mounting the session. */
+export function ChatFromSeed({ seedJson, ...props }: Omit<ComponentProps<typeof Chat>, "initialMessages" | "initialJobs"> & { seedJson: string }) {
+	const { messages, jobs, modelDisplay } = useMemo(() => parseSessionSeed(seedJson), [seedJson]);
+	return <ComposerModelDisplay seed={modelDisplay}>
+		<Chat {...props} initialMessages={messages} initialJobs={jobs} />
+	</ComposerModelDisplay>;
 }
 
 /**
