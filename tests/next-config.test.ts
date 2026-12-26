@@ -7,3 +7,7 @@ import nextConfig from "../next.config.ts";
 it("next dev keeps no Turbopack cache on disk", () => {
 	assert.equal(nextConfig.experimental?.turbopackFileSystemCacheForDev, false);
 });
+
+it("production server loads route entries lazily instead of preloading all entries on start", () => {
+	assert.equal(nextConfig.experimental?.preloadEntriesOnStart, false);
+});

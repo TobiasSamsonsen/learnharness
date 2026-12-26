@@ -45,6 +45,20 @@ describe("isRepoPathBusy", () => {
 		}
 		assert.equal(isRepoPathBusy("chats/chat_busy.json"), false);
 	});
+
+	it("holds back a chat that is mid-compaction, and only that chat", () => {
+		const g = globalThis as typeof globalThis & { __lhCompaction?: { inFlight: Map<string, Promise<void>> } };
+		const prev = g.__lhCompaction;
+		g.__lhCompaction = { inFlight: new Map([["chat_compact", Promise.resolve()]]) };
+		try {
+			assert.equal(isRepoPathBusy("chats/chat_compact.json"), true);
+			assert.equal(isRepoPathBusy("chats/chat_other.json"), false);
+		} finally {
+			if (prev === undefined) delete g.__lhCompaction;
+			else g.__lhCompaction = prev;
+		}
+		assert.equal(isRepoPathBusy("chats/chat_compact.json"), false);
+	});
 });
 
 describe("announceApplied", () => {
@@ -86,5 +100,27 @@ describe("the service", () => {
 	it("does not start its loop under test", () => {
 		startSyncLoop();
 		assert.equal(syncStatus().lastRunAt, null);
+	});
+
+	it("reads the sync token env-first and honors LH_IGNORE_ENV_KEYS=1", () => {
+		const prevEnv = process.env.LH_GITHUB_SYNC_TOKEN;
+		const prevIgnore = process.env.LH_IGNORE_ENV_KEYS;
+		try {
+			process.env.LH_GITHUB_SYNC_TOKEN = "ghp_env_token";
+			delete process.env.LH_IGNORE_ENV_KEYS;
+			assert.equal(syncStatus().hasToken, true);
+
+			process.env.LH_IGNORE_ENV_KEYS = "1";
+			assert.equal(syncStatus().hasToken, false);
+
+			fs.writeFileSync(process.env.LH_AUTH_FILE!, JSON.stringify({ LH_GITHUB_SYNC_TOKEN: "ghp_file_token" }), "utf8");
+			assert.equal(syncStatus().hasToken, true);
+		} finally {
+			if (prevEnv === undefined) delete process.env.LH_GITHUB_SYNC_TOKEN;
+			else process.env.LH_GITHUB_SYNC_TOKEN = prevEnv;
+			if (prevIgnore === undefined) delete process.env.LH_IGNORE_ENV_KEYS;
+			else process.env.LH_IGNORE_ENV_KEYS = prevIgnore;
+			fs.rmSync(process.env.LH_AUTH_FILE!, { force: true });
+		}
 	});
 });

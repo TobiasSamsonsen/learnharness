@@ -1,8 +1,7 @@
 import { PATHS } from "../../config.ts";
 import { emit } from "../core/events.ts";
+import { authStore } from "../store/auth.ts";
 import { settingsStore } from "../store/settings.ts";
-import { compactionInFlight } from "./compaction.ts";
-import { keyValue } from "./keys.ts";
 import type { AppliedChange } from "./sync/engine.ts";
 import { createSyncService, type SyncConfig, type SyncService, type SyncStatus } from "./sync/service.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
@@ -23,9 +22,23 @@ export const SYNC_TOKEN_KEY = "LH_GITHUB_SYNC_TOKEN";
 
 const KEY = Symbol.for("lh.syncService");
 
+/** Env-first read matching keys.ts's keyValue (including LH_IGNORE_ENV_KEYS=1),
+ *  without importing keys.ts → custom-provider.ts → pi-ai at server boot. */
+function syncToken(): string | undefined {
+	if (process.env.LH_IGNORE_ENV_KEYS === "1") return authStore.authVars()[SYNC_TOKEN_KEY];
+	return process.env[SYNC_TOKEN_KEY] ?? authStore.authVars()[SYNC_TOKEN_KEY];
+}
+
+/** Reads compaction.ts's process-wide registry directly so boot-time sync
+ *  wiring does not import compaction.ts → pi-run.ts → pi-ai. */
+function isCompactionInFlight(chatId: string): boolean {
+	const g = globalThis as typeof globalThis & { __lhCompaction?: { inFlight: Map<string, Promise<void>> } };
+	return g.__lhCompaction?.inFlight.has(chatId) ?? false;
+}
+
 function readConfig(): SyncConfig {
 	const sync = settingsStore.readSettings()?.sync;
-	return { repo: sync?.repo ?? null, token: keyValue(SYNC_TOKEN_KEY) ?? null, sources: sync?.sources === true };
+	return { repo: sync?.repo ?? null, token: syncToken() ?? null, sources: sync?.sources === true };
 }
 
 /** A chat's turn, or its background compaction, rewrites the chat file asynchronously: leave it for a later round. */
@@ -33,7 +46,7 @@ export function isRepoPathBusy(rel: string): boolean {
 	const m = /^chats\/([^/]+)\.json$/.exec(rel);
 	if (!m) return false;
 	const chatId = m[1] as string;
-	return isTurnRunning(chatId) || compactionInFlight(chatId);
+	return isTurnRunning(chatId) || isCompactionInFlight(chatId);
 }
 
 /** Tell the open views what a round wrote: the session list, an open chat, the course pages. */

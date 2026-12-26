@@ -1,15 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
-import { hasApi, type Api, type Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import { z } from "zod";
 import { PATHS } from "../../config.ts";
-import { setModelCatalogOverlay } from "../agent/models.ts";
 import { AUTH_PROVIDER_KEYS } from "../core/auth-keys.ts";
 import type { ModelCatalogRefreshOutcome } from "../core/contracts/models.ts";
 import { writeFileAtomicSync } from "../store/atomic-write.ts";
-import { providerKeyPresent } from "./keys.ts";
 import { readBoundedJson } from "./custom-provider-body.ts";
 
 const FILE = path.join(/* turbopackIgnore: true */ PATHS.data, "model-catalog.json");
@@ -21,11 +18,37 @@ const REQUEST_TIMEOUT_MS = 10_000;
 // Only the picker’s builtin API-key chat providers. Existing dynamic/connected
 // routes (e.g. Radius, OAuth, Claude Code and user endpoints) are not pi.dev shards.
 const keyProviders = new Set(AUTH_PROVIDER_KEYS.map(({ id }) => id));
-const builtins = new Map(builtinProviders().flatMap((provider) => {
-	const models = provider.getModels();
-	return keyProviders.has(provider.id) && !provider.refreshModels && models.length > 0
-		? [[provider.id, models] as const] : [];
-}));
+
+type Builtins = Map<string, readonly Model<Api>[]>;
+type HasApi = <TApi extends Api>(model: Model<Api>, api: TApi) => model is Model<TApi>;
+interface CatalogDeps {
+	builtins: Builtins;
+	hasApi: HasApi;
+	setModelCatalogOverlay: (models: ReadonlyMap<string, readonly Model<Api>[]>) => void;
+}
+
+let depsPromise: Promise<CatalogDeps> | undefined;
+
+// Loaded lazily so importing this module (or booting without a saved snapshot)
+// never eagerly evaluates all ~40 pi-ai provider catalog modules or keys.ts/models.ts.
+function loadCatalogDeps(): Promise<CatalogDeps> {
+	return (depsPromise ??= Promise.all([
+		import("@earendil-works/pi-ai/providers/all"),
+		import("@earendil-works/pi-ai"),
+		import("../agent/models.ts"),
+	]).then(([{ builtinProviders }, { hasApi }, { setModelCatalogOverlay }]) => ({
+		builtins: new Map(builtinProviders().flatMap((provider) => {
+			const models = provider.getModels();
+			return keyProviders.has(provider.id) && !provider.refreshModels && models.length > 0
+				? [[provider.id, models] as const] : [];
+		})),
+		hasApi,
+		setModelCatalogOverlay,
+	})).catch((err) => {
+		depsPromise = undefined;
+		throw err;
+	}));
+}
 
 const id = z.string().min(1).max(256).regex(/^[\w.~:@-]+(?:\/[\w.~:@-]+)*$/)
 	.refine((value) => !value.split("/").some((part) => part === "." || part === ".."));
@@ -110,7 +133,7 @@ function catalogRows(body: unknown): unknown[] {
 	return rows;
 }
 
-function checkedCompat(api: Api, baselines: readonly Model<Api>[], raw: unknown): Model<Api>["compat"] {
+function checkedCompat(hasApi: HasApi, api: Api, baselines: readonly Model<Api>[], raw: unknown): Model<Api>["compat"] {
 	if (raw === undefined) return undefined;
 	if (!record(raw)) throw new Error("Invalid pi.dev model compatibility");
 	// Ignore feed-controlled routing/fallback choices. If a thinking format
@@ -142,8 +165,8 @@ function checkedCompat(api: Api, baselines: readonly Model<Api>[], raw: unknown)
 	}
 }
 
-function checkedModels(provider: string, rows: readonly unknown[]): Model<Api>[] {
-	const baseline = builtins.get(provider);
+function checkedModels(deps: CatalogDeps, provider: string, rows: readonly unknown[]): Model<Api>[] {
+	const baseline = deps.builtins.get(provider);
 	if (!baseline) return [];
 	const known = new Set(baseline.map((model) => model.id));
 	const models = new Map<string, Model<Api>>();
@@ -165,7 +188,7 @@ function checkedModels(provider: string, rows: readonly unknown[]): Model<Api>[]
 		for (const raw of [row.samplingParams, row.samplingParamsByThinkingLevel]) {
 			if (raw !== undefined && (!record(raw) || Object.keys(raw).length)) throw new Error("Unsupported pi.dev sampling parameters");
 		}
-		const compat = checkedCompat(route.api, routes, row.compat);
+		const compat = checkedCompat(deps.hasApi, route.api, routes, row.compat);
 		models.set(id, {
 			...metadata, id, provider, api: route.api, baseUrl: route.baseUrl,
 			...(route.headers ? { headers: route.headers } : {}),
@@ -178,16 +201,25 @@ function checkedModels(provider: string, rows: readonly unknown[]): Model<Api>[]
 type Catalog = Map<string, readonly Model<Api>[]>;
 interface State { snapshot: Catalog; refreshing?: Promise<ModelCatalogRefreshOutcome> }
 const STATE_KEY = Symbol.for("lh.remote-model-catalog");
-const catalogGlobal = globalThis as typeof globalThis & { [STATE_KEY]?: State };
+const INIT_KEY = Symbol.for("lh.remote-model-catalog-init");
+const OVERLAY_KEY = Symbol.for("lh.model-catalog-overlay");
+const catalogGlobal = globalThis as typeof globalThis & {
+	[STATE_KEY]?: State;
+	[INIT_KEY]?: Promise<void>;
+	[OVERLAY_KEY]?: ReadonlyMap<string, readonly Model<Api>[]>;
+};
 
-function restoreSnapshot(): Catalog {
+async function restoreSnapshot(): Promise<Catalog> {
 	try {
 		if (fs.statSync(FILE).size > MAX_SNAPSHOT_BYTES) return new Map();
 		const saved: unknown = JSON.parse(fs.readFileSync(FILE, "utf-8"));
 		if (record(saved) && saved.version === 1 && record(saved.providers)) {
-			return new Map([...builtins.keys()].flatMap((provider) => {
-				const rows = saved.providers as Record<string, unknown>;
-				const models = Array.isArray(rows[provider]) ? checkedModels(provider, catalogRows(rows[provider])) : [];
+			const rows = saved.providers as Record<string, unknown>;
+			const hasRows = Object.entries(rows).some(([provider, value]) => keyProviders.has(provider) && Array.isArray(value) && value.length > 0);
+			if (!hasRows) return new Map();
+			const deps = await loadCatalogDeps();
+			return new Map([...deps.builtins.keys()].flatMap((provider) => {
+				const models = Array.isArray(rows[provider]) ? checkedModels(deps, provider, catalogRows(rows[provider])) : [];
 				return models.length ? [[provider, models] as const] : [];
 			}));
 		}
@@ -196,14 +228,19 @@ function restoreSnapshot(): Catalog {
 }
 
 /** Local file only. Next's server startup restores without checking pi.dev. */
-export function initializeModelCatalog(): void {
+export async function initializeModelCatalog(): Promise<void> {
 	if (catalogGlobal[STATE_KEY]) return;
-	const snapshot = restoreSnapshot();
-	catalogGlobal[STATE_KEY] = { snapshot };
-	setModelCatalogOverlay(snapshot);
+	await (catalogGlobal[INIT_KEY] ??= (async () => {
+		const snapshot = await restoreSnapshot();
+		catalogGlobal[STATE_KEY] = { snapshot };
+		if (snapshot.size > 0) (await loadCatalogDeps()).setModelCatalogOverlay(snapshot);
+		else catalogGlobal[OVERLAY_KEY] = snapshot;
+	})().finally(() => {
+		catalogGlobal[INIT_KEY] = undefined;
+	}));
 }
 
-async function fetchShard(provider: string, signal: AbortSignal): Promise<Model<Api>[]> {
+async function fetchShard(deps: CatalogDeps, provider: string, signal: AbortSignal): Promise<Model<Api>[]> {
 	const url = new URL(`https://pi.dev/api/models/providers/${encodeURIComponent(provider)}?types=chat`);
 	const response = await fetch(url, {
 		cache: "no-store", credentials: "omit", redirect: "error", signal,
@@ -215,16 +252,17 @@ async function fetchShard(provider: string, signal: AbortSignal): Promise<Model<
 		if (response.status === 404 || response.status === 501) return [];
 		throw new Error("pi.dev catalog request failed");
 	}
-	return checkedModels(provider, catalogRows(await readBoundedJson(response, MAX_SHARD_BYTES)));
+	return checkedModels(deps, provider, catalogRows(await readBoundedJson(response, MAX_SHARD_BYTES)));
 }
 
 async function refresh(state: State): Promise<ModelCatalogRefreshOutcome> {
-	const configured = AUTH_PROVIDER_KEYS.filter(({ id }) => builtins.has(id) && providerKeyPresent(id));
+	const [deps, { providerKeyPresent }] = await Promise.all([loadCatalogDeps(), import("./keys.ts")]);
+	const configured = AUTH_PROVIDER_KEYS.filter(({ id }) => deps.builtins.has(id) && providerKeyPresent(id));
 	if (!configured.length) return "no-providers";
 	const controller = new AbortController();
 	const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 	try {
-		const shards = await Promise.all(configured.map(async ({ id }) => [id, await fetchShard(id, signal)] as const));
+		const shards = await Promise.all(configured.map(async ({ id }) => [id, await fetchShard(deps, id, signal)] as const));
 		signal.throwIfAborted();
 		const snapshot: Catalog = new Map(state.snapshot);
 		for (const [provider, models] of shards) {
@@ -246,14 +284,14 @@ async function refresh(state: State): Promise<ModelCatalogRefreshOutcome> {
 		fs.mkdirSync(PATHS.data, { recursive: true });
 		writeFileAtomicSync(FILE, text);
 		state.snapshot = snapshot;
-		setModelCatalogOverlay(snapshot);
+		deps.setModelCatalogOverlay(snapshot);
 		return "updated";
 	} finally { controller.abort(); }
 }
 
 /** Called exclusively by the manual POST. Concurrent clicks share one fetch. */
-export function refreshModelCatalog(): Promise<ModelCatalogRefreshOutcome> {
-	initializeModelCatalog();
+export async function refreshModelCatalog(): Promise<ModelCatalogRefreshOutcome> {
+	await initializeModelCatalog();
 	const state = catalogGlobal[STATE_KEY]!;
-	return state.refreshing ??= refresh(state).finally(() => { state.refreshing = undefined; });
+	return (state.refreshing ??= refresh(state).finally(() => { state.refreshing = undefined; }));
 }

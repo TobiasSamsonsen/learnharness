@@ -41,6 +41,10 @@ const nextConfig: NextConfig = {
 		// too. Off costs a few seconds on the first page after a restart (and saves gigabytes in .next/dev/cache). Turn it on
 		// again only when that issue is closed and scripts/check-dev-reload.mjs passes. tests/next-config.test.ts pins it.
 		turbopackFileSystemCacheForDev: false,
+		// Next 16.4 defaults preloadEntriesOnStart to true, synchronously require()-ing every route/page bundle at startup
+		// (~1.5–1.9 s added directly onto the first request in standalone desktop/Android shells). Load routes on first hit
+		// instead; prepare()/instrumentation, proxy.ts, and app-render's patchFetch() still run normally.
+		preloadEntriesOnStart: false,
 		proxyClientMaxBodySize: Math.max(MATERIAL_MAX_BYTES + 1024 * 1024, MAX_IMPORT_BODY_BYTES),
 	},
 	// Public build metadata only; no new runtime Electron version API.

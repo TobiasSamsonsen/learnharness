@@ -24,16 +24,38 @@ export async function register(): Promise<void> {
 		const { flushCompileCache } = await import("node:module");
 		for (const seconds of [10, 60, 600]) setTimeout(() => flushCompileCache(), seconds * 1000).unref();
 	}
-	const { startSyncLoop } = await import("./src/server/sync-service.ts");
-	startSyncLoop();
-	const { initializeModelCatalog } = await import("./src/server/remote-model-catalog.ts");
-	initializeModelCatalog();
+	const [fs, path, { PATHS }] = await Promise.all([
+		import("node:fs"),
+		import("node:path"),
+		import("./config.ts"),
+	]);
+	// Sync starts first (never waiting for plugins) without blocking the first HTTP response.
+	if (process.env.NODE_ENV !== "test" && process.env.LH_SYNC !== "0") {
+		setImmediate(() => {
+			void import("./src/server/sync-service.ts")
+				.then(({ startSyncLoop }) => startSyncLoop())
+				.catch((error: unknown) => console.error("[sync] Background loop could not start:", error));
+		}).unref();
+	}
+	// Restore saved pi.dev catalog overlay only when a snapshot file exists; avoids loading pi-ai's ~40 provider modules on cold boot.
+	if (fs.existsSync(path.join(/* turbopackIgnore: true */ PATHS.data, "model-catalog.json"))) {
+		const { initializeModelCatalog } = await import("./src/server/remote-model-catalog.ts");
+		await initializeModelCatalog();
+	}
 	// Lecture notes the learner left unread (the app was killed mid-lecture, or no vision model was set): read them now, in the background.
-	try {
-		const { catchUpLectureNotes } = await import("./src/server/lecture-note-reading.ts");
-		catchUpLectureNotes();
-	} catch (error) {
-		console.error("[lecture-notes] Catch-up failed:", error);
+	if (fs.existsSync(path.join(/* turbopackIgnore: true */ PATHS.lectureNotes, "pending.json"))) {
+		try {
+			const { pendingNotes } = await import("./src/store/lecture-notes.ts");
+			if (pendingNotes().length > 0) {
+				setImmediate(() => {
+					void import("./src/server/lecture-note-reading.ts")
+						.then(({ catchUpLectureNotes }) => catchUpLectureNotes())
+						.catch((error: unknown) => console.error("[lecture-notes] Catch-up failed:", error));
+				}).unref();
+			}
+		} catch (error) {
+			console.error("[lecture-notes] Catch-up failed:", error);
+		}
 	}
 	// after the first page, which it must not hold up
 	setTimeout(() => {
@@ -41,7 +63,11 @@ export async function register(): Promise<void> {
 			.then(({ keepCourseVocabularyWarm }) => keepCourseVocabularyWarm())
 			.catch((error: unknown) => console.error("[coverage] Reading ahead could not start:", error));
 	}, 1_500).unref();
-	const { initializePlugins } = await import("./src/server/plugins.ts");
-	try { await initializePlugins(); }
-	catch (error) { console.error("[plugins] Initialization failed; plugin management will report the error:", error); }
+	// Start plugin discovery/activation in the background so GET /api/health and GET / never block on it;
+	// every plugin consumer (getPluginHost, getPluginAgentContributions, getPluginQuestionTypeResolver) awaits runtime().ready.
+	setImmediate(() => {
+		void import("./src/server/plugins.ts")
+			.then(({ initializePlugins }) => initializePlugins())
+			.catch((error: unknown) => console.error("[plugins] Initialization failed; plugin management will report the error:", error));
+	}).unref();
 }
