@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEventHandler, type ReactNode } from "react";
 import type { ViewReaderRef } from "./session-view-readers";
-import { CameraIcon, ChevronRightIcon, CodeIcon, FastForwardIcon, ImageIcon, LightbulbIcon, PenLineIcon, ScissorsIcon, TabletIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronRightIcon, CodeIcon, FastForwardIcon, ImageIcon, LightbulbIcon, PenLineIcon, ScissorsIcon, Trash2Icon, XIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { appStands, growPage } from "@/components/motion/page-turn";
 import { RichLine } from "@/components/rich-text";
@@ -27,8 +27,9 @@ import { captureWith, restoreSubmittedText, type CarriedSketch, type PrepareThin
 import { adoptRemoteDraft, pagePayload, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { localClientId } from "@/components/sketch/ink-drafts";
 import { useOptionalServerEvent } from "@/components/server-events";
-import { drawOnTablet, isCompanionTablet, sketchRequested, subscribeSketchOpen } from "@/components/companion-client";
+import { isCompanionTablet } from "@/components/companion-client";
 import { useTakeOverCheck } from "@/components/companion-check";
+import { tabletModeWay, useTabletPen } from "@/components/companion-mode";
 import { useCompanion } from "@/components/companion-provider";
 import { useKeptPage } from "@/components/sketch/kept-page";
 import { hintLabel, useHints } from "@/components/use-hints";
@@ -184,7 +185,8 @@ export function PracticeDock({
 	const thinking = customInput ? customInput.thinking : nativeThinking;
 	const setThinking = (value: string) => { if (custom.current) custom.current.onThinkingChange(value); else { setNativeThinking(value); writeWorkDraft(problemCallId, value); } };
 	// Coming from another page, a waiting problem's page is there at once: the card that was pressed grows into it.
-	const [sketching, setSketchingState] = useState(() => appStands() && !customInput && expanded);
+	const companion = useCompanion();
+	const [sketching, setSketchingState] = useState(() => appStands() && !customInput && expanded && !(companion.tablet && (companion.mode !== "sketch" || sketchPending)));
 	const onPageRef = useRef(onPage); onPageRef.current = onPage;
 	const setSketching = (open: boolean) => {
 		if (open === sketching) return;
@@ -197,11 +199,14 @@ export function PracticeDock({
 	const closedFor = useRef<string | null>(null);
 	useEffect(() => {
 		if (customInput || !expanded || closedFor.current === problemCallId) return;
+		// a connected tablet: only in Sketch, and then with the pen (below) once the model is known to read it; typing never shows first
+		if (isCompanionTablet() && (companion.mode !== "sketch" || sketchAvailable || sketchPending)) return;
 		if (!sketching) void growPage(true, () => setSketchingState(true));
 		onPageRef.current?.(true);
-	}, [problemCallId, expanded, customInput]);
+	}, [problemCallId, expanded, customInput, companion.mode, sketchPending]);
 	const closePage = () => {
 		closedFor.current = problemCallId;
+		companion.closePen(problemCallId);
 		setSketching(false);
 	};
 	// Submit has been pressed: the confidence buttons stand in for it until one is pressed (owner, 2026-10-28)
@@ -210,22 +215,23 @@ export function PracticeDock({
 	// text submit attaches them (the chip) unless the learner removed it.
 	const { kept, status: keptStatus } = useKeptPage(chatId ?? "", problemCallId, keptSketch);
 	const ink = useInk(problemCallId);
-	const { hasTablet } = useCompanion();
+	const { hasTablet } = companion;
 	useOptionalServerEvent("ink-draft-changed", (e) => {
 		if (e.key === problemCallId && e.clientId !== localClientId()) void adoptRemoteDraft(problemCallId, e.deleted, e.sent);
 	});
-	useEffect(() => {
-		if (customInput || !sketchAvailable || !isCompanionTablet()) return;
-		const open = () => {
-			if (!sketchRequested(problemCallId)) return;
-			onExpand();
-			setDetached(false);
-			setSketching(true);
-		};
-		open();
-		return subscribeSketchOpen(open);
-	}, [customInput, sketchAvailable, problemCallId]);
 	const [detached, setDetached] = useState(false);
+	useTabletPen({
+		key: problemCallId,
+		canDraw: sketchAvailable && !customInput,
+		shown: expanded,
+		open: () => {
+			if (!expanded) onExpand();
+			setDetached(false);
+			if (sketching) onPageRef.current?.(true);
+			else setSketching(true);
+		},
+		close: () => setSketching(false),
+	});
 	// Dropping unsent ink from an answer takes two taps: a stray tap must not send the work away (owner, 2026-11-15)
 	const [confirmDetach, setConfirmDetach] = useState(false);
 	const [sketchError, setSketchError] = useState<string | null>(null);
@@ -628,7 +634,7 @@ export function PracticeDock({
 								ways={[
 									...(sketchAvailable && camera.available ? [{ testid: "practice-add-photo", label: "Take a photo", icon: <CameraIcon />, onPick: camera.open }] : []),
 									...(onPrepareSubmission && sketchAvailable ? [{ testid: "practice-add-image", label: "Add an image", icon: <ImageIcon />, onPick: () => imageInput.current?.click() }] : []),
-									...(sketchAvailable && hasTablet ? [{ testid: "draw-on-tablet", label: "Draw on the tablet", icon: <TabletIcon />, onPick: () => drawOnTablet(problemCallId) }] : []),
+									...(sketchAvailable && hasTablet ? [tabletModeWay(companion)] : []),
 									...(onSwap ? [
 										{ testid: "practice-shorter", label: "Make it shorter", icon: <ScissorsIcon />, onPick: () => onSwap("shorter") },
 										{ testid: "practice-known", label: "I know this", icon: <FastForwardIcon />, onPick: () => onSwap("known") },

@@ -2,8 +2,9 @@
 
 import type { ProblemSwap } from "@/components/problem-swap";
 import { useEffect, useRef, useState } from "react";
-import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, EllipsisIcon, EraserIcon, FastForwardIcon, ImagePlusIcon, LassoSelectIcon, KeyboardIcon, LightbulbIcon, MessageSquareIcon, MoonIcon, PenLineIcon, Redo2Icon, ScissorsIcon, SunIcon, TabletIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, EllipsisIcon, EraserIcon, FastForwardIcon, ImagePlusIcon, LassoSelectIcon, KeyboardIcon, LightbulbIcon, MessageSquareIcon, MoonIcon, PenLineIcon, Redo2Icon, ScissorsIcon, SunIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
 import { CompanionIcon, CompanionPanel, companionState } from "@/components/companion-status";
+import { TabletModeSwitch } from "@/components/companion-mode";
 import { useCompanion } from "@/components/companion-provider";
 import { ConfidenceButtons } from "@/components/confidence-buttons";
 import { DictateButton } from "@/components/dictate-button";
@@ -114,8 +115,8 @@ onClose: () => void;
 		surface: "pen" | "type";
 		onSurface: (surface: "pen" | "type") => void;
 		canDraw: boolean;
-		/** A tablet is connected (owner, 2026-12-22, G4): drawing happens there, so this takes the place of Sketch. */
-		onTablet?: () => void;
+		/** A tablet is connected (owner, 2026-12-22, G4): drawing happens there, so its Sketch | Lesson switch takes the place of Sketch. */
+		onTablet?: boolean;
 		onImage?: () => void;
 		onPhoto?: () => void;
 		/** Whether drawing is offered is not known yet: the room for its buttons is kept, so the bar does not jump. */
@@ -153,8 +154,10 @@ export function SketchToolbar(p: SketchToolbarProps) {
 	const drawPending = typing && p.work?.drawPending === true && !p.work.canDraw;
 	/** In the More menu only where the bar has no room for them. */
 	const narrowOnly = "min-[481px]:hidden";
+	/** The same for the tablet's Sketch | Lesson switch, which needs more room. */
+	const noSwitch = "min-[761px]:hidden";
 	const moreRow = "lh-touch inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium hover:bg-accent disabled:pointer-events-none disabled:opacity-40";
-	const typedMore = p.onSteer || p.onDiscard || p.work?.code ? "" : p.work?.onImage || p.work?.onPhoto || companion.tablet ? narrowOnly : null;
+	const typedMore = p.onSteer || p.onDiscard || p.work?.code ? "" : companion.tablet ? noSwitch : p.work?.onImage || p.work?.onPhoto ? narrowOnly : null;
 	const toolButton = (which: "pen" | "eraser" | "lasso") => {
 		const active = p.tool === which;
 		const name = which === "pen" ? "Pen" : which === "eraser" ? "Eraser" : "Lasso";
@@ -286,18 +289,9 @@ export function SketchToolbar(p: SketchToolbarProps) {
 							<CompanionIcon className="size-[18px]" />
 						</button>
 					)}
+					{companion.tablet && !p.noteMode && <TabletModeSwitch named="min-[1200px]:not-sr-only" className="mx-1 bg-container-high max-[760px]:hidden" />}
 					{typing && p.work?.onTablet && (
-						<button
-							type="button"
-							data-testid="page-draw-on-tablet"
-							aria-label="Draw on tablet"
-							title="Open this problem on the tablet"
-							onClick={p.work.onTablet}
-							className={cn(barButton, "min-[700px]:flex min-[700px]:w-auto min-[700px]:items-center min-[700px]:gap-2 min-[700px]:px-4 min-[700px]:text-[15px] min-[700px]:font-semibold")}
-						>
-							<TabletIcon className="size-[18px]" />
-							<span aria-hidden className="hidden min-[700px]:inline">Draw on tablet</span>
-						</button>
+						<TabletModeSwitch named="min-[760px]:not-sr-only" className="mx-1 bg-container-high" />
 					)}
 					{p.work && (typing ? (p.work.canDraw || drawPending) && !p.work.onTablet : true) && (
 						<button
@@ -539,6 +533,11 @@ export function SketchToolbar(p: SketchToolbarProps) {
 											{p.work.onPhoto && <button type="button" onClick={() => { onPanel(null); p.work!.onPhoto!(); }} className={moreRow}><CameraIcon className="size-4" />Take a photo</button>}
 											{p.work.onImage && <button type="button" onClick={() => { onPanel(null); p.work!.onImage!(); }} className={moreRow}><ImagePlusIcon className="size-4" />Add an image</button>}
 										</PanelSection>
+									</div>
+								)}
+								{companion.tablet && !p.noteMode && (
+									<div className={noSwitch}>
+										<PanelSection title="Tablet"><TabletModeSwitch testid="tablet-mode-menu" named="not-sr-only" className="bg-container-high" /></PanelSection>
 									</div>
 								)}
 								{companion.tablet && (

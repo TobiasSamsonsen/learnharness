@@ -8,10 +8,18 @@ export const COMPANION_AUTH_COOKIE = "lh_companion";
 export const COMPANION_ROLE_COOKIE = "lh_companion_role";
 export const COMPANION_WIRE_PREFIX = "companion ";
 
+/** What the connected tablet does (owner, 2026-12-26). `sketch`: what can be drawn on opens there with the pen, by itself. `lesson`:
+ *  it shows the computer's page, and no pen page opens by itself. */
+export type CompanionMode = "sketch" | "lesson";
+
+export const isCompanionMode = (v: unknown): v is CompanionMode => v === "sketch" || v === "lesson";
+
 export interface CompanionFocus {
 	path: string;
 	chatId?: string;
+	/** The problem or question the computer has open, when it can be drawn on. */
 	sketchKey?: string;
+	/** Sketch was pressed on the computer: the tablet comes along even while Following is off. */
 	openSketch?: boolean;
 	seq: number;
 }
@@ -47,6 +55,7 @@ export interface CompanionStatus {
 	token: string | null;
 	connectedCount: number;
 	focus: CompanionFocus | null;
+	mode: CompanionMode;
 }
 
 export interface CompanionAndroidState {

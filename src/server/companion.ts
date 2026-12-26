@@ -19,6 +19,7 @@ import {
 	COMPANION_ROLE_COOKIE,
 	type CompanionFocus,
 	type CompanionMark,
+	type CompanionMode,
 	type CompanionStatus,
 } from "../core/companion.ts";
 import { emit } from "../core/events.ts";
@@ -40,6 +41,7 @@ interface CompanionRuntime {
 	connectedCount: number;
 	focus: CompanionFocus | null;
 	focusSeq: number;
+	mode: CompanionMode;
 	/** Checks pressed on the tablet that no computer has taken yet, by id. */
 	checks: Map<string, (claimed: boolean) => void>;
 }
@@ -58,6 +60,7 @@ function runtime(): CompanionRuntime {
 		connectedCount: 0,
 		focus: null,
 		focusSeq: 0,
+		mode: "sketch",
 		checks: new Map(),
 	};
 	return g[COMPANION_KEY];
@@ -424,6 +427,7 @@ export function companionStatus(): CompanionStatus {
 		token: rt.token,
 		connectedCount: rt.connectedCount,
 		focus: rt.focus,
+		mode: rt.mode,
 	};
 }
 
@@ -460,6 +464,7 @@ export async function startCompanion(upstreamPort: number, preferredPort = COMPA
 	rt.sessionSecret = randomBytes(32).toString("hex");
 	rt.failedPinAttempts = 0;
 	rt.connectedCount = 0;
+	rt.mode = "sketch";
 	emit("companion-changed", { active: true, connectedCount: 0 });
 	return companionStatus();
 }
@@ -509,6 +514,13 @@ export function updateCompanionFocus(input: { path: string; chatId?: string; ske
 	rt.focus = focus;
 	emit("companion-focus", focus);
 	return focus;
+}
+
+/** Switch the connected tablet between Sketch and Lesson. Said also when it is on already: pressing Sketch again opens a closed page. */
+export function setCompanionMode(mode: CompanionMode): CompanionStatus {
+	runtime().mode = mode;
+	emit("companion-mode", { mode });
+	return companionStatus();
 }
 
 export function getCompanionFocus(): CompanionFocus | null {

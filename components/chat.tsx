@@ -62,6 +62,7 @@ import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { JobsContext, SavedDispatchReturnsContext, savedDispatchReturns } from "@/components/jobs-context";
 import { StatsBar } from "@/components/stats-bar";
+import { TabletModeSwitch, useCannotDraw } from "@/components/companion-mode";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 import {
 	isProviderKeyRefusal,
@@ -809,6 +810,7 @@ export function Chat({
 
 	/** Not known yet: the problem page keeps the room for its drawing buttons, so its bar does not jump. */
 	const sketchPending = !sessionModel || !modelCatalog;
+	useCannotDraw(!sketchPending && !sketchAvailable);
 
 	// Teach-phase check (W5, vision §2): a pending QUIZ that lands once a
 	// plan node is OCCUPIED (phaseAt3 "teach") starts collapsed behind a
@@ -2687,6 +2689,7 @@ export function Chat({
 									: CHIP_LABEL[currentPhase];
 						return (
 							<div data-testid="session-chips" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+								<TabletModeSwitch />
 								{planTree && (
 									<div className="hidden sm:flex">
 										<Hint label={planOpen ? "Close the plan" : "Open the full plan"} side="bottom">

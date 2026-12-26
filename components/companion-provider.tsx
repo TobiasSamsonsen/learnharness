@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import type { CompanionStatus } from "@/src/core";
-import { disconnectCompanion, isCompanionTablet, requestSketchOpen, sendCompanionFocus } from "@/components/companion-client";
+import type { CompanionMode, CompanionStatus } from "@/src/core";
+import { disconnectCompanion, isCompanionTablet, sendCompanionFocus } from "@/components/companion-client";
 import { CompanionDialog } from "@/components/companion-dialog";
 import { useOptionalServerEvent, useOptionalServerResync, useServerReachable } from "@/components/server-events";
 import { setCompanionFastDrafts } from "@/components/sketch/ink-drafts";
@@ -11,7 +11,8 @@ import { setCompanionFastDrafts } from "@/components/sketch/ink-drafts";
 /**
  * A TABLET CONNECTED TO A COMPUTER (PR #5; shell by the owner, 2026-12-22, docs/ui-overhaul-round-3-plan.md). One provider
  * per window, in the app shell. On the computer it says whether pairing is on and a tablet is there, and tells the tablet
- * which page is open. On the tablet it follows those pages, unless Following is off.
+ * which page is open, and which problem or question on it can be drawn on. On the tablet it follows those pages, unless
+ * Following is off, and holds what companion-mode.tsx needs to open the pen page by itself.
  */
 export interface Companion {
 	/** This window is the connected tablet. */
@@ -25,6 +26,21 @@ export interface Companion {
 	error: string | null;
 	follow: boolean;
 	setFollow: (on: boolean) => void;
+	/** Sketch or Lesson on the tablet (companion-mode.tsx); null until the server has said. */
+	mode: CompanionMode | null;
+	setMode: (mode: CompanionMode) => void;
+	/** Counts presses of Sketch or Lesson, on either device: pressing Sketch again opens a closed page. */
+	press: number;
+	/** The tablet: what the computer has open to draw on, and what it asked for while Following is off. */
+	computerKey: string | null;
+	asked: string | null;
+	/** The tablet: pages the learner closed; they stay closed until Sketch is pressed. */
+	closed: ReadonlySet<string>;
+	closePen: (key: string) => void;
+	/** The computer: this can be drawn on and is open. The answer takes it back. */
+	offer: (key: string) => () => void;
+	/** This session's model cannot read a drawing. The answer takes it back. */
+	cannotDraw: () => () => void;
 	start: () => void;
 	stop: () => void;
 	newPin: () => void;
@@ -36,9 +52,12 @@ export interface Companion {
 }
 
 const nothing = () => {};
+const takeBack = () => nothing;
+const NONE: ReadonlySet<string> = new Set();
 const CompanionContext = createContext<Companion>({
 	tablet: false, hasTablet: false, status: null, reachable: true, busy: false, error: null, follow: true,
 	setFollow: nothing, start: nothing, stop: nothing, newPin: nothing, disconnect: nothing, openPairing: nothing, say: nothing,
+	mode: null, setMode: nothing, press: 0, computerKey: null, asked: null, closed: NONE, closePen: nothing, offer: takeBack, cannotDraw: takeBack,
 });
 
 export function useCompanion(): Companion {
@@ -50,8 +69,8 @@ export const CompanionValue = CompanionContext.Provider;
 
 const FOLLOW_KEY = "lh:companion-follow";
 
-/** Where the tablet goes when the computer says what it shows; null = stays. "Draw on tablet" takes it along even while Following is
- *  off, because the learner asked for it there (H5). Pure. */
+/** Where the tablet goes when the computer says what it shows; null = stays. Sketch, pressed on the computer, takes it along even while
+ *  Following is off, because the learner asked for it there (H5). Pure. */
 export function followTarget(focus: { path?: string; openSketch?: boolean } | null | undefined, here: string | null, follow: boolean): string | null {
 	if (!focus?.path || focus.path === here) return null;
 	return follow || focus.openSketch ? focus.path : null;
@@ -113,20 +132,71 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
 		}
 	}, []);
 
-	// the computer: say which page is open, when a tablet arrives and on every move
-	useEffect(() => {
-		if (!hasTablet || !pathname) return;
+	// the computer: what is open and can be drawn on; the last one to open counts
+	const offers = useRef<string[]>([]);
+	const [drawing, setDrawing] = useState<string | null>(null);
+	const offer = useCallback((key: string) => {
+		offers.current.push(key);
+		setDrawing(key);
+		return () => {
+			const at = offers.current.lastIndexOf(key);
+			if (at >= 0) offers.current.splice(at, 1);
+			setDrawing(offers.current.at(-1) ?? null);
+		};
+	}, []);
+	const unreadable = useRef(0);
+	const cannotDraw = useCallback(() => {
+		unreadable.current++;
+		return () => void unreadable.current--;
+	}, []);
+
+	// the computer: say which page is open and what can be drawn on, when a tablet arrives and on every change
+	const tell = useCallback((openSketch: boolean) => {
+		if (!pathname) return;
 		const chatId = /^\/chat\/([^/?#]+)/.exec(pathname)?.[1];
-		void sendCompanionFocus({ path: pathname, ...(chatId ? { chatId } : {}) });
-	}, [hasTablet, pathname]);
+		void sendCompanionFocus({ path: pathname, ...(chatId ? { chatId } : {}), ...(drawing ? { sketchKey: drawing } : {}), ...(openSketch ? { openSketch } : {}) });
+	}, [pathname, drawing]);
+	useEffect(() => {
+		if (hasTablet) tell(false);
+	}, [hasTablet, tell]);
 
 	// the tablet: go where the computer is
 	useOptionalServerEvent("companion-focus", (e) => {
 		if (!tablet) return;
-		if (e.openSketch && e.sketchKey) requestSketchOpen(e.sketchKey);
+		setStatus((s) => s && { ...s, focus: e });
+		if (e.openSketch && e.sketchKey) setAsked(e.sketchKey);
 		const target = followTarget(e, pathname, follow);
 		if (target) router.push(target);
 	});
+	// Sketch or Lesson, pressed on either device
+	const [press, setPress] = useState(0);
+	const [asked, setAsked] = useState<string | null>(null);
+	const [closed, setClosed] = useState(NONE);
+	const closePen = useCallback((key: string) => {
+		if (tablet) setClosed((was) => new Set([...was, key]));
+	}, [tablet]);
+	useOptionalServerEvent("companion-mode", (e) => {
+		setStatus((s) => s && { ...s, mode: e.mode });
+		setClosed(NONE);
+		setPress((n) => n + 1);
+	});
+	const setMode = useCallback((mode: CompanionMode) => {
+		if (mode === "sketch" && unreadable.current > 0) setNotice({ text: "This session's model can't read drawings, so no pen page opens." });
+		setStatus((s) => s && { ...s, mode }); // at once; the event confirms it on both devices
+		void fetch("/api/companion/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) })
+			.then((res) => {
+				if (!res.ok) throw new Error(String(res.status));
+				// from the computer the tablet comes along to this problem, also while Following is off
+				if (mode === "sketch" && !tablet && drawing) tell(true);
+			})
+			.catch(() => {
+				setNotice({ text: "The tablet could not be switched. Try again." });
+				void refresh();
+			});
+	}, [tablet, drawing, tell, refresh]);
+	const mode = status?.mode ?? null;
+	const computerKey = status?.focus?.sketchKey ?? null;
+
 	const focusPath = status?.focus?.path;
 	const setFollow = useCallback((on: boolean) => {
 		setFollowState(on);
@@ -154,7 +224,8 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
 		disconnect: () => void disconnectCompanion(),
 		openPairing: () => setPairing(true),
 		say: (text) => setNotice({ text }),
-	}), [tablet, hasTablet, status, reachable, busy, error, follow, setFollow, act]);
+		mode, setMode, press, computerKey, asked, closed, closePen, offer, cannotDraw,
+	}), [tablet, hasTablet, status, reachable, busy, error, follow, setFollow, act, mode, setMode, press, computerKey, asked, closed, closePen, offer, cannotDraw]);
 
 	return (
 		<CompanionContext.Provider value={value}>

@@ -47,8 +47,10 @@ export interface ServerEvents {
 	"plugin-message": { pluginId: string; topic: string; data?: unknown };
 	/** Pairing was started or stopped, or a tablet came or went. */
 	"companion-changed": { active: boolean; connectedCount: number };
-	/** The computer opened a page, or asked the tablet to draw on this problem. */
+	/** The computer opened a page or something to draw on (`sketchKey`), or asked the tablet to draw on it now (`openSketch`). */
 	"companion-focus": { path: string; chatId?: string; sketchKey?: string; openSketch?: boolean; seq: number };
+	/** Sketch or Lesson was pressed, on either device; also when it was on already. */
+	"companion-mode": { mode: "sketch" | "lesson" };
 	/** Check was pressed on the tablet: the computer with this problem open may take it over (POST /api/companion/check). */
 	"companion-check": { id: string; key: string; mark: { confidence?: number; dontKnow?: true; unfinished?: true; part?: string } };
 	/** An unsent ink draft was saved or deleted on the server (live cross-device sketch sync). `sent`: a device sent the page, and
@@ -77,6 +79,7 @@ export const SERVER_EVENT_TYPES = [
 	"plugin-message",
 	"companion-changed",
 	"companion-focus",
+	"companion-mode",
 	"companion-check",
 	"ink-draft-changed",
 ] as const satisfies readonly ServerEventType[];

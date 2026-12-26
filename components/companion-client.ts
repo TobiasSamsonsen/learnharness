@@ -31,49 +31,22 @@ export function isCompanionTablet(): boolean {
 	return isCompanionRoleCookie(document.cookie);
 }
 
-// ─── Pending "Draw on tablet" sketch-open handoff ───────────────────────────
+let sending: Promise<void> = Promise.resolve();
 
-let pendingSketchKey: string | null = null;
-const sketchListeners = new Set<(key: string) => void>();
-
-export function requestSketchOpen(key: string): void {
-	pendingSketchKey = key;
-	for (const fn of [...sketchListeners]) fn(key);
-}
-
-/** Was this tablet asked to draw on this problem? The dock opens the page; the page itself takes the request (takeSketchRequest). */
-export const sketchRequested = (key: string): boolean => pendingSketchKey === key;
-
-export function takeSketchRequest(key: string): boolean {
-	if (pendingSketchKey !== key) return false;
-	pendingSketchKey = null;
-	return true;
-}
-
-/** Draw on tablet, pressed on the computer: the tablet opens this problem's page with the pen, also while Following is off (H5). */
-export function drawOnTablet(key: string): void {
-	const path = window.location.pathname;
-	const chatId = /^\/chat\/([^/?#]+)/.exec(path)?.[1];
-	void sendCompanionFocus({ path, ...(chatId ? { chatId } : {}), sketchKey: key, openSketch: true });
-}
-
-export function subscribeSketchOpen(fn: (key: string) => void): () => void {
-	sketchListeners.add(fn);
-	return () => {
-		sketchListeners.delete(fn);
-	};
-}
-
-export async function sendCompanionFocus(input: { path: string; chatId?: string; sketchKey?: string; openSketch?: boolean }): Promise<void> {
-	try {
-		await fetch("/api/companion/focus", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(input),
-		});
-	} catch {
-		// best effort
-	}
+/** What the computer has open. One after the other: a page and the problem on it may change in the same moment, and the last one must win. */
+export function sendCompanionFocus(input: { path: string; chatId?: string; sketchKey?: string; openSketch?: boolean }): Promise<void> {
+	sending = sending.then(async () => {
+		try {
+			await fetch("/api/companion/focus", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(input),
+			});
+		} catch {
+			// best effort
+		}
+	});
+	return sending;
 }
 
 export async function disconnectCompanion(): Promise<void> {

@@ -1,10 +1,11 @@
 "use client";
 
-import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, FastForwardIcon, ImageIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlusIcon, ScissorsIcon, TabletIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CameraIcon, ChevronDownIcon, ChevronUpIcon, CodeIcon, FastForwardIcon, ImageIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlusIcon, ScissorsIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import type { HintControl } from "@/components/use-hints";
 import { ClarifyWording } from "@/components/clarify-wording";
+import { TabletModeSwitch } from "@/components/companion-mode";
 import { DictateButton } from "@/components/dictate-button";
 import { Leave } from "@/components/motion/leave";
 import type { ProblemSwap } from "@/components/problem-swap";
@@ -32,8 +33,8 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, pass
 	onClose: () => void;
 	/** Absent when the model cannot read images. */
 	onSketch?: () => void;
-	/** A tablet is connected: drawing happens there, in place of Sketch. */
-	onTablet?: () => void;
+	/** A tablet is connected: drawing happens there, so its Sketch | Lesson switch stands in place of Sketch. */
+	onTablet?: boolean;
 	/** Whether drawing is offered is not known yet: its button's room is kept. */
 	drawPending?: boolean;
 	onPhoto?: () => void;
@@ -88,12 +89,7 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, pass
 					<span className="min-w-0 flex-1 truncate">{label}</span>
 					{open ? <ChevronUpIcon className="size-5 shrink-0 text-muted-foreground" /> : <ChevronDownIcon className="size-5 shrink-0 text-muted-foreground" />}
 				</button>
-				{onTablet && (
-					<Button type="button" variant="ghost" data-testid="phone-draw-on-tablet" aria-label="Draw on tablet" onClick={onTablet} className="px-3">
-						<TabletIcon />
-						Draw
-					</Button>
-				)}
+				{onTablet && <TabletModeSwitch />}
 				{(onSketch || drawPending) && !onTablet && (
 					<Button type="button" variant="ghost" data-testid="phone-sketch" onClick={onSketch} className={cn("px-3", !onSketch && "invisible")}>
 						<PenLineIcon />

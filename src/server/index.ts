@@ -173,6 +173,7 @@ export {
 	getCompanionFocus,
 	listLanAddresses,
 	rotateCompanionCredentials,
+	setCompanionMode,
 	startCompanion,
 	stopCompanion,
 	updateCompanionFocus,

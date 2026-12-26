@@ -9,7 +9,7 @@ Status: **approved** (2026-12-22); steps 1 to 6 are built. Left: the check on th
 | G1 | Where the week view lives | The start screen is renamed **Schedule**, with the tabs Today and This week |
 | G2 | What This week shows | Everything from the PR, restyled |
 | G3 | Where pairing starts | Settings → Sync; an icon in the navigation bar only while pairing is on or a tablet is connected |
-| G4 | Drawing from the computer | **Draw on tablet** replaces Sketch while a tablet is connected |
+| G4 | Drawing from the computer | **Draw on tablet** replaces Sketch while a tablet is connected (since 2026-12-26 the tablet's **Sketch \| Lesson** switch, [guide](connect-a-tablet.md)) |
 | G5 | What the computer shows while you draw | A small live preview; tap to enlarge; Check sends both |
 | G6 | Tablet status | An icon in the top bar (navigation bar outside lessons); tap for name, Following, Disconnect |
 | G7 | Check on the tablet | Sends the computer's typed lines and the drawing together |

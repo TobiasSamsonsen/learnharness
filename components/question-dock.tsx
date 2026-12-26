@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ViewReaderRef, NativeQuestionViewState } from "./session-view-readers";
-import { ArrowDownIcon, CameraIcon, ChevronRightIcon, CodeIcon, ImageIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlayIcon, TabletIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, CameraIcon, ChevronRightIcon, CodeIcon, ImageIcon, LightbulbIcon, MessageSquareIcon, PenLineIcon, PlayIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { growPage } from "@/components/motion/page-turn";
 import { PhotoError, photoFile, preparePhoto, releasePhoto, type PreparedPhoto } from "@/components/photo-answer";
@@ -27,8 +27,9 @@ import { SketchView } from "@/components/sketch/sketch-view";
 import { adoptRemoteDraft, hasNewInk, pagePayload, readInk, readKept, sendPage, useInk } from "@/components/sketch/ink-memory";
 import { localClientId } from "@/components/sketch/ink-drafts";
 import { useOptionalServerEvent } from "@/components/server-events";
-import { drawOnTablet, isCompanionTablet, sketchRequested, subscribeSketchOpen } from "@/components/companion-client";
+import { isCompanionTablet } from "@/components/companion-client";
 import { useTakeOverCheck } from "@/components/companion-check";
+import { tabletModeWay, useTabletPen } from "@/components/companion-mode";
 import { useCompanion } from "@/components/companion-provider";
 import { nativeInkBridge, nativeInkEnabled } from "@/components/sketch/use-native-ink";
 import type { SureMark } from "@/components/workspace/reply-card";
@@ -340,6 +341,7 @@ export function QuestionDock({
 					input={parsed}
 					phase={phase}
 					active={expanded}
+					onReveal={onExpand}
 					onSubmit={onSubmit}
 					onPrepareSubmission={onPrepareSubmission}
 					imageDraft={imageDraft}
@@ -457,7 +459,8 @@ function QuestionDockForm({
 	onLayout,
 	chatId,
 	mic,
-}: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
+	onReveal,
+}: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal"> & { onReveal?: () => void }) {
 	const kind = toolQuestionKind(toolName);
 	const controller = useOptionalInteractionLayers();
 	const clipboard = useLearnerImageClipboard(Boolean(active && onPrepareSubmission), imageDraft, undefined, true);
@@ -556,6 +559,7 @@ function QuestionDockForm({
 	const pageOffered = kind === "explain" && qd.mode === "text" && device !== "phone";
 	const autoOpened = useRef(false);
 	useEffect(() => {
+		if (isCompanionTablet()) return; // Sketch or Lesson decides there (useTabletPen)
 		if (autoOpened.current || device !== "tablet" || !pageOffered || qd.code || !sketchAvailable || !active) return;
 		autoOpened.current = true;
 		void setSketching(true);
@@ -618,18 +622,21 @@ function QuestionDockForm({
 	 * no work). Ink waiting on this question's page now rides whatever the dock sends, shown as a chip the learner can
 	 * remove. */
 	const inkState = useInk(toolCallId);
-	const { hasTablet } = useCompanion();
+	const companion = useCompanion();
+	const { hasTablet } = companion;
 	useOptionalServerEvent("ink-draft-changed", (e) => {
 		if (e.key === toolCallId && e.clientId !== localClientId()) void adoptRemoteDraft(toolCallId, e.deleted, e.sent);
 	});
-	useEffect(() => {
-		if (!sketchAvailable || !isCompanionTablet()) return;
-		const open = () => {
-			if (sketchRequested(toolCallId)) void setSketching(true);
-		};
-		open();
-		return subscribeSketchOpen(open);
-	}, [sketchAvailable, toolCallId]);
+	useTabletPen({
+		key: toolCallId,
+		canDraw: sketchAvailable,
+		shown: active === true,
+		open: () => {
+			if (!active) onReveal?.(); // the computer opened it first
+			void setSketching(true);
+		},
+		close: () => void setSketching(false),
+	});
 	const [skipInk, setSkipInk] = useState(false);
 	// Dropping unsent ink from an answer takes two taps (owner, 2026-11-15); the note also says when ink could not be attached
 	const [inkNote, setInkNote] = useState<string | null>(null);
@@ -1572,7 +1579,7 @@ function QuestionDockForm({
 								...(sketchAvailable && camera.available ? [{ testid: "question-add-photo", label: "Take a photo", icon: <CameraIcon />, onPick: camera.open }] : []),
 								...(onPrepareSubmission ? [{ testid: "question-add-image", label: "Add an image", icon: <ImageIcon />, onPick: () => imageInput.current?.click() }] : []),
 								...(sketchAvailable ? [hasTablet
-									? { testid: "draw-on-tablet", label: "Draw on the tablet", icon: <TabletIcon />, onPick: () => drawOnTablet(toolCallId) }
+									? tabletModeWay(companion)
 									: { testid: "question-open-sketch", label: "Sketch", icon: <PenLineIcon />, onPick: () => void setSketching(true) }] : []),
 								...(steerOffered ? [{ testid: "question-steer", label: "Tell the tutor something else", icon: <MessageSquareIcon />, onPick: () => setSteerOpen(true) }] : []),
 							]}
@@ -1625,7 +1632,7 @@ function QuestionDockForm({
 					hint={hintsOffered ? hintCtl : undefined}
 					onSteer={steerOffered ? () => { void setSketching(false); setSteerOpen(true); } : undefined}
 					onSubmit={(sketch, confidenceIndex, onAccepted) => submitSketch(sketch, confidenceIndex, undefined, onAccepted)}
-					onClose={() => void setSketching(false)}
+					onClose={() => { companion.closePen(toolCallId); void setSketching(false); }}
 					onCancelDictation={onEscape}
 					disabled={compactionRunning}
 					blocked={qd.mode === "text" ? undefined : sketchBlocked}

@@ -70,7 +70,7 @@ afterEach(async () => {
 
 /** What the page knows about a connected tablet (components/companion-provider.tsx). */
 let companion: Record<string, unknown> = {};
-const companionValue = () => ({ tablet: false, hasTablet: false, status: null, reachable: true, busy: false, error: null, follow: true, setFollow() {}, start() {}, stop() {}, newPin() {}, disconnect() {}, openPairing() {}, say() {}, ...companion }) as never;
+const companionValue = () => ({ tablet: false, hasTablet: false, status: null, reachable: true, busy: false, error: null, follow: true, setFollow() {}, start() {}, stop() {}, newPin() {}, disconnect() {}, openPairing() {}, say() {}, mode: "sketch", setMode() {}, press: 0, computerKey: null, asked: null, closed: new Set(), closePen() {}, offer: () => () => {}, cannotDraw: () => () => {}, ...companion }) as never;
 async function mount(props: { again?: boolean; inkKey: string; onSubmit: (s: SketchPayload, confidenceIndex?: number) => Promise<boolean>; onClose?: () => void; extra?: Record<string, unknown> }) {
 	if (!props.again) {
 		host = document.createElement("div");
@@ -407,20 +407,50 @@ describe("the problem page: typing and sketching never mix (owner, 2026-12-22)",
 		assert.deepEqual(sent, [2]);
 	});
 
-	it("a connected tablet draws: Draw on tablet stands where Sketch was, and the drawing shows on the typed page (G4, G5, H7)", async () => {
+	it("a connected tablet draws: its Sketch | Lesson switch stands where Sketch was, and the drawing shows on the typed page (G4, G5, H7)", async () => {
 		store.clear();
 		store.set("lh:problem-tool", "pen");
 		companion = { hasTablet: true };
 		const page = { inkKey: "k-tablet", onSubmit: async () => true, extra: { work: work() } };
 		await mount(page);
-		assert.ok(has("work-lines") && has("page-draw-on-tablet") && !has("sketch-to-pen"));
+		assert.ok(has("work-lines") && has("tablet-mode") && !has("sketch-to-pen"));
 		assert.ok(!has("ink-preview"), "nothing drawn yet");
 		await act(async () => writeInk("k-tablet", inkFromStrokes([STROKE])));
 		assert.ok(has("ink-preview"));
 		companion = { hasTablet: false };
 		await mount({ ...page, again: true });
-		assert.ok(has("sketch-to-pen") && !has("page-draw-on-tablet"), "Sketch is back at once");
+		assert.ok(has("sketch-to-pen") && !has("tablet-mode"), "Sketch is back at once");
 		assert.ok(has("work-lines") && has("ink-preview"), "and the drawing stays");
+	});
+
+	it("on the tablet in Sketch a page starts with the pen; Type is for that page only, and Sketch brings the pen back", async () => {
+		store.clear();
+		store.set("lh:problem-tool", "type");
+		companion = { tablet: true };
+		const page = { inkKey: "k-mode", onSubmit: async () => true, extra: { work: work() } };
+		await mount(page);
+		assert.ok(has("sketch-type") && has("tablet-mode"), "the pen, though typing was used last");
+		await click("sketch-type");
+		assert.ok(has("sketch-to-pen"));
+		store.set("lh:problem-tool", "pen");
+		await click("sketch-to-pen");
+		await click("sketch-type");
+		assert.equal(store.get("lh:problem-tool"), "pen", "not remembered for the next problem");
+		companion = { tablet: true, press: 1 };
+		await mount({ ...page, again: true });
+		assert.ok(has("sketch-type"), "Sketch pressed again: the pen");
+	});
+
+	it("an exam's page on the tablet turns to typing in Lesson, and stays so", async () => {
+		store.clear();
+		companion = { tablet: true };
+		const page = { inkKey: "k-exam", onSubmit: async () => true, extra: { work: work({ alone: true }) } };
+		await mount(page);
+		assert.ok(has("sketch-type"));
+		companion = { tablet: true, mode: "lesson", press: 1 };
+		await mount({ ...page, again: true });
+		await settle();
+		assert.ok(has("sketch-to-pen"));
 	});
 
 	it("Check on the tablet: the computer sends it when it can; otherwise the drawing goes alone and that is said (G7)", async () => {

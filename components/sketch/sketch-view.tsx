@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { askComputerToCheck } from "@/components/companion-check";
-import { drawOnTablet, isCompanionTablet, subscribeSketchOpen, takeSketchRequest } from "@/components/companion-client";
 import { useCompanion } from "@/components/companion-provider";
 import { CodeAnswerField } from "@/components/code-answer-field";
 import { isDictationActive } from "@/components/dictation";
@@ -177,7 +176,11 @@ export function SketchView({
 	work,
 }: SketchViewProps) {
 	const layout = useDeviceLayout();
-	const [surface, setSurfaceState] = useState<"pen" | "type">(() => (!work ? "pen" : work.canDraw ? loadSurface(layout) : "type"));
+	const companion = useCompanion();
+	// a connected tablet in Sketch: every page starts with the pen, whichever side was used last
+	const penFirst = companion.tablet && companion.mode === "sketch";
+	const start = () => (penFirst ? "pen" : loadSurface(layout));
+	const [surface, setSurfaceState] = useState<"pen" | "type">(() => (!work ? "pen" : work.canDraw ? start() : "type"));
 	const typing = work !== undefined && surface === "type";
 	// Whether the model reads images is known a moment after the page opens: until the learner picks a surface, theirs is used
 	// as soon as it can be (a tablet must open on the pen).
@@ -185,33 +188,29 @@ export function SketchView({
 	const canDraw = work?.canDraw ?? true;
 	// A connected tablet does the drawing (owner, 2026-12-22, G4): the computer's page is the typed one. When it goes, the page
 	// stays as it is and Sketch is back in the bar (H7).
-	const companion = useCompanion();
 	const hadTablet = useRef(false);
 	useEffect(() => {
 		if (!work) return;
 		if (companion.hasTablet) {
 			hadTablet.current = true;
 			setSurfaceState("type");
-		} else if (!picked.current && !hadTablet.current) setSurfaceState(canDraw ? loadSurface(layout) : "type");
-	}, [canDraw, layout, companion.hasTablet]);
-	// Asked for from the computer: this page opens with the pen, whichever side of it was used last.
-	useEffect(() => {
-		if (!isCompanionTablet()) return;
-		const toPen = () => {
-			if (!takeSketchRequest(inkKey)) return;
-			picked.current = true;
-			setPanel(null);
-			setSurfaceState("pen");
-		};
-		toPen();
-		return subscribeSketchOpen(toPen);
-	}, [inkKey]);
+		} else if (!picked.current && !hadTablet.current) setSurfaceState(canDraw ? start() : "type");
+	}, [canDraw, layout, companion.hasTablet, penFirst]);
+	const { offer } = companion;
+	useEffect(() => (work && canDraw && companion.hasTablet ? offer(inkKey) : undefined), [work !== undefined, canDraw, companion.hasTablet, offer, inkKey]);
+	// Sketch or Lesson pressed while this page is open on the tablet. An exam's page has no lesson behind it: it turns to typing.
+	useOnChange(companion.press, () => {
+		if (!work || !companion.tablet || (penFirst ? !canDraw : !work.alone)) return;
+		picked.current = true;
+		setPanel(null);
+		setSurfaceState(penFirst ? "pen" : "type");
+	});
 	const setSurface = (next: "pen" | "type") => {
 		picked.current = true;
 		setPanel(null);
 		setError(null);
 		setSurfaceState(next);
-		saveSurface(next);
+		if (!penFirst) saveSurface(next); // Type on a tablet in Sketch is for this problem only
 	};
 	const linesRef = useRef<WorkLinesHandle | null>(null);
 	// The panel: always open on a new problem, else as it was left. On a phone it lies over the page, and working tucks it away.
@@ -686,7 +685,7 @@ export function SketchView({
 					hint={hint}
 					onClose={onClose}
 					onSketch={work.canDraw ? () => setSurface("pen") : undefined}
-					onTablet={work.canDraw && companion.hasTablet ? () => drawOnTablet(inkKey) : undefined}
+					onTablet={work.canDraw && companion.hasTablet}
 					tray={work.tray}
 					drawing={tabletDrawing ? <InkPreview row strokes={ink.strokes} sent={keptShown} tone={tone} /> : undefined}
 					drawPending={work.drawPending && !work.canDraw}
@@ -715,7 +714,7 @@ export function SketchView({
 					surface,
 					onSurface: setSurface,
 					canDraw: work.canDraw,
-					onTablet: work.canDraw && companion.hasTablet ? () => drawOnTablet(inkKey) : undefined,
+					onTablet: work.canDraw && companion.hasTablet,
 					onImage: work.onImage,
 					onPhoto: work.onPhoto,
 					drawPending: work.drawPending,

@@ -332,8 +332,8 @@ describe("the drawing on the computer (G5)", () => {
 });
 
 describe("the connected tablet in the app shell", () => {
-	const status = { active: true, hostName: "study-desk", port: 43123, addresses: ["192.168.1.42"], pin: "123456", token: "0123456789abcdef0123456789abcdef", connectedCount: 0, focus: null };
-	const base = { tablet: false, hasTablet: false, status: null, reachable: true, busy: false, error: null, follow: true, setFollow() {}, start() {}, stop() {}, newPin() {}, disconnect() {}, openPairing() {} };
+	const status = { active: true, hostName: "study-desk", port: 43123, addresses: ["192.168.1.42"], pin: "123456", token: "0123456789abcdef0123456789abcdef", connectedCount: 0, focus: null, mode: "sketch" };
+	const base = { tablet: false, hasTablet: false, status: null, reachable: true, busy: false, error: null, follow: true, setFollow() {}, start() {}, stop() {}, newPin() {}, disconnect() {}, openPairing() {}, mode: "sketch", setMode() {} };
 	const render = (value: Partial<typeof base> | Record<string, unknown>, node: ReactNode) =>
 		renderToStaticMarkup(
 			<AppRouterContext.Provider value={noopRouter}>
@@ -377,7 +377,7 @@ describe("the connected tablet in the app shell", () => {
 		assert.doesNotMatch(render({ status, hasTablet: true }, <CompanionBarButton />), /companion-status/);
 	});
 
-	it("the tablet follows the computer, stays when Following is off, and still comes along for Draw on tablet (H5)", () => {
+	it("the tablet follows the computer, stays when Following is off, and still comes along when Sketch is pressed there (H5)", () => {
 		assert.equal(followTarget({ path: "/graph" }, "/", true), "/graph");
 		assert.equal(followTarget({ path: "/graph" }, "/graph", true), null);
 		assert.equal(followTarget({ path: "/graph" }, "/", false), null);
