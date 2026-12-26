@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as fsp from "node:fs/promises";
 import * as path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -98,7 +99,7 @@ interface Package {
 	info: PluginInfo;
 	rootDirectory: string;
 	directory: string;
-	files: Map<string, Buffer>;
+	files?: Map<string, Buffer>;
 	activation?: Activation;
 	backend?: PluginBackendModule;
 	// Code admission may leave module caches even after cooperative disabling.
@@ -130,8 +131,13 @@ function targets(agents: PluginAgentKind[]): Set<PluginAgentKind> {
 const safeSegment = (p: string) => /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(p);
 
 function readStateSource(filename: string): Buffer | undefined {
-	if (!exists(filename)) return undefined;
-	if (!fs.lstatSync(filename).isFile() || fs.lstatSync(filename).isSymbolicLink()) throw new Error("Unsafe plugins-state.json");
+	let stat: fs.Stats;
+	try { stat = fs.lstatSync(filename); }
+	catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+		throw error;
+	}
+	if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Unsafe plugins-state.json");
 	return fs.readFileSync(/* turbopackIgnore: true */ filename);
 }
 function readState(filename: string): State { return parseState(readStateSource(filename)); }
@@ -181,50 +187,182 @@ function writeState(filename: string, state: State | Buffer): void {
 		throw error;
 	}
 }
+const MISSING_PLUGIN_BUILD = "Missing plugin build: expected dist/manifest.json. Build the plugin into dist/ or install a built package there.";
+const SNAPSHOT_READ_CONCURRENCY = 8;
+const compareDirentNames = (a: fs.Dirent, b: fs.Dirent) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+const realRootPrefix = (realRoot: string) => (realRoot.endsWith(path.sep) ? realRoot : realRoot + path.sep);
+const readFileAsync = (filename: string) => new Promise<Buffer>((resolve, reject) => {
+	fs.readFile(/* turbopackIgnore: true */ filename, (error, data) => {
+		if (error) reject(error);
+		else resolve(data);
+	});
+});
 function regularFile(root: string, relative: string): string {
 	const segments = relative.split("/");
 	if (!segments.every(safeSegment)) throw new Error("Invalid plugin file path");
 	let current = root;
-	if (!fs.lstatSync(root).isDirectory() || fs.lstatSync(root).isSymbolicLink()) throw new Error("Unsafe plugin directory");
+	pluginRoot(root);
 	const realRoot = fs.realpathSync(/* turbopackIgnore: true */ root);
+	const rootPrefix = realRootPrefix(realRoot);
 	for (let i = 0; i < segments.length; i++) {
 		current = path.join(current, segments[i]!);
 		const stat = fs.lstatSync(current);
 		if (stat.isSymbolicLink() || (i === segments.length - 1 ? !stat.isFile() : !stat.isDirectory())) throw new Error("Symlinks and non-files are not plugin assets");
 		const real = fs.realpathSync(/* turbopackIgnore: true */ current);
-		if (!real.startsWith(realRoot + path.sep)) throw new Error("Plugin file escapes its package");
+		if (!real.startsWith(rootPrefix)) throw new Error("Plugin file escapes its package");
 	}
 	return current;
 }
-function pluginRoot(directory: string): void {
-	const stat = fs.lstatSync(directory);
+function pluginRoot(directory: string, missingMessage?: string): void {
+	let stat: fs.Stats;
+	try { stat = fs.lstatSync(directory); }
+	catch (error) {
+		if (missingMessage && (error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(missingMessage);
+		throw error;
+	}
+	if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("Unsafe plugin directory");
+}
+async function pluginRootAsync(directory: string, missingMessage?: string): Promise<void> {
+	let stat: fs.Stats;
+	try { stat = await fsp.lstat(directory); }
+	catch (error) {
+		if (missingMessage && (error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(missingMessage);
+		throw error;
+	}
 	if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("Unsafe plugin directory");
 }
 function snapshot(rootDirectory: string, id: string, appVersion: string, origin: "core" | "community"): Package {
 	pluginRoot(rootDirectory);
 	const directory = origin === "core" ? rootDirectory : path.join(/* turbopackIgnore: true */ rootDirectory, "dist");
-	if (!exists(directory)) throw new Error("Missing plugin build: expected dist/manifest.json. Build the plugin into dist/ or install a built package there.");
-	pluginRoot(directory);
-	const files = new Map<string, Buffer>();
-	const manifestBytes = fs.readFileSync(/* turbopackIgnore: true */ regularFile(directory, "manifest.json"));
+	if (origin === "community") pluginRoot(directory, MISSING_PLUGIN_BUILD);
+	const realRoot = fs.realpathSync(/* turbopackIgnore: true */ directory);
+	const rootPrefix = realRootPrefix(realRoot);
+	const manifestPath = path.join(/* turbopackIgnore: true */ directory, "manifest.json");
+	const manifestStat = fs.lstatSync(manifestPath);
+	if (manifestStat.isSymbolicLink() || !manifestStat.isFile()) throw new Error("Symlinks and non-files are not plugin assets");
+	if (!fs.realpathSync(/* turbopackIgnore: true */ manifestPath).startsWith(rootPrefix)) throw new Error("Plugin file escapes its package");
+	const manifestBytes = fs.readFileSync(/* turbopackIgnore: true */ manifestPath);
 	const manifest = Object.freeze(parsePluginManifest(JSON.parse(manifestBytes.toString("utf8")), id, appVersion));
-	function collect(relative: string): void {
-		for (const name of fs.readdirSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ directory, relative)).sort()) {
+	const entries: [string, string][] = [];
+	const discovered = new Set<string>();
+	function collect(relative: string, dirPath: string): void {
+		for (const entry of fs.readdirSync(/* turbopackIgnore: true */ dirPath, { withFileTypes: true }).sort(compareDirentNames)) {
+			const name = entry.name;
 			if (!safeSegment(name) || (!relative && name === "data")) continue;
 			const file = relative ? `${relative}/${name}` : name;
-			const stat = fs.lstatSync(path.join(directory, file));
-			if (stat.isSymbolicLink()) throw new Error(`Symlinks are not allowed in plugin package files: ${file}`);
-			if (stat.isDirectory()) {
-				if (file === "assets" || file.startsWith("assets/")) collect(file);
-			} else if (stat.isFile()) files.set(file, fs.readFileSync(/* turbopackIgnore: true */ regularFile(directory, file)));
-			else throw new Error(`Invalid plugin file: ${file}`);
+			const full = path.join(/* turbopackIgnore: true */ dirPath, name);
+			if (entry.isSymbolicLink()) throw new Error(`Symlinks are not allowed in plugin package files: ${file}`);
+			if (entry.isDirectory()) {
+				if (file === "assets" || file.startsWith("assets/")) {
+					const stat = fs.lstatSync(full);
+					if (stat.isSymbolicLink()) throw new Error(`Symlinks are not allowed in plugin package files: ${file}`);
+					if (!stat.isDirectory()) throw new Error(`Invalid plugin file: ${file}`);
+					if (!fs.realpathSync(/* turbopackIgnore: true */ full).startsWith(rootPrefix)) throw new Error("Plugin file escapes its package");
+					collect(file, full);
+				}
+			} else if (entry.isFile()) {
+				entries.push([file, full]);
+				discovered.add(file);
+			} else {
+				const stat = fs.lstatSync(full);
+				if (stat.isSymbolicLink()) throw new Error(`Symlinks are not allowed in plugin package files: ${file}`);
+				if (stat.isDirectory()) {
+					if (file === "assets" || file.startsWith("assets/")) {
+						if (!fs.realpathSync(/* turbopackIgnore: true */ full).startsWith(rootPrefix)) throw new Error("Plugin file escapes its package");
+						collect(file, full);
+					}
+				} else if (stat.isFile()) {
+					entries.push([file, full]);
+					discovered.add(file);
+				} else throw new Error(`Invalid plugin file: ${file}`);
+			}
 		}
 	}
-	collect("");
-	for (const entry of [manifest.main, manifest.backend, manifest.styles]) if (entry && !files.has(entry)) throw new Error(`Missing plugin entry: ${entry}`);
+	collect("", directory);
+	for (const entry of [manifest.main, manifest.backend, manifest.styles]) if (entry && !discovered.has(entry)) throw new Error(`Missing plugin entry: ${entry}`);
+	const files = new Map<string, Buffer>();
 	const hash = createHash("sha256");
-	for (const [file, bytes] of files) { hash.update(`${file.length}:${file}:${bytes.length}:`); hash.update(bytes); }
+	for (const [file, full] of entries) {
+		const bytes = file === "manifest.json" ? manifestBytes : fs.readFileSync(/* turbopackIgnore: true */ full);
+		files.set(file, bytes);
+		hash.update(`${file.length}:${file}:${bytes.length}:`);
+		hash.update(bytes);
+	}
 	return { rootDirectory, directory, files, info: { id, origin, manifest, enabled: false, status: "disabled", revision: hash.digest("hex") } };
+}
+async function snapshotAsync(rootDirectory: string, id: string, appVersion: string, origin: "core" | "community", retainFiles: boolean): Promise<Package> {
+	await pluginRootAsync(rootDirectory);
+	const directory = origin === "core" ? rootDirectory : path.join(/* turbopackIgnore: true */ rootDirectory, "dist");
+	if (origin === "community") await pluginRootAsync(directory, MISSING_PLUGIN_BUILD);
+	const realRoot = await fsp.realpath(/* turbopackIgnore: true */ directory);
+	const rootPrefix = realRootPrefix(realRoot);
+	const manifestPath = path.join(/* turbopackIgnore: true */ directory, "manifest.json");
+	const manifestStat = await fsp.lstat(manifestPath);
+	if (manifestStat.isSymbolicLink() || !manifestStat.isFile()) throw new Error("Symlinks and non-files are not plugin assets");
+	if (!(await fsp.realpath(/* turbopackIgnore: true */ manifestPath)).startsWith(rootPrefix)) throw new Error("Plugin file escapes its package");
+	const manifestBytes = await readFileAsync(manifestPath);
+	const manifest = Object.freeze(parsePluginManifest(JSON.parse(manifestBytes.toString("utf8")), id, appVersion));
+	const entries: [string, string][] = [];
+	const discovered = new Set<string>();
+	async function collect(relative: string, dirPath: string): Promise<void> {
+		const dirents = (await fsp.readdir(/* turbopackIgnore: true */ dirPath, { withFileTypes: true })).sort(compareDirentNames);
+		for (const entry of dirents) {
+			const name = entry.name;
+			if (!safeSegment(name) || (!relative && name === "data")) continue;
+			const file = relative ? `${relative}/${name}` : name;
+			const full = path.join(/* turbopackIgnore: true */ dirPath, name);
+			if (entry.isSymbolicLink()) throw new Error(`Symlinks are not allowed in plugin package files: ${file}`);
+			if (entry.isDirectory()) {
+				if (file === "assets" || file.startsWith("assets/")) {
+					const stat = await fsp.lstat(full);
+					if (stat.isSymbolicLink()) throw new Error(`Symlinks are not allowed in plugin package files: ${file}`);
+					if (!stat.isDirectory()) throw new Error(`Invalid plugin file: ${file}`);
+					if (!(await fsp.realpath(/* turbopackIgnore: true */ full)).startsWith(rootPrefix)) throw new Error("Plugin file escapes its package");
+					await collect(file, full);
+				}
+			} else if (entry.isFile()) {
+				entries.push([file, full]);
+				discovered.add(file);
+			} else {
+				const stat = await fsp.lstat(full);
+				if (stat.isSymbolicLink()) throw new Error(`Symlinks are not allowed in plugin package files: ${file}`);
+				if (stat.isDirectory()) {
+					if (file === "assets" || file.startsWith("assets/")) {
+						if (!(await fsp.realpath(/* turbopackIgnore: true */ full)).startsWith(rootPrefix)) throw new Error("Plugin file escapes its package");
+						await collect(file, full);
+					}
+				} else if (stat.isFile()) {
+					entries.push([file, full]);
+					discovered.add(file);
+				} else throw new Error(`Invalid plugin file: ${file}`);
+			}
+		}
+	}
+	await collect("", directory);
+	for (const entry of [manifest.main, manifest.backend, manifest.styles]) if (entry && !discovered.has(entry)) throw new Error(`Missing plugin entry: ${entry}`);
+	const files = retainFiles ? new Map<string, Buffer>() : undefined;
+	const hash = createHash("sha256");
+	const pending = new Map<number, Buffer>();
+	let nextToRead = 0, nextToHash = 0;
+	const workers = Array.from({ length: Math.min(SNAPSHOT_READ_CONCURRENCY, entries.length) }, async () => {
+		while (nextToRead < entries.length) {
+			const index = nextToRead++;
+			const [file, full] = entries[index]!;
+			const bytes = file === "manifest.json" ? manifestBytes : await readFileAsync(full);
+			pending.set(index, bytes);
+			while (pending.has(nextToHash)) {
+				const ready = pending.get(nextToHash)!;
+				pending.delete(nextToHash);
+				const readyFile = entries[nextToHash]![0];
+				if (files) files.set(readyFile, ready);
+				hash.update(`${readyFile.length}:${readyFile}:${ready.length}:`);
+				hash.update(ready);
+				nextToHash++;
+			}
+		}
+	});
+	await Promise.all(workers);
+	return { rootDirectory, directory, ...(files ? { files } : {}), info: { id, origin, manifest, enabled: false, status: "disabled", revision: hash.digest("hex") } };
 }
 const mimeTypes: Record<string, string> = {
 	".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
@@ -373,6 +511,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 			}
 		};
 		try {
+			if (!pkg.files) throw new Error("Plugin package files are unavailable");
 			if (manifest.backend) {
 				pluginRoot(pkg.rootDirectory);
 				const dataDirectory = safePluginDataDirectory(directory, manifest.id, coreData, true)!;
@@ -527,24 +666,41 @@ export function createPluginHost(deps: PluginHostDependencies) {
 	async function discover(state: State, resumeCommunity = true): Promise<void> {
 		const installationErrors = { ...deps.installationErrors, ...bootstrapErrors };
 		const failed = (id: string) => Object.hasOwn(installationErrors, id);
-		const communityIds = fs.readdirSync(/* turbopackIgnore: true */ directory).filter(id => {
-			if (id.startsWith(COMMUNITY_STAGE_PREFIX)) return false;
-			const stat = fs.lstatSync(path.join(/* turbopackIgnore: true */ directory, id));
-			return stat.isDirectory() || stat.isSymbolicLink();
-		});
+		const communityIds: string[] = [];
+		for (const entry of await fsp.readdir(/* turbopackIgnore: true */ directory, { withFileTypes: true })) {
+			if (entry.name.startsWith(COMMUNITY_STAGE_PREFIX)) continue;
+			if (entry.isDirectory() || entry.isSymbolicLink()) communityIds.push(entry.name);
+			else if (!entry.isFile()) {
+				const stat = await fsp.lstat(path.join(/* turbopackIgnore: true */ directory, entry.name));
+				if (stat.isDirectory() || stat.isSymbolicLink()) communityIds.push(entry.name);
+			}
+		}
 		conflicts = communityIds.filter(id => coreIds.has(id)).sort().map(id => ({ id, error: `Community package ${id} was skipped: this ID is reserved for a Core plugin. Its files were not changed.` }));
 		const ids = new Set([...communityIds.filter(id => !coreIds.has(id) && !retainedCatalogRoot(id, state)), ...coreIds, ...Object.keys(installationErrors).filter(id => !id.startsWith(COMMUNITY_STAGE_PREFIX))]);
-		for (const id of [...ids].sort()) {
+		const sortedIds = [...ids].sort();
+		let coreRootError: unknown;
+		if (core) {
+			try { await pluginRootAsync(core.directory); }
+			catch (error) { coreRootError = error; }
+		}
+		const candidates = await Promise.all(sortedIds.map(async id => {
 			const origin = coreIds.has(id) ? "core" : "community";
 			const root = path.join(/* turbopackIgnore: true */ origin === "core" ? core!.directory : directory, id);
-			let candidate: Package;
+			const current = packages.get(id);
+			const retainFiles = state.enabled[id] === true && (origin === "core" || communityEnabled) && (!current || !current.files);
 			try {
 				if (failed(id)) throw new Error(`Plugin startup failed: ${installationErrors[id]}`);
-				if (origin === "core") pluginRoot(core!.directory);
-				candidate = snapshot(root, id, deps.appVersion, origin);
+				if (origin === "core" && coreRootError) throw coreRootError;
+				return await snapshotAsync(root, id, deps.appVersion, origin, retainFiles);
 			} catch (e) {
-				candidate = { rootDirectory: root, directory: origin === "core" ? root : path.join(/* turbopackIgnore: true */ root, "dist"), files: new Map(), info: { id, origin, enabled: false, status: "error", error: errorText(e), revision: "" }, blocked: true };
+				return { rootDirectory: root, directory: origin === "core" ? root : path.join(/* turbopackIgnore: true */ root, "dist"), info: { id, origin, enabled: false, status: "error", error: errorText(e), revision: "" }, blocked: true } as Package;
 			}
+		}));
+		assertOpen();
+		for (let i = 0; i < sortedIds.length; i++) {
+			const id = sortedIds[i]!;
+			const candidate = candidates[i]!;
+			const origin = candidate.info.origin;
 			const current = packages.get(id);
 			// An unbuilt/invalid package has never admitted executable code. Its
 			// first valid build is ordinary discovery, not a code reload.
@@ -557,6 +713,8 @@ export function createPluginHost(deps: PluginHostDependencies) {
 				} else if (candidate.info.revision !== current.info.revision || candidate.info.error !== undefined) {
 					current.restart = `Restart required: plugin package changed${candidate.info.error ? ` (${candidate.info.error})` : ""}`;
 					current.info.error = [current.restart, current.contributionWarning].filter(Boolean).join("; ");
+				} else if (!current.files && candidate.files) {
+					current.files = candidate.files;
 				}
 				continue;
 			}
@@ -1425,9 +1583,10 @@ export function createPluginHost(deps: PluginHostDependencies) {
 			if (segments.some(s => s === "data") || file === manifest.backend) throw new PluginHostError(404, "Private plugin file");
 			try {
 				if (pkg.info.origin === "core") pluginRoot(core!.directory);
-				pluginRoot(pkg.rootDirectory); regularFile(pkg.directory, file);
+				if (pkg.rootDirectory !== pkg.directory) pluginRoot(pkg.rootDirectory);
+				regularFile(pkg.directory, file);
 			} catch { throw new PluginHostError(404, "Unknown or unsafe plugin asset"); }
-			const bytes = pkg.files.get(file);
+			const bytes = pkg.files?.get(file);
 			if (!bytes) throw new PluginHostError(404, "Unknown plugin asset");
 			return { bytes: Uint8Array.from(bytes), contentType: mimeTypes[path.extname(file).toLowerCase()] ?? "application/octet-stream" };
 		},
