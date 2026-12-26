@@ -8,6 +8,12 @@ here is committed. proot is GPL-2.0 and libtalloc GPL-3.0, so a release also nee
 
   python android/app/scripts/fetch-proot.py
 
+The .debs are downloaded from this repository's android-proot release, an unmodified copy, because Termux deletes a
+package file as soon as a newer version is published. To move to a newer version: download the .deb from
+https://packages.termux.dev/apt/termux-main/, check it against the sha256 in Termux's Packages index, add it to the
+release (`gh release upload android-proot <file>`, keep the old files so older commits still build), list its source in
+the release notes, then change DEBS below and android/NOTICE.md and try the build on a device.
+
 Only the Python standard library is used.
 """
 import hashlib
@@ -17,12 +23,12 @@ import sys
 import tarfile
 import urllib.request
 
-REPO = "https://packages.termux.dev/apt/termux-main/"
-# name -> (path in the Termux repo, sha256 of the .deb as listed in the repo's Packages index)
+REPO = "https://github.com/TobiasSamsonsen/learnharness/releases/download/android-proot/"
+# name -> (file in the release, sha256 of the .deb as listed in Termux's Packages index)
 DEBS = {
-	"proot": ("pool/main/p/proot/proot_5.1.107.105_aarch64.deb", "da329490a50b9708d3be17357013cb3cd1c20b84c1849b51d437cb19ea2b1439"),
-	"libtalloc": ("pool/main/libt/libtalloc/libtalloc_2.6.0_aarch64.deb", "9e1a28ccd53d96cf3f45ee51275f006f642cada4ee551dc38a1a96d4978d753d"),
-	"libandroid-shmem": ("pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb", "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6"),
+	"proot": ("proot_5.1.107.106_aarch64.deb", "0ac16044ed235e085e9f18ad834ae96220ef46d60a81449b60a65aa18de7c5fa"),
+	"libtalloc": ("libtalloc_2.6.0_aarch64.deb", "9e1a28ccd53d96cf3f45ee51275f006f642cada4ee551dc38a1a96d4978d753d"),
+	"libandroid-shmem": ("libandroid-shmem_0.7_aarch64.deb","0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6"),
 }
 PREFIX = "data/data/com.termux/files/usr/"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "jniLibs", "arm64-v8a")
