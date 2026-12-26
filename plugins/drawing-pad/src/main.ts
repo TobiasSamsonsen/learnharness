@@ -1,7 +1,8 @@
 import type { PluginAction, PluginActionContext, PluginFrontendContext, PluginSettingsSchema, PluginSurfaceProps, PluginWidgetHandle } from "learnharness-plugin-api";
 import { abortable } from "./abort.ts";
 import { exportSheet } from "./capture.ts";
-import { acceptedPoseKeys, occurrenceKey, parsePoseResponse } from "./poses.ts";
+import { acceptedPoseKeys, observedPose, parsePoseResponse } from "./poses.ts";
+import { questionOccurrence } from "./reference.ts";
 import { colorError, imageScaleError, parseSettings, type Settings } from "./settings.ts";
 import { mountSheet, type MountedSheet } from "./sheet.ts";
 import { Sheets, type SessionSheet } from "./state.ts";
@@ -218,7 +219,7 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
         const state = sheets.sessions.get(target.sessionId);
         if (!state || !sheets.pending(state)) return false;
         if (state.kind === "practice" && (target.type === "thinking" || target.type === "plugin-problem-submission") &&
-          !state.seenPoses.has(occurrenceKey(target.problem.occurrence))) return false;
+          !observedPose(state.seenPoses, target.problem.occurrence)) return false;
         return target.type === "text" || target.type === "thinking" || (target.type === "answer" && target.question.mode === "text");
       },
       async intercept(input, context) {
@@ -237,12 +238,13 @@ export async function activate(ctx: PluginFrontendContext): Promise<() => void> 
           paletteController.signal.throwIfAborted();
         } while (appPalette().key !== appliedPalette || (state.draft && state.draft.palette !== appliedPalette));
         context.signal.throwIfAborted();
-        const captured = sheets.capture(state);
+        const answering = questionOccurrence(context);
+        const captured = sheets.capture(state, answering, context.messages);
         if (!captured) return;
         const result = captured.sendImage ? appendDrawing(input, await exportSheet(captured, context.signal)) : input;
         context.signal.throwIfAborted();
         if (state.draft?.id !== captured.draft.id) throw new Error("The captured drawing sheet was reset. Review the current input and submit again.");
-        context.onAccepted(() => { if (!disposed && !ctx.signal.aborted) sheets.accepted(captured); });
+        context.onAccepted(() => { if (!disposed && !ctx.signal.aborted) sheets.accepted(captured, answering); });
         return result;
       },
     }));

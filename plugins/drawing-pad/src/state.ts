@@ -1,3 +1,5 @@
+import type { PluginSubmissionOccurrence } from "learnharness-plugin-api";
+import { occurrenceIdentity } from "./poses.ts";
 import { DEFAULT_DARK_INK_COLOR, DEFAULT_IMAGE_SCALE } from "./settings.ts";
 import type { Reference } from "./reference.ts";
 import { endsInClear, inkSignature, visibleStrokes, type Stroke, type Tool } from "./strokes.ts";
@@ -12,6 +14,8 @@ export interface Draft {
   color: string;
   /** Original learner-visible content and the palette used for this raster. */
   reference?: Reference;
+  /** Which question `reference` shows. */
+  question?: PluginSubmissionOccurrence;
   palette?: string;
   width: number;
   height: number;
@@ -30,7 +34,9 @@ export interface SessionSheet {
   readTicket: number;
 }
 export type PublishReason = "sheet" | "ink" | "camera" | "tool";
-export interface Capture { session: SessionSheet; draft: Draft; signature: string; color: string; imageScale: number; sendImage: boolean }
+export interface Capture { session: SessionSheet; draft: Draft; signature: string; color: string; imageScale: number; sendImage: boolean;
+  /** The sheet's question is the one this submission is about. */
+  includeQuestion: boolean }
 
 /** Window-owned only. No storage, navigation parsing, or host input reconstruction. */
 export class Sheets {
@@ -80,7 +86,8 @@ export class Sheets {
       if (!draft) continue;
       const repaint = background?.id === draft.id && draft.palette !== palette;
       if (repaint || (draft.palette === palette && draft.color !== color)) {
-        state.draft = { ...draft, color, ...(repaint ? { background: background.background,
+        // A repaint that started before the question left the sheet must not bring it back.
+        state.draft = { ...draft, color, ...(repaint ? { background: draft.background && background.background,
           backgroundColor: background.backgroundColor, palette } : {}), revision: draft.revision + 1 };
         changed = true;
       }
@@ -126,14 +133,20 @@ export class Sheets {
     const signature = this.signature(state);
     return !!signature && (state.kind === "teaching" || signature !== state.sentSignature);
   }
-  capture(state: SessionSheet): Capture | undefined {
+  /** `answering` is the question or problem being submitted; another one's picture is
+   * left out. A plain message has none: in teaching any question still on the sheet
+   * is then out of date, while a practice problem stays the subject of follow-ups.
+   * `messages` is the session history, which tells occurrences apart. */
+  capture(state: SessionSheet, answering?: PluginSubmissionOccurrence, messages: readonly unknown[] = []): Capture | undefined {
     const draft = state.draft;
     if (!draft) return undefined;
     const signature = this.signature(state);
     return { session: state, draft, color: draft.color, imageScale: this.imageScale, signature,
-      sendImage: !!signature && (state.kind === "teaching" || signature !== state.sentSignature) };
+      sendImage: !!signature && (state.kind === "teaching" || signature !== state.sentSignature),
+      includeQuestion: answering ? !!draft.question &&
+        occurrenceIdentity(messages, draft.question) === occurrenceIdentity(messages, answering) : state.kind === "practice" };
   }
-  accepted(captured: Capture): void {
+  accepted(captured: Capture, answering?: PluginSubmissionOccurrence): void {
     const state = captured.session;
     if (state.draft?.id !== captured.draft.id) return; // A new problem/sheet supersedes this acceptance.
     if (state.kind === "practice") {
@@ -141,6 +154,12 @@ export class Sheets {
       return;
     }
     if (state.draft.revision === captured.draft.revision) this.update(state, []);
+    // A sent or answered question is no longer current. The sheet keeps its
+    // measurements, so newer and later ink stays where it was.
+    if (state.draft.reference && (captured.sendImage || answering)) {
+      state.draft = { ...state.draft, background: "", reference: undefined, question: undefined, revision: state.draft.revision + 1 };
+      this.publish("sheet");
+    }
   }
   /** Only accepted pose identities count. Conclusion/dismissal never reach this reset. */
   observePoses(state: SessionSheet, poses: readonly string[], baseline = false): boolean {

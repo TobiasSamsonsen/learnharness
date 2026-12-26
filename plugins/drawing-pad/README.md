@@ -77,6 +77,12 @@ fence names. Do not install this build into a Community `plugins/drawing-pad/` f
 - Teaching: acknowledged acceptance clears only the captured unchanged revision.
   Newer edits survive. Failed/refused/cancelled attempts and lost acknowledgment retain
   work. Later model failure does not restore an already consumed drawing.
+  Once a submission that sent a drawing or answered a question is accepted, the
+  question leaves the sheet. An open pad carries on blank where you are; closing an
+  empty sheet and reopening it captures the current question.
+- A question picture is never attached to an answer to a different question. A teaching
+  message that answers nothing never carries one, even if the pad still shows it. In
+  practice, such messages keep including the problem until a new problem is accepted.
 - Practice: retain the board/undo history across submissions, conclusion, dismissal,
   and generation abort. Send an image only when the current visible drawing differs
   from the last acknowledged image. Undo back to that image does not resend it. Color

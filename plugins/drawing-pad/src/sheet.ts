@@ -2,7 +2,7 @@ import type { PluginButtonProps, PluginFrontendContext, PluginSessionViewInput, 
 import { captureBackground } from "./capture.ts";
 import { frame } from "./abort.ts";
 import { PEN, ERASER, HAND, UNDO } from "./icons.ts";
-import { referenceFor, mountReference } from "./reference.ts";
+import { referenceFor, mountReference, questionOccurrence } from "./reference.ts";
 import { referenceBounds, viewOrigin } from "./geometry.ts";
 import { paintSegment, paintStroke, paintStrokes, strokeBounds, visibleStrokes, visibleUnderEraser, type Point, type Stroke } from "./strokes.ts";
 import type { PublishReason, SessionSheet, Sheets } from "./state.ts";
@@ -318,7 +318,7 @@ export function mountSheet(container: HTMLElement, ctx: PluginFrontendContext, s
       } while (palette !== appPalette().key);
       if (disposed || signal.aborted) return;
       preparing = false;
-      sheets.create(state, { ...sheet, reference: content, palette });
+      sheets.create(state, { ...sheet, reference: content, question: content && questionOccurrence(input), palette });
     } catch (error) {
       if (!disposed && !signal.aborted) {
         preparing = false; failure = `Could not prepare the drawing background. ${error instanceof Error ? error.message : ""} Close and reopen Draw to try again.`;
