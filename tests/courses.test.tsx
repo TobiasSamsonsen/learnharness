@@ -608,7 +608,7 @@ describe("course sessions (core/course-session.ts)", () => {
 		assert.match(learn, /SK_A: Do sk_a/);
 		assert.match(learn, /call `finish_lesson`/);
 		assert.match(learn, /ONE final problem, posed with `explain` and type "final"/);
-		assert.match(learn, /Pace never removes it/);
+		assert.match(learn, /A lesson's length never removes it/);
 		assert.doesNotMatch(learn, /`skills` field/);
 		for (const mode of ["practice", "review"] as const) {
 			assert.match(session.coursePromptSection(mode, "Calc", [sk("sk_a")]), /`skills` field MUST name them/);

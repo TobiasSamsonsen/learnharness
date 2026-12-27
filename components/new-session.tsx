@@ -24,7 +24,7 @@ import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { SessionStarter } from "@/components/start-session";
 import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
 import type { ChatSettings, GraphSnapshot } from "@/src/core";
-import { DEFAULT_PACE, isPace, type Pace } from "@/src/core";
+import { DEFAULT_LESSON_MINUTES, lessonMinutesIn, type GeneralSettings } from "@/src/core";
 import { SessionSetup } from "@/components/session-setup";
 import { notifySettingsSaved } from "@/components/settings-signal";
 
@@ -59,7 +59,7 @@ export async function startDraftSession(
 	picks?: readonly DraftPick[],
 	starter = new SessionStarter(),
 	settingsIdentity?: string,
-	setup?: { pace: Pace },
+	setup?: { lessonMinutes: number },
 	files: readonly File[] = [],
 	signal?: AbortSignal,
 ): Promise<string | null> {
@@ -72,7 +72,7 @@ export async function startDraftSession(
 	const target = await starter.start(
 		mode === "practice"
 			? { title: t, kind: "practice", ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
-			: { title: t, ...(setup ? { pace: setup.pace } : {}) },
+			: { title: t, ...(setup ? { lessonMinutes: setup.lessonMinutes } : {}) },
 		fetchLike,
 		settingsIdentity,
 		files,
@@ -132,7 +132,7 @@ export function DraftShell({
 	 *  the graph view (the overlay fills its column, never the sidebar).
 	 *  Passed as a node so the pick state stays in NewSession. */
 	overlay?: ReactNode;
-	/** The centered setup panel (fork addition, 2026-11-01): pace, under the empty-state title. */
+	/** The centered setup panel (fork addition, 2026-11-01): the lesson's length, under the empty-state title. */
 	setup?: ReactNode;
 }) {
 	const controller = useOptionalInteractionLayers();
@@ -309,10 +309,10 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 	const startingRef = useRef<AbortController | null>(null);
 	useLayoutEffect(() => () => startingRef.current?.abort(), []);
 	const starterRef = useRef(new SessionStarter());
-	// The setup panel (fork addition, 2026-11-01): pace. It starts at the default (general.pace) and a pick
+	// The setup panel (fork addition, 2026-11-01): the lesson's length. It starts at the default (general.lessonMinutes) and a pick
 	// here is saved as that default, like the draft's language pill. It rides the creation.
-	const [pace, setPace] = useState<Pace>(DEFAULT_PACE);
-	const paceRef = useRef<Pace>(DEFAULT_PACE);
+	const [lessonMinutes, setLessonMinutes] = useState(DEFAULT_LESSON_MINUTES);
+	const lengthRef = useRef(DEFAULT_LESSON_MINUTES);
 	const generalRef = useRef<Record<string, unknown>>({});
 	useEffect(() => {
 		fetch("/api/settings")
@@ -320,24 +320,25 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 			.then((b) => {
 				const general = b.settings?.general ?? {};
 				generalRef.current = general;
-				if (isPace(general.pace)) {
-					paceRef.current = general.pace;
-					setPace(general.pace);
+				const stored = lessonMinutesIn(general as GeneralSettings);
+				if (stored !== undefined) {
+					lengthRef.current = stored;
+					setLessonMinutes(stored);
 				}
 			})
 			.catch(() => {});
 	}, []);
-	const pickPace = (next: Pace) => {
-		paceRef.current = next;
-		setPace(next);
+	const pickLength = (next: number) => {
+		lengthRef.current = next;
+		setLessonMinutes(next);
 		void fetch("/api/settings/general", {
 			method: "PUT",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ ...generalRef.current, pace: next }),
+			body: JSON.stringify({ ...generalRef.current, lessonMinutes: next }),
 		})
 			.then((res) => {
 				if (!res.ok) return;
-				generalRef.current = { ...generalRef.current, pace: next };
+				generalRef.current = { ...generalRef.current, lessonMinutes: next };
 				notifySettingsSaved("general");
 			})
 			.catch(() => {});
@@ -409,7 +410,7 @@ const [startError, setStartError] = useState(false);
 		setStartError(false);
 		void startDraftSession(draft, fetch, mode === "practice" ? "practice" : undefined, mode === "practice" ? picksRef.current : undefined,
 			starterRef.current, JSON.stringify(catalog?.slots.strong),
-							mode === "practice" ? undefined : { pace: paceRef.current }, files, start.signal)
+							mode === "practice" ? undefined : { lessonMinutes: lengthRef.current }, files, start.signal)
 			.then((target) => {
 				start.signal.throwIfAborted();
 				if (target) router.push(target);
@@ -443,8 +444,8 @@ const [startError, setStartError] = useState(false);
 				setup={
 					mode === "practice" ? undefined : (
 						<SessionSetup
-							pace={pace}
-							onPace={pickPace}
+							lessonMinutes={lessonMinutes}
+							onLessonMinutes={pickLength}
 						/>
 					)
 				}

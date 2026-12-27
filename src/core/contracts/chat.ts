@@ -7,7 +7,7 @@
  */
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { LessonLanguage } from "../language.ts";
-import type { Pace } from "../pace.ts";
+import type { Pace } from "../lesson-length.ts";
 import type { Difficulty } from "../difficulty.ts";
 import type { LhMessage } from "../native-messages.ts";
 import type { Phase3 } from "../phases.ts";
@@ -129,14 +129,16 @@ export interface ChatSettings {
 	 *  write and dictation transcribes. Stamped at birth from the default
 	 *  (GeneralSettings.language); absent = English (core/language.ts). */
 	language?: LessonLanguage;
-	/** The session's pace (fork addition — core/pace.ts): stamped at birth
-	 *  from the default (GeneralSettings.pace); absent = Thorough. */
+	/** The lesson's length in minutes, 0 = no limit (core/lesson-length.ts): stamped at birth from the
+	 *  course's or the general default. */
+	lessonMinutes?: number;
+	/** The session's pace from before lengths: read when `lessonMinutes` is absent; absent too = no limit. */
 	pace?: Pace;
 	/** The session's problem difficulty (fork addition — core/difficulty.ts): stamped at
 	 *  birth from the default (GeneralSettings.difficulty); absent = Short. Practice sessions only. */
 	difficulty?: Difficulty;
 	/** The rendered `<learner>` prompt block (fork addition — core/learner-profile.ts), FROZEN at birth like the
-	 *  pace: the mistake fold changes after every conclude, and a per-turn recompute would change the system prompt, break
+	 *  length: the mistake fold changes after every conclude, and a per-turn recompute would change the system prompt, break
 	 *  the cache and respawn the claude process. Server-owned: never client-writable (the per-chat settings route keeps it).
 	 *  Absent = no profile (an empty one, an older session, a placement test). */
 	learnerProfile?: string;

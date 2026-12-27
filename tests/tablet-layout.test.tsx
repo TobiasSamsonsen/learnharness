@@ -43,7 +43,7 @@ describe("settings dialog below 1024px", () => {
 		assert.deepEqual(rows, ["learning", "appearance", "dictation", "keys", "sync", "updates", "agent", "graph", "keyboard", "core-plugins", "plugins"]);
 		assert.deepEqual([...html.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map((m) => m[1]).slice(0, 3), ["Everyday", "Advanced", "Plugins"]);
 		assert.match(html, /min-h-0 flex-1 max-lg:flex-col/, "the body stacks the list over the page");
-		assert.ok(html.includes("Language, pace, difficulty, questions, how you learn best"), "each row says what is behind it");
+		assert.ok(html.includes("Language, lesson length, difficulty, questions, how you learn best"), "each row says what is behind it");
 	});
 });
 

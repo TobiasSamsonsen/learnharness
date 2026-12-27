@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { LhMessage } from "../src/core/native-messages.ts";
 import { calendarEvents, freeSpans, placeStudy, planToCalendar } from "../src/core/calendar.ts";
 import { addDays, catchUp, finalDay, fitNow, lessonsForDeadlines, planStudy, sanitizeDeadlines, sanitizeStudySettings, type PlanCourse, type PlanDay } from "../src/core/study-plan.ts";
-import { activeMinutes, activeMinutesByDay, firstAnswerMinutes, learnerTimes, problemsThatFit, timeSection } from "../src/core/study-time.ts";
+import { activeMinutes, activeMinutesByDay, firstAnswerMinutes, learnerTimes, lessonTakes, measureLesson, problemsThatFit, timedLessons, timeSection } from "../src/core/study-time.ts";
 
 const TODAY = "2026-10-05"; // a Monday
 const days = (n: number, minutes: number | ((i: number) => number)): PlanDay[] => Array.from({ length: n }, (_, i) => ({ date: addDays(TODAY, i), minutes: typeof minutes === "number" ? minutes : minutes(i) }));
@@ -75,10 +75,10 @@ describe("planStudy", () => {
 		const d = days(12, 40);
 		const c = [course({ courseId: "a", examDate: addDays(TODAY, 10), learnedShare: 0, lessons: lessons(20, 40) })];
 		const { fit } = planStudy(d, c);
-		const help = catchUp(d, c, fit, (m) => m * 0.5);
+		const help = catchUp(d, c, fit, (_, m) => m * 0.5);
 		assert.ok(help && help.extraMinutes! > 0 && help.extraMinutes! <= 180);
 		assert.equal(planStudy(d.map((x) => ({ ...x, minutes: x.minutes + help.extraMinutes! })), c).fit[0]!.status !== "short", true);
-		assert.equal(catchUp(d, [course({ courseId: "a" })], planStudy(d, [course({ courseId: "a" })]).fit, (m) => m), null);
+		assert.equal(catchUp(d, [course({ courseId: "a" })], planStudy(d, [course({ courseId: "a" })]).fit, (_, m) => m), null);
 	});
 });
 
@@ -105,12 +105,12 @@ describe("the last week", () => {
 });
 
 describe("fitNow", () => {
-	const c = { courseId: "a", title: "A", reviewDue: 9, reviewMinutes: 5, practice: 4, lesson: { skillId: "s", name: "S", weight: 2, minutes: 40, efficient: 25, crash: 15 } };
+	const c = { courseId: "a", title: "A", reviewDue: 9, reviewMinutes: 5, practice: 4, lesson: { skillId: "s", name: "S", weight: 2, minutes: 60, lengths: [{ length: 60, minutes: 60 }, { length: 45, minutes: 45 }, { length: 25, minutes: 25 }] } };
 	it("ten minutes is a short review", () => assert.deepEqual(fitNow(10, [c]).map((b) => [b.kind, b.minutes]), [["review", 10]]));
 	it("an hour is a review and a lesson", () => assert.deepEqual(fitNow(60, [c]).map((b) => b.kind), ["review", "lesson"]));
-	it("twenty minutes with nothing due is a quicker lesson", () => {
-		const [b] = fitNow(20, [{ ...c, reviewDue: 0 }]);
-		assert.equal(b!.kind === "lesson" && b!.pace, "efficient");
+	it("less time than the course's length is a shorter lesson, the longest that fits", () => {
+		const at = (m: number) => fitNow(m, [{ ...c, reviewDue: 0 }]).flatMap((b) => (b.kind === "lesson" ? [[b.length, b.minutes]] : []));
+		assert.deepEqual([20, 40, 60, 10].map(at), [[[25, 25]], [[45, 45]], [[undefined, 60]], []]);
 	});
 	it("never plans past the time", () => {
 		for (const m of [5, 10, 20, 40, 60, 90, 180]) for (const due of [0, 1, 9]) assert.ok(fitNow(m, [{ ...c, reviewDue: due }, { ...c, courseId: "b" }]).reduce((n, b) => n + b.minutes, 0) <= m * 1.25, `${m} ${due}`);
@@ -140,6 +140,7 @@ describe("study time", () => {
 	];
 	it("counts work, not breaks", () => {
 		assert.equal(activeMinutes(log), 1 + 7 + 1 + 20);
+		assert.equal(measureLesson(log).minutes, 1 + 7 + 1 + 10, "a lesson counts a pause up to ten minutes");
 		assert.deepEqual(activeMinutesByDay(log), { [TODAY]: 29 });
 		// an exam counts by its clock, with the talk after it on top; one left open counts half over its time
 		const start = log[0]!.timestamp;
@@ -151,7 +152,13 @@ describe("study time", () => {
 		const s = (r: number) => ({ days: {}, problemRatios: [r] });
 		assert.equal(learnerTimes([s(3), s(3)]).factor, 1);
 		assert.equal(learnerTimes([2, 2, 2.2, 1.8, 2].map(s)).factor, 2);
-		assert.equal(learnerTimes([20, 30, 40].map((minutes) => ({ days: {}, problemRatios: [], lesson: { pace: "thorough" as const, minutes } }))).lesson.thorough, 30);
+		const lessons = (list: Array<{ minutes: number; questions: number; planned?: number }>) => learnerTimes(list.map((lesson) => ({ days: {}, problemRatios: [], lesson })));
+		const old = lessons([{ minutes: 60, questions: 9 }, { minutes: 72, questions: 9 }, { minutes: 80, questions: 9 }]);
+		assert.deepEqual([old.perQuestion, old.openLesson, old.overrun, old.lessonMeasured], [8, 72, 1, false], "a lesson from before lengths tells the speed, not how well a length is kept");
+		assert.equal(lessonTakes(0, old), 72);
+		const over = lessons([{ minutes: 150, questions: 9, planned: 45 }, { minutes: 135, questions: 9, planned: 45 }, { minutes: 75, questions: 9, planned: 25 }]);
+		assert.deepEqual([over.overrun, over.lessonMeasured, lessonTakes(45, over)], [3, true, 135], "a lesson that runs three times over is counted as it is");
+		assert.deepEqual(timedLessons({ overrun: 2, openLesson: 60 }), [{ length: 60, minutes: 120 }, { length: 45, minutes: 90 }, { length: 25, minutes: 50 }]);
 		assert.equal(problemsThatFit(20, "short", 1), 4);
 		assert.equal(problemsThatFit(20, "short", 2), 2);
 	});

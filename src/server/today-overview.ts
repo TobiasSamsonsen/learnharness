@@ -70,7 +70,7 @@ import {
 	type SkillState,
 } from "../core/mastery.ts";
 import { concludedProblemsOf, skippedLessonPartsOf, type ConcludedProblem } from "../core/missed-problems.ts";
-import { DEFAULT_PACE, resolvePace, type Pace } from "../core/pace.ts";
+import { DEFAULT_LESSON_MINUTES, lessonMinutesIn, NO_LIMIT, shorterLength } from "../core/lesson-length.ts";
 import {
 	dailyLessonPace,
 	examProjectionQueue,
@@ -102,11 +102,13 @@ import {
 	type StudySettings,
 } from "../core/study-plan.ts";
 import {
-	activeMinutes,
 	activeMinutesByDay,
 	firstAnswerMinutes,
 	learnerTimes,
+	lessonTakes,
+	measureLesson,
 	problemMinutes,
+	timedLessons,
 	type LearnerTimes,
 	type SessionTime,
 } from "../core/study-time.ts";
@@ -335,10 +337,12 @@ function extractChatCourseEvidence(chat: ChatRecord | null): ChatCourseEvidence 
 	const note = rawNote ? { summary: rawNote.summary, at: rawNote.at, chatId: chat.id } : null;
 	const promised = difficultyInfo(resolveDifficulty(chat.settings)).minutes;
 	const finish = link.mode === "learn" ? sessionFinishOf(chat.messages) : null;
+	// a lesson from before lengths had none, whatever its pace was
+	const planned = chat.settings?.lessonMinutes;
 	const time: SessionTime = {
 		days: activeMinutesByDay(chat.messages, link.paper?.time),
 		problemRatios: link.mode === "learn" || link.mode === "placement" || link.paper ? [] : firstAnswerMinutes(chat.messages).map((m) => m / promised),
-		...(finish ? { lesson: { pace: resolvePace(chat.settings), minutes: activeMinutes(chat.messages.filter((m) => m.timestamp <= finish.at)) } } : {}),
+		...(finish ? { lesson: { ...measureLesson(chat.messages.filter((m) => m.timestamp <= finish.at)), ...(planned ? { planned } : {}) } } : {}),
 	};
 	return { link, events, note, problems, time, at: chat.createdAt };
 }
@@ -440,7 +444,7 @@ export interface CourseContext {
 	evidence: Map<string, SkillEvidence>;
 	byCourse: Map<string, SkillEvent[]>;
 	sessions: ReadonlyArray<{ link: ChatCourseLink; time: SessionTime }>;
-	/** The learner's own pace, and the minutes they studied per day. */
+	/** How long this learner's problems and lessons take, and the minutes they studied per day. */
 	times: LearnerTimes;
 	/** Each skill's newest lesson note. */
 	notes: Map<string, LessonNote>;
@@ -686,7 +690,9 @@ export function gather(course: CourseRecord, ctx: CourseContext): Gathered {
 
 export const activeCourses = (): CourseRecord[] => courseStore.listCourses().filter((c) => !c.archived && c.status === "active" && c.skills.length > 0);
 export const defaultDifficulty = (): Difficulty => settingsStore.readSettings()?.general?.difficulty ?? DEFAULT_DIFFICULTY;
-export const paceOf = (course: CourseRecord): Pace => course.pace ?? settingsStore.readSettings()?.general?.pace ?? DEFAULT_PACE;
+/** The length new lessons start with, and a course's own. */
+export const defaultLessonMinutes = (): number => lessonMinutesIn(settingsStore.readSettings()?.general) ?? DEFAULT_LESSON_MINUTES;
+export const lessonMinutesOf = (course: CourseRecord): number => lessonMinutesIn(course) ?? defaultLessonMinutes();
 /** The minutes one reviewed skill takes: a larger problem covers several. */
 export const reviewMinutesOf = (ctx: CourseContext, difficulty = defaultDifficulty()): number => problemMinutes(difficulty, ctx.times.factor) / difficultyInfo(difficulty).maxSkills;
 export const deadlinesOf = (course: CourseRecord): CourseDeadline[] => sanitizeDeadlines(course.deadlines, course.skills);
@@ -695,7 +701,7 @@ function planInputOf(g: Gathered, ctx: CourseContext): PlanCourse {
 	const { course, p, exam, queue } = g;
 	const today = ctx.weekDays.todayDate;
 	const weights = sanitizeWeights(course.skillWeights);
-	const minutes = ctx.times.lesson[paceOf(course)];
+	const minutes = lessonTakes(lessonMinutesOf(course), ctx.times);
 	const reviews: Record<string, number> = { [today]: p.review.length };
 	const due = new Set(p.review);
 	for (const id of p.order) {
@@ -775,11 +781,11 @@ export function studyPlanView(): StudyPlanView {
 		settings: readStudySettings(),
 		today,
 		courses: courses.map((c) => ({
-			id: c.id, title: c.title, ...(c.examDate ? { examDate: c.examDate } : {}), pace: paceOf(c),
+			id: c.id, title: c.title, ...(c.examDate ? { examDate: c.examDate } : {}), lessonMinutes: lessonMinutesOf(c),
 			skills: c.skills.flatMap((id) => (ctx.skills.has(id) ? [{ id, name: ctx.skills.get(id)!.name }] : [])),
 			deadlines: deadlinesOf(c),
 		})),
-		basis: { lessonMinutes: ctx.times.lesson[settingsStore.readSettings()?.general?.pace ?? DEFAULT_PACE], lessonMeasured: ctx.times.lessonMeasured, factor: ctx.times.factor, problems: ctx.times.problems },
+		basis: { lessonLength: defaultLessonMinutes(), lessonMinutes: lessonTakes(defaultLessonMinutes(), ctx.times), lessonMeasured: ctx.times.lessonMeasured, factor: ctx.times.factor, problems: ctx.times.problems },
 	};
 	if (!state) return view;
 	const weeks: NonNullable<StudyPlanView["weeks"]> = [];
@@ -798,7 +804,10 @@ export function studyPlanView(): StudyPlanView {
 			for (const x of deadlinesOf(c)) if (x.date === d.date && !x.done) week.deadlines.push({ courseId: c.id, title: x.title, date: d.date });
 		}
 	});
-	const help = catchUp(state.rooms.map((r) => ({ date: r.date, minutes: r.minutes })), state.inputs, state.plan.fit, (m) => m * 0.62, (date) => {
+	const help = catchUp(state.rooms.map((r) => ({ date: r.date, minutes: r.minutes })), state.inputs, state.plan.fit, (courseId, minutes) => {
+		const next = shorterLength(lessonMinutesOf(courses.find((c) => c.id === courseId)!));
+		return next === undefined ? minutes : Math.min(minutes, lessonTakes(next, ctx.times));
+	}, (date) => {
 		// more time only helps where the calendar has room for it
 		const room = state.rooms.find((r) => r.date === date);
 		return room ? room.free.reduce((n, s) => n + s.end - s.start, 0) / 60_000 : 0;
@@ -859,7 +868,7 @@ export function studyNow(minutes: number): NowBlock[] {
 		return {
 			courseId: g.course.id, title: g.course.title, reviewDue: plan.reviewDue, reviewMinutes,
 			...(plan.daysLeft !== undefined ? { daysLeft: plan.daysLeft } : {}),
-			...(due ? { lesson: { skillId: due, name: ctx.skills.get(due)?.name ?? due, weight: priority.get(due) ?? 1, minutes: ctx.times.lesson[paceOf(g.course)], efficient: ctx.times.lesson.efficient, crash: ctx.times.lesson.crash } } : {}),
+			...(due ? { lesson: { skillId: due, name: ctx.skills.get(due)?.name ?? due, weight: priority.get(due) ?? 1, minutes: lessonTakes(lessonMinutesOf(g.course), ctx.times), lengths: timedLessons(ctx.times) } } : {}),
 			practice: g.p.learning.length + g.p.known.length,
 			...(plan.final && !plan.final.done ? { final: { kind: plan.final.kind, lessons: plan.lessons.length > 0 ? "all" as const : "none" as const, maxLessons: plan.lessons.length }, ...(plan.final.paper ? { paper: plan.final.paper } : {}) } : {}),
 		};

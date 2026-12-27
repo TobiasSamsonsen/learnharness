@@ -10,13 +10,15 @@
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import { DIFFICULTIES, difficultyInfo, type Difficulty } from "./difficulty.ts";
 import { PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
-import type { Pace } from "./pace.ts";
+import { LESSON_LENGTHS, NO_LIMIT } from "./lesson-length.ts";
 import { formatLocalDate } from "./schedule.ts";
 
 const MIN = 60_000;
 /** The longest pause that still counts, before the learner's message and before the tutor's. */
 export const LEARNER_GAP_MS = 20 * MIN;
 export const TUTOR_GAP_MS = 5 * MIN;
+/** The same for a lesson's length (owner, 2026-12-27): its questions are short, and a longer stop was mostly a break. */
+export const LESSON_GAP_MS = 10 * MIN;
 
 type Stamped = { role?: string; customType?: string; timestamp?: number };
 
@@ -27,7 +29,7 @@ export interface ExamTime { until: number; minutes: number; /** Pauses, which ar
 
 /** The counted time between each two messages: when it ended, and how long. An exam counts by its clock, as nobody writes a
  *  message while they work on one; half over its time at most, for the paper that was left open overnight. */
-function spans(messages: readonly LhMessage[], exam?: ExamTime): Array<{ at: number; ms: number }> {
+function spans(messages: readonly LhMessage[], exam?: ExamTime, learnerGap = LEARNER_GAP_MS): Array<{ at: number; ms: number }> {
 	const out: Array<{ at: number; ms: number }> = [];
 	let before: number | null = null;
 	const start = (messages[0] as Stamped | undefined)?.timestamp;
@@ -38,7 +40,7 @@ function spans(messages: readonly LhMessage[], exam?: ExamTime): Array<{ at: num
 	for (const m of messages as readonly Stamped[]) {
 		const at = m.timestamp;
 		if (typeof at !== "number" || !Number.isFinite(at)) continue;
-		if (before !== null && at > before) out.push({ at, ms: Math.min(at - before, isLearner(m) ? LEARNER_GAP_MS : TUTOR_GAP_MS) });
+		if (before !== null && at > before) out.push({ at, ms: Math.min(at - before, isLearner(m) ? learnerGap : TUTOR_GAP_MS) });
 		before = before === null ? at : Math.max(before, at);
 	}
 	return out;
@@ -56,6 +58,17 @@ export function activeMinutesByDay(messages: readonly LhMessage[], exam?: ExamTi
 
 /** Minutes at work in one session, all days together. */
 export const activeMinutes = (messages: readonly LhMessage[]): number => spans(messages).reduce((n, s) => n + s.ms, 0) / MIN;
+
+/** The questions a lesson asks (probing, openers, checks and the final problem). */
+const QUESTION_TOOLS = new Set(["quiz", "explain", "probe", "recall", "ask_user_question"]);
+
+/** A finished lesson, measured: its minutes with long pauses left out, and the questions answered in it. */
+export function measureLesson(messages: readonly LhMessage[]): { minutes: number; questions: number } {
+	return {
+		minutes: spans(messages, undefined, LESSON_GAP_MS).reduce((n, s) => n + s.ms, 0) / MIN,
+		questions: messages.filter((m) => m.role === "toolResult" && !(m as ToolResultMessage).isError && QUESTION_TOOLS.has((m as ToolResultMessage).toolName)).length,
+	};
+}
 
 /** From each posed problem to the learner's first submission on it, in minutes. Longer than an hour was a break. */
 export function firstAnswerMinutes(messages: readonly LhMessage[]): number[] {
@@ -81,8 +94,8 @@ export interface SessionTime {
 	days: Record<string, number>;
 	/** First answers, each against what its difficulty promises. */
 	problemRatios: number[];
-	/** A finished lesson's whole length, at its pace. */
-	lesson?: { pace: Pace; minutes: number };
+	/** A finished lesson, measured. `planned`: the length it was given (absent before 2026-12-27, and with no limit). */
+	lesson?: { minutes: number; questions: number; planned?: number };
 }
 
 /** The learner's own numbers, from every course session. */
@@ -91,14 +104,20 @@ export interface LearnerTimes {
 	factor: number;
 	/** How many problems it rests on. */
 	problems: number;
-	lesson: Record<Pace, number>;
-	/** The lesson lengths are their own, not the starting guess. */
+	/** Minutes one question of a lesson takes, the teaching around it included: how many fit in a length. */
+	perQuestion: number;
+	/** How long their lessons get against the length they were given: 1.3 = a third over. 1 until there are enough. */
+	overrun: number;
+	/** What a lesson without a limit takes. */
+	openLesson: number;
+	/** The overrun is their own, not the starting guess. */
 	lessonMeasured: boolean;
 	days: Record<string, number>;
 }
 
-/** Until the learner has finished some lessons: a guess per pace. */
-export const LESSON_MINUTES: Record<Pace, number> = { thorough: 40, efficient: 25, crash: 15 };
+/** Until the learner has finished some lessons. */
+export const MINUTES_PER_QUESTION = 7;
+export const OPEN_LESSON_MINUTES = 60;
 const ENOUGH_PROBLEMS = 5;
 const ENOUGH_LESSONS = 3;
 const RECENT = 24;
@@ -115,18 +134,32 @@ export function learnerTimes(sessions: readonly SessionTime[]): LearnerTimes {
 	const days: Record<string, number> = {};
 	for (const s of sessions) for (const [day, minutes] of Object.entries(s.days)) days[day] = (days[day] ?? 0) + minutes;
 	const ratios = sessions.flatMap((s) => s.problemRatios).slice(-RECENT);
-	// a lesson at another pace still says how fast this learner is: compare each with its pace's guess
-	const lessons = sessions.flatMap((s) => (s.lesson && s.lesson.minutes >= 3 ? [s.lesson.minutes / LESSON_MINUTES[s.lesson.pace]] : [])).slice(-RECENT);
-	const measured = lessons.length >= ENOUGH_LESSONS;
-	const speed = measured ? clamp(median(lessons), 0.4, 2.5) : 1;
+	const lessons = sessions.flatMap((s) => (s.lesson && s.lesson.minutes >= 3 ? [s.lesson] : []));
+	/** The middle one of the newest, once there are enough. */
+	const middle = (xs: readonly number[]) => (xs.length >= ENOUGH_LESSONS ? median(xs.slice(-RECENT)) : undefined);
+	const perQuestion = middle(lessons.filter((l) => l.questions >= 2).map((l) => l.minutes / l.questions));
+	const overrun = middle(lessons.flatMap((l) => (l.planned ? [l.minutes / l.planned] : [])));
+	// a lesson from before lengths had no limit either, whatever its pace was called
+	const open = middle(lessons.filter((l) => !l.planned).map((l) => l.minutes));
 	return {
 		factor: ratios.length >= ENOUGH_PROBLEMS ? Math.round(clamp(median(ratios), 0.5, 3) * 10) / 10 : 1,
 		problems: ratios.length,
-		lesson: { thorough: Math.round(LESSON_MINUTES.thorough * speed), efficient: Math.round(LESSON_MINUTES.efficient * speed), crash: Math.round(LESSON_MINUTES.crash * speed) },
-		lessonMeasured: measured,
+		// whole minutes: the tutor's prompt is built on it, and a changing prompt costs
+		perQuestion: Math.round(clamp(perQuestion ?? MINUTES_PER_QUESTION, 3, 15)),
+		overrun: overrun === undefined ? 1 : Math.round(clamp(overrun, 0.5, 4) * 10) / 10,
+		openLesson: Math.round(open ?? OPEN_LESSON_MINUTES),
+		lessonMeasured: overrun !== undefined,
 		days,
 	};
 }
+
+/** What a lesson of this length really takes this learner. */
+export const lessonTakes = (length: number, times: Pick<LearnerTimes, "overrun" | "openLesson">): number =>
+	length === NO_LIMIT ? times.openLesson : Math.round(length * times.overrun);
+
+/** The lengths a lesson can be given, longest first, with what each really takes. */
+export const timedLessons = (times: Pick<LearnerTimes, "overrun" | "openLesson">): Array<{ length: number; minutes: number }> =>
+	LESSON_LENGTHS.filter((l) => l.minutes !== NO_LIMIT).map((l) => ({ length: l.minutes, minutes: lessonTakes(l.minutes, times) })).sort((a, b) => b.length - a.length);
 
 /** The minutes one problem takes this learner, with the tutor's answer to it. */
 export const problemMinutes = (difficulty: Difficulty, factor = 1): number => difficultyInfo(difficulty).minutes * factor + 2;

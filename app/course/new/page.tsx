@@ -1,6 +1,6 @@
 import { NewCourseOnboarding } from "@/components/course-onboarding";
 import { PageMotion } from "@/components/motion/pages";
-import { DEFAULT_LESSON_LANGUAGE } from "@/src/core";
+import { DEFAULT_LESSON_LANGUAGE, DEFAULT_LESSON_MINUTES, lessonMinutesIn } from "@/src/core";
 import { listCourseSummaries, readSettingsRecord } from "@/src/server";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +11,6 @@ export default function NewCourseRoute() {
 	const folders = [...new Set(summaries.flatMap((c) => (c.folder ? [c.folder] : [])))].sort((a, b) => b.localeCompare(a));
 	const settings = readSettingsRecord();
 	const defaultLanguage = settings?.general?.language ?? DEFAULT_LESSON_LANGUAGE;
-	const defaultPace = settings?.general?.pace;
-	return <PageMotion><NewCourseOnboarding folders={folders} defaultLanguage={defaultLanguage} defaultPace={defaultPace} /></PageMotion>;
+	const defaultLessonMinutes = lessonMinutesIn(settings?.general) ?? DEFAULT_LESSON_MINUTES;
+	return <PageMotion><NewCourseOnboarding folders={folders} defaultLanguage={defaultLanguage} defaultLessonMinutes={defaultLessonMinutes} /></PageMotion>;
 }

@@ -8,15 +8,13 @@ import { LazyRichLine as RichLine } from "@/components/rich-text-lazy";
 import { FINAL_TITLE, paperHref, sessionFor, useStartSession } from "@/components/study-start";
 import { filterChip } from "@/components/ui/styles";
 
-const PACE_NOTE = { efficient: "efficient pace", crash: "crash course" } as const;
-
 /** One suggestion as a row. */
 export function blockText(b: NowBlock): { title: string; sub: string } {
 	const sub = (note?: string) => [b.title, minutesLabel(b.minutes), note].filter(Boolean).join(" · ");
 	switch (b.kind) {
 		case "cards": return { title: plural(b.cards, "card"), sub: sub() };
 		case "review": return { title: `Review ${plural(b.skills, "skill")}`, sub: sub() };
-		case "lesson": return { title: b.name, sub: sub(b.pace ? PACE_NOTE[b.pace] : undefined) };
+		case "lesson": return { title: b.name, sub: sub(b.length ? "a shorter lesson" : undefined) };
 		case "practice": return { title: "Practice what you have learned", sub: sub() };
 		case "mixed": return { title: FINAL_TITLE.mixed, sub: sub() };
 		case "paper": return { title: b.name, sub: sub(b.full ? "the whole paper" : "a part of the paper") };

@@ -99,7 +99,7 @@ Repo paths mirror the data dir. Scope is `syncScope` in `src/core/sync-plan.ts`.
 | `courses/*.json` | held back while `status` is `drafting` |
 | `graph/{nodes,chains,skills,coverage}.jsonl`, `positions.json`, `render-settings.json`, `format.json` | not `sources.json`, `source-organization.json`, `sessions.jsonl`: their ids hash a device-local file path (owner) |
 | `sketches/<chat>/<sk>/strokes.json` and `N.svg` | a drawn page's `N.png` is a render of its SVG and does not travel; a photo sketch's does (owner). A synced sketch's PNG is re-rendered on first use (`ensureSketchPngs`) |
-| `settings.json`, portable part only | `models`, `agent`, `graph`, `compaction`, `learner` (the note and the applied claims, merged key by key; update every device before first use, since a build without `learner` pushes a file that erases it), `general.language/pace/difficulty`. Custom provider, Claude Code, dictation, appearance, notices and unknown keys stay on the device (owner) |
+| `settings.json`, portable part only | `models`, `agent`, `graph`, `compaction`, `learner` (the note and the applied claims, merged key by key; update every device before first use, since a build without `learner` pushes a file that erases it), `general.language/lessonMinutes/pace/difficulty` (`pace`: from before lesson lengths, still read). Custom provider, Claude Code, dictation, appearance, notices and unknown keys stay on the device (owner) |
 | `prompts/**/*.md` | |
 | `exam-setup.json` | how old exams are taken and graded |
 | `study-plan.json` | when the learner studies. Not `calendars/`: an address there opens a private calendar, so it stays on its device |
@@ -150,7 +150,7 @@ edit keeps the edit (owner).
   drop the grades; the problem then shows "Not graded" again.
   `turns`, `extractions`, `clarifyThreads` union by id; `title`, `settings`,
   `tree` take whichever side changed since the base.
-- **Courses**: `title`, `language`, `note`, `pace`, `examDate`, `folder` per field; `skillWeights/weightsSummary/weightsAt/pastExams/weightsError`
+- **Courses**: `title`, `language`, `note`, `lessonMinutes`, `pace`, `examDate`, `folder` per field; `skillWeights/weightsSummary/weightsAt/pastExams/weightsError`
   as one unit (a weighing pass sets them together); `status/skills/draft/error`
   as one unit (an approval sets all four); `drafts` union.
 - **Graph ledgers**: line-level three-way against the base. A base line

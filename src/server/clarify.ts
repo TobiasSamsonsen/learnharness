@@ -8,7 +8,8 @@ import { sanitizeClarifyReply } from "../core/clarify-delivery.ts";
 import { sideChatLessonDocument } from "../core/side-chat.ts";
 import { emit } from "../core/events.ts";
 import { resolveLessonLanguage } from "../core/language.ts";
-import { resolvePace } from "../core/pace.ts";
+import { sessionLessonMinutes } from "../core/lesson-length.ts";
+import { MINUTES_PER_QUESTION } from "../core/study-time.ts";
 import { resolveDifficulty } from "../core/difficulty.ts";
 import { resolveConversationSpec } from "../core/settings-resolution.ts";
 import { modelsNotConfigured, providerKeyMissing as providerKeyMissingEnvelope } from "../core/settings.ts";
@@ -231,7 +232,7 @@ export async function tutorSideCall(
 	const systemPrompt = agentSystemPrompt(kindOf(record), {
 		promptSwitches: effective.agent.prompts,
 		language: resolveLessonLanguage(record.settings),
-		pace: { level: resolvePace(record.settings), ...(course?.exam ? { exam: course.exam } : {}) },
+		length: { minutes: sessionLessonMinutes(record.settings), minutesPerQuestion: course?.minutesPerQuestion ?? MINUTES_PER_QUESTION, ...(course?.exam ? { exam: course.exam } : {}) },
 		difficulty: resolveDifficulty(record.settings),
 		materials: materialsForTurn(chatId),
 		...(course ? { course: { section: course.section } } : {}),

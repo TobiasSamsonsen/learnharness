@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import type { NowBlock, StudyBlock, TodayFinal } from "@/src/core";
 
 /** What a course session is started with (POST /api/courses/[id]/sessions). */
-export interface SessionBody { mode: "learn" | "practice" | "review"; skillId?: string; pace?: "efficient" | "crash"; minutes?: number; size?: number; mixed?: true }
+export interface SessionBody { mode: "learn" | "practice" | "review"; skillId?: string; lessonMinutes?: number; minutes?: number; size?: number; mixed?: true }
 
-/** The session a planned block stands for; null for one that is not a session (a paper, a hand-in). Pure. `timed` gives it the block's length. */
+/** The session a planned block stands for; null for one that is not a session (a paper, a hand-in). Pure. `timed` gives it the block's time; a lesson has its own length instead. */
 export function sessionFor(block: NowBlock | StudyBlock, timed: boolean): SessionBody | null {
 	const minutes = timed ? { minutes: Math.max(5, Math.round(block.minutes)) } : {};
 	switch (block.kind) {
 		case "review": return { mode: "review", size: block.skills, ...minutes };
-		case "lesson": return { mode: "learn", skillId: block.skillId, ...("pace" in block && block.pace ? { pace: block.pace } : {}), ...minutes };
+		case "lesson": return { mode: "learn", skillId: block.skillId, ...("length" in block && block.length ? { lessonMinutes: block.length } : {}) };
 		case "practice": return { mode: "practice", ...minutes };
 		case "mixed": return { mode: "practice", mixed: true, ...minutes };
 		default: return null;

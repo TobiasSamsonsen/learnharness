@@ -343,13 +343,14 @@ export interface ChatSettings {
     };
     thinkingLevel?: ThinkingLevel;
     language?: LessonLanguage;
+    lessonMinutes?: number;
     pace?: Pace;
     difficulty?: Difficulty;
     learnerProfile?: string;
 }
 ```
 
-**Related types:** [Difficulty](difficulty.md#difficulty), [LessonLanguage](language.md#lessonlanguage), [Pace](pace.md#pace).
+**Related types:** [Difficulty](difficulty.md#difficulty), [LessonLanguage](language.md#lessonlanguage), [Pace](lesson-length.md#pace).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -358,6 +359,7 @@ export interface ChatSettings {
 - [model.id](#chatsettings-modelid)
 - [thinkingLevel](#chatsettings-thinkinglevel)
 - [language](#chatsettings-language)
+- [lessonMinutes](#chatsettings-lessonminutes)
 - [pace](#chatsettings-pace)
 - [difficulty](#chatsettings-difficulty)
 - [learnerProfile](#chatsettings-learnerprofile)
@@ -404,10 +406,18 @@ write and dictation transcribes. Stamped at birth from the default
 language?: LessonLanguage;
 ```
 
+### ChatSettings lessonMinutes
+
+The lesson's length in minutes, 0 = no limit (core/lesson-length.ts): stamped at birth from the
+course's or the general default.
+
+```ts
+lessonMinutes?: number;
+```
+
 ### ChatSettings pace
 
-The session's pace (fork addition — core/pace.ts): stamped at birth
-from the default (GeneralSettings.pace); absent = Thorough.
+The session's pace from before lengths: read when `lessonMinutes` is absent; absent too = no limit.
 
 ```ts
 pace?: Pace;
@@ -425,7 +435,7 @@ difficulty?: Difficulty;
 ### ChatSettings learnerProfile
 
 The rendered `<learner>` prompt block (fork addition — core/learner-profile.ts), FROZEN at birth like the
-pace: the mistake fold changes after every conclude, and a per-turn recompute would change the system prompt, break
+length: the mistake fold changes after every conclude, and a per-turn recompute would change the system prompt, break
 the cache and respawn the claude process. Server-owned: never client-writable (the per-chat settings route keeps it).
 Absent = no profile (an empty one, an older session, a placement test).
 

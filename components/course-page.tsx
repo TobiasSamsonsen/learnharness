@@ -28,6 +28,7 @@ import {
 	forecastLine,
 	isDue,
 	knownShare,
+	lessonMinutesIn,
 	lastsLabel,
 	matchesSelection,
 	MAX_UNDERSTANDING,
@@ -40,7 +41,6 @@ import {
 	type DueBucket,
 	type LessonMaterial,
 	type OrderMode,
-	type Pace,
 	type SkillBand,
 	type SkillSelection,
 	type SkillWeightValue,
@@ -78,7 +78,7 @@ import { ACTION, ACTION_MD, ACTION_PRIMARY, filterChip } from "@/components/ui/s
  *   - Active courses re-drafting show CourseDraftReview with Cancel & keep current map.
  *   - Active courses show five tabs in the header (course/course-tabs.tsx): Skills (as a path, a list or a map), Progress
  *     (readiness, reviews, missed problems, sessions), Cards, Exams and Notes and materials, plus a slide-over CourseSettingsSheet and shared CourseSkillSheet (List + Map).
- *   - 1-click Learn uses the course default pace (pace override lives in CourseSkillSheet).
+ *   - 1-click Learn uses the course's lesson length (an override lives in CourseSkillSheet).
  *   - Zero vocabulary/glossary UI.
  */
 
@@ -595,7 +595,7 @@ function SkillsTab({
 	viewMode: "list" | "map";
 	selection: SkillSelection;
 	onSelectionChange: (sel: SkillSelection) => void;
-	onStart: (mode: CourseMode, skillId?: string, pace?: Pace) => void;
+	onStart: (mode: CourseMode, skillId?: string, lessonMinutes?: number) => void;
 	onPracticeSet: (skillIds: string[]) => void;
 	onTogglePin: (skillId: string) => void;
 }) {
@@ -1002,12 +1002,12 @@ function SkillsTab({
 				isContextCheck={selectedSkill ? contextCheckSet.has(selectedSkill.id) : false}
 				now={now}
 				busy={busy}
-				defaultPace={data.course.pace}
+				defaultLessonMinutes={lessonMinutesIn(data.course)}
 				onClose={() => setSelectedSkillId(null)}
 				onSelectSkill={(id) => setSelectedSkillId(id)}
-				onStart={(mode, skillId, pace) => {
+				onStart={(mode, skillId, lessonMinutes) => {
 					setSelectedSkillId(null);
-					onStart(mode, skillId, pace);
+					onStart(mode, skillId, lessonMinutes);
 				}}
 				onTogglePin={onTogglePin}
 			/>
@@ -1185,7 +1185,7 @@ export function CourseBody({
 	onDraft: (feedback?: string) => void;
 	onApprove: () => void;
 	onCancelRedraft?: () => void;
-	onStart: (mode: CourseMode, skillId?: string, pace?: Pace) => void;
+	onStart: (mode: CourseMode, skillId?: string, lessonMinutes?: number) => void;
 	onRetest?: () => void;
 	onPracticeSet?: (skillIds: string[]) => void;
 	onMaterials?: (materials: LessonMaterial[]) => void;
@@ -1326,12 +1326,12 @@ export function CourseBody({
 				isContextCheck={pathSkillId !== null && data.contextCheck.includes(pathSkillId)}
 				now={now}
 				busy={busy || pathBusy}
-				defaultPace={data.course.pace}
+				defaultLessonMinutes={lessonMinutesIn(data.course)}
 				onClose={() => setPathSkillId(null)}
 				onSelectSkill={setPathSkillId}
-				onStart={(mode, skillId, pace) => {
+				onStart={(mode, skillId, lessonMinutes) => {
 					setPathSkillId(null);
-					onStart(mode, skillId, pace);
+					onStart(mode, skillId, lessonMinutes);
 				}}
 				onTogglePin={onTogglePin}
 			/>
@@ -1393,12 +1393,12 @@ export function CoursePage({
 	courseId,
 	initial,
 	folders = [],
-	globalPace,
+	globalLessonMinutes,
 }: {
 	courseId: string;
 	initial: CoursePayload;
 	folders?: readonly string[];
-	globalPace?: Pace;
+	globalLessonMinutes?: number;
 }) {
 	const router = useRouter();
 	const searchParams = useSearchParams();
@@ -1490,11 +1490,11 @@ export function CoursePage({
 	const onCancelRedraft = () => void call(`/api/courses/${courseId}/draft`, {}, "DELETE");
 
 	const onStart = useCallback(
-		async (mode: CourseMode, skillId?: string, pace?: Pace) => {
+		async (mode: CourseMode, skillId?: string, lessonMinutes?: number) => {
 			const res = await call(`/api/courses/${courseId}/sessions`, {
 				mode,
 				...(skillId ? { skillId } : {}),
-				...(pace ? { pace } : {}),
+				...(lessonMinutes !== undefined ? { lessonMinutes } : {}),
 			});
 			if (!res) return;
 			const { id, prompt } = (await res.json()) as { id: string; prompt: string };
@@ -1529,7 +1529,7 @@ export function CoursePage({
 		[call, courseId, onStart],
 	);
 
-	// Backward-compatible ?learn=<skillId> deep link: 1-click start with course default pace.
+	// Backward-compatible ?learn=<skillId> deep link: 1-click start with the course's lesson length.
 	const wantedLearn = searchParams.get("learn");
 	const handledLearnRef = useRef<string | null>(null);
 	useEffect(() => {
@@ -1720,7 +1720,7 @@ export function CoursePage({
 							onDraft={onDraft}
 							onApprove={onApprove}
 							onCancelRedraft={onCancelRedraft}
-							onStart={(mode, skillId, pace) => void onStart(mode, skillId, pace)}
+							onStart={(mode, skillId, lessonMinutes) => void onStart(mode, skillId, lessonMinutes)}
 							onRetest={() => void onRetest()}
 							onPracticeSet={(ids) => void onPracticeSet(ids)}
 							onMaterials={onMaterialsChange}
@@ -1746,7 +1746,7 @@ export function CoursePage({
 				open={settingsOpen}
 				course={data.course}
 				folders={folders}
-				globalPace={globalPace}
+				globalLessonMinutes={globalLessonMinutes}
 				hasSkills={hasSkills}
 				materialCount={materialCount}
 				drafting={data.drafting}

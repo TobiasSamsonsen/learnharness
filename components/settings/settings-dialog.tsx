@@ -23,7 +23,7 @@
 
 import { LanguageSection } from "@/components/settings/language-section";
 import { PracticeSection } from "@/components/settings/practice-section";
-import { PaceSection } from "@/components/settings/pace-section";
+import { LessonLengthSection } from "@/components/settings/lesson-length-section";
 import { LessonSection } from "@/components/settings/lesson-section";
 import { LearnerSection } from "@/components/settings/learner-section";
 import { QuestionsSection } from "@/components/settings/questions-section";
@@ -77,7 +77,7 @@ import { usePlugins } from "@/components/plugins";
  *  real question users ask). */
 const SECTIONS = [
 	// everyday choices first, the rest under its own heading (owner, 2026-12-22, E3)
-	{ id: "learning", label: "Learning", icon: GraduationCapIcon, group: "Everyday", summary: "Language, pace, difficulty, questions, how you learn best" },
+	{ id: "learning", label: "Learning", icon: GraduationCapIcon, group: "Everyday", summary: "Language, lesson length, difficulty, questions, how you learn best" },
 	{ id: "appearance", label: "Appearance", icon: PaletteIcon, group: "Everyday", summary: "Theme, reading font, colours" },
 	{ id: "dictation", label: "Dictation", icon: MicIcon, group: "Everyday", summary: "Engine, language, speech models" },
 	{ id: "keys", label: "Accounts", icon: KeyIcon, group: "Everyday", summary: "Subscriptions, API keys, Claude CLI, search keys" },
@@ -594,7 +594,7 @@ export function SettingsDialogBody({
 										general={record.general}
 										onChange={(next) => void write("general", next)}
 									/>
-									<PaceSection
+									<LessonLengthSection
 										general={record.general}
 										onChange={(next) => void write("general", next)}
 									/>

@@ -14,7 +14,6 @@ import { CARDS_PER_MINUTE } from "./cards.ts";
 import { TODAY_MAX_LESSONS } from "./exam-plan.ts";
 import { formatLocalDate } from "./schedule.ts";
 import type { TodayStudy } from "./contracts.ts";
-import type { Pace } from "./pace.ts";
 
 // ─── the wishes ─────────────────────────────────────────────────────────────
 
@@ -420,14 +419,14 @@ export function planStudy(days: readonly PlanDay[], courses: readonly PlanCourse
 export interface CatchUp {
 	/** This many minutes more on each study day makes everything fit; absent when no reasonable amount does. */
 	extraMinutes?: number;
-	/** A faster pace alone makes it fit. */
-	fasterFits: boolean;
+	/** Shorter lessons alone make it fit. */
+	shorterFits: boolean;
 	/** The courses that do not fit. */
 	courseIds: string[];
 }
 
-/** What would make a plan that does not fit, fit. Null when it does. `faster` shortens a lesson to the next pace. */
-export function catchUp(days: readonly PlanDay[], courses: readonly PlanCourse[], fit: readonly CourseFit[], faster: (minutes: number) => number, limitOf: (date: string) => number = () => STUDY_MAX_MINUTES): CatchUp | null {
+/** What would make a plan that does not fit, fit. Null when it does. `shorter` is what a course's lessons take at the next shorter length. */
+export function catchUp(days: readonly PlanDay[], courses: readonly PlanCourse[], fit: readonly CourseFit[], shorter: (courseId: string, minutes: number) => number, limitOf: (date: string) => number = () => STUDY_MAX_MINUTES): CatchUp | null {
 	const short = fit.filter((f) => f.status === "short").map((f) => f.courseId);
 	if (short.length === 0) return null;
 	const missing = (p: StudyPlanResult) => p.fit.some((f) => f.status === "short");
@@ -436,8 +435,8 @@ export function catchUp(days: readonly PlanDay[], courses: readonly PlanCourse[]
 		const more = days.map((d) => (d.minutes > 0 ? { ...d, minutes: Math.min(Math.max(d.minutes, limitOf(d.date)), d.minutes + extra) } : d));
 		if (!missing(planStudy(more, courses))) { extraMinutes = extra; break; }
 	}
-	const quick = courses.map((c) => (short.includes(c.courseId) ? { ...c, lessons: c.lessons.map((l) => ({ ...l, minutes: faster(l.minutes) })) } : c));
-	return { ...(extraMinutes !== undefined ? { extraMinutes } : {}), fasterFits: !missing(planStudy(days, quick)), courseIds: short };
+	const quick = courses.map((c) => (short.includes(c.courseId) ? { ...c, lessons: c.lessons.map((l) => ({ ...l, minutes: shorter(c.courseId, l.minutes) })) } : c));
+	return { ...(extraMinutes !== undefined ? { extraMinutes } : {}), shorterFits: !missing(planStudy(days, quick)), courseIds: short };
 }
 
 // ─── "I have 20 minutes" ────────────────────────────────────────────────────
@@ -448,8 +447,8 @@ export interface NowCourse {
 	daysLeft?: number;
 	reviewDue: number;
 	reviewMinutes: number;
-	/** The next lesson, with its length at the course's pace and at the two faster ones. */
-	lesson?: { skillId: string; name: string; weight: number; minutes: number; efficient: number; crash: number };
+	/** The next lesson: what it takes at the course's own length, and at each length it could be given instead, longest first. */
+	lesson?: { skillId: string; name: string; weight: number; minutes: number; lengths: ReadonlyArray<{ length: number; minutes: number }> };
 	/** Learned but not known: what practice is for. */
 	practice: number;
 	final?: FinalDay | null;
@@ -460,14 +459,14 @@ export type NowBlock = { courseId: string; title: string; minutes: number } & (
 	/** Cards from every course; its courseId is empty (docs/cards.md). */
 	| { kind: "cards"; cards: number }
 	| { kind: "review"; skills: number }
-	| { kind: "lesson"; skillId: string; name: string; pace?: "efficient" | "crash" }
+	| { kind: "lesson"; skillId: string; name: string; /** Shorter than the course's own length. */ length?: number }
 	| { kind: "practice" }
 	| { kind: "mixed" }
 	| { kind: "paper"; paperId: string; name: string; full: boolean }
 );
 
 /**
- * What to do with the minutes there are, best first: what is due, then the next lesson at a pace that fits, then practice. The
+ * What to do with the minutes there are, best first: what is due, then the next lesson at a length that fits, then practice. The
  * courses come in the order that matters (the soonest exam first, or the study plan's own order for today).
  */
 export function fitNow(minutes: number, courses: readonly NowCourse[], cards = 0): NowBlock[] {
@@ -499,8 +498,10 @@ export function fitNow(minutes: number, courses: readonly NowCourse[], cards = 0
 		const l = c.lesson;
 		if (!l || left < 10 || (c.final && (c.final.lessons === "none" || c.final.maxLessons === 0))) continue;
 		if (left >= l.minutes * 0.8) add({ kind: "lesson", courseId: c.courseId, title: c.title, skillId: l.skillId, name: l.name, minutes: l.minutes });
-		else if (left >= l.efficient * 0.8) add({ kind: "lesson", courseId: c.courseId, title: c.title, skillId: l.skillId, name: l.name, minutes: Math.round(left), pace: "efficient" });
-		else if (left >= l.crash * 0.8 && out.length === 0) add({ kind: "lesson", courseId: c.courseId, title: c.title, skillId: l.skillId, name: l.name, minutes: Math.round(left), pace: "crash" });
+		else {
+			const fits = l.lengths.find((x) => x.minutes < l.minutes && left >= x.minutes * 0.8);
+			if (fits) add({ kind: "lesson", courseId: c.courseId, title: c.title, skillId: l.skillId, name: l.name, minutes: fits.minutes, length: fits.length });
+		}
 	}
 	for (const c of courses) {
 		if (left < 8 || c.practice <= 0 || out.some((b) => b.courseId === c.courseId && (b.kind === "mixed" || b.kind === "practice" || b.kind === "review"))) continue;
@@ -514,14 +515,14 @@ export function fitNow(minutes: number, courses: readonly NowCourse[], cards = 0
 export interface StudyPlanView {
 	settings: StudySettings | null;
 	today: string;
-	courses: Array<{ id: string; title: string; examDate?: string; pace: Pace; skills: Array<{ id: string; name: string }>; deadlines: CourseDeadline[] }>;
+	courses: Array<{ id: string; title: string; examDate?: string; lessonMinutes: number; skills: Array<{ id: string; name: string }>; deadlines: CourseDeadline[] }>;
 	study?: TodayStudy;
 	/** Monday to Sunday weeks from this one to the last date. */
 	weeks?: Array<{ start: string; minutes: number; byCourse: Array<{ courseId: string; minutes: number }>; exams: Array<{ courseId: string; title: string; date: string }>; deadlines: Array<{ courseId: string; title: string; date: string }> }>;
 	fit?: CourseFit[];
 	catchUp?: CatchUp;
 	/** The learner's own numbers the plan is built on. */
-	basis: { lessonMinutes: number; lessonMeasured: boolean; factor: number; problems: number };
+	basis: { /** The general length, and what it really takes. */ lessonLength: number; lessonMinutes: number; lessonMeasured: boolean; factor: number; problems: number };
 }
 
 /** A calendar as the page sees it: never its address, only where it lives. */

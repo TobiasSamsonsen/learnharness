@@ -5,18 +5,18 @@ import { useRouter } from "next/navigation";
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, Loader2Icon, SparklesIcon } from "lucide-react";
 import {
 	LESSON_LANGUAGES,
-	PACES,
+	lessonLengthLabel,
 	placementQuestionTarget,
 	type CourseRecord,
 	type DraftSkill,
 	type LessonLanguage,
 	type LessonMaterial,
-	type Pace,
 } from "@/src/core";
 import { SidebarToggle } from "@/components/sidebar";
 import { CourseMaterialsPanel } from "@/components/course-materials-panel";
 import { RichLine, RichText } from "@/components/rich-text";
 import { isCoarsePointer } from "@/components/enter-submits";
+import { LengthOptions } from "@/components/session-setup";
 import { cn } from "@/lib/utils";
 
 /**
@@ -81,11 +81,11 @@ export function OnboardingSteps({ active }: { active: 1 | 2 | 3 | 4 }) {
 export function NewCourseOnboarding({
 	folders,
 	defaultLanguage,
-	defaultPace,
+	defaultLessonMinutes,
 }: {
 	folders: readonly string[];
 	defaultLanguage: LessonLanguage;
-	defaultPace?: Pace;
+	defaultLessonMinutes?: number;
 }) {
 	const router = useRouter();
 	const [title, setTitle] = useState("");
@@ -94,7 +94,7 @@ export function NewCourseOnboarding({
 	const [addingFolder, setAddingFolder] = useState(false);
 	const [newFolder, setNewFolder] = useState("");
 	const [examDate, setExamDate] = useState("");
-	const [pace, setPace] = useState<Pace | "">("");
+	const [lessonMinutes, setLessonMinutes] = useState<number | "">("");
 	const [moreOpen, setMoreOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -118,7 +118,7 @@ export function NewCourseOnboarding({
 					language,
 					...(chosenFolder ? { folder: chosenFolder } : {}),
 					...(examDate ? { examDate } : {}),
-					...(pace ? { pace } : {}),
+					...(lessonMinutes !== "" ? { lessonMinutes } : {}),
 				}),
 			});
 			const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
@@ -262,21 +262,17 @@ export function NewCourseOnboarding({
 								</button>
 								{moreOpen && (
 									<label className="mt-3 block space-y-1.5 text-xs font-medium text-muted-foreground">
-										Default lesson pace
+										Lesson length
 										<select
-											value={pace}
-											onChange={(e) => setPace(e.target.value as Pace | "")}
-											data-testid="onboarding-pace-select"
+											value={lessonMinutes}
+											onChange={(e) => setLessonMinutes(e.target.value === "" ? "" : Number(e.target.value))}
+											data-testid="onboarding-lesson-length-select"
 											className="w-full rounded-xl border border-transparent bg-container px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary"
 										>
 											<option value="">
-												Global default{defaultPace ? ` (${PACES.find((p) => p.id === defaultPace)?.label ?? defaultPace})` : ""}
+												Global default{defaultLessonMinutes !== undefined ? ` (${lessonLengthLabel(defaultLessonMinutes)})` : ""}
 											</option>
-											{PACES.map((p) => (
-												<option key={p.id} value={p.id}>
-													{p.label}
-												</option>
-											))}
+											<LengthOptions />
 										</select>
 									</label>
 								)}

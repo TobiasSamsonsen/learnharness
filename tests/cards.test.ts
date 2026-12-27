@@ -92,7 +92,7 @@ describe("the schedule", () => {
 	it("fills a short while with cards, and leaves a long one to the sessions", () => {
 		assert.deepEqual(fitNow(5, [], 30), [{ kind: "cards", courseId: "", title: "All courses", cards: 20, minutes: 5 }]);
 		assert.deepEqual(fitNow(5, [], 3).map((b) => b.minutes), [1]);
-		const lesson = { courseId: "c", title: "Calc", reviewDue: 0, reviewMinutes: 3, practice: 0, lesson: { skillId: "a", name: "A", weight: 1, minutes: 30, efficient: 20, crash: 10 } };
+		const lesson = { courseId: "c", title: "Calc", reviewDue: 0, reviewMinutes: 3, practice: 0, lesson: { skillId: "a", name: "A", weight: 1, minutes: 30, lengths: [{ length: 20, minutes: 20 }] } };
 		assert.deepEqual(fitNow(40, [lesson], 30).map((b) => b.kind), ["lesson", "cards"]);
 		assert.deepEqual(fitNow(40, [lesson]).map((b) => b.kind), ["lesson"]);
 	});

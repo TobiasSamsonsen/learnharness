@@ -10,7 +10,7 @@ import { coverageOf } from "../core/coverage.ts";
 import { deleteChatTraces, type ChatDeleteMode, type ChatDeletionStats } from "../core/graph-deletion.ts";
 import { titleFromPrompt } from "../core/contracts.ts";
 import { DEFAULT_LESSON_LANGUAGE, type LessonLanguage } from "../core/language.ts";
-import { DEFAULT_PACE, type Pace } from "../core/pace.ts";
+import { DEFAULT_LESSON_MINUTES, lessonMinutesIn } from "../core/lesson-length.ts";
 import { DEFAULT_DIFFICULTY, type Difficulty } from "../core/difficulty.ts";
 import { graphRevision } from "./graph.ts";
 import { learnerSnapshot } from "./learner-profile.ts";
@@ -55,15 +55,15 @@ export type { ChatDeleteMode, ChatDeletionStats } from "../core/graph-deletion.t
  */
 export function stampNewSession(
 	chatId: string,
-	initial: { pace?: Pace; difficulty?: Difficulty; language?: LessonLanguage; learnerProfile?: boolean } = {},
+	initial: { lessonMinutes?: number; difficulty?: Difficulty; language?: LessonLanguage; learnerProfile?: boolean } = {},
 ): void {
 	const record = stores.settingsStore.readSettings();
 	const strong = record?.models?.strong;
 	const language = initial.language ?? record?.general?.language ?? DEFAULT_LESSON_LANGUAGE;
-	// Pace (fork addition, 2026-11-01): the new-session setup panel's pick rides the creation request; else the default
-	// (general.pace, set by that panel), factory Thorough.
-	const pace = initial.pace ?? record?.general?.pace ?? DEFAULT_PACE;
-	// Difficulty (fork addition, 2026-11-07): the same rule as pace, from general.difficulty, factory Short.
+	// The lesson's length (2026-12-27): the new-session setup panel's pick rides the creation request; else the default
+	// (general.lessonMinutes, set by that panel), factory 45 minutes.
+	const lessonMinutes = initial.lessonMinutes ?? lessonMinutesIn(record?.general) ?? DEFAULT_LESSON_MINUTES;
+	// Difficulty (fork addition, 2026-11-07): the same rule, from general.difficulty, factory Short.
 	const difficulty = initial.difficulty ?? record?.general?.difficulty ?? DEFAULT_DIFFICULTY;
 	// The learner profile (fork addition, 2026-11-11): rendered now and frozen into the record (never recomputed, so the
 	// prompt cache survives); every session but the placement test (`learnerProfile: false`). "" adds nothing.
@@ -73,7 +73,7 @@ export function stampNewSession(
 			? { model: { provider: strong.model.provider, id: strong.model.id }, thinkingLevel: strong.thinkingLevel }
 			: {}),
 		language,
-		pace,
+		lessonMinutes,
 		difficulty,
 		...(learnerProfile ? { learnerProfile } : {}),
 	});

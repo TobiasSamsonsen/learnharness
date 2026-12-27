@@ -35,7 +35,7 @@ Give it a curriculum and an exam date. It drafts a map of the skills, finds wher
 
 **Teaching and practice**
 - The tutor picks the question type (calculations free-form, concept checks multiple choice), offers hints that never give the answer (a Hint button on lesson checks and practice problems, also in the sketch view, where the hint reads what you have written so far), and checks every answer key before you see the question.
-- **Pace** (Thorough, Efficient, Crash course), **problem difficulty** up to exam level, and a **learner profile** that adapts to your mistakes.
+- **Lesson length** (25, 45 or 60 minutes, or no limit), **problem difficulty** up to exam level, and a **learner profile** that adapts to your mistakes.
 - [Figures](docs/figures.md): plots, block diagrams, circuits and logic diagrams, shown only when the tutor decides they help.
 
 **Writing, speaking and sources**
@@ -164,9 +164,9 @@ A lesson can carry source material: **PDFs** (textbooks, slides, past exams), **
 
 On a question or a practice problem, **Open in sketch** gives you a full-screen canvas with the problem floating above it. Write a derivation or draw a diagram with a stylus (or a mouse) and submit. The agent reads it first and shows you what it read ("I read: …", with any symbol it is unsure of); a solved problem is not graded until the reading is clear, and "That's not what I wrote" sends it back to re-read. Native ink on Android keeps the pen responsive on long pages. See [docs/android/plan.md](docs/android/plan.md).
 
-### Pace, difficulty and your learner profile
+### Lesson length, difficulty and your learner profile
 
-- **Pace** sets how far a lesson goes before moving on: *Thorough* (the original), *Efficient* (fewer questions, trust a correct answer) or *Crash course* (key idea and procedure, one check each). Set a default in Settings, a pace per course, or change it for a session.
+- **Lesson length** is what the tutor plans for: 25, 45 or 60 minutes, or no limit. It becomes a number of questions at the speed you work, and a shorter lesson goes less deep. It is a target, not a cut-off: a lesson always goes on to its final problem. Set a default in Settings, a length per course, or change it for a session.
 - **Problem difficulty** sets the size of practice problems, from short single-skill ones up to exam level that combine four to six skills.
 - **Learner profile** (Settings → Learning): a note about you that every lesson reads, plus a record of the mistakes you tend to make. **Adapt** updates it from your recent sessions when you ask.
 

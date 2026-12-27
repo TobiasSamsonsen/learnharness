@@ -64,7 +64,7 @@ import type { ChatGPTRequestCycle } from "./chatgpt-request-cycle.ts";
 import { usageWasAdmitted } from "./subscription-request-cycle.ts";
 import { PluginQuestionLedger, type NativePluginQuestionContribution } from "./plugin-question-tools.ts";
 import { DEFAULT_LESSON_LANGUAGE, withLanguageDirective, type LessonLanguage } from "../core/language.ts";
-import { paceSection, type Pace } from "../core/pace.ts";
+import { lessonLengthSection } from "../core/lesson-length.ts";
 import { difficultySection, type Difficulty } from "../core/difficulty.ts";
 import { practiceGradeHook } from "./practice-grade.ts";
 import { withSolutionCheck } from "./solution-verify.ts";
@@ -190,9 +190,9 @@ export interface AgentBuildOptions {
 	/** The lesson's language (fork addition): its core/language.ts
 	 *  conversation directive is appended to the prompt. Absent = English. */
 	language?: LessonLanguage;
-	/** The session's pace (fork addition, 2026-11-01 — core/pace.ts). Only the prober and the
-	 *  teacher are paced; Thorough with no exam adds nothing to the prompt. */
-	pace?: { level: Pace; /** A course session's exam, "14 Dec 2026, 30 days left" (core/exam-plan.ts examWhen). */ exam?: string };
+	/** The lesson's length and the learner's minutes per question (core/lesson-length.ts). Only the prober and the
+	 *  teacher get it; no limit and no exam adds nothing to the prompt. */
+	length?: { minutes: number; minutesPerQuestion: number; /** A course session's exam, "14 Dec 2026, 30 days left" (core/exam-plan.ts examWhen). */ exam?: string };
 	/** The session's problem difficulty (fork addition, 2026-11-07 — core/difficulty.ts). Only the practice
 	 *  agent is sized by it; absent adds nothing. */
 	difficulty?: Difficulty;
@@ -410,11 +410,11 @@ const FORCE_TEXT_OFF_PROVIDERS: readonly string[] = ["claude-code"];
 const hasGatedTool = (list: ReadonlyArray<{ name: string }> | undefined): boolean =>
 	(list ?? []).some((t) => PROSE_GATED_TOOLS.includes(t.name));
 
-/** The pace section for this agent: only the prober and the teacher are paced (practice and the course
+/** The length section for this agent: only the prober and the teacher get one (practice and the course
  *  placement test have their own prompts); "" when there is nothing to add. */
-function paceFor(kind: AgentKind, pace: AgentBuildOptions["pace"]): string {
-	if (!pace || (kind !== "prober" && kind !== "teacher")) return "";
-	return paceSection(kind, pace.level, pace.exam);
+function lengthFor(kind: AgentKind, length: AgentBuildOptions["length"]): string {
+	if (!length || (kind !== "prober" && kind !== "teacher")) return "";
+	return lessonLengthSection(kind, length, length.exam);
 }
 
 /** The difficulty section: only the practice agent is sized by it (the teacher and the prober are not);
@@ -434,14 +434,14 @@ function learnerFor(kind: AgentKind, learner: string | undefined): string {
  *  prompt (the clarification call, server/clarify.ts). */
 export function agentSystemPrompt(
 	kind: AgentKind,
-	opts: Pick<AgentBuildOptions, "promptSwitches" | "language" | "materials" | "course" | "pace" | "difficulty" | "learner" | "solutionDoubt" | "notes">,
+	opts: Pick<AgentBuildOptions, "promptSwitches" | "language" | "materials" | "course" | "length" | "difficulty" | "learner" | "solutionDoubt" | "notes">,
 	hasSessionMemory = false,
 ): string {
 	const composed = opts.promptSwitches || hasSessionMemory
 		? composeInstructions(kind, opts.promptSwitches, hasSessionMemory)
 		: composedInstructions[kind]!;
 	return withLanguageDirective(
-		[composed, opts.materials?.section, opts.course?.section, paceFor(kind, opts.pace), difficultyFor(kind, opts.difficulty), learnerFor(kind, opts.learner), opts.notes, kind === "practice" ? opts.solutionDoubt : undefined].filter(Boolean).join("\n\n"),
+		[composed, opts.materials?.section, opts.course?.section, lengthFor(kind, opts.length), difficultyFor(kind, opts.difficulty), learnerFor(kind, opts.learner), opts.notes, kind === "practice" ? opts.solutionDoubt : undefined].filter(Boolean).join("\n\n"),
 		opts.language ?? DEFAULT_LESSON_LANGUAGE,
 		"conversation",
 	);

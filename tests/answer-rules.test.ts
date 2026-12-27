@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { FRESH_CASE, HINT_NOTATION_RULE, NOTATION_RULE } from "../src/core/answer-rules.ts";
 import { hintPrompt, hintsNextText, practiceHintPrompt } from "../src/core/hints.ts";
 import { LEAD_FLOOR_REASON } from "../src/core/lead-floor-gate.ts";
-import { paceSection } from "../src/core/pace.ts";
+import { lessonLengthSection } from "../src/core/lesson-length.ts";
 import { ANSWER_NEXT_TEXT, SKETCH_ANSWER_NEXT_TEXT } from "../src/core/prose-gate.ts";
 import { MISSING_QUESTION_MESSAGE } from "../src/core/question-core.ts";
 import { verdictGateReason } from "../src/core/verdict-gate.ts";
@@ -36,10 +36,10 @@ describe("a step asked again is the same size", () => {
 		]) {
 			assert.ok(text.includes(FRESH_CASE), text.slice(0, 80));
 		}
-		for (const pace of ["crash", "efficient"] as const) {
-			const text = paceSection("teacher", pace, undefined);
-			assert.ok(!/hinted answer is the exception/.test(text), pace);
-			if (pace === "crash") assert.match(text, /right answer after hints still moves on/);
+		for (const minutes of [25, 45]) {
+			const text = lessonLengthSection("teacher", { minutes, minutesPerQuestion: 8 });
+			assert.ok(!/hinted answer is the exception/.test(text), String(minutes));
+			assert.match(text, /right answer after hints still moves on/);
 		}
 	});
 });

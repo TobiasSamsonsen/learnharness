@@ -16,7 +16,7 @@ How much one practice problem asks of the learner: how many skills it
 combines, and the minutes of work it should take. Every practice session
 (practice, review, context check: the `problem` tool's sessions) carries a
 difficulty (ChatSettings.difficulty), stamped at birth from the default
-(GeneralSettings.difficulty) and changeable while it runs, like the pace.
+(GeneralSettings.difficulty) and changeable while it runs, like a lesson's length.
 
 Size is the work, not only the skill count: inverting a 3×3 matrix is more
 work than a product-rule derivative though each tests one skill. So the

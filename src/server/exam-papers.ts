@@ -7,6 +7,7 @@ import { sanitizeExamRules, sanitizeExamSetup, type ExamSetup } from "../core/ex
 import type { ChatCourseLink } from "../core/contracts.ts";
 import { newCourseContextMessage } from "../core/course-session.ts";
 import { emit } from "../core/events.ts";
+import { lessonMinutesIn } from "../core/lesson-length.ts";
 import type { LessonMaterial } from "../core/materials.ts";
 import type { LhMessage } from "../core/native-messages.ts";
 import { resolveConversationSpec, resolveRoleSpec } from "../core/settings-resolution.ts";
@@ -585,7 +586,7 @@ function sessionOf(paper: ExamPaper, title: string, tasks: readonly PaperTask[],
 	if (!course) return null;
 	const ids = [...new Set(tasks.flatMap((t) => t.skillIds))];
 	const chat = stores.chatStore.createChat(title, "practice", { courseId: course.id, mode: "practice", skillIds: ids, ...link });
-	stampNewSession(chat.id, { language: courseLanguageOf(course), ...(course.pace ? { pace: course.pace } : {}), difficulty: "exam" });
+	stampNewSession(chat.id, { language: courseLanguageOf(course), ...(lessonMinutesIn(course) !== undefined ? { lessonMinutes: lessonMinutesIn(course)! } : {}), difficulty: "exam" });
 	stores.chatStore.saveMessages(chat.id, [
 		newCourseContextMessage({ courseTitle: course.title, mode: "practice", skills: courseSessionSkills(ids), background: [], propositions: [], chains: [] }),
 		...messages,

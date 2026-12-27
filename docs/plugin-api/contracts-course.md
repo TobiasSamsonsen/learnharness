@@ -19,6 +19,18 @@ export interface ChatCourseLink {
     mode: CourseMode;
     skillIds: string[];
     retest?: boolean;
+    minutes?: number;
+    mixed?: true;
+    paper?: {
+        paperId: string;
+        attemptId?: string;
+        taskId?: string;
+        time?: {
+            until: number;
+            minutes: number;
+            pausedMs?: number;
+        };
+    };
     vocabulary?: string[];
 }
 ```
@@ -31,6 +43,16 @@ export interface ChatCourseLink {
 - [mode](#chatcourselink-mode)
 - [skillIds](#chatcourselink-skillids)
 - [retest](#chatcourselink-retest)
+- [minutes](#chatcourselink-minutes)
+- [mixed](#chatcourselink-mixed)
+- [paper](#chatcourselink-paper)
+- [paper.paperId](#chatcourselink-paperpaperid)
+- [paper.attemptId](#chatcourselink-paperattemptid)
+- [paper.taskId](#chatcourselink-papertaskid)
+- [paper.time](#chatcourselink-papertime)
+- [paper.time.until](#chatcourselink-papertimeuntil)
+- [paper.time.minutes](#chatcourselink-papertimeminutes)
+- [paper.time.pausedMs](#chatcourselink-papertimepausedms)
 - [vocabulary](#chatcourselink-vocabulary)
 
 ### ChatCourseLink courseId
@@ -60,6 +82,85 @@ or fading before the exam, and a miss on a learned skill is a lapse (core/master
 
 ```ts
 retest?: boolean;
+```
+
+### ChatCourseLink minutes
+
+The time the learner gave the session, in minutes (core/study-time.ts): the tutor is told, and sizes it to fit.
+
+```ts
+minutes?: number;
+```
+
+### ChatCourseLink mixed
+
+Mixed problems across the course, as in the last week before an exam (core/study-plan.ts).
+
+```ts
+mixed?: true;
+```
+
+### ChatCourseLink paper
+
+An old exam (core/exam-paper.ts): a graded attempt at it, or one of its tasks to practice.
+
+```ts
+paper?: {
+    paperId: string;
+    attemptId?: string;
+    taskId?: string;
+    time?: {
+        until: number;
+        minutes: number;
+        pausedMs?: number;
+    };
+};
+```
+
+### ChatCourseLink paper.paperId
+
+```ts
+paperId: string;
+```
+
+### ChatCourseLink paper.attemptId
+
+```ts
+attemptId?: string;
+```
+
+### ChatCourseLink paper.taskId
+
+```ts
+taskId?: string;
+```
+
+### ChatCourseLink paper.time
+
+```ts
+time?: {
+    until: number;
+    minutes: number;
+    pausedMs?: number;
+};
+```
+
+### ChatCourseLink paper.time.until
+
+```ts
+until: number;
+```
+
+### ChatCourseLink paper.time.minutes
+
+```ts
+minutes: number;
+```
+
+### ChatCourseLink paper.time.pausedMs
+
+```ts
+pausedMs?: number;
 ```
 
 ### ChatCourseLink vocabulary

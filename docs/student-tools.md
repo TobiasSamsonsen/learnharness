@@ -35,6 +35,11 @@ Time chips on Today (10 minutes to 1 h 30 min) answer with what fits, best first
 
 - **Nothing is stored about time.** It is measured from the session's own timestamps (`core/study-time.ts`): a gap counts up to 20 minutes before the learner's message and 5 before the tutor's. An exam counts by its clock, up to one and a half times what it was given.
 - How long this learner's problems take is used after five of them, and their lessons after three. Before that the standard lengths are used.
+- **A lesson has a length, not a pace** (owner, 2026-12-27, `core/lesson-length.ts`): 25, 45 or 60 minutes, or no limit; 45 is the default. A crash course took as long as an efficient lesson on the owner's own lessons (68 and 62 minutes, 8 to 9 questions each), since it only changed the wording. The tutor now gets a number of questions: the length over the minutes one question takes this learner (`perQuestion`, 7 until three lessons are finished), the final problem included.
+  - It is a target for the plan, never a cut-off: a lesson that runs over goes on to its final problem, and a wrong answer is still repaired.
+  - A lesson is measured with pauses up to 10 minutes (`measureLesson`). Lessons that got a length say how far this learner runs over it (`overrun`), and the plan and the time chips count with that.
+  - A pace saved before is still read: crash 25, efficient 45, thorough no limit. It is only cleared together with a course's length. Update every device together: an older build does not know lengths.
+  - Less time than the course's length gets the longest lesson that fits.
 - An open problem has **Make it shorter** and **I know this**. Both put the problem aside, which counts for nothing, and send the wish as the learner's message.
 
 ## 3. The plan over all courses
@@ -43,7 +48,7 @@ The **Plan** tab of the schedule: study days with a length for each weekday, exa
 
 - **Without study days the app plans as it did before.** With them, `planStudy` fills each day across all courses. The plan is worked out from today every time it is read, so a missed day spreads itself over the days that are left.
 - Order of a day: reviews that are due (at most half the day while there is something to learn), then the last week's work, then hand-ins and lessons, for the course that is furthest behind first. Courses with an exam go before courses without a date. From the second week on 15% of each day is kept free for the reviews that new lessons bring. A hand-in goes first on a day when the days after it no longer hold what is left of it.
-- When not everything fits, Today says so and **Catch up** offers what would help: more time a day, or a faster pace.
+- When not everything fits, Today says so and **Catch up** offers what would help: more time a day, or shorter lessons.
 - ▸ **Calendars** are read, never written: the calendar's iCal address (Google, Outlook, Apple, a university timetable) or an .ics file. Study time is put between the events. Whole-day events take no time, and gaps under 20 minutes are not used.
 - **A calendar's address opens a private calendar.** It stays on the device it was entered on, does not sync, and is never sent back to the page. Only https addresses on the public internet are read.
 - The plan can be exported as an .ics file, with an alarm 10 minutes before each session.

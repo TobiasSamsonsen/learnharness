@@ -1,19 +1,19 @@
 /**
- * POST { mode, skillId?, skillIds?, pace?, retest?, minutes?, size?, mixed?, difficulty? } → { id, title, prompt } — start a session from
+ * POST { mode, skillId?, skillIds?, lessonMinutes?, retest?, minutes?, size?, mixed?, difficulty? } → { id, title, prompt } — start a session from
  * the course (fork addition — docs/courses.md §4). learn needs a skill;
  * practice takes one skill, a chosen set (skillIds, 2026-11-14: any learned or
  * next-up skill, known ones too) or, without either, everything being learned;
  * review and placement take the course's due / all skills. The client opens
  * /chat/<id>?prompt=<prompt>.
  */
-import { createCourseSession, parsePaceField } from "@/src/server";
-import { COURSE_MODES, isDifficulty, parseSessionMinutes, type CourseMode, type Pace } from "@/src/core";
+import { createCourseSession, parseLessonMinutesField } from "@/src/server";
+import { COURSE_MODES, isDifficulty, parseSessionMinutes, type CourseMode } from "@/src/core";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
 	const { id } = await params;
-	const body = (await req.json().catch(() => null)) as { mode?: unknown; skillId?: unknown; skillIds?: unknown; pace?: unknown; retest?: unknown; minutes?: unknown; size?: unknown; mixed?: unknown; difficulty?: unknown } | null;
+	const body = (await req.json().catch(() => null)) as { mode?: unknown; skillId?: unknown; skillIds?: unknown; lessonMinutes?: unknown; retest?: unknown; minutes?: unknown; size?: unknown; mixed?: unknown; difficulty?: unknown } | null;
 	const mode = body?.mode as CourseMode;
 	if (!COURSE_MODES.includes(mode)) {
 		return Response.json({ error: `mode must be one of ${COURSE_MODES.join(", ")}` }, { status: 400 });
@@ -26,16 +26,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 		}
 		skillIds = body.skillIds as string[];
 	}
-	let pace: Pace | undefined;
-	if (body?.pace !== undefined) {
-		const parsed = parsePaceField(body.pace);
+	let lessonMinutes: number | undefined;
+	if (body?.lessonMinutes !== undefined) {
+		const parsed = parseLessonMinutesField(body.lessonMinutes);
 		if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
-		pace = parsed.pace;
+		lessonMinutes = parsed.lessonMinutes;
 	}
 	const minutes = body?.minutes === undefined ? undefined : parseSessionMinutes(body.minutes);
 	if (minutes === null) return Response.json({ error: "minutes must be a number from 5 to 600" }, { status: 400 });
 	const size = typeof body?.size === "number" && Number.isInteger(body.size) && body.size >= 1 && body.size <= 6 ? body.size : undefined;
-	const result = createCourseSession(id, mode, skillId, pace, skillIds, body?.retest === true, {
+	const result = createCourseSession(id, mode, skillId, lessonMinutes, skillIds, body?.retest === true, {
 		...(minutes !== undefined ? { minutes } : {}),
 		...(size !== undefined ? { size } : {}),
 		...(body?.mixed === true ? { mixed: true } : {}),

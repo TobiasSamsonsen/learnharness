@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArchiveIcon, ArchiveRestoreIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
-import { LESSON_LANGUAGES, type CourseRecord, type LessonLanguage, type Pace } from "@/src/core";
+import { LESSON_LANGUAGES, lessonMinutesIn, type CourseRecord, type LessonLanguage } from "@/src/core";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { useInteractionLayer } from "@/components/interaction-layers";
-import { CoursePace } from "@/components/course-pace";
+import { CourseLessonLength } from "@/components/course-lesson-length";
 import { DeleteCourseDialog } from "@/components/course-row-actions";
 import { useExamActions } from "@/components/exam-plan";
 import { shortDate } from "@/components/short-date";
@@ -14,7 +14,7 @@ import { ACTION } from "@/components/ui/styles";
 
 /**
  * Slide-over Course Settings sheet (bottom sheet on phone):
- * Basics (title, folder, language, pace), Exam planning (date, weighing status,
+ * Basics (title, folder, language, lesson length), Exam planning (date, weighing status,
  * manual Weigh again fallback), Skill map & calibration (Re-draft, Placement test),
  * and Danger zone (styled DeleteCourseDialog).
  */
@@ -25,7 +25,7 @@ export function CourseSettingsSheet({
 	open,
 	course,
 	folders,
-	globalPace,
+	globalLessonMinutes,
 	hasSkills,
 	materialCount,
 	drafting,
@@ -40,7 +40,7 @@ export function CourseSettingsSheet({
 	open: boolean;
 	course: CourseRecord;
 	folders: readonly string[];
-	globalPace?: Pace;
+	globalLessonMinutes?: number;
 	hasSkills: boolean;
 	materialCount: number;
 	drafting: boolean;
@@ -233,7 +233,7 @@ export function CourseSettingsSheet({
 								</select>
 							</label>
 
-							<CoursePace courseId={course.id} pace={course.pace} globalPace={globalPace} onSaved={onChanged} />
+							<CourseLessonLength courseId={course.id} lessonMinutes={lessonMinutesIn(course)} globalLessonMinutes={globalLessonMinutes} onSaved={onChanged} />
 						</section>
 
 						{/* Exam planning */}

@@ -49,7 +49,7 @@ describe("course creation, onboarding persistence, and draft discard", () => {
 					language: "nb",
 					folder: "2026 Fall",
 					examDate: "2027-05-15",
-					pace: "efficient",
+					lessonMinutes: 60,
 				}),
 			}),
 		);
@@ -60,7 +60,7 @@ describe("course creation, onboarding persistence, and draft discard", () => {
 		assert.equal(stored.language, "nb");
 		assert.equal(stored.folder, "2026 Fall");
 		assert.equal(stored.examDate, "2027-05-15");
-		assert.equal(stored.pace, "efficient");
+		assert.equal(stored.lessonMinutes, 60);
 	});
 
 	it("POST /api/courses rejects invalid optional fields with 400", async () => {
@@ -139,7 +139,7 @@ describe("Course onboarding UI", () => {
 	it("renders Step 1 (Basics) cleanly at /course/new", () => {
 		const html = renderToStaticMarkup(
 			<AppRouterContext.Provider value={noopRouter}>
-				<NewCourseOnboarding folders={["2026 Fall"]} defaultLanguage="en" defaultPace="efficient" />
+				<NewCourseOnboarding folders={["2026 Fall"]} defaultLanguage="en" defaultLessonMinutes={45} />
 			</AppRouterContext.Provider>,
 		);
 		assert.match(html, /data-testid="onboarding-new-course"/);

@@ -138,7 +138,7 @@ export {
 	setCourseLearningPath,
 	setCourseLanguage,
 	setCourseOnboardingCompleted,
-	setCoursePace,
+	setCourseLessonMinutes,
 	setCourseExamDate,
 	setCourseDeadlines,
 	setCourseFolder,

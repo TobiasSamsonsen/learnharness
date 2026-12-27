@@ -12,7 +12,7 @@ import { InteractionLayersProvider } from "../components/interaction-layers";
 
 const base = {
 	courseId: "course_1",
-	pace: undefined,
+	lessonMinutes: undefined,
 	hasSkills: true,
 	hasDraft: false,
 	drafting: false,
@@ -38,9 +38,9 @@ describe("the course settings", () => {
 		assert.equal(isOpen(html), false);
 	});
 
-	it("holds the pace, the curriculum, the exam and the placement test", () => {
+	it("holds the lesson length, the curriculum, the exam and the placement test", () => {
 		const html = render();
-		assert.match(html, /data-testid="course-pace-select"/);
+		assert.match(html, /data-testid="course-lesson-length-select"/);
 		assert.match(html, /data-testid="course-curriculum"/);
 		assert.match(html, /data-testid="course-draft-button"[^>]*>Re-draft skill map</);
 		assert.match(html, /data-testid="course-exam-settings"/);

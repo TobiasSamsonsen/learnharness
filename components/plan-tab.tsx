@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarClockIcon, CheckIcon, DownloadIcon, FlagIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
-import { addDays, clockMinutes, DEFAULT_STUDY, examDateLabel, hasStudyDays, minutesLabel, WEEKDAY_SHORT, type CourseDeadline, type CalendarView, type CourseFit, type StudyPlanView, type StudySettings } from "@/src/core";
+import { addDays, clockMinutes, DEFAULT_STUDY, examDateLabel, hasStudyDays, minutesLabel, shorterLength, WEEKDAY_SHORT, type CourseDeadline, type CalendarView, type CourseFit, type StudyPlanView, type StudySettings } from "@/src/core";
 import { plural } from "@/components/day-rows";
 import { reminderState, setReminders, type ReminderState } from "@/components/study-reminder";
 import { useServerEvent } from "@/components/server-events";
@@ -110,7 +110,7 @@ function Fit({ plan, onSave, reload }: { plan: Plan; onSave: (next: StudySetting
 	const { fit, catchUp, settings } = plan;
 	const [busy, setBusy] = useState(false);
 	if (!fit || !settings) return null;
-	const faster = plan.courses.filter((c) => catchUp?.courseIds.includes(c.id) && c.pace !== "crash");
+	const longer = plan.courses.filter((c) => catchUp?.courseIds.includes(c.id) && shorterLength(c.lessonMinutes) !== undefined);
 	return (
 		<section data-testid="plan-fit">
 			<Heading title="Does it fit?" />
@@ -119,19 +119,19 @@ function Fit({ plan, onSave, reload }: { plan: Plan; onSave: (next: StudySetting
 					<p className="text-base font-semibold">Catching up</p>
 					<p className="text-[15px] leading-snug">
 						{catchUp.extraMinutes !== undefined ? `${minutesLabel(catchUp.extraMinutes)} more on each study day would make everything fit.` : "More time on your study days alone does not make it fit: the calendar or the days are full."}
-						{catchUp.fasterFits ? " Shorter lessons would do it too." : faster.length > 0 && catchUp.extraMinutes === undefined ? " Shorter lessons help, but not all the way. Lower the weight of skills the exam rarely asks for, or add a study day." : ""}
+						{catchUp.shorterFits ? " Shorter lessons would do it too." : longer.length > 0 && catchUp.extraMinutes === undefined ? " Shorter lessons help, but not all the way. Lower the weight of skills the exam rarely asks for, or add a study day." : ""}
 					</p>
 					<div className="flex flex-wrap gap-2">
 						{catchUp.extraMinutes !== undefined && (
 							<button type="button" data-testid="plan-add-time" className={ACTION_PRIMARY} onClick={() => onSave({ ...settings, minutes: settings.minutes.map((m) => (m > 0 ? Math.min(720, m + catchUp.extraMinutes!) : 0)) })}>Add {minutesLabel(catchUp.extraMinutes)} a day</button>
 						)}
-						{faster.length > 0 && (
-							<button type="button" data-testid="plan-faster" disabled={busy} className={ACTION} onClick={async () => {
+						{longer.length > 0 && (
+							<button type="button" data-testid="plan-shorter" disabled={busy} className={ACTION} onClick={async () => {
 								setBusy(true);
-								await Promise.all(faster.map((c) => send(`/api/courses/${c.id}`, "PATCH", { pace: c.pace === "thorough" ? "efficient" : "crash" })));
+								await Promise.all(longer.map((c) => send(`/api/courses/${c.id}`, "PATCH", { lessonMinutes: shorterLength(c.lessonMinutes)! })));
 								setBusy(false);
 								reload();
-							}}>Shorter lessons in {faster.map((c) => c.title).join(" and ")}</button>
+							}}>{longer.map((c) => `${shorterLength(c.lessonMinutes)} min lessons in ${c.title}`).join(" and ")}</button>
 						)}
 					</div>
 				</div>
@@ -148,7 +148,7 @@ function Fit({ plan, onSave, reload }: { plan: Plan; onSave: (next: StudySetting
 				))}
 			</ul>
 			<p className="mt-2 px-1 text-sm text-muted-foreground">
-				Counted with {plan.basis.lessonMeasured ? `your own average, ${minutesLabel(plan.basis.lessonMinutes)} a lesson` : `${minutesLabel(plan.basis.lessonMinutes)} a lesson until your own lessons say otherwise`}. A missed day spreads over the days that are left.
+				Counted with {`${minutesLabel(plan.basis.lessonMinutes)} a lesson${plan.basis.lessonMeasured ? `, which is what ${plan.basis.lessonLength === 0 ? "your lessons" : `your ${plan.basis.lessonLength} min lessons`} really take` : " until your own lessons say otherwise"}`}. A missed day spreads over the days that are left.
 			</p>
 		</section>
 	);

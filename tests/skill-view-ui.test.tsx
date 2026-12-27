@@ -255,7 +255,7 @@ test("Skills tab quick filters, search, and List | Map switch work cleanly", asy
 	assert.equal(has("course-map"), false, "map hides again");
 });
 
-test("clicking a skill card opens the shared Skill Detail Sheet with metrics, prerequisites, plain-English priority, and pace override", async () => {
+test("clicking a skill card opens the shared Skill Detail Sheet with metrics, prerequisites, plain-English priority, and lesson length override", async () => {
 	await mount();
 	await click("skills-view-list");
 
@@ -266,7 +266,7 @@ test("clicking a skill card opens the shared Skill Detail Sheet with metrics, pr
 	assert.ok(sheet, "detail sheet opens");
 	assert.match(byTestId("skill-figures-b")?.textContent ?? "", /2\/10[\s\S]*understanding[\s\S]*recall[\s\S]*now[\s\S]*next review/);
 	assert.ok(byTestId("weight-editor-b"), "plain-English priority editor");
-	assert.ok(byTestId("sheet-pace-b"), "optional pace override selector");
+	assert.ok(byTestId("sheet-lesson-length-b"), "optional lesson length selector");
 
 	// Switch sheet directly to prerequisite check on A
 	await click("skill-sheet-close");

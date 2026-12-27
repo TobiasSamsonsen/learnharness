@@ -44,9 +44,9 @@ import {
 	type LocalWeekWindow,
 } from "../core/schedule.ts";
 import { addDays, catchUp, daysBetween, finalDay, fitNow, hasStudyDays, lessonsForDeadlines, mixedDifficulty, planStudy, sanitizeDeadlines, wishedMinutes, type CatchUp, type CourseDeadline, type NowBlock, type PlanCourse, type StudyPlanResult, type StudySettings, type StudyPlanView } from "../core/study-plan.ts";
+import { lessonMinutesIn } from "../core/lesson-length.ts";
 import { activeMinutes, activeMinutesByDay, firstAnswerMinutes, learnerTimes, problemMinutes, timeSection, type LearnerTimes, type SessionTime } from "../core/study-time.ts";
 import { DEFAULT_DIFFICULTY, difficultyInfo, resolveDifficulty, type Difficulty } from "../core/difficulty.ts";
-import { DEFAULT_PACE, resolvePace } from "../core/pace.ts";
 import { papersLeftOf, removeCoursePapers } from "./papers.ts";
 import { refreshCalendars, studyRoom, studySettings, studyTimes, type StudyDayRoom } from "./study.ts";
 import { FOLDER_NAME_MAX, archiveFolderChanges, canonicalFolderName, normalizeFolderName, removeFolderChanges, renameFolderChanges } from "../core/course-folders.ts";
@@ -112,7 +112,6 @@ import { DEFAULT_LESSON_LANGUAGE, type LessonLanguage } from "../core/language.t
 import { materialBlock } from "../core/materials.ts";
 import { concludedProblemsOf, missesForSession, openMisses, recentSolvedForSession, skippedLessonPartsOf, type ConcludedProblem, type MissedProblem } from "../core/missed-problems.ts";
 import { placementProgressOf, type PlacementSkillInfo } from "../core/placement-frontier.ts";
-import { type Pace } from "../core/pace.ts";
 import { shuffled } from "../core/cards.ts";
 import { lessonCardsOf, removeCourseCards } from "./card-courses.ts";
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
@@ -464,7 +463,7 @@ function courseLanguage(course: CourseRecord): LessonLanguage {
 /** A new course, stamped with the chosen (or default) language and optional onboarding settings. */
 export function createCourse(
 	title: string,
-	opts?: { language?: LessonLanguage; folder?: string; examDate?: string; pace?: Pace },
+	opts?: { language?: LessonLanguage; folder?: string; examDate?: string; lessonMinutes?: number },
 ): CourseRecord {
 	const created = stores.courseStore.createCourse(title);
 	const folder =
@@ -475,7 +474,7 @@ export function createCourse(
 		language: opts?.language ?? courseLanguage(created),
 		...(folder !== undefined ? { folder } : {}),
 		...(opts?.examDate !== undefined ? { examDate: opts.examDate } : {}),
-		...(opts?.pace !== undefined ? { pace: opts.pace } : {}),
+		...(opts?.lessonMinutes !== undefined ? { lessonMinutes: opts.lessonMinutes } : {}),
 	};
 	return stores.courseStore.updateCourse(created.id, patch) ?? created;
 }
@@ -507,9 +506,10 @@ export function renameCourse(courseId: string, title: string): CourseRecord | nu
 	return stores.courseStore.updateCourse(courseId, { title: title.trim() || "Untitled course" });
 }
 
-/** Set or clear (undefined) a course's default pace (fork addition, 2026-11-09 — core/pace.ts). Cleared = the global default. */
-export function setCoursePace(courseId: string, pace: Pace | undefined): CourseRecord | null {
-	return stores.courseStore.updateCourse(courseId, { pace });
+/** Set or clear (undefined) a course's lesson length (core/lesson-length.ts). Cleared = the global default, so a pace from
+ *  before lengths goes with it. */
+export function setCourseLessonMinutes(courseId: string, lessonMinutes: number | undefined): CourseRecord | null {
+	return stores.courseStore.updateCourse(courseId, lessonMinutes === undefined ? { lessonMinutes, pace: undefined } : { lessonMinutes });
 }
 
 /** Parse the PATCH body's `folder`: a valid name, or null (or blank text) to take the course out of its folder. */
@@ -1332,8 +1332,8 @@ export function createCourseSession(
 	courseId: string,
 	mode: CourseMode,
 	skillId?: string,
-	/** The Learn dialog's pick (fork addition, 2026-11-09): this session's pace. Else the course's, else the global default. */
-	pace?: Pace,
+	/** This lesson's length, when one was picked. Else the course's, else the global default. */
+	lessonMinutes?: number,
 	/** A chosen set to practice (2026-11-14): any course skills, known ones too (no hard locks since 2026-12-21). */
 	skillIds?: readonly string[],
 	/** A placement RETEST (2026-11-16): only skills not learned yet or learned and due or fading before the exam. */
@@ -1426,9 +1426,9 @@ export function createCourseSession(
 	// Learn and the placement test are conversation sessions (the teacher;
 	// the placement tester); practice and review are practice sessions.
 	const chat = stores.chatStore.createChat(title, mode === "learn" || mode === "placement" ? undefined : "practice", link);
-	// pace: the dialog's pick, else the course's default; absent, stampNewSession falls back to the global default
-	const sessionPace = pace ?? course.pace;
-	stampNewSession(chat.id, { language: courseLanguage(course), ...(sessionPace ? { pace: sessionPace } : {}), ...(opts.mixed || opts.difficulty ? { difficulty } : {}), learnerProfile: mode !== "placement" });
+	// the lesson's length: the pick, else the course's; absent, stampNewSession falls back to the global default
+	const length = lessonMinutes ?? lessonMinutesIn(course);
+	stampNewSession(chat.id, { language: courseLanguage(course), ...(length !== undefined ? { lessonMinutes: length } : {}), ...(opts.mixed || opts.difficulty ? { difficulty } : {}), learnerProfile: mode !== "placement" });
 	stores.chatStore.saveMessages(chat.id, [
 		newCourseContextMessage({
 			courseTitle: course.title,
@@ -1524,6 +1524,8 @@ export function courseForTurn(
 	section: string;
 	mode: CourseMode;
 	exam?: string;
+	/** A lesson's: how fast this learner gets through questions (core/study-time.ts), for how many fit in its length. */
+	minutesPerQuestion?: number;
 	skills?: () => ReadonlyArray<{ id: string; name: string }>;
 	placementSkills?: readonly PlacementSkillInfo[];
 	lessonSkill?: { id: string; name: string };
@@ -1597,14 +1599,15 @@ export function courseForTurn(
 		: [];
 	const chat = stores.chatStore.getChat(chatId);
 	const notes = [
+		// a lesson has a length instead (core/lesson-length.ts), which never ends it
 		timeSection({
-			...(link.minutes !== undefined ? { minutes: link.minutes, used: activeMinutes(chat?.messages ?? []) } : {}),
+			...(link.minutes !== undefined && link.mode !== "learn" ? { minutes: link.minutes, used: activeMinutes(chat?.messages ?? []) } : {}),
 			...(link.mode === "practice" || link.mode === "review" ? { difficulty: resolveDifficulty(chat?.settings), times: ctx.times } : {}),
 		}),
 		link.mixed ? MIXED_SECTION : "",
 	].filter(Boolean).join("\n\n");
 	if (notes) coverageParts.notes = notes;
-	if (link.mode === "learn") return { section, mode: link.mode, ...(exam ? { exam } : {}), ...(lessonSkill ? { lessonSkill } : {}), ...(openerSkills.length > 0 ? { openerSkills } : {}), ...coverageParts };
+	if (link.mode === "learn") return { section, mode: link.mode, minutesPerQuestion: ctx.times.perQuestion, ...(exam ? { exam } : {}), ...(lessonSkill ? { lessonSkill } : {}), ...(openerSkills.length > 0 ? { openerSkills } : {}), ...coverageParts };
 	const tags = skills.map((s) => ({ id: s.id, name: s.name }));
 	if (link.mode === "placement") {
 		const placementSkills: PlacementSkillInfo[] = skills.map((s) => ({

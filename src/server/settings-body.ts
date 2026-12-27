@@ -33,7 +33,7 @@ import { BACKGROUND_MODEL_ROLES, CACHE_RETENTIONS, COMPACTION_THRESHOLD_FLOOR, C
 import { WRITABLE_TOOL_KEYS } from "../core/pending.ts";
 import { parseRepo } from "./sync/service.ts";
 import { LESSON_LANGUAGES, isDictationEngine, isLessonLanguage } from "../core/language.ts";
-import { PACES, isPace, type Pace } from "../core/pace.ts";
+import { isLessonMinutes, isPace } from "../core/lesson-length.ts";
 import { DIFFICULTIES, isDifficulty, type Difficulty } from "../core/difficulty.ts";
 import { isSearchEngineId, SEARCH_ENGINES } from "../core/search.ts";
 import { isDictationLanguage, isDictationEngineId, isGroqDictationModel } from "../core/dictation.ts";
@@ -54,6 +54,7 @@ export function parseSettingsBody(body: unknown): SettingsBodyResult<ChatSetting
 		model?: { provider?: unknown; id?: unknown };
 		thinkingLevel?: unknown;
 		language?: unknown;
+		lessonMinutes?: unknown;
 		pace?: unknown;
 		difficulty?: unknown;
 	};
@@ -81,11 +82,13 @@ export function parseSettingsBody(body: unknown): SettingsBodyResult<ChatSetting
 		}
 		settings.language = raw.language;
 	}
-	if (raw.pace !== undefined) {
-		const pace = parsePaceField(raw.pace);
-		if (!pace.ok) return { ok: false, error: pace.error };
-		settings.pace = pace.pace;
+	if (raw.lessonMinutes !== undefined) {
+		const length = parseLessonMinutesField(raw.lessonMinutes);
+		if (!length.ok) return { ok: false, error: length.error };
+		settings.lessonMinutes = length.lessonMinutes;
 	}
+	// the value from before lengths rides along when a section is written whole
+	if (isPace(raw.pace)) settings.pace = raw.pace;
 	if (raw.difficulty !== undefined) {
 		const difficulty = parseDifficultyField(raw.difficulty);
 		if (!difficulty.ok) return { ok: false, error: difficulty.error };
@@ -104,10 +107,10 @@ export function parseSettingsBody(body: unknown): SettingsBodyResult<ChatSetting
 // parseSettingsBody: strict on every known field (a bad type/shape is a
 // 400, never a silent clamp/drop), unknown keys dropped.
 
-/** A pace (core/pace.ts) from a request body: strict, a bad value is a 400. */
-export function parsePaceField(value: unknown): { ok: true; pace: Pace } | { ok: false; error: string } {
-	if (!isPace(value)) return { ok: false, error: `pace must be one of: ${PACES.map((p) => p.id).join(", ")}` };
-	return { ok: true, pace: value };
+/** A lesson length (core/lesson-length.ts) from a request body: strict, a bad value is a 400. */
+export function parseLessonMinutesField(value: unknown): { ok: true; lessonMinutes: number } | { ok: false; error: string } {
+	if (!isLessonMinutes(value)) return { ok: false, error: "lessonMinutes must be 0 (no limit) or a whole number from 10 to 240" };
+	return { ok: true, lessonMinutes: value };
 }
 
 /** A problem difficulty (core/difficulty.ts) from a request body: strict, a bad value is a 400. */
@@ -138,11 +141,13 @@ export function parseGeneralSettingsBody(body: unknown): SettingsBodyResult<Gene
 		}
 		settings.language = raw.language;
 	}
-	if (raw.pace !== undefined) {
-		const pace = parsePaceField(raw.pace);
-		if (!pace.ok) return { ok: false, error: pace.error };
-		settings.pace = pace.pace;
+	if (raw.lessonMinutes !== undefined) {
+		const length = parseLessonMinutesField(raw.lessonMinutes);
+		if (!length.ok) return { ok: false, error: length.error };
+		settings.lessonMinutes = length.lessonMinutes;
 	}
+	// the value from before lengths rides along when a section is written whole
+	if (isPace(raw.pace)) settings.pace = raw.pace;
 	if (raw.difficulty !== undefined) {
 		const difficulty = parseDifficultyField(raw.difficulty);
 		if (!difficulty.ok) return { ok: false, error: difficulty.error };

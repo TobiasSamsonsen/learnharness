@@ -83,12 +83,12 @@ describe("the difficulty core", () => {
 	});
 
 	it("travels between devices like the pace, and only the portable part", () => {
-		const full = JSON.stringify({ version: 1, general: { language: "no", pace: "crash", difficulty: "long", dictationEngine: "deepgram" } });
+		const full = JSON.stringify({ version: 1, general: { language: "no", lessonMinutes: 25, difficulty: "long", dictationEngine: "deepgram" } });
 		const portable = JSON.parse(portableSettings(full) ?? "null") as { general: Record<string, unknown> };
-		assert.deepEqual(portable.general, { language: "no", pace: "crash", difficulty: "long" });
+		assert.deepEqual(portable.general, { language: "no", lessonMinutes: 25, difficulty: "long" });
 		const local = JSON.stringify({ version: 1, general: { language: "en", difficulty: "short", dictationEngine: "local" } });
 		const applied = JSON.parse(applyPortableSettings(local, JSON.stringify(portable)));
-		assert.deepEqual(applied.general, { language: "no", pace: "crash", difficulty: "long", dictationEngine: "local" });
+		assert.deepEqual(applied.general, { language: "no", lessonMinutes: 25, difficulty: "long", dictationEngine: "local" });
 	});
 });
 

@@ -2,10 +2,10 @@
  * Courses (fork addition — docs/courses.md §5).
  *
  *   GET  → { courses: CourseSummary[] } — the sidebar's rows (% known, due)
- *   POST { title?, language?, folder?, examDate?, pace? } → { id, title } — a new course
+ *   POST { title?, language?, folder?, examDate?, lessonMinutes? } → { id, title } — a new course
  */
-import { isLessonLanguage, type Pace } from "@/src/core";
-import { createCourse, listCourseSummaries, parseExamDateField, parseFolderField, parsePaceField } from "@/src/server";
+import { isLessonLanguage } from "@/src/core";
+import { createCourse, listCourseSummaries, parseExamDateField, parseFolderField, parseLessonMinutesField } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
 		language?: unknown;
 		folder?: unknown;
 		examDate?: unknown;
-		pace?: unknown;
+		lessonMinutes?: unknown;
 	};
 	let language: "en" | "nb" | undefined;
 	if (body.language !== undefined) {
@@ -38,17 +38,17 @@ export async function POST(req: Request) {
 		if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
 		examDate = parsed.date;
 	}
-	let pace: Pace | undefined;
-	if (body.pace !== undefined && body.pace !== null) {
-		const parsed = parsePaceField(body.pace);
+	let lessonMinutes: number | undefined;
+	if (body.lessonMinutes !== undefined && body.lessonMinutes !== null) {
+		const parsed = parseLessonMinutesField(body.lessonMinutes);
 		if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
-		pace = parsed.pace;
+		lessonMinutes = parsed.lessonMinutes;
 	}
 	const course = createCourse(typeof body.title === "string" ? body.title : "", {
 		...(language !== undefined ? { language } : {}),
 		...(folder !== undefined ? { folder } : {}),
 		...(examDate !== undefined ? { examDate } : {}),
-		...(pace !== undefined ? { pace } : {}),
+		...(lessonMinutes !== undefined ? { lessonMinutes } : {}),
 	});
 	return Response.json({ id: course.id, title: course.title }, { status: 201 });
 }

@@ -45,7 +45,7 @@ import {
 	type LessonLanguage,
 } from "./language.ts";
 import { isDictationLanguage, isDictationEngineId, isGroqDictationModel, type DictationEngineId, type DictationLanguage, type GroqDictationModel } from "./dictation.ts";
-import { DEFAULT_PACE, isPace, type Pace } from "./pace.ts";
+import { DEFAULT_LESSON_MINUTES, isLessonMinutes, isPace, type Pace } from "./lesson-length.ts";
 import { DEFAULT_DIFFICULTY, isDifficulty, type Difficulty } from "./difficulty.ts";
 import { parseFileAccessSettings, type FileAccessSettings } from "./file-access.ts";
 import { sanitizeLearner, type LearnerSettings } from "./learner.ts";
@@ -419,7 +419,9 @@ export interface GeneralSettings {
 	 *  on the Galaxy Tab S10+), dictate with Google's online recognizer instead of failing. Off by default: audio never
 	 *  leaves the device unless this is on, and then only for a language with no offline pack. Per device (never synced). */
 	dictationOnline?: boolean;
-	/** The default pace (fork addition, 2026-11-01 - core/pace.ts): stamped onto every new session. */
+	/** The default lesson length in minutes, 0 = no limit (2026-12-27 - core/lesson-length.ts): stamped onto every new session. */
+	lessonMinutes?: number;
+	/** The default pace from before lengths: read when `lessonMinutes` is absent (lessonMinutesIn), never written. */
 	pace?: Pace;
 	/** The default problem difficulty (fork addition, 2026-11-07 - core/difficulty.ts): stamped onto every new session. */
 	difficulty?: Difficulty;
@@ -694,7 +696,7 @@ export interface UserSettings {
 export interface FactorySettings {
 	version: number;
 	agent: Required<Pick<AgentSettings, "workerRequestConcurrency">>;
-	general: Required<GeneralSettings>;
+	general: Required<Omit<GeneralSettings, "pace">>;
 	dictation: Required<DictationSettings>;
 	appearance: {
 		theme: string;
@@ -722,7 +724,7 @@ export interface FactorySettings {
 
 export const FACTORY_SETTINGS: FactorySettings = {
 	version: CURRENT_SETTINGS_VERSION,
-	general: { autoUpdate: true, language: DEFAULT_LESSON_LANGUAGE, dictationEngine: DEFAULT_DICTATION_ENGINE, dictationOnline: false, pace: DEFAULT_PACE, difficulty: DEFAULT_DIFFICULTY, refuseFinishWithUnintroducedTerms: false, secondModelCheck: true, cardsAfterLesson: true },
+	general: { autoUpdate: true, language: DEFAULT_LESSON_LANGUAGE, dictationEngine: DEFAULT_DICTATION_ENGINE, dictationOnline: false, lessonMinutes: DEFAULT_LESSON_MINUTES, difficulty: DEFAULT_DIFFICULTY, refuseFinishWithUnintroducedTerms: false, secondModelCheck: true, cardsAfterLesson: true },
 	agent: { workerRequestConcurrency: 8 },
 	dictation: { engine: "local", language: "en", customBaseUrl: "", customModel: "", groqModel: "whisper-large-v3-turbo" },
 	appearance: {
@@ -782,6 +784,7 @@ function sanitizeGeneral(raw: Record<string, unknown>): GeneralSettings {
 	if (isDictationEngine(raw.dictationEngine)) out.dictationEngine = raw.dictationEngine;
 	const dictationOnline = boolOrDrop(raw.dictationOnline);
 	if (dictationOnline !== undefined) out.dictationOnline = dictationOnline;
+	if (isLessonMinutes(raw.lessonMinutes)) out.lessonMinutes = raw.lessonMinutes;
 	if (isPace(raw.pace)) out.pace = raw.pace;
 	if (isDifficulty(raw.difficulty)) out.difficulty = raw.difficulty;
 	const refuseFinish = boolOrDrop(raw.refuseFinishWithUnintroducedTerms);

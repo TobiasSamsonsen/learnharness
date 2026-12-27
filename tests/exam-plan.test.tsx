@@ -148,13 +148,13 @@ describe("the exam date, pace and forecast", () => {
 		assert.ok(decayedCredit < 0.85, `expected decayed credit < 0.85, got ${decayedCredit}`);
 	});
 
-	it("P1.5/P1.6/P1.9: crash pace, hintsNextText, and ANSWER_NEXT_TEXT reflect updated pedagogy", async () => {
+	it("P1.5/P1.6/P1.9: a short lesson, hintsNextText, and ANSWER_NEXT_TEXT reflect updated pedagogy", async () => {
 		const { hintsNextText } = await import("../src/core/hints.ts");
 		const { ANSWER_NEXT_TEXT } = await import("../src/core/prose-gate.ts");
-		const { paceSection } = await import("../src/core/pace.ts");
+		const { lessonLengthSection } = await import("../src/core/lesson-length.ts");
 		assert.match(hintsNextText(2), /delayed recheck/i);
 		assert.match(ANSWER_NEXT_TEXT, /predict/i);
-		const crash = paceSection("teacher", "crash");
+		const crash = lessonLengthSection("teacher", { minutes: 25, minutesPerQuestion: 8 });
 		assert.match(crash, /skip the confirmation stop/i);
 		assert.match(crash, /concrete worked example/i);
 		assert.match(crash, /never call `finish_lesson`/i);

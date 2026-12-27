@@ -11,7 +11,7 @@
  */
 
 import type { LessonLanguage } from "../language.ts";
-import type { Pace } from "../pace.ts";
+import type { Pace } from "../lesson-length.ts";
 import type { CoursePlan, ForecastStatus, SkillWeights } from "../exam-plan.ts";
 import type { ExtractionStageUsage } from "./chat.ts";
 import type { ContinueItem } from "../continue.ts";
@@ -199,8 +199,10 @@ export interface CourseRecord {
 	 *  longer edits it and the teacher no longer reads it (2026-11-14): the exam date is what a course session is
 	 *  told (core/exam-plan.ts examWhen). Kept stored and synced so nothing already written is lost. */
 	note?: string;
-	/** The course's default pace (fork addition, 2026-11-09, core/pace.ts): stamped on sessions started from
-	 *  the course (a Learn start's own pick wins). Absent = the global default (general.pace). */
+	/** The course's lesson length in minutes, 0 = no limit (2026-12-27, core/lesson-length.ts): stamped on sessions started from
+	 *  the course (a Learn start's own pick wins). Absent = the global default (general.lessonMinutes). */
+	lessonMinutes?: number;
+	/** The course's pace from before lengths: read when `lessonMinutes` is absent, never written. */
 	pace?: Pace;
 	/** The sidebar folder this course sits in (fork addition, 2026-11-14, core/course-folders.ts): a name, one level, absent =
 	 *  no folder. Case-insensitive; syncs field by field like the title. */

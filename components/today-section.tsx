@@ -83,7 +83,7 @@ export function useStartReview() {
 	return { busy, startReview };
 }
 
-/** Start a 1-click Learn session using the course's default pace; falls back to the course page on failure. */
+/** Start a 1-click Learn session using the course's lesson length; falls back to the course page on failure. */
 export function useStartLearn() {
 	const router = useRouter();
 	const [busy, setBusy] = useState(false);

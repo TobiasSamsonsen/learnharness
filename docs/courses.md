@@ -439,9 +439,9 @@ exam date and a weight per skill, so the learner spends the time left on what th
   a projection of the learning order at the course's pace; future reviews are the skills whose review falls on that
   day. A planned lesson can be started early. Both tabs read `GET /api/schedule`.
 - **What the teacher is told (owner, 2026-11-14).** The course's sessions get one line from the exam date in the
-  `<pace>` section, "The learner's exam: 14 Dec 2026, 30 days left. Use it to judge how much to cover and what to
-  cut" (plus "but keep the usual depth unless he asks to move faster" for Thorough); "tomorrow" or "today" near the
-  day; nothing without a date or after the exam; read fresh every turn (`examWhen`, `paceSection`). The old free-text time note is no longer
+  `<lesson_length>` section, "The learner's exam: 14 Dec 2026, 30 days left. Use it to judge how much to cover and what to
+  cut" (plus "but keep the usual depth unless he asks to move faster" for a lesson without a limit); "tomorrow" or "today" near the
+  day; nothing without a date or after the exam; read fresh every turn (`examWhen`, `lessonLengthSection`). The old free-text time note is no longer
   edited or read; its stored field and sync stay.
 - **By hand.** `PATCH /api/courses/[id]` takes `examDate` (null clears) and `weights` ({skill id: 0-3 |
   null}); a skill's detail panel has 0-3 buttons and Reset. The sync merges `examDate` per field and the
@@ -476,7 +476,7 @@ that skill in `skillIds`.
 
 ## 4. Sessions from a course
 
-`POST /api/courses/[id]/sessions { mode, skillId?, skillIds?, pace? }` creates the chat with the
+`POST /api/courses/[id]/sessions { mode, skillId?, skillIds?, lessonMinutes? }` creates the chat with the
 `course` link and a **course-context marker** as message[0] (same mechanism as
 the graph-context marker). The marker lists the session's skills (statement,
 box, due) and their propositions with the chains among them. A generated first
@@ -566,7 +566,7 @@ A long set titles the session with three names and "+n more".
 - **`/course/[id]`**:
   - Header: the editable title, *n/m known* and the **Review (n)** button. The title is large (30 px) and never clips (`components/fit-title-input.tsx`): it shrinks to fit its width down to 16 px, and only a title still too long there wraps, onto up to three lines.
   - **Course settings (owner, 2026-11-14)** — one closed line under the header (`components/course-settings.tsx`) holding
-    what is set up rarely: the pace, the curriculum (Sources, language, **Draft / Re-draft skill map**), the exam
+    what is set up rarely: the lesson length, the curriculum (Sources, language, **Draft / Re-draft skill map**), the exam
     date with **Clear** and **Weigh again** (with what the last weighing found, as one line cut at the edge; a mouse hover shows all of it, a touch screen does not), and the **Placement test**. It
     opens by itself while the skill map is missing, drafting, failed or waiting for review, since the curriculum
     controls are then the whole page. The old time note field is gone (the teacher gets the exam date and the days

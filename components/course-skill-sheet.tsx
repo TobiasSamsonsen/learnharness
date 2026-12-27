@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckIcon, CircleDashedIcon, ExternalLinkIcon, PinIcon } from "lucide-react";
-import { MAX_UNDERSTANDING, PACES, lastsLabel, retrievability, type CourseMode, type CourseSkillView, type Pace } from "@/src/core";
+import { MAX_UNDERSTANDING, lastsLabel, lessonLengthLabel, retrievability, type CourseMode, type CourseSkillView } from "@/src/core";
+import { LengthOptions } from "@/components/session-setup";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { useInteractionLayer } from "@/components/interaction-layers";
 import { RichLine, RichText } from "@/components/rich-text";
@@ -35,7 +36,7 @@ export function CourseSkillSheet({
 	isContextCheck,
 	now,
 	busy,
-	defaultPace,
+	defaultLessonMinutes,
 	onClose,
 	onSelectSkill,
 	onStart,
@@ -47,14 +48,14 @@ export function CourseSkillSheet({
 	isContextCheck: boolean;
 	now: number;
 	busy: boolean;
-	defaultPace?: Pace;
+	defaultLessonMinutes?: number;
 	onClose: () => void;
 	onSelectSkill: (skillId: string) => void;
-	onStart: (mode: CourseMode, skillId: string, pace?: Pace) => void;
+	onStart: (mode: CourseMode, skillId: string, lessonMinutes?: number) => void;
 	/** Pin the skill to the end of the learner's "Up next" queue, or unpin it (2026-12-21). */
 	onTogglePin?: (skillId: string) => void;
 }) {
-	const [paceOverride, setPaceOverride] = useState<Pace | "">("");
+	const [lengthOverride, setLengthOverride] = useState<number | "">("");
 	const rootRef = useRef<HTMLDivElement>(null);
 	const backdropDismiss = useBackdropDismiss(onClose);
 	useInteractionLayer({
@@ -68,7 +69,7 @@ export function CourseSkillSheet({
 	});
 
 	useEffect(() => {
-		setPaceOverride("");
+		setLengthOverride("");
 	}, [skill?.id]);
 
 	if (!skill) return null;
@@ -76,7 +77,7 @@ export function CourseSkillSheet({
 	const isDueNow = skill.learned && (skill.needsReview || (skill.reviewAt !== null && Date.parse(skill.reviewAt) <= now));
 	const statusKey = skillStatusKey(skill, { isContextCheck, isDue: isDueNow });
 	const recall = skill.learned && skill.stability !== null && skill.lastReview ? Math.round(retrievability({ stability: skill.stability, lastReview: Date.parse(skill.lastReview) }, now) * 100) : null;
-	const chosenPace = paceOverride === "" ? undefined : paceOverride;
+	const chosenLength = lengthOverride === "" ? undefined : lengthOverride;
 	const dueValue = dueShortLocal(skill, now);
 
 	return (
@@ -108,7 +109,7 @@ export function CourseSkillSheet({
 
 				{/* Scrollable body */}
 				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pt-1 pb-6">
-					{/* Actions + optional pace override */}
+					{/* Actions + optional lesson length override */}
 					{/* no hard locks (2026-12-21): every skill can be started */}
 					<div className="space-y-3">
 							<div className="flex flex-wrap gap-2">
@@ -158,7 +159,7 @@ export function CourseSkillSheet({
 											type="button"
 											disabled={busy}
 											data-testid={`sheet-learn-${skill.id}`}
-											onClick={() => onStart("learn", skill.id, chosenPace)}
+											onClick={() => onStart("learn", skill.id, chosenLength)}
 											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 bg-container-high px-4 text-sm font-semibold text-foreground hover:bg-container-highest disabled:opacity-50"
 										>
 											Learn again
@@ -170,7 +171,7 @@ export function CourseSkillSheet({
 											type="button"
 											disabled={busy}
 											data-testid={`sheet-learn-${skill.id}`}
-											onClick={() => onStart("learn", skill.id, chosenPace)}
+											onClick={() => onStart("learn", skill.id, chosenLength)}
 											className="m3-button lh-press m3-target inline-flex flex-1 items-center justify-center gap-1.5 bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
 										>
 											Learn
@@ -204,19 +205,15 @@ export function CourseSkillSheet({
 
 							{!skill.known && !isContextCheck && (
 								<label className="flex items-center justify-between gap-3 rounded-xl bg-container px-3 py-2 font-prose text-xs text-muted-foreground">
-									<span className="shrink-0 whitespace-nowrap">Pace for this lesson</span>
+									<span className="shrink-0 whitespace-nowrap">Length of this lesson</span>
 									<select
-										value={paceOverride}
-										onChange={(e) => setPaceOverride(e.target.value as Pace | "")}
-										data-testid={`sheet-pace-${skill.id}`}
+										value={lengthOverride}
+										onChange={(e) => setLengthOverride(e.target.value === "" ? "" : Number(e.target.value))}
+										data-testid={`sheet-lesson-length-${skill.id}`}
 										className="min-w-0 truncate rounded-xl border border-transparent bg-container px-2.5 py-1 text-xs text-foreground outline-none"
 									>
-										<option value="">{defaultPace ? `Course default (${PACES.find((p) => p.id === defaultPace)?.label ?? defaultPace})` : "Course default"}</option>
-										{PACES.map((p) => (
-											<option key={p.id} value={p.id}>
-												{p.label}
-											</option>
-										))}
+										<option value="">{defaultLessonMinutes !== undefined ? `Course default (${lessonLengthLabel(defaultLessonMinutes)})` : "Course default"}</option>
+										<LengthOptions />
 									</select>
 								</label>
 							)}

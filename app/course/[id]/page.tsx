@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { CourseScreen, type CourseRead } from "@/components/course/course-screen";
 import { PageMotion } from "@/components/motion/pages";
+import { DEFAULT_LESSON_MINUTES, lessonMinutesIn } from "@/src/core";
 import { courseDrafting, courseView, courseWeighing, listCourseSummaries, readSettingsRecord, stores } from "@/src/server";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ function readCourse(id: string): CourseRead | null {
 	return {
 		initial: { ...view, drafting: courseDrafting(id), weighing: courseWeighing(id) },
 		folders: [...new Set(activeFolders)].sort((a, b) => b.localeCompare(a)),
-		globalPace: readSettingsRecord()?.general?.pace,
+		globalLessonMinutes: lessonMinutesIn(readSettingsRecord()?.general) ?? DEFAULT_LESSON_MINUTES,
 	};
 }
 

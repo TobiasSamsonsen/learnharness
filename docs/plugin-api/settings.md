@@ -26,6 +26,7 @@ declare const BACKGROUND_MODEL_ROLES: readonly [
     "coursePlanner",
     "checker",
     "grader",
+    "cardWriter",
     "sideQuestion"
 ];
 ```

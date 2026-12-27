@@ -25,6 +25,7 @@
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { ModelRole } from "../../config.ts";
 import type { ChatSettings } from "./contracts/chat.ts";
+import { DEFAULT_LESSON_MINUTES, lessonMinutesIn } from "./lesson-length.ts";
 import type { SearchEngineId } from "./search.ts";
 import {
 	BACKGROUND_MODEL_ROLES,
@@ -80,7 +81,7 @@ export function resolveExpandByDefault(stored: AppearanceSettings["expandByDefau
 
 /** The concrete view: every knob resolved, no absent fields. */
 export interface EffectiveSettings {
-	general: Required<GeneralSettings>;
+	general: Required<Omit<GeneralSettings, "pace">>;
 	dictation: Required<DictationSettings>;
 	agent: {
 		workerRequestConcurrency: number;
@@ -208,7 +209,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			language: record?.general?.language ?? FACTORY_SETTINGS.general.language,
 			dictationEngine: record?.general?.dictationEngine ?? FACTORY_SETTINGS.general.dictationEngine,
 			dictationOnline: record?.general?.dictationOnline ?? FACTORY_SETTINGS.general.dictationOnline,
-				pace: record?.general?.pace ?? FACTORY_SETTINGS.general.pace,
+			lessonMinutes: lessonMinutesIn(record?.general) ?? DEFAULT_LESSON_MINUTES,
 			difficulty: record?.general?.difficulty ?? FACTORY_SETTINGS.general.difficulty,
 			refuseFinishWithUnintroducedTerms: record?.general?.refuseFinishWithUnintroducedTerms ?? FACTORY_SETTINGS.general.refuseFinishWithUnintroducedTerms,
 			secondModelCheck: record?.general?.secondModelCheck ?? FACTORY_SETTINGS.general.secondModelCheck,

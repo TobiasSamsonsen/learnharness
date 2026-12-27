@@ -5,12 +5,11 @@ import { use, useEffect, useState } from "react";
 import { CoursePage, type CoursePayload } from "@/components/course-page";
 import { CourseOpening } from "@/components/course/course-opening";
 import { appStands } from "@/components/motion/page-turn";
-import type { Pace } from "@/src/core";
 
 export interface CourseRead {
 	initial: CoursePayload;
 	folders: readonly string[];
-	globalPace?: Pace;
+	globalLessonMinutes?: number;
 }
 
 /**
@@ -32,5 +31,5 @@ export function CourseScreen({ courseId, read }: { courseId: string; read: Promi
 	if (arrived && "error" in arrived) throw arrived.error;
 	const course = first ? use(read) : arrived!.course;
 	if (!course) notFound();
-	return <CoursePage courseId={courseId} folders={course.folders} globalPace={course.globalPace} initial={course.initial} />;
+	return <CoursePage courseId={courseId} folders={course.folders} globalLessonMinutes={course.globalLessonMinutes} initial={course.initial} />;
 }

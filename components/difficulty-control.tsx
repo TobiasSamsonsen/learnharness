@@ -9,9 +9,9 @@ import { CONTROL_CLASS, ROW_LABEL_CLASS, type ControlVariant } from "@/component
 import { notifySettingsSaved, useSettingsSaved } from "@/components/settings-signal";
 
 /**
- * The difficulty pill (fork addition, 2026-11-07) — the pace pill's sibling on
+ * The difficulty pill (fork addition, 2026-11-07) — the lesson length pill's sibling on
  * the composer's edge, for a RUNNING PRACTICE session only (the mirror of
- * PaceControl, which hides for practice):
+ * LessonLengthControl, which hides for practice):
  *
  *   a pick rewrites the session's record (replace-whole, so the other fields
  *   ride along) and takes effect from the next problem.

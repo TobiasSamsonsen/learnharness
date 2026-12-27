@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { ChevronRightIcon, Loader2Icon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { LessonMaterial, Pace } from "@/src/core";
-import { CoursePace } from "@/components/course-pace";
+import type { LessonMaterial } from "@/src/core";
+import { CourseLessonLength } from "@/components/course-lesson-length";
 import { ExamSettings, type ExamPlanSectionProps } from "@/components/exam-plan";
 import { LanguageControl } from "@/components/language-control";
 import { MaterialsControl } from "@/components/materials-control";
@@ -15,13 +15,13 @@ const BTN = ACTION;
 
 /**
  * Everything about a course that is set up rarely, behind one closed line under the page header (owner, 2026-11-14):
- * pace, the curriculum (sources, language, draft the skill map), the exam date and "Weigh again", and the placement
+ * lesson length, the curriculum (sources, language, draft the skill map), the exam date and "Weigh again", and the placement
  * test. It opens by itself while the skill map is missing, drafting, failed or waiting for review, since the
  * curriculum controls are then the whole page.
  */
 export function CourseSettings({
 	courseId,
-	pace,
+	lessonMinutes,
 	hasSkills,
 	hasDraft,
 	drafting,
@@ -38,7 +38,7 @@ export function CourseSettings({
 	onOpenChange,
 }: {
 	courseId: string;
-	pace: Pace | undefined;
+	lessonMinutes: number | undefined;
 	hasSkills: boolean;
 	hasDraft: boolean;
 	drafting: boolean;
@@ -94,7 +94,7 @@ export function CourseSettings({
 				{open ? <XIcon className="size-4 text-muted-foreground" aria-label="Close" /> : <ChevronRightIcon className="size-4" aria-hidden />}
 			</summary>
 			<div className="space-y-4 pt-2">
-				<CoursePace courseId={courseId} pace={pace} onSaved={() => onChanged?.()} />
+				<CourseLessonLength courseId={courseId} lessonMinutes={lessonMinutes} onSaved={() => onChanged?.()} />
 				<section data-testid="course-curriculum">
 					<div className={SECTION_HEAD}>Curriculum</div>
 					<div className="flex flex-wrap items-center gap-2">

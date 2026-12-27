@@ -71,7 +71,8 @@ import { COMPACTION_RESERVE_TOKENS } from "../core/compaction.ts";
 import { catalogContextLimits, refreshConnectionCatalog } from "./model-catalog.ts";
 import { emit } from "../core/events.ts";
 import { resolveLessonLanguage } from "../core/language.ts";
-import { resolvePace } from "../core/pace.ts";
+import { sessionLessonMinutes } from "../core/lesson-length.ts";
+import { MINUTES_PER_QUESTION } from "../core/study-time.ts";
 import { resolveDifficulty } from "../core/difficulty.ts";
 import { materialsForTurn } from "./materials.ts";
 import { ensureSketchPngs, hintPagesFor, normalizePhotoSketch, persistInputSketch, resolveSketchRef, sketchImagesFor } from "./sketches.ts";
@@ -1022,9 +1023,9 @@ export async function handleChatInput(
 		// The lesson's language (fork addition): its own stamp, English for
 		// lessons born before languages existed.
 		language: resolveLessonLanguage(record.settings),
-		// The session's pace (fork addition, 2026-11-01): read fresh each turn, so a change
+		// The lesson's length (2026-12-27): read fresh each turn, so a change
 		// takes effect on the next one. A course session is also told its exam (2026-11-14, from the course's exam date).
-		pace: { level: resolvePace(record.settings), ...(course?.exam ? { exam: course.exam } : {}) },
+		length: { minutes: sessionLessonMinutes(record.settings), minutesPerQuestion: course?.minutesPerQuestion ?? MINUTES_PER_QUESTION, ...(course?.exam ? { exam: course.exam } : {}) },
 		// The session's problem difficulty (fork addition, 2026-11-07): the practice agent's problem size.
 		difficulty: resolveDifficulty(record.settings),
 		// The learner profile (fork addition, 2026-11-11): the block frozen into the record at birth, never recomputed

@@ -71,6 +71,36 @@ export interface ServerEvents {
         topic: string;
         data?: unknown;
     };
+    "companion-changed": {
+        active: boolean;
+        connectedCount: number;
+    };
+    "companion-focus": {
+        path: string;
+        chatId?: string;
+        sketchKey?: string;
+        openSketch?: boolean;
+        seq: number;
+    };
+    "companion-mode": {
+        mode: "sketch" | "lesson";
+    };
+    "companion-check": {
+        id: string;
+        key: string;
+        mark: {
+            confidence?: number;
+            dontKnow?: true;
+            unfinished?: true;
+            part?: string;
+        };
+    };
+    "ink-draft-changed": {
+        key: string;
+        deleted?: boolean;
+        sent?: string[];
+        clientId?: string;
+    };
 }
 ```
 
@@ -100,6 +130,30 @@ export interface ServerEvents {
 - ["plugin-message".pluginId](#serverevents-plugin-messagepluginid)
 - ["plugin-message".topic](#serverevents-plugin-messagetopic)
 - ["plugin-message".data](#serverevents-plugin-messagedata)
+- ["companion-changed"](#serverevents-companion-changed)
+- ["companion-changed".active](#serverevents-companion-changedactive)
+- ["companion-changed".connectedCount](#serverevents-companion-changedconnectedcount)
+- ["companion-focus"](#serverevents-companion-focus)
+- ["companion-focus".path](#serverevents-companion-focuspath)
+- ["companion-focus".chatId](#serverevents-companion-focuschatid)
+- ["companion-focus".sketchKey](#serverevents-companion-focussketchkey)
+- ["companion-focus".openSketch](#serverevents-companion-focusopensketch)
+- ["companion-focus".seq](#serverevents-companion-focusseq)
+- ["companion-mode"](#serverevents-companion-mode)
+- ["companion-mode".mode](#serverevents-companion-modemode)
+- ["companion-check"](#serverevents-companion-check)
+- ["companion-check".id](#serverevents-companion-checkid)
+- ["companion-check".key](#serverevents-companion-checkkey)
+- ["companion-check".mark](#serverevents-companion-checkmark)
+- ["companion-check".mark.confidence](#serverevents-companion-checkmarkconfidence)
+- ["companion-check".mark.dontKnow](#serverevents-companion-checkmarkdontknow)
+- ["companion-check".mark.unfinished](#serverevents-companion-checkmarkunfinished)
+- ["companion-check".mark.part](#serverevents-companion-checkmarkpart)
+- ["ink-draft-changed"](#serverevents-ink-draft-changed)
+- ["ink-draft-changed".key](#serverevents-ink-draft-changedkey)
+- ["ink-draft-changed".deleted](#serverevents-ink-draft-changeddeleted)
+- ["ink-draft-changed".sent](#serverevents-ink-draft-changedsent)
+- ["ink-draft-changed".clientId](#serverevents-ink-draft-changedclientid)
 
 ### ServerEvents "turn-started"
 
@@ -299,6 +353,191 @@ topic: string;
 
 ```ts
 data?: unknown;
+```
+
+### ServerEvents "companion-changed"
+
+Pairing was started or stopped, or a tablet came or went.
+
+```ts
+"companion-changed": {
+    active: boolean;
+    connectedCount: number;
+};
+```
+
+### ServerEvents "companion-changed".active
+
+```ts
+active: boolean;
+```
+
+### ServerEvents "companion-changed".connectedCount
+
+```ts
+connectedCount: number;
+```
+
+### ServerEvents "companion-focus"
+
+The computer opened a page or something to draw on (`sketchKey`), or asked the tablet to draw on it now (`openSketch`).
+
+```ts
+"companion-focus": {
+    path: string;
+    chatId?: string;
+    sketchKey?: string;
+    openSketch?: boolean;
+    seq: number;
+};
+```
+
+### ServerEvents "companion-focus".path
+
+```ts
+path: string;
+```
+
+### ServerEvents "companion-focus".chatId
+
+```ts
+chatId?: string;
+```
+
+### ServerEvents "companion-focus".sketchKey
+
+```ts
+sketchKey?: string;
+```
+
+### ServerEvents "companion-focus".openSketch
+
+```ts
+openSketch?: boolean;
+```
+
+### ServerEvents "companion-focus".seq
+
+```ts
+seq: number;
+```
+
+### ServerEvents "companion-mode"
+
+Sketch or Lesson was pressed, on either device; also when it was on already.
+
+```ts
+"companion-mode": {
+    mode: "sketch" | "lesson";
+};
+```
+
+### ServerEvents "companion-mode".mode
+
+```ts
+mode: "sketch" | "lesson";
+```
+
+### ServerEvents "companion-check"
+
+Check was pressed on the tablet: the computer with this problem open may take it over (POST /api/companion/check).
+
+```ts
+"companion-check": {
+    id: string;
+    key: string;
+    mark: {
+        confidence?: number;
+        dontKnow?: true;
+        unfinished?: true;
+        part?: string;
+    };
+};
+```
+
+### ServerEvents "companion-check".id
+
+```ts
+id: string;
+```
+
+### ServerEvents "companion-check".key
+
+```ts
+key: string;
+```
+
+### ServerEvents "companion-check".mark
+
+```ts
+mark: {
+    confidence?: number;
+    dontKnow?: true;
+    unfinished?: true;
+    part?: string;
+};
+```
+
+### ServerEvents "companion-check".mark.confidence
+
+```ts
+confidence?: number;
+```
+
+### ServerEvents "companion-check".mark.dontKnow
+
+```ts
+dontKnow?: true;
+```
+
+### ServerEvents "companion-check".mark.unfinished
+
+```ts
+unfinished?: true;
+```
+
+### ServerEvents "companion-check".mark.part
+
+```ts
+part?: string;
+```
+
+### ServerEvents "ink-draft-changed"
+
+An unsent ink draft was saved or deleted on the server (live cross-device sketch sync). `sent`: a device sent the page, and
+these strokes (strokeKey) went out; the rest of the drawing is still unsent.
+
+```ts
+"ink-draft-changed": {
+    key: string;
+    deleted?: boolean;
+    sent?: string[];
+    clientId?: string;
+};
+```
+
+### ServerEvents "ink-draft-changed".key
+
+```ts
+key: string;
+```
+
+### ServerEvents "ink-draft-changed".deleted
+
+```ts
+deleted?: boolean;
+```
+
+### ServerEvents "ink-draft-changed".sent
+
+```ts
+sent?: string[];
+```
+
+### ServerEvents "ink-draft-changed".clientId
+
+```ts
+clientId?: string;
 ```
 
 ## ServerEventType

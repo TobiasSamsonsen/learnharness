@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { MaterialsControl } from "@/components/materials-control";
 import { LanguageControl } from "@/components/language-control";
-import { PaceControl } from "@/components/pace-control";
+import { LessonLengthControl } from "@/components/lesson-length-control";
 import { DifficultyControl } from "@/components/difficulty-control";
 import { MenuShell } from "@/components/menu-shell";
 import { Hint } from "@/components/ui/hint";
@@ -17,7 +17,7 @@ import { usePopoverDismiss } from "./popover-dismiss.ts";
  * row beneath the shell keeps only the session's stats and the model.
  *
  * Chat box round (owner, 2026-12-18): the row holds only attach, one
- * Session settings button, the mic and send. Sources, language, pace and
+ * Session settings button, the mic and send. Sources, language, lesson length and
  * difficulty live in that button's popover, so the row fits a 360px phone.
  *
  * The composer renders the edge itself (its send button closes the row);
@@ -25,15 +25,15 @@ import { usePopoverDismiss } from "./popover-dismiss.ts";
  * the mic stays where it was while an answer is dictated.
  */
 
-/** The session's content settings as M3 list rows: Sources + language, and pace or difficulty on a running session. */
+/** The session's content settings as M3 list rows: Sources + language, and lesson length or difficulty on a running session. */
 export function ComposerEdgeTools({ chatId }: { chatId?: string }) {
 	return (
 		<>
 			<MaterialsControl chatId={chatId} variant="row" />
 			<LanguageControl chatId={chatId} variant="row" />
-			{/* Pace (fork addition, 2026-11-01): a running session only; the new-session screen has its setup panel. */}
-			{chatId && <PaceControl chatId={chatId} variant="row" />}
-			{/* Difficulty (fork addition, 2026-11-07): a practice session only — the mirror of pace. */}
+			{/* Lesson length: a running session only; the new-session screen has its setup panel. */}
+			{chatId && <LessonLengthControl chatId={chatId} variant="row" />}
+			{/* Difficulty (fork addition, 2026-11-07): a practice session only — the mirror of the length. */}
 			{chatId && <DifficultyControl chatId={chatId} variant="row" />}
 		</>
 	);

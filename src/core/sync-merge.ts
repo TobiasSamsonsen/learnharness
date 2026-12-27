@@ -330,7 +330,7 @@ function mergeCourse(i: MergeInput & { local: string; remote: string }): MergeRe
 		notes.push(`the course's ${what} was changed on both devices; kept the newer`);
 	};
 
-	for (const key of ["title", "language", "note", "pace", "examDate", "folder"]) {
+	for (const key of ["title", "language", "note", "lessonMinutes", "pace", "examDate", "folder"]) {
 		const m = threeWay(b?.[key], l[key], r[key], newer, b !== null);
 		if (m.value === undefined) delete out[key];
 		else out[key] = m.value;
@@ -567,7 +567,7 @@ function mergeSettings(i: MergeInput & { local: string; remote: string }): Merge
 const PORTABLE_SECTIONS = ["version", "agent", "models", "graph", "compaction", "learner"] as const;
 const PORTABLE_SHARED_SECTIONS = ["version", "graph", "compaction", "learner"] as const;
 /** `general` travels only these; the rest of it (dictationEngine, dictationOnline, autoUpdate) is per device. */
-const PORTABLE_GENERAL = ["language", "pace", "difficulty"] as const;
+const PORTABLE_GENERAL = ["language", "lessonMinutes", "pace", "difficulty"] as const;
 
 /** Sorted keys, tab-indented: two devices holding the same settings produce the same bytes. */
 export function canonicalJson(v: unknown): string {
@@ -588,7 +588,7 @@ function agentWithoutModels(agent: unknown): Obj | undefined {
 
 /**
  * The part of settings.json that travels between devices (owner decision,
- * 2026-11-02): models, agent, graph, compaction, learner (2026-11-11) and general.language/pace/difficulty.
+ * 2026-11-02): models, agent, graph, compaction, learner (2026-11-11) and general.language/lessonMinutes/pace/difficulty.
  * When `profiles` is present, `profiles.items` travels instead of live `models` / `agent.models`
  * so `profiles.active` stays per-device.
  * customProvider, claudeCode, dictation, appearance, notices,

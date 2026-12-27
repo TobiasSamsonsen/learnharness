@@ -32,8 +32,8 @@ The SDK is **type-only**. Call the contexts supplied by LearnHarness, not runtim
 - [difficulty](difficulty.md)
 - [events](events.md)
 - [language](language.md)
+- [lesson-length](lesson-length.md)
 - [native-messages](native-messages.md)
-- [pace](pace.md)
 - [phases](phases.md)
 - [plugin-agents](plugin-agents.md)
 - [plugin-problems](plugin-problems.md)
@@ -275,9 +275,9 @@ These are reachable through public data, event, inheritance or helper-type relat
 - [ServerEvents](events.md#serverevents) — `events`
 - [ServerEventType](events.md#servereventtype) — `events`
 - [LessonLanguage](language.md#lessonlanguage) — `language`
+- [Pace](lesson-length.md#pace) — `lesson-length`
 - [LhMarkerMessage](native-messages.md#lhmarkermessage) — `native-messages`
 - [LhMessage](native-messages.md#lhmessage) — `native-messages`
-- [Pace](pace.md#pace) — `pace`
 - [Phase3](phases.md#phase3) — `phases`
 - [Immutable](plugin-submissions.md#immutable) — `plugin-submissions`
 - [ImmutableJson](plugin-submissions.md#immutablejson) — `plugin-submissions`
@@ -311,4 +311,4 @@ These are reachable through public data, event, inheritance or helper-type relat
 
 Standard JavaScript/DOM types (`Promise`, `AbortSignal`, `File`, `HTMLElement`, and utility types) use their standard contracts. Pi model/messages/tools and TypeBox schemas use the exact peer versions declared by the bundled SDK's `package.json`. Supply those peers when typechecking; they are development types, not permission to import private LearnHarness runtime modules.
 
-Coverage: **180 public types**, **68 supporting declarations**, **1127 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
+Coverage: **180 public types**, **68 supporting declarations**, **1163 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
