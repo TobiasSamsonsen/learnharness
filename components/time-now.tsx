@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { BookOpenIcon, FileTextIcon, PencilIcon, RotateCcwIcon, ShuffleIcon } from "lucide-react";
-import { minutesLabel, TIME_CHOICES, type NowBlock } from "@/src/core";
+import { BookOpenIcon, FileTextIcon, LayersIcon, PencilIcon, RotateCcwIcon, ShuffleIcon } from "lucide-react";
+import { minutesLabel, roundHref, TIME_CHOICES, type NowBlock } from "@/src/core";
 import { DayGroup, DayRow, plural } from "@/components/day-rows";
 import { LazyRichLine as RichLine } from "@/components/rich-text-lazy";
 import { FINAL_TITLE, paperHref, sessionFor, useStartSession } from "@/components/study-start";
@@ -14,6 +14,7 @@ const PACE_NOTE = { efficient: "efficient pace", crash: "crash course" } as cons
 export function blockText(b: NowBlock): { title: string; sub: string } {
 	const sub = (note?: string) => [b.title, minutesLabel(b.minutes), note].filter(Boolean).join(" · ");
 	switch (b.kind) {
+		case "cards": return { title: plural(b.cards, "card"), sub: sub() };
 		case "review": return { title: `Review ${plural(b.skills, "skill")}`, sub: sub() };
 		case "lesson": return { title: b.name, sub: sub(b.pace ? PACE_NOTE[b.pace] : undefined) };
 		case "practice": return { title: "Practice what you have learned", sub: sub() };
@@ -21,7 +22,7 @@ export function blockText(b: NowBlock): { title: string; sub: string } {
 		case "paper": return { title: b.name, sub: sub(b.full ? "the whole paper" : "a part of the paper") };
 	}
 }
-const ICON = { review: <RotateCcwIcon />, lesson: <BookOpenIcon />, practice: <PencilIcon />, mixed: <ShuffleIcon />, paper: <FileTextIcon /> };
+const ICON = { cards: <LayersIcon />, review: <RotateCcwIcon />, lesson: <BookOpenIcon />, practice: <PencilIcon />, mixed: <ShuffleIcon />, paper: <FileTextIcon /> };
 
 /** HOW LONG DO YOU HAVE (docs/student-tools.md 2): the time first, then what fits in it. */
 export function TimeNow() {
@@ -60,7 +61,7 @@ export function TimeNow() {
 									const body = sessionFor(b, true);
 									const { title, sub } = blockText(b);
 									return <DayRow key={`${b.kind}-${b.courseId}-${i}`} testid={`time-block-${b.kind}`} tone={b.kind === "review" ? "review" : "lesson"} icon={ICON[b.kind]} title={<RichLine>{title}</RichLine>} sub={sub} disabled={busy}
-										{...(body ? { onClick: () => void start(b.courseId, body) } : b.kind === "paper" ? { href: paperHref(b.courseId, b.paperId, b.full ? undefined : b.minutes) } : {})} />;
+										{...(body ? { onClick: () => void start(b.courseId, body) } : b.kind === "cards" ? { href: roundHref({ minutes: b.minutes }) } : b.kind === "paper" ? { href: paperHref(b.courseId, b.paperId, b.full ? undefined : b.minutes) } : {})} />;
 								})}
 							</DayGroup>
 						)}

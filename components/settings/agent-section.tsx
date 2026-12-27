@@ -123,6 +123,7 @@ export const ROLE_ROWS: readonly { role: BackgroundModelRole; label: string; hin
 	{ role: "grader", label: "Practice grader", hint: "Grades each skill of a finished practice problem from the whole transcript, so the tutor does not grade its own teaching", slot: "strong" },
 	{ role: "researcher", label: "Researcher", hint: "Researches questions in the background", slot: "cheap" },
 	{ role: "demoBuilder", label: "Demo builder", hint: "Writes the interactive demos", slot: "cheap" },
+	{ role: "cardWriter", label: "Card writer", hint: "Writes the cards of a course, skill by skill", slot: "cheap" },
 	{ role: "extractor", label: "Extractor", hint: "Turns lessons into knowledge-graph ideas", slot: "cheap" },
 	{ role: "auditor", label: "Auditor", hint: "Links new ideas to the ones already in your graph", slot: "cheap" },
 	{ role: "visualMaker", label: "Visual maker", hint: "Draws figures and diagrams", slot: "vision" },

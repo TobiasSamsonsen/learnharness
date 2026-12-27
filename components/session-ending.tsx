@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRightIcon, CheckIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useInteractionLayer } from "@/components/interaction-layers";
@@ -9,7 +10,7 @@ import { RichText } from "@/components/rich-text";
 import { useNotifyHub } from "@/components/server-events";
 import { Button } from "@/components/ui/button";
 import { ACTION, ACTION_PRIMARY } from "@/components/ui/styles";
-import { MAX_UNDERSTANDING, understandingColor, type SessionResult, type SessionSkillChange } from "@/src/core";
+import { MAX_UNDERSTANDING, roundHref, understandingColor, type SessionResult, type SessionSkillChange } from "@/src/core";
 
 /**
  * THE ENDING of a course session (owner, 2026-12-22, E4): what it did, what changed and one way on. A page when the
@@ -92,6 +93,17 @@ function Found({ title, names, tone }: { title: string; names: readonly string[]
 	);
 }
 
+/** The lesson's cards (docs/cards.md): on their way, or ready to try. */
+function LessonCardsLine({ cards, courseId, skillId }: { cards: NonNullable<SessionResult["cards"]>; courseId: string; skillId: string }) {
+	return (
+		<div data-testid="ending-cards" data-status={cards.status} className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl bg-container px-4 py-2.5">
+			<p role="status" className="min-w-0 text-base">{cards.status === "making" ? "Making cards for this skill…" : cards.status === "failed" ? "The cards could not be made." : `${cards.count} card${cards.count === 1 ? "" : "s"} made for this skill.`}</p>
+			{cards.status === "ready" && <Link href={roundHref({ courseId, skillIds: [skillId], early: true })} data-testid="ending-cards-try" className={ACTION}>Try them</Link>}
+			{cards.status === "failed" && <Link href={`/course/${courseId}?tab=cards`} className={ACTION}>Open Cards</Link>}
+		</div>
+	);
+}
+
 /** Everything the page and the card share. */
 export function EndingBody({ result, now }: { result: SessionResult; now: number }) {
 	const problems = problemsLine(result.problems);
@@ -106,6 +118,7 @@ export function EndingBody({ result, now }: { result: SessionResult; now: number
 					<ul className="grid gap-2">{result.skills.map((skill) => <SkillLine key={skill.id} skill={skill} now={now} />)}</ul>
 				</section>
 			)}
+			{result.cards && result.skills[0] && <LessonCardsLine cards={result.cards} courseId={result.courseId} skillId={result.skills[0].id} />}
 			{placement && (
 				<div className="grid gap-2 min-[700px]:grid-cols-2">
 					<Found title="Solid" names={placement.solid} tone="good" />
@@ -131,7 +144,7 @@ export function useSessionResult(chatId: string, enabled = true): SessionResult 
 	const hub = useNotifyHub();
 	useEffect(() => {
 		if (!hub) return;
-		const offs = [hub.subscribe("turn-settled", () => load()), hub.subscribe("record-changed", (p) => p.chatId === chatId && load())];
+		const offs = [hub.subscribe("turn-settled", () => load()), hub.subscribe("courses-changed", () => load()), hub.subscribe("record-changed", (p) => p.chatId === chatId && load())];
 		return () => offs.forEach((off) => off());
 	}, [hub, load, chatId]);
 	return result;

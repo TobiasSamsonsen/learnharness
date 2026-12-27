@@ -42,6 +42,17 @@ export function LessonSection({
 					onChange={(on) => onChange({ ...general, secondModelCheck: on })}
 				/>
 			</SettingsRow>
+			<SettingsRow
+				label="Make cards after each lesson"
+				hint="A few short cards on the lesson's skill, made in the background. Uses the Card writer model"
+				testid="row-cards-after-lesson"
+			>
+				<Toggle
+					checked={general?.cardsAfterLesson ?? true}
+					label="Make cards after each lesson"
+					onChange={(on) => onChange({ ...general, cardsAfterLesson: on })}
+				/>
+			</SettingsRow>
 		</SettingsGroup>
 	);
 }

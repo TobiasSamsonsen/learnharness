@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpenIcon, CalendarClockIcon, CalendarIcon, CheckIcon, FileTextIcon, NotebookPenIcon, RotateCcwIcon, ShuffleIcon } from "lucide-react";
-import { examDateLabel, minutesLabel, type ContinueItem, type TodayCourse, type TodayOverview, type TodayStudy } from "@/src/core";
+import { BookOpenIcon, CalendarClockIcon, CalendarIcon, CheckIcon, FileTextIcon, LayersIcon, NotebookPenIcon, RotateCcwIcon, ShuffleIcon } from "lucide-react";
+import { examDateLabel, minutesLabel, roundHref, type ContinueItem, type TodayCourse, type TodayOverview, type TodayStudy } from "@/src/core";
 import { AskBox } from "@/components/ask-box";
 import { priorityShort } from "@/components/course-labels";
 import { DayGroup, DayRow, examDaysLine, plural, reviewSub } from "@/components/day-rows";
@@ -121,11 +121,15 @@ export function TodayTab({ overview, busy, onReview, onLearn, onMixed, onPlan, i
 		}
 		for (const w of c.work ?? []) open.push(<DayRow key={`w-${w.id}`} testid="today-work" tone="plain" icon={<NotebookPenIcon />} title={w.title} sub={`${c.title} · ${minutesLabel(w.minutes)} today · due ${examDateLabel(w.due)}`} href={`/course/${c.courseId}`} />);
 	}
+	const cards = overview.cards;
+	const cardsNow = cards ? cards.due + cards.fresh : 0;
+	if (cards && cardsNow > 0) open.push(<DayRow key="cards" testid="today-cards" tone="plain" icon={<LayersIcon />} title={plural(cardsNow, "card")} sub={cards.courses.join(", ")} href={roundHref({})} />);
 	const finished = courses.flatMap((c) => [
 		...(c.final?.done ? [<DayRow key={`md-${c.courseId}`} testid="today-mixed-done" tone="done" icon={<CheckIcon aria-label="Done" />} title={FINAL_TITLE.mixed} sub={c.title} struck />] : []),
 		...(c.reviewDue === 0 && c.reviewDoneToday ? [<DayRow key={`rd-${c.courseId}`} testid="today-review-done" tone="done" icon={<CheckIcon aria-label="Done" />} title="Review" sub={c.title} struck />] : []),
 		...(c.doneLessons ?? []).map((l) => <DayRow key={`ld-${c.courseId}-${l.skillId}`} testid="today-learn-done" tone="done" icon={<CheckIcon aria-label="Done" />} title={<RichLine>{l.name}</RichLine>} sub={`Learned today · ${c.title}`} struck />),
 	]);
+	if (cards?.started && cardsNow === 0) finished.push(<DayRow key="cards-done" testid="today-cards-done" tone="done" icon={<CheckIcon aria-label="Done" />} title="Cards" sub="All courses" struck />);
 
 	return (
 		<div className="space-y-8" data-testid="today-page">

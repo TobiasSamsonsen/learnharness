@@ -44,9 +44,9 @@ export function activeNavHref(path: string): string | null {
 	return NAV_ITEMS.find((i) => i.href === path || i.owns?.(path))?.href ?? null;
 }
 
-/** A session is open: no navigation, the lesson has the screen. The draft page (/chat/new) still shows it. Pure. */
+/** A session or a round of cards is open: no navigation, it has the screen. The draft page (/chat/new) still shows it. Pure. */
 export function isFocusRoute(path: string): boolean {
-	return path.startsWith("/chat/") && path !== "/chat/new";
+	return path === "/cards" || (path.startsWith("/chat/") && path !== "/chat/new");
 }
 
 /** The pill behind an icon: the Material 3 active indicator. It grows from the icon when its place opens (K1). */
