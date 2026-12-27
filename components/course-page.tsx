@@ -48,16 +48,16 @@ import { DistributionStrip, DueTimeline, UnderstandingBar, useNow } from "@/comp
 import { ReadinessStrip, WeightChip, WeightEditContext, examCountdown, skillsLeftLabel, useExamActions } from "@/components/exam-plan";
 import { CourseMap } from "@/components/course/course-map";
 import { COURSE_BODY, COURSE_HEAD, COURSE_HEAD_ROW, COURSE_PAGE } from "@/components/course/course-opening";
+import { askedTab, CourseTabs, SkillsViewSwitch, useSkillsView, type CourseTab, type SkillsView } from "@/components/course/course-tabs";
 import { CoursePathView } from "@/components/course/course-path-view";
 import { CardList } from "@/components/card-list";
 import { ExamList } from "@/components/exam-list";
-import { Segmented } from "@/components/ui/segmented";
 import { timeAgo } from "@/components/sessions/session-list";
 import { SidebarToggle } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 import { Leave } from "@/components/motion/leave";
-import { useFadeThrough, useSlidingMark } from "@/components/motion/slide";
+import { useFadeThrough, useOnChange } from "@/components/motion/slide";
 import { cn } from "@/lib/utils";
 import { HEAD_COUNT, SECTION_HEAD } from "@/components/section-heads";
 import { FitTitleInput } from "@/components/fit-title-input";
@@ -75,18 +75,14 @@ import { ACTION, ACTION_MD, ACTION_PRIMARY, filterChip } from "@/components/ui/s
  * Overhauled Course Page (/course/[id]):
  *   - Unfinished courses open in the 4-step CourseOnboarding wizard (Steps 2–4).
  *   - Active courses re-drafting show CourseDraftReview with Cancel & keep current map.
- *   - Active courses show 3 tabs (owner, 2026-12-21; named 2026-12-23): Skills (as a path, a list or a map), Progress
- *     (readiness, reviews, missed problems, sessions) and Materials, plus a slide-over CourseSettingsSheet and shared CourseSkillSheet (List + Map).
+ *   - Active courses show five tabs in the header (course/course-tabs.tsx): Skills (as a path, a list or a map), Progress
+ *     (readiness, reviews, missed problems, sessions), Cards, Exams and Notes and materials, plus a slide-over CourseSettingsSheet and shared CourseSkillSheet (List + Map).
  *   - 1-click Learn uses the course default pace (pace override lives in CourseSkillSheet).
  *   - Zero vocabulary/glossary UI.
  */
 
 export type CoursePayload = CourseView & { drafting: boolean; weighing?: boolean };
 
-export type CourseTab = "path" | "progress" | "cards" | "papers" | "materials";
-/** How the Skills tab shows them. */
-export type SkillsView = "path" | "list" | "map";
-const VIEW_KEY = "lh:course-view";
 type SkillFilter = "all" | "due" | "ready" | "learning" | "known" | "locked" | "not-examined" | "check";
 
 const BTN = ACTION;
@@ -1157,6 +1153,9 @@ function ActivityTab({
 	);
 }
 
+/** The skills are being drawn up anew: the page shows that and no tabs. */
+const isRedrafting = (data: CoursePayload): boolean => data.skills.length > 0 && (data.drafting || data.course.status === "drafting" || Boolean(data.course.draft));
+
 // ─── CourseBody (pure presentation, exported for tests) ──────────────────────
 
 export function CourseBody({
@@ -1172,9 +1171,11 @@ export function CourseBody({
 	onMaterials,
 	materialCount,
 	onChanged,
-	activeTab: controlledTab,
+	activeTab: tab = "path",
 	onTabChange,
-	initialView = "path",
+	onTabShown,
+	view = "path",
+	onView,
 	createNoteSignal = 0,
 }: {
 	data: CoursePayload;
@@ -1191,37 +1192,17 @@ export function CourseBody({
 	onChanged?: () => void;
 	activeTab?: CourseTab;
 	onTabChange?: (tab: CourseTab) => void;
-	/** How the skills show before this device's own choice is read. */
-	initialView?: SkillsView;
+	/** The new tab has taken the old one's place on the page. */
+	onTabShown?: () => void;
+	view?: SkillsView;
+	/** `keep` false: for this look only. */
+	onView?: (view: SkillsView, keep?: boolean) => void;
 	createNoteSignal?: number;
 }) {
 	const now = useNow();
-	const [ownTab, setOwnTab] = useState<CourseTab>("path");
-	const [view, setViewState] = useState<SkillsView>(initialView);
-	useEffect(() => {
-		// after mount: the server cannot know how this device last looked at the skills
-		try {
-			const kept = window.localStorage.getItem(VIEW_KEY);
-			if (kept === "list" || kept === "map") setViewState(kept);
-		} catch {
-			// remembering is a convenience
-		}
-	}, []);
-	const setView = (next: SkillsView) => {
-		setViewState(next);
-		try {
-			window.localStorage.setItem(VIEW_KEY, next);
-		} catch {
-			// remembering is a convenience
-		}
-	};
 	const [pathSkillId, setPathSkillId] = useState<string | null>(null);
 	const [selection, setSelection] = useState<SkillSelection>(NO_SELECTION);
-	const tab = controlledTab ?? ownTab;
-	const setTab = (next: CourseTab) => {
-		setOwnTab(next);
-		onTabChange?.(next);
-	};
+	const setTab = (next: CourseTab) => onTabChange?.(next);
 
 	// the learning path (2026-12-21): the mode switch, pins and the Path sheet
 	const [pathOpen, setPathOpen] = useState(false);
@@ -1248,7 +1229,8 @@ export function CourseBody({
 
 	const [shownTab, tabBox] = useFadeThrough(tab);
 	const [shownView, viewBox] = useFadeThrough(view);
-	const tabList = useSlidingMark<HTMLDivElement>(tab);
+	useOnChange(shownTab, () => onTabShown?.());
+	const viewSwitch = <SkillsViewSwitch view={view} onView={(next) => onView?.(next)} className="sm:hidden" />;
 
 	const skillsById = useMemo(() => new Map(data.skills.map((s) => [s.id, s])), [data.skills]);
 	const learnedSet = useMemo(() => new Set(data.skills.filter((s) => s.learned).map((s) => s.id)), [data.skills]);
@@ -1264,9 +1246,8 @@ export function CourseBody({
 			onOpenPath={() => setPathOpen(true)}
 		/>
 	);
-	const isRedrafting = hasSkills && (data.drafting || data.course.status === "drafting" || Boolean(data.course.draft));
 
-	if (isRedrafting) {
+	if (isRedrafting(data)) {
 		return (
 			<div className="mx-auto max-w-2xl">
 				<CourseDraftReview
@@ -1290,18 +1271,9 @@ export function CourseBody({
 			band: band ?? null,
 			bucket: bucket ?? null,
 		});
-		setViewState("list"); // for this look only: the remembered view stays
+		onView?.("list", false); // the remembered view stays
 		setTab("path");
 	};
-
-	const missedCount = data.missed?.length ?? 0;
-	const tabs: Array<{ id: CourseTab; label: string; badge?: number }> = [
-		{ id: "path", label: "Skills" },
-		{ id: "progress", label: "Progress", ...(missedCount > 0 ? { badge: missedCount } : {}) },
-		{ id: "cards", label: "Cards" },
-		{ id: "papers", label: "Exams" },
-		{ id: "materials", label: "Notes and materials" },
-	];
 
 	return (
 		<div className="space-y-5">
@@ -1311,57 +1283,6 @@ export function CourseBody({
 				</p>
 			)}
 
-			{/* Tab bar */}
-			{/* On a phone the tabs scroll sideways: the right edge fades so the cut-off tab reads as "more", and the chosen
-			    tab scrolls into view. */}
-			<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-				<nav
-					aria-label="Course sections"
-					className="lh-no-scrollbar -mx-4 min-w-0 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:mx-0 sm:px-0 sm:[mask-image:none]"
-				>
-					<div ref={tabList} role="tablist" className="flex min-w-max items-center gap-1 pr-6 sm:pr-0">
-						{tabs.map((t) => {
-							const active = tab === t.id;
-							return (
-								<button
-									key={t.id}
-									type="button"
-									role="tab"
-									aria-selected={active}
-									data-testid={`course-tab-${t.id}`}
-									onClick={(e) => {
-										setTab(t.id);
-										// optional: the test DOM has no scrollIntoView
-										e.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-									}}
-									className={cn(
-										"m3-target relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors sm:px-3.5",
-										active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-									)}
-								>
-									<span>{t.label}</span>
-									{t.badge !== undefined && (
-										<span className={cn("rounded-full px-1.5 py-0.5 text-xs leading-none tabular-nums", active ? "bg-primary/15 text-primary" : "bg-card text-muted-foreground")}>
-											{t.badge}
-										</span>
-									)}
-									{active && <span data-mark="" aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />}
-								</button>
-							);
-						})}
-					</div>
-				</nav>
-				{tab === "path" && (
-					<Segmented
-						label="Show the skills as"
-						testid="skills-view"
-						value={view}
-						onChange={setView}
-						options={[{ value: "path", label: "Path" }, { value: "list", label: "List" }, { value: "map", label: "Map" }]}
-					/>
-				)}
-			</div>
-
 			<div ref={tabBox} className="space-y-5">
 			{shownTab === "path" && (
 				<div ref={viewBox} className="space-y-4" data-testid="course-path-tab">
@@ -1370,11 +1291,13 @@ export function CourseBody({
 							data={data}
 							now={now}
 							onSelect={setPathSkillId}
+							above={viewSwitch}
 							aside={<>{upNext(false)}<ComingUp data={data} now={now} busy={busy || pathBusy} onStart={onStart} onSelect={setPathSkillId} /></>}
 						/>
 					) : (
 						<>
 						{upNext(true)}
+						{viewSwitch}
 						<SkillsTab
 							data={data}
 							now={now}
@@ -1484,7 +1407,9 @@ export function CoursePage({
 	const [title, setTitle] = useState(initial.course.title);
 	const [materials, setMaterials] = useState<LessonMaterial[]>([]);
 	const [settingsOpen, setSettingsOpen] = useState(false);
-	const [activeTab, setActiveTab] = useState<CourseTab>(() => { const asked = searchParams?.get("tab"); return asked === "papers" || asked === "cards" ? asked : "path"; });
+	const [activeTab, setActiveTab] = useState<CourseTab>(() => askedTab(searchParams?.get("tab")));
+	const [view, setView] = useSkillsView();
+	const pageRef = useRef<HTMLDivElement>(null);
 	const [createNoteSignal, setCreateNoteSignal] = useState(0);
 	const [legacySkipped, setLegacySkipped] = useState(false);
 	const [localOnboardingDone, setLocalOnboardingDone] = useState(false);
@@ -1667,12 +1592,13 @@ export function CoursePage({
 	const showOnboarding = !hasSkills || !isOnboardingDone;
 	const allContextCheck = hasSkills && data.contextCheck.length === data.skills.length;
 	const progress = courseProgress(data);
+	const showTabs = !showOnboarding && !isRedrafting(data);
 
 	return (
 		// RichLine/RichText take their size from --lh-prose-size (the reading size, 16 px by default); 1em hands each one
 		// its host's own text-* size instead, so a skill name in a text-sm row is text-sm (UI pass 2026-12-21).
-		<div className={COURSE_PAGE}>
-			<header className={COURSE_HEAD}>
+		<div ref={pageRef} className={COURSE_PAGE}>
+			<header className={cn(COURSE_HEAD, showTabs && "pb-0")}>
 				<div className={COURSE_HEAD_ROW}>
 					<SidebarToggle />
 					<FitTitleInput
@@ -1723,6 +1649,14 @@ export function CoursePage({
 						<SettingsIcon className="size-4" aria-hidden />
 					</button>
 				</div>
+				{showTabs && (
+					<CourseTabs
+						tab={activeTab}
+						missed={data.missed?.length ?? 0}
+						onTab={setActiveTab}
+						end={activeTab === "path" && <SkillsViewSwitch view={view} onView={setView} testid="skills-view-head" />}
+					/>
+				)}
 			</header>
 
 			<WeightEditContext.Provider value={(id, w) => void editWeight(id, w)}>
@@ -1793,6 +1727,9 @@ export function CoursePage({
 							onChanged={() => void refresh()}
 							activeTab={activeTab}
 							onTabChange={setActiveTab}
+							onTabShown={() => { if (pageRef.current) pageRef.current.scrollTop = 0; }}
+							view={view}
+							onView={setView}
 							createNoteSignal={createNoteSignal}
 						/>
 					</div>

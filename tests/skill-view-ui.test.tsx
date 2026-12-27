@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { InteractionLayersProvider } from "../components/interaction-layers";
 import { parseHTML } from "linkedom";
 import { CourseBody, dueShort, type CoursePayload } from "../components/course-page.tsx";
+import { CourseTabs, tabAfterKey, useSkillsView, type CourseTab } from "../components/course/course-tabs.tsx";
 
 const dom = parseHTML("<html><body></body></html>");
 const store = new Map<string, string>();
@@ -95,13 +96,15 @@ const data: CoursePayload = {
 	drafting: false,
 };
 
-async function mount(): Promise<void> {
-	host = document.createElement("div");
-	document.body.append(host);
-	root = createRoot(host);
-	await act(async () => {
-		root!.render(
-			<InteractionLayersProvider><CourseBody
+let shown = 0;
+/** The tabs and the body as the page puts them together. */
+function Page() {
+	const [tab, setTab] = React.useState<CourseTab>("path");
+	const [view, setView] = useSkillsView();
+	return (
+		<InteractionLayersProvider>
+			<CourseTabs tab={tab} missed={2} onTab={setTab} />
+			<CourseBody
 				data={data}
 				busy={false}
 				error={null}
@@ -109,8 +112,22 @@ async function mount(): Promise<void> {
 				onApprove={() => {}}
 				onStart={() => {}}
 				materialCount={1}
-			/></InteractionLayersProvider>,
-		);
+				activeTab={tab}
+				onTabChange={setTab}
+				onTabShown={() => { shown++; }}
+				view={view}
+				onView={setView}
+			/>
+		</InteractionLayersProvider>
+	);
+}
+
+async function mount(): Promise<void> {
+	host = document.createElement("div");
+	document.body.append(host);
+	root = createRoot(host);
+	await act(async () => {
+		root!.render(<Page />);
 	});
 }
 
@@ -190,6 +207,31 @@ test("the Progress tab has the progress and reviews due cards and jumps into the
 	assert.ok(has("clear-bucket"));
 	await click("clear-bucket");
 	assert.deepEqual(listed("course-skills-list").sort(), ["a", "b", "c", "d"]);
+});
+
+test("the tabs: one is chosen, the keys move the choice, and a new tab is told to the page once", async () => {
+	await mount();
+	const chosen = () => [...document.querySelectorAll('[role="tab"]')].filter((t) => t.getAttribute("aria-selected") === "true").map((t) => [t.getAttribute("data-testid"), t.getAttribute("tabindex")]);
+	assert.deepEqual(chosen(), [["course-tab-path", "0"]]);
+	assert.equal(document.querySelectorAll('[role="tab"][tabindex="-1"]').length, 4, "one stop for the Tab key");
+	assert.ok(has("course-missed-dot"));
+	assert.match(byTestId("course-tab-progress")!.textContent ?? "", /2 missed problems/);
+	const before = shown;
+	await act(async () => { byTestId("course-tab-path")!.dispatchEvent(Object.assign(new window.Event("keydown", { bubbles: true, cancelable: true }), { key: "ArrowRight" })); });
+	assert.deepEqual(chosen(), [["course-tab-progress", "0"]]);
+	assert.ok(has("course-progress-tab"));
+	assert.equal(shown, before + 1);
+	assert.deepEqual([tabAfterKey("materials", "ArrowRight"), tabAfterKey("path", "ArrowLeft"), tabAfterKey("cards", "Home"), tabAfterKey("cards", "End"), tabAfterKey("cards", "a")], ["path", "materials", "path", "materials", null]);
+});
+
+test("a look at the list from Progress is not remembered; choosing the list is", async () => {
+	await mount();
+	await click("course-tab-progress");
+	await click("strip-known");
+	assert.ok(has("course-skills-list"));
+	assert.equal(store.get("lh:course-view"), undefined);
+	await click("skills-view-map");
+	assert.equal(store.get("lh:course-view"), "map");
 });
 
 test("Skills tab quick filters, search, and List | Map switch work cleanly", async () => {
@@ -288,7 +330,7 @@ test("direct 1-click actions on skill rows and inside the detail sheet", async (
 						calls.push([mode, skillId]);
 					}}
 					materialCount={1}
-					initialView="list"
+					view="list"
 				/>
 			</InteractionLayersProvider>,
 		);
@@ -337,7 +379,7 @@ test("Select to practice: a tap ticks instead of opening the sheet, skills with 
 						sets.push(ids);
 					}}
 					materialCount={1}
-					initialView="list"
+					view="list"
 				/>
 			</InteractionLayersProvider>,
 		);

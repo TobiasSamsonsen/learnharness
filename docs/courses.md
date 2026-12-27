@@ -420,6 +420,10 @@ exam date and a weight per skill, so the learner spends the time left on what th
   week's plan (its own page still offers the reviews). Lessons finished today count against today's quota instead of pulling replacements
   into the list, and stay struck through below the remaining items (as does Review once due/fading reviews are
   cleared today) on both the course page and the Schedule page.
+- **Course tabs (owner, 2026-12-27).** Skills, Progress, Cards, Exams, Notes and materials: the lower row of the course
+  page's header, in view at every width (`components/course/course-tabs.tsx`, also used by the loading template). On a phone
+  all five fit without swiping: the last is "Notes", and open missed problems are a dot on Progress. Path, List and Map are
+  at the right end from 640 px, and right above the skills on a phone.
 - **Schedule (owner, 2026-12-22).** The start screen (`/`, `components/schedule-page.tsx`), with two tabs. **Today** has the
   Continue card, the day's rows (soonest exam first), the ask box and Coming up; the count in the navigation is the
   things left to do, a course's reviews counting as one. **This week** (`/?view=week`; `/schedule` leads there) shows

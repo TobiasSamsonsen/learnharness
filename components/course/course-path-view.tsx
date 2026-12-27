@@ -92,19 +92,22 @@ function Unit({ unit, index, startOpen, onSelect }: { unit: PathUnit; index: num
 	);
 }
 
-export function CoursePathView({ data, now, aside, onSelect }: {
+export function CoursePathView({ data, now, aside, above, onSelect }: {
 	data: CourseView;
 	now: number;
 	/** What to do now: above the path on a phone, beside it on a wide screen. */
 	aside: ReactNode;
+	/** Right above the units. */
+	above?: ReactNode;
 	onSelect: (skillId: string) => void;
 }) {
 	const units = useMemo(() => courseUnits(data, now), [data, now]);
 	const openUnit = openUnitOf(units);
 	return (
 		<div data-testid="course-path-view" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
-			<div className="min-w-0 lg:sticky lg:top-24 lg:order-2">{aside}</div>
+			<div className="min-w-0 lg:sticky lg:top-[calc(8.25rem+var(--lh-safe-top))] lg:order-2">{aside}</div>
 			<div className="min-w-0 space-y-2 lg:order-1">
+				{above}
 				{data.order.planning && !data.order.path.tracks?.length && (
 					<p role="status" data-testid="path-sorting" className="flex items-center gap-3 rounded-[20px] bg-container-low px-5 py-3.5 text-base text-muted-foreground">
 						<Loader2Icon className="size-5 shrink-0 animate-spin text-primary" aria-hidden />

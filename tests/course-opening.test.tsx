@@ -23,6 +23,8 @@ test("the template names a course a list has shown, and stands without a name ot
 	const known = html("course_a");
 	assert.ok(known.includes("Matte &amp; mer") && known.includes("Up next") && known.includes("Notes and materials"));
 	assert.ok(known.includes('aria-busy="true"') && known.includes("leave-page"), "marked as loading, with a way back");
+	for (const label of ["Skills", "Progress", "Cards", "Exams"]) assert.ok(known.includes(label), `${label} is there from the start`);
+	assert.ok(!known.includes('role="tab"'), "and cannot be pressed yet");
 	const unknown = html("course_b");
 	assert.ok(unknown.includes("Opening the course") && unknown.includes("Up next"));
 });
@@ -31,6 +33,5 @@ test("a course without skills gets the frame only, and the exams tab no path", (
 	noteCourses([summary("course_new", "New one", 0)]);
 	const setup = html("course_new");
 	assert.ok(setup.includes("New one") && !setup.includes("Up next") && !setup.includes("Progress"));
-	const papers = html("course_b", "tab=papers");
-	assert.ok(papers.includes("Exams") && !papers.includes("Up next"));
+	for (const tab of ["papers", "cards"]) assert.ok(!html("course_b", `tab=${tab}`).includes("Up next"), tab);
 });

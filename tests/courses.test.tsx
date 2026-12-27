@@ -1352,7 +1352,7 @@ describe("the UI", () => {
 		drafting: false,
 		...over,
 	});
-	const body = (data: CoursePayload, activeTab?: "path" | "progress" | "materials", initialView?: "path" | "list" | "map") =>
+	const body = (data: CoursePayload, activeTab?: "path" | "progress" | "materials", view?: "path" | "list" | "map") =>
 		renderToStaticMarkup(
 			<CourseBody
 				data={data}
@@ -1364,13 +1364,12 @@ describe("the UI", () => {
 				onStart={() => {}}
 				materialCount={1}
 				activeTab={activeTab}
-				initialView={initialView}
+				view={view}
 			/>,
 		);
 
-	it("an active course opens on its path, with Up next beside it; Progress and Materials are the other tabs", () => {
+	it("an active course opens on its path, with Up next beside it", () => {
 		const path = body(payload());
-		for (const tab of ["path", "progress", "materials"]) assert.match(path, new RegExp(`data-testid="course-tab-${tab}"`));
 		assert.match(path, /data-testid="course-path-view"/);
 		assert.match(path, /data-testid="course-next-up"/);
 		assert.match(path, /data-testid="path-node-b" data-state="next"/, "what comes next is on the path");
