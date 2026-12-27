@@ -17,7 +17,7 @@ import { hintEligible } from "../src/core/hints.ts";
 import { foldSkills, skillEventsOf, understandingOf } from "../src/core/mastery.ts";
 import type { LhMessage } from "../src/core/native-messages.ts";
 import { normalizeQuizType, questionNeedsReveal } from "../src/core/question-core.ts";
-import { shuffled } from "../src/server/courses.ts";
+import { shuffled } from "../src/core/cards.ts";
 
 const STAMPS = { api: "faux", provider: "test", model: "faux", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "toolUse" };
 let t = 1000;

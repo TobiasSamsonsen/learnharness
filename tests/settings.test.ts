@@ -20,7 +20,7 @@ import {
 describe("FACTORY_SETTINGS (the compiled factory layer)", () => {
 	it("pins the owner-decided defaults", () => {
 		assert.equal(CURRENT_SETTINGS_VERSION, 1);
-		assert.deepEqual(FACTORY_SETTINGS.general, { autoUpdate: true, language: "en", dictationEngine: "local", dictationOnline: false, pace: "thorough", difficulty: "short", refuseFinishWithUnintroducedTerms: false, secondModelCheck: true });
+		assert.deepEqual(FACTORY_SETTINGS.general, { autoUpdate: true, language: "en", dictationEngine: "local", dictationOnline: false, pace: "thorough", difficulty: "short", refuseFinishWithUnintroducedTerms: false, secondModelCheck: true, cardsAfterLesson: true });
 		assert.deepEqual(FACTORY_SETTINGS.agent, { workerRequestConcurrency: 8 });
 		// wave 7 collapse: the master switch ONLY + the extraction-UX
 		// redesign's chunk budget (2026-09-24); doubled to 8192 with the
@@ -244,7 +244,7 @@ describe("sanitizeUserSettings", () => {
 		assert.deepEqual(out.agent?.tools, { quiz: false, demo: true });
 	});
 
-	it("BACKGROUND_MODEL_ROLES matches the override roles (practice trio deleted 2026-10-04, sideQuestion added; plus the fork's planner, PDF reader, course planner, checker and grader)", () => {
+	it("BACKGROUND_MODEL_ROLES matches the override roles (practice trio deleted 2026-10-04, sideQuestion added; plus the fork's planner, PDF reader, course planner, checker, grader and card writer)", () => {
 		assert.deepEqual([...BACKGROUND_MODEL_ROLES], [
 			"researcher",
 			"demoBuilder",
@@ -256,6 +256,7 @@ describe("sanitizeUserSettings", () => {
 			"coursePlanner",
 			"checker",
 			"grader",
+			"cardWriter",
 			"sideQuestion",
 		]);
 	});

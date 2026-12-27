@@ -5,6 +5,7 @@ Status: **as built** (2026-10-24, approved by the owner the same day). Fork addi
 A course turns a curriculum (PDFs, notes, links) into a map of **skills** that
 live in the knowledge graph, tracks how many of them you **know**, and computes
 the route from where you are to the whole curriculum from what you know now.
+Flashcards for a course's skills are a supplement beside the sessions: [cards.md](cards.md).
 
 > **2026-11-07:** the Leitner boxes named in the decisions below were replaced by an
 > FSRS understanding model (spec: section 2). Read "box" in the older text as

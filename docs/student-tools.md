@@ -26,6 +26,7 @@ Code: `core/exam-paper.ts` (pure), `agent/subagents/paper.ts` (four one-call age
   - Every task is solved by the checker model without its solution (`solution-checker.ts`), also when `general.secondModelCheck` is off. A disagreement is written again, at most twice, and then left out, which the page says; so is a task the writer cannot make new enough; the time shrinks with it. When more than half would go, making it fails.
   - No drawings. The app never makes one by itself, and the last week before an exam offers the real ones first.
 - **Practice** beside a task opens a session with exactly that task posed, with the tutor and hints.
+- For spare minutes without pen and paper there are cards: [cards.md](cards.md).
 - Handing in closes the answers and stops the clock. Grading that fails keeps the attempt and says why; "Grade the rest" goes on with what is missing.
 
 ## 2. "How long do you have?"

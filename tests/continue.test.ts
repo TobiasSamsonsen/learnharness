@@ -63,6 +63,7 @@ describe("navigation", () => {
 	it("a session has the whole screen, a draft does not", () => {
 		assert.equal(isFocusRoute("/chat/abc"), true);
 		assert.equal(isFocusRoute("/chat/new"), false);
+		assert.equal(isFocusRoute("/cards"), true, "a round of cards has the screen");
 		assert.equal(isFocusRoute("/"), false);
 	});
 	it("leaving a session goes to its course, else to the sessions", () => {

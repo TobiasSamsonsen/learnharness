@@ -53,8 +53,8 @@ function nativeCatalogFor(model: { provider: string; id: string }): ModelCatalog
 		models: [{ ...model, name: "Fixture", reasoning: true, input: ["text"], supportedLevels: ["off", "high"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 8192, maxTokens: 1024 }],
 		providers: [{ id: model.provider, envVar: "FIXTURE_KEY", keyPresent: true }],
 		defaults: { model },
-		// FORK: the fork's own background roles (planner, pdfReader, coursePlanner, checker, grader) are part of RolePins.
-		rolePins: { researcher: null, demoBuilder: null, visualMaker: null, extractor: null, auditor: null, planner: null, pdfReader: null, coursePlanner: null, checker: null, grader: null, sideQuestion: null },
+		// FORK: the fork's own background roles (planner, pdfReader, coursePlanner, checker, grader, cardWriter) are part of RolePins.
+		rolePins: { researcher: null, demoBuilder: null, visualMaker: null, extractor: null, auditor: null, planner: null, pdfReader: null, coursePlanner: null, checker: null, grader: null, cardWriter: null, sideQuestion: null },
 		slots: { strong: null, cheap: null, vision: null },
 	};
 }
