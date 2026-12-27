@@ -40,6 +40,7 @@ const { ComposerEdgeTools } = await import("../components/composer-edge.tsx");
 const courses = await import("../src/server/courses.ts");
 const { POST: sessionsPOST } = await import("../app/api/courses/[id]/sessions/route.ts");
 const { CourseLessonLength } = await import("../components/course-lesson-length.tsx");
+const { shorterLabel } = await import("../components/plan-tab.tsx");
 
 after(() => {
 	fs.rmSync(TMP_DATA, { recursive: true, force: true });
@@ -323,6 +324,10 @@ describe("the length UI, rendered", () => {
 		assert.match(html(0), /<option value="0"[^>]*selected[^>]*>No limit<\/option>/);
 		assert.match(html(30), /<option value="30"[^>]*selected[^>]*>30 min<\/option>/);
 		assert.match(html(), /<option value=""[^>]*selected[^>]*>Global default \(45 min\)<\/option>/);
+	});
+
+	it("Catch up names each shorter length once, and leaves out a course that has none", () => {
+		assert.equal(shorterLabel([{ title: "A", lessonMinutes: 0 }, { title: "B", lessonMinutes: 45 }, { title: "C", lessonMinutes: 0 }, { title: "D", lessonMinutes: 25 }]), "60 min lessons in A and C, 25 min lessons in B");
 	});
 
 	it("clearing a course's length clears its old pace too, or the default would never show", () => {

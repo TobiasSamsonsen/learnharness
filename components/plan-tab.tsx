@@ -106,6 +106,16 @@ export function fitLine(f: CourseFit): string {
 	return `${exam}${last}${f.status === "tight" ? " That is inside the last week, which is better kept for repetition." : ""}`;
 }
 
+/** "60 min lessons in Kyb Intro and Matte 1, 25 min lessons in ADE": the next shorter length for each course. Pure. */
+export function shorterLabel(courses: ReadonlyArray<{ title: string; lessonMinutes: number }>): string {
+	const byLength = new Map<number, string[]>();
+	for (const c of courses) {
+		const next = shorterLength(c.lessonMinutes);
+		if (next !== undefined) byLength.set(next, [...(byLength.get(next) ?? []), c.title]);
+	}
+	return [...byLength].map(([minutes, titles]) => `${minutes} min lessons in ${titles.length > 1 ? `${titles.slice(0, -1).join(", ")} and ${titles.at(-1)}` : titles[0]}`).join(", ");
+}
+
 function Fit({ plan, onSave, reload }: { plan: Plan; onSave: (next: StudySettings) => void; reload: () => void }) {
 	const { fit, catchUp, settings } = plan;
 	const [busy, setBusy] = useState(false);
@@ -115,7 +125,7 @@ function Fit({ plan, onSave, reload }: { plan: Plan; onSave: (next: StudySetting
 		<section data-testid="plan-fit">
 			<Heading title="Does it fit?" />
 			{catchUp && (
-				<div data-testid="plan-catch-up" className="mb-3 grid gap-3 rounded-[24px] bg-review-container p-5 text-on-review-container">
+				<div data-testid="plan-catch-up" className="mb-3 grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[24px] bg-review-container p-5 text-on-review-container">
 					<p className="text-base font-semibold">Catching up</p>
 					<p className="text-[15px] leading-snug">
 						{catchUp.extraMinutes !== undefined ? `${minutesLabel(catchUp.extraMinutes)} more on each study day would make everything fit.` : "More time on your study days alone does not make it fit: the calendar or the days are full."}
@@ -126,12 +136,12 @@ function Fit({ plan, onSave, reload }: { plan: Plan; onSave: (next: StudySetting
 							<button type="button" data-testid="plan-add-time" className={ACTION_PRIMARY} onClick={() => onSave({ ...settings, minutes: settings.minutes.map((m) => (m > 0 ? Math.min(720, m + catchUp.extraMinutes!) : 0)) })}>Add {minutesLabel(catchUp.extraMinutes)} a day</button>
 						)}
 						{longer.length > 0 && (
-							<button type="button" data-testid="plan-shorter" disabled={busy} className={ACTION} onClick={async () => {
+							<button type="button" data-testid="plan-shorter" disabled={busy} className={cn(ACTION, "h-auto min-h-9 max-w-full py-2 text-left whitespace-normal")} onClick={async () => {
 								setBusy(true);
 								await Promise.all(longer.map((c) => send(`/api/courses/${c.id}`, "PATCH", { lessonMinutes: shorterLength(c.lessonMinutes)! })));
 								setBusy(false);
 								reload();
-							}}>{longer.map((c) => `${shorterLength(c.lessonMinutes)} min lessons in ${c.title}`).join(" and ")}</button>
+							}}>{shorterLabel(longer)}</button>
 						)}
 					</div>
 				</div>
