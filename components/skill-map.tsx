@@ -172,7 +172,7 @@ export function SkillMap({
 
 	// Esc and the Android back collapse the expanded map through the shared view layer (interaction-layers.tsx).
 	const mapRootRef = useRef<HTMLDivElement>(null);
-	useInteractionLayer({ kind: "view", enabled: expanded, rootRef: mapRootRef, onClose: () => { setExpanded(false); return "closed"; } });
+	useInteractionLayer({ kind: "view", enabled: expanded, coversPage: true, rootRef: mapRootRef, onClose: () => { setExpanded(false); return "closed"; } });
 
 	// Mouse drags; touch pans and pinches. Inline, one finger is the page's
 	// scroll and two fingers are the map's (the Ctrl+wheel analogue).

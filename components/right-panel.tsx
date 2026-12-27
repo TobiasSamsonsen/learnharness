@@ -167,7 +167,7 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 				className="fixed inset-0 z-[44] bg-background/60 md:hidden"
 			/>
 		)}
-		<aside ref={region} id={id} data-right-panel="" aria-label="Right panel" hidden={!open} inert={!open} aria-hidden={!open || undefined}
+		<aside ref={region} id={id} data-right-panel="" data-lh-panel="side" aria-label="Right panel" hidden={!open} inert={!open} aria-hidden={!open || undefined}
 		className="lh-right-panel lh-no-drag relative flex min-h-0 min-w-0 shrink-0 flex-col items-end bg-background max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-[45] max-md:w-[min(24rem,100vw)] max-md:max-w-full max-md:shadow-2xl"
 		style={{ "--lh-panel-width": active?.wide && geometry.total > 0 && geometry.total < 768 ? `${geometry.total}px` : geometry.total ? `${geometry.width}px` : "22rem", maxWidth: "100%" } as React.CSSProperties}>
 		<div data-right-panel-inner="" className="flex h-full min-h-0 shrink-0 flex-col max-md:w-full" style={{ width: "calc(var(--lh-panel-width) - 1px)" }}>
@@ -192,7 +192,7 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 			onPointerMove={event => { const start = drag.current; if (start?.pointer === event.pointerId && start.lifetime === state?.getPageLifetime() && !start.lifetime?.aborted) resize(start.width + start.x - event.clientX, false); }}
 			onLostPointerCapture={event => finishDrag(event.pointerId)} onPointerCancel={event => finishDrag(event.pointerId)} onPointerUp={event => finishDrag(event.pointerId)}
 			onKeyDown={event => {
-				if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+				if (event.altKey || event.ctrlKey || event.metaKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
 				event.preventDefault(); event.stopPropagation(); resize(geometry.width + (event.key === "ArrowLeft" ? 16 : -16));
 			}} />
 	</aside></>;

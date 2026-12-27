@@ -5,6 +5,9 @@
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant touch (@media (pointer: coarse));
+/* A ring marks what Enter presses, so a mouse-focused control shows none
+   (components/focus-origin.ts). */
+@custom-variant focus-visible (&:focus-visible:not([data-lh-mouse-focus]));
 
 /*
  * THE SKIN — wave 5. Design tokens, the single place to restyle the app.
@@ -1784,6 +1787,22 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
 	background-color: var(--accent);
 	outline: 1px solid var(--border);
 	border-radius: 0.25rem;
+}
+/* Where a keyboard move landed: a panel or field, flashed by `flashFocus`. */
+@keyframes lh-focus-flash {
+	from { opacity: 1; }
+	to { opacity: 0; }
+}
+.lh-focus-flash {
+	position: fixed;
+	border: 1px solid var(--color-ring);
+	pointer-events: none;
+	animation-name: lh-focus-flash;
+	animation-fill-mode: both;
+	animation-timing-function: ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+	.lh-focus-flash { animation-timing-function: step-end; }
 }
 
 /* Swipe regions (components/use-swipe.ts): the browser reads `touch-action` only up to the nearest scroll container, so a

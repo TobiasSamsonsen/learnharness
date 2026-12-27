@@ -90,6 +90,8 @@ export function RightPanelTabs({ state, entries, active }: { state: RightPanelSt
 						data-right-panel-tab={entry.id} tabIndex={selected ? 0 : -1} type="button" title={entry.title}
 						className={`absolute inset-0 flex min-w-0 items-center rounded-md px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 ${reserve ? "pr-8" : "group-hover:pr-8 group-focus-within:pr-8"}`}
 						onClick={() => state.select(entry.id)} onKeyDown={event => {
+							// Modified arrows belong to the app's shortcuts.
+							if (event.altKey || event.ctrlKey || event.metaKey) return;
 							const count = entries.length;
 							const next = event.key === "ArrowLeft" ? (index + count - 1) % count : event.key === "ArrowRight" ? (index + 1) % count : event.key === "Home" ? 0 : event.key === "End" ? count - 1 : -1;
 							if (next < 0) return;

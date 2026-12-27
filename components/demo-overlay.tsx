@@ -28,7 +28,7 @@ export function DemoOverlay({
 }) {
 	const rootRef = useRef<HTMLDivElement>(null);
 	const layer = useInteractionLayer({
-		kind: "view", enabled: true, rootRef,
+		kind: "view", enabled: true, coversPage: true, rootRef,
 		onClose: () => { onClose(); return "closed"; },
 	});
 	return (

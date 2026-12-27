@@ -584,7 +584,7 @@ export function SketchView({
 	// dictation (cancelled, like Esc), and only then the view itself.
 	const viewRootRef = useRef<HTMLDivElement>(null);
 	useInteractionLayer({
-		kind: "view", enabled: true, rootRef: viewRootRef,
+		kind: "view", enabled: true, coversPage: true, rootRef: viewRootRef,
 		onClose: () => {
 			const h = handlers.current;
 			if (h.confirmOpen) { h.cancelConfirm(); return "handled-without-close"; }

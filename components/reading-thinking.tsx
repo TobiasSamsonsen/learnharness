@@ -65,6 +65,7 @@ export function ReadingThinkingField({
 	return (
 		<div
 			data-testid="reading-thinking-field"
+			data-lh-flash-box=""
 			className="group/reading pointer-events-auto mb-2 rounded-2xl border bg-card/60 px-3 py-2 transition-colors focus-within:border-primary/50"
 		>
 			{/* One line until focused (owner, 2026-11-10): the label shows once the field is tapped or holds text; the

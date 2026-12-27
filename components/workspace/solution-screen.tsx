@@ -38,7 +38,7 @@ export function SolutionScreen({ chatId, part, statement = "", work, continueLab
 	onClose: () => void;
 }) {
 	const root = useRef<HTMLDivElement>(null);
-	useInteractionLayer({ kind: "view", enabled: true, rootRef: root, onClose: () => { onClose(); return "closed"; } });
+	useInteractionLayer({ kind: "view", enabled: true, coversPage: true, rootRef: root, onClose: () => { onClose(); return "closed"; } });
 	const input = (part.input ?? {}) as { outcome?: string; verdict?: string };
 	const solution = typeof part.reveal === "string" ? part.reveal : "";
 	const good = input.outcome === "solved" || input.outcome === "solvedWithHints";

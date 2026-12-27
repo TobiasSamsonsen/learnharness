@@ -10,10 +10,14 @@ import { useCamera } from "@/components/use-camera";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
 import { enterSends, useEnterSubmits } from "@/components/enter-submits";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible, isPluginWidgetLocalKey } from "./plugin-input-focus";
+import { isInteractionScopeEligible, isShownOnPage, isPluginWidgetLocalKey } from "./plugin-input-focus";
+import { flashFocus } from "./arrival-flash";
 import { isFocusedThinSelectKey } from "./thin-select-keys";
 import { composingQuestionKey, pluginQuestionKeySuppressed } from "./plugin-question-keys";
 import { rightPanelOrigin } from "./right-panel-state";
+import { claimHeldKey } from "./held-keys";
+import { usePlugins } from "./plugins";
+import { dispatchPluginActionShortcut } from "./plugin-shortcuts";
 import { PathInput, pathInputClassName } from "@/components/path-input";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { MathPreview } from "@/components/math-preview";
@@ -71,6 +75,8 @@ import {
 	type SelectMode,
 	type SketchPayload,
 	type Phase3,
+	isTypingSurface,
+	keyOrigin,
 } from "@/src/core";
 import { AnswerMore } from "@/components/answer-more";
 import { ConfidenceButtons, DONT_KNOW, SureLabel } from "@/components/confidence-buttons";
@@ -463,6 +469,7 @@ function QuestionDockForm({
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal"> & { onReveal?: () => void }) {
 	const kind = toolQuestionKind(toolName);
 	const controller = useOptionalInteractionLayers();
+	const { manager } = usePlugins();
 	const clipboard = useLearnerImageClipboard(Boolean(active && onPrepareSubmission), imageDraft, undefined, true);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const questionPartRef = useRef<HTMLDivElement>(null);
@@ -709,7 +716,7 @@ function QuestionDockForm({
 		saveDraft(ov);
 		return prepare({
 			question: qd,
-			isCurrent: () => mounted.current && currentQuestion.current === qd && isInteractionScopeEligible(rootRef.current, controller),
+			isCurrent: () => mounted.current && currentQuestion.current === qd && isShownOnPage(rootRef.current, controller),
 			capture: () => captureRequest(ov),
 			captureImages: photo && photoBesideInk ? captureWith(clipboard.capture, [photoFile(photo)]) : clipboard.capture,
 			...(carried ? { carried } : {}),
@@ -945,17 +952,25 @@ function QuestionDockForm({
 			if (!e.repeat && otherFocusKey.current === key) otherFocusKey.current = null;
 			// Tab is already default-prevented by provider capture; do not
 			// treat that as a claim. Eligibility, not focus alone, owns rows.
-			if (rightPanelOrigin(e.target) || !isInteractionScopeEligible(rootRef.current, controller)) return;
 			const t = e.target as HTMLElement | null;
+			// A side question keeps all its keys.
+			if (t?.closest?.('[data-testid="side-thread"]')) return;
+			// Digits reach a visible question from the side panel and floating
+			// plugin windows too; the other row keys stay where focus is.
+			const digit = /^[1-9]$/.test(e.key) && !(e.altKey || e.metaKey || e.ctrlKey);
+			if (digit ? !isShownOnPage(rootRef.current, controller)
+				: rightPanelOrigin(e.target) || !isInteractionScopeEligible(rootRef.current, controller)) return;
 			// A TYPING field is where keys mean text (owner round 4): the
 			// thinking/answer fields, search boxes, renames — never a range
 			// input, whose focus after a click or drag must not kill the
 			// arrow cycling. Everywhere else the arrows act.
+			// The real origin, so a field in a plugin's open shadow root counts.
+			const origin = keyOrigin(e);
 			const typing =
-				!!t &&
-				((t.tagName === "INPUT" && (t as HTMLInputElement).type !== "range") ||
-					t.tagName === "TEXTAREA" ||
-					t.isContentEditable);
+				!!origin &&
+				((origin.tagName === "INPUT" && (origin as HTMLInputElement).type !== "range") ||
+					origin.tagName === "TEXTAREA" ||
+					origin.isContentEditable);
 			// Alt/Cmd/Ctrl combos are never ours (Alt+arrows cycle sessions
 			// globally — they must not ALSO walk the question rows).
 			const modded = e.altKey || e.metaKey || e.ctrlKey;
@@ -976,25 +991,29 @@ function QuestionDockForm({
 			if (e.key === "Tab" && !e.shiftKey && !modded) {
 				e.preventDefault();
 				e.stopPropagation();
-				if (t?.closest?.("[data-kbdrow]")) thinkingRef.current?.focus();
-				else {
+				if (t?.closest?.("[data-kbdrow]")) {
+					thinkingRef.current?.focus();
+					if (thinkingRef.current) flashFocus(thinkingRef.current, controller);
+				} else {
 					const idx = kbdIdx ?? 0;
 					setKbdIdx(idx);
 					focusRow(idx);
+					if (optionsRef.current) flashFocus(optionsRef.current, controller);
 				}
 				return;
 			}
 			// Keys from a typing surface keep their meaning (arrows move
-			// the caret, space types).
-			if (typing || modded || e.isComposing || isFocusedThinSelectKey(e, controller) || isPluginWidgetLocalKey(e)) return;
+			// the caret, space types). A digit is kept only where it types
+			// or picks an option: checkboxes, radios and sliders ignore it.
+			if ((digit ? isTypingSurface(e) : typing) || modded || e.isComposing || isFocusedThinSelectKey(e, controller) || isPluginWidgetLocalKey(e)) return;
 			if (/^[1-9]$/.test(e.key)) {
 				// Number keys pick the row at that on-screen position; Enter still submits.
 				// Respect leaf claims and the shared IME fallback, just like global shortcuts.
 				if (e.defaultPrevented || pluginQuestionKeySuppressed(e) || composingQuestionKey(e)) return;
-				// Range inputs and selects are controls too: digits belong to them.
-				if (t?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
 				const idx = Number(e.key) - 1;
 				if (idx >= rowCount) return;
+				// A focused plugin view's own action goes before the question.
+				if (dispatchPluginActionShortcut(e, manager, controller, { viewOnly: true })) { claimHeldKey(e); return; }
 				e.preventDefault();
 				// A held digit auto-repeats keydowns; each one would toggle the row again.
 				if (e.repeat) return;
@@ -1044,8 +1063,11 @@ function QuestionDockForm({
 				if (e.repeat) return;
 				kbdAct(kbdIdx, e);
 			} else if (e.key === "Enter") {
-				if (kbdIdx === null || !canSubmit) return;
+				// A walked answer row submits rather than toggling. Anywhere
+				// else the page's Enter listener decides (enter-submits.ts).
+				if (kbdIdx === null || !canSubmit || e.repeat || e.defaultPrevented || !t?.closest?.("[data-kbdrow]")) return;
 				e.preventDefault();
+				claimHeldKey(e);
 				submit();
 			}
 		};
@@ -1148,7 +1170,7 @@ function QuestionDockForm({
 		</div>
 	);
 	const optionList = qd.mode === "text" ? null : (
-		<div ref={optionsRef} data-question-options="">
+		<div ref={optionsRef} data-question-options="" data-lh-flash-box="" className="rounded-lg">
 			<div className={cn(QC_OPTION_LIST, wordingOnly && "hidden")} role={qd.mode === "multi-select" ? "group" : "radiogroup"}>
 				{qd.options.map((opt, i) => {
 					const isSel = sel.selected.has(i);
@@ -1378,6 +1400,7 @@ function QuestionDockForm({
 			>
 				<div
 					data-testid={qd.mode === "text" ? "answer-field" : "thinking-field"}
+					data-lh-flash-box=""
 					className="rounded-[18px] border border-transparent bg-container transition-colors focus-within:border-primary/50"
 				>
 					<div className="flex items-center gap-2 px-2.5 pt-2 text-xs font-medium lh-label text-muted-foreground">

@@ -214,7 +214,7 @@ function SessionsPanel() {
 	const asideRef = useRef<HTMLElement>(null);
 	// The phone drawer is a view layer: Esc and the Android back close it, but only when it is the topmost
 	// layer, so an open row menu (a popup above it) or an inline rename (which claims its own Esc) goes first.
-	useInteractionLayer({ kind: "view", enabled: overlay && open, rootRef: asideRef, onClose: () => { close(); return "closed"; } });
+	useInteractionLayer({ kind: "view", enabled: overlay && open, coversPage: true, rootRef: asideRef, onClose: () => { close(); return "closed"; } });
 	useSwipe<HTMLElement>(
 		{ axis: "x", way: "neg", commitDistance: 72 },
 		{
@@ -248,6 +248,7 @@ function SessionsPanel() {
 			<aside
 				ref={asideRef}
 				data-testid="sidebar"
+				data-lh-panel="sidebar"
 				aria-label="Sessions"
 				className={cn(
 					"fixed inset-y-0 left-0 z-[45] flex w-[22rem] max-w-[88vw] flex-col overflow-hidden rounded-r-xxl bg-container-low pt-[calc(0.5rem+var(--lh-safe-top))] pb-[var(--lh-safe-bottom)] pl-[var(--lh-safe-left)] transition-transform",

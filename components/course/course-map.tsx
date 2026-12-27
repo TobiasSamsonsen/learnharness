@@ -78,7 +78,7 @@ export function CourseMap({ data, now, highlightedIds, onSelectSkill }: {
 
 	const [open, setOpen] = useState<number | null>(null);
 	const unit = byUnit && open !== null && units[open] ? open : null;
-	useInteractionLayer({ kind: "view", enabled: unit !== null, rootRef: root, onClose: () => { setOpen(null); return "closed"; } });
+	useInteractionLayer({ kind: "view", enabled: unit !== null, coversPage: true, rootRef: root, onClose: () => { setOpen(null); return "closed"; } });
 
 	const focus = useMemo(() => [...all.states].filter(([, s]) => s === "next" || s === "due").map(([id]) => id), [all.states]);
 	const overview = useMemo(() => unitMapOf(units), [units]);

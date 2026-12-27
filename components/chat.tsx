@@ -47,7 +47,7 @@ import { AnsweredCard } from "@/components/answered-card";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { SubagentSteerCard } from "@/components/artifacts/steer-card";
 import { ChatSessionComposer } from "@/components/composer";
-import { toolPayloadOwnsEnter, transcriptSummaryKeepsNativeEnter, useEnterSubmits } from "@/components/enter-submits";
+import { useEnterSubmits } from "@/components/enter-submits";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { retryPlan, withoutRetries } from "@/components/retry-steps";
 import { dockStateKey } from "@/components/dock-state-key";
@@ -60,7 +60,7 @@ import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-stee
 import { DictationBar, finishDictation, joinDictation, useDictation, type Dictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
 import { useOptionalInteractionLayers } from "./interaction-layers";
-import { isInteractionScopeEligible } from "./plugin-input-focus";
+import { isInteractionScopeEligible, isShownOnPage } from "./plugin-input-focus";
 import { JobsContext, SavedDispatchReturnsContext, savedDispatchReturns } from "@/components/jobs-context";
 import { StatsBar } from "@/components/stats-bar";
 import { TabletModeSwitch, useCannotDraw } from "@/components/companion-mode";
@@ -494,7 +494,7 @@ export function Chat({
 	// F2 opens the title rename (the chat header owns the editing state).
 	useEffect(() => {
 		const onRename = () => {
-			if (!isInteractionScopeEligible(sessionFindScopeRef.current, controller)) return;
+			if (!isShownOnPage(sessionFindScopeRef.current, controller)) return;
 			setTitleDraft(titleText);
 			setRenaming(true);
 		};
@@ -563,13 +563,13 @@ export function Chat({
 	}, [abortInFlightTurn, dismissProblem]);
 	useEffect(() => {
 		const onAbort = () => {
-			if (!isInteractionScopeEligible(sessionFindScopeRef.current, controller)) return;
+			if (!isShownOnPage(sessionFindScopeRef.current, controller)) return;
 			const pluginQuestion = capturePluginQuestionDismissal(pluginDismissal.current.canonicalMessages);
 			const side = sideThreadStateRef.current;
 			const sideRoot = (side?.mode === "panel" ? rightPanelRef.current : sessionFindScopeRef.current)?.querySelector<HTMLElement>('[data-testid="side-thread"]') ?? null;
 			const target = escAbortTarget({
 				abortAsk: abortAskRef.current !== null,
-				sideThread: !!side && isInteractionScopeEligible(sideRoot, controller) &&
+				sideThread: !!side && isShownOnPage(sideRoot, controller) &&
 					(side.mode !== "popover" || !side.restored || !!sideRoot?.contains(document.activeElement)),
 				mermaidFocus: mermaidFocusRef.current !== null || figureFocusRef.current !== null,
 				planOpen: planOpenRef.current && !planDocked.current,
@@ -844,7 +844,7 @@ export function Chat({
 		const unsubscribes = DISCLOSURE_KINDS.map((kind) => {
 			const event = kbdEventForChat(DISCLOSURES[kind].action);
 			const onToggle = (request: Event) => {
-				if (!isInteractionScopeEligible(sessionFindScopeRef.current, controller)) return;
+				if (!isShownOnPage(sessionFindScopeRef.current, controller)) return;
 				request.preventDefault();
 				toggleAllDisclosures(kind, expandByDefault[kind]);
 			};
@@ -1434,7 +1434,7 @@ export function Chat({
 	const closeSideThreadRef = useRef(closeSideThread);
 	closeSideThreadRef.current = closeSideThread;
 	const toggleQuestionThread = useCallback(() => {
-		if (!upstreamSelectionTools.current || !isInteractionScopeEligible(sessionFindScopeRef.current, controller)) return;
+		if (!upstreamSelectionTools.current || !isShownOnPage(sessionFindScopeRef.current, controller)) return;
 		if (revealDockedSideThread()) return;
 		if (sideThreadStateRef.current) closeSideThreadRef.current();
 		else openSideThread({ anchor: { kind: "composer" }, questionCallId: pendingRef.current?.toolCallId });
@@ -1623,15 +1623,6 @@ export function Chat({
 		void send({ type: "next" });
 	}, [nextReady, send, submissionRunner, pendingTextInput, composerClipboard]);
 
-	/* ENTER FROM ANYWHERE (owner round 16 refinement, 2026-10-06 —
-	 * keyboard-first): the move-on must not require composer focus. The
-	 * window-level Enter (typing surfaces and buttons excluded — a
-	 * focused composer/button keeps its own lane, so no double fire)
-	 * fires the signal from body focus, a scroll, anywhere. sendNext
-	 * self-guards on nextReady, so the listener is inert outside the
-	 * pause — the dock-mounted listeners are gone by then (docks unmount
-	 * when nothing is active; the two never overlap). */
-	useEnterSubmits(sendNext, sessionFindScopeRef, nextReady && !held);
 
 	const syncFromServer = useCallback(async () => {
 		const record = await readRecord().catch(() => undefined);
@@ -2209,7 +2200,7 @@ export function Chat({
 	}, []);
 
 	const onSend = () => {
-		if (!isInteractionScopeEligible(sessionFindScopeRef.current, controller) || submissionRunner.occupied) return;
+		if (!isShownOnPage(sessionFindScopeRef.current, controller) || submissionRunner.occupied) return;
 		if (openingDraftRef.current !== null) {
 			deliverOpeningPrompt(textRef.current.trim(), { captureNative: true, imageDraft: composerImageDraft, captureImages: composerClipboard.capture });
 			return;
@@ -2596,7 +2587,7 @@ export function Chat({
 				)}
 			</Leave>
 			<EndingPage chatId={chatId} open={endingOpen} onClose={() => setEnding("seen")} />
-			<div className="flex min-w-0 flex-1 flex-col">
+			<div data-lh-panel="main" className="flex min-w-0 flex-1 flex-col">
 				{/* The top bar is its own block (owner, top-fade round 4): in flow
 				    above the scroller on the plain page background — no gradient. Its
 				    bottom outline (border-b border-border) matches the one that
@@ -3815,33 +3806,12 @@ export function DockOverlay({
 	// invitation or collapsed by scroll — Enter is never dead. Any live
 	// dictation FINISHES FIRST (the flush lands in the reading-thinking
 	// field, its live claim — the nothing-gets-lost law), then the check
-	// opens. Typing surfaces, focused buttons, and keyboard-focused
-	// transcript summaries and payloads keep their own Enter. The reading-thinking field
-	// opens from inside; a mouse click on a transcript summary does not
-	// take Enter away from the waiting check.
-	useEffect(() => {
-		if ((!pending && !pluginQuestion && !unreadablePlugin) || expanded) return;
-		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key !== "Enter" || e.altKey || e.defaultPrevented || rightPanelOrigin(e.target) || pluginQuestionKeySuppressed(e) || composingQuestionKey(e) || !isInteractionScopeEligible(blockRef.current, controller)) return;
-			if (e.shiftKey && !e.metaKey && !e.ctrlKey) return;
-			const t = e.target as HTMLElement | null;
-			if (
-				t &&
-				((t.tagName === "INPUT" && (t as HTMLInputElement).type !== "range") ||
-				t.tagName === "TEXTAREA" ||
-				t.isContentEditable ||
-				t.closest("button") ||
-				transcriptSummaryKeepsNativeEnter(t) || toolPayloadOwnsEnter(t))
-			)
-				return;
-			e.preventDefault();
-			void finishDictation().then(() => {
-				expandAndRevealRef.current();
-			}, () => {});
-		};
-		document.addEventListener("keydown", onKeyDown);
-		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [pending, pluginQuestion, unreadablePlugin, expanded, controller]);
+	// opens. The reading-thinking field opens from inside.
+	useEnterSubmits(() => {
+		void finishDictation().then(() => {
+			expandAndRevealRef.current();
+		}, () => {});
+	}, blockRef, { rank: "open", modified: true, enabled: (!!pending || !!pluginQuestion || unreadablePlugin) && !expanded });
 
 	useEffect(() => {
 		const el = scrollRef.current;

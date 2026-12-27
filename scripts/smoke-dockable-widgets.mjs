@@ -320,7 +320,8 @@ try {
 	assert.ok(await page.evaluate(() => document.activeElement === window.__planLink));
 	await page.waitForFunction((graph, panned) => document.querySelector(graph).style.transform !== panned, {}, graph, panned);
 	assert.equal((await transform()).match(/scale\(.*\)/)?.[0], panned.match(/scale\(.*\)/)?.[0], 'same zoom in the narrower tab');
-	await visible(`${panel} ${link}`); await page.keyboard.press('Enter');
+	// Space does not follow a link, and no keyboard route leads to this one.
+	await click(`${panel} ${link}`);
 	assert.equal(new URL(page.url()).hash, '#message-teaching'); await visible(`${panel} ${plan}`);
 	await unpin('Plan'); await visible(link);
 	await page.waitForFunction((graph, panned) => document.querySelector(graph).style.transform === panned, {}, graph, panned);

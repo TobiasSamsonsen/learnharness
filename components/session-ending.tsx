@@ -214,7 +214,7 @@ export function EndingPage({ chatId, open, onClose }: { chatId: string; open: bo
 
 export function EndingPageView({ result, now, busy = false, onNext, onPractice, toCourse, onClose }: EndingViewProps & { onClose: () => void }) {
 	const root = useRef<HTMLDivElement>(null);
-	useInteractionLayer({ kind: "view", enabled: true, rootRef: root, onClose: () => { onClose(); return "closed"; } });
+	useInteractionLayer({ kind: "view", enabled: true, coversPage: true, rootRef: root, onClose: () => { onClose(); return "closed"; } });
 	const quiet = (label: string, testid: string, onClick: () => void): ReactNode => (
 		<Button type="button" variant="ghost" size="lg" data-testid={testid} disabled={busy} onClick={onClick} className="whitespace-nowrap max-[699px]:px-2.5 max-[699px]:text-sm">{label}</Button>
 	);

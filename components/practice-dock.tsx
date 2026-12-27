@@ -487,6 +487,7 @@ export function PracticeDock({
 			    Shift+Enter makes a newline — less to decide about. */}
 			<div
 				data-testid="practice-thinking-field"
+				data-lh-flash-box=""
 				className={cn("m-1.5 rounded-[18px] border border-transparent bg-container transition-colors focus-within:border-primary/50", wordingOnly && "hidden")}
 			>
 				<div className="flex items-center gap-2 px-2.5 pt-2 text-xs font-medium lh-label text-muted-foreground">
