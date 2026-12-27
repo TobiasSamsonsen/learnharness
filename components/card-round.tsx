@@ -98,6 +98,8 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 	const turn = turns?.[at];
 	const card = turn?.item.card;
 	const variant = card?.variants[turn!.item.variant];
+	const onScreen = useRef<string | undefined>(undefined);
+	onScreen.current = turn?.key;
 	const next = () => { setShown(null); setRemoving(false); setAt((n) => n + 1); };
 
 	const record = (grade: Grade) => {
@@ -114,11 +116,11 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 	};
 	const rate = (grade: Grade) => { record(grade); next(); };
 	const remove = async () => {
-		const { item } = turn!;
+		const { item, key } = turn!;
 		const res = await fetch(`/api/courses/${encodeURIComponent(item.courseId)}/cards?skill=${encodeURIComponent(item.skillId)}&card=${encodeURIComponent(item.card.id)}`, { method: "DELETE" }).catch(() => null);
 		if (!res?.ok) return setRemoving(false);
-		setTurns((old) => old!.filter((t, i) => i <= at || t.item.card.id !== item.card.id));
-		next();
+		setTurns((old) => old!.filter((t) => t.key === key || t.item.card.id !== item.card.id));
+		if (onScreen.current === key) next(); // it may have been answered meanwhile
 	};
 
 	// the choices as they stand on the screen, for the buttons and the number keys

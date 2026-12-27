@@ -94,6 +94,25 @@ describe("a round", () => {
 		assert.match(find("card-question")!.textContent!, /pick/);
 		assert.equal((JSON.parse(kept.get("lh-card-answers")!) as unknown[]).length, 1);
 	});
+	it("a card answered while it is being removed does not skip the next one", async () => {
+		const plain = globalThis.fetch;
+		let done = () => {};
+		globalThis.fetch = (async (url: string, init?: RequestInit) => {
+			if (init?.method !== "DELETE") return plain(url, init);
+			await new Promise<void>((r) => { done = r; });
+			return new Response(null, { status: 204 });
+		}) as never;
+		await show([head, choice]);
+		await press("card-remove");
+		await press("card-remove-sure");
+		await press("card-reveal");
+		await press("card-rate-again");
+		assert.match(find("card-question")!.textContent!, /pick/);
+		done();
+		await tick();
+		assert.match(find("card-question")!.textContent!, /pick/);
+		assert.match(find("round-left")!.textContent!, /1 left/, "and the removed card does not come back");
+	});
 	it("says so when there is nothing", async () => {
 		await show([]);
 		assert.match(find("round-end")!.textContent!, /No cards right now/);

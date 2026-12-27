@@ -26,7 +26,7 @@ export function CardList({ course, now }: { course: CourseView; now: number }) {
 	const courseId = course.course.id;
 	const [list, setList] = useState<CardListView | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [asking, setAsking] = useState<{ skillIds: string[]; where: string } | null>(null);
+	const [asking, setAsking] = useState(false);
 	const url = `/api/courses/${encodeURIComponent(courseId)}/cards`;
 	const reload = useCallback(async () => {
 		const res = await fetch(url, { cache: "no-store" }).catch(() => null);
@@ -41,7 +41,7 @@ export function CardList({ course, now }: { course: CourseView; now: number }) {
 		if (!res?.ok) setError(((await res?.json().catch(() => null)) as { error?: string } | null)?.error ?? "That did not work. Try again");
 		void reload();
 	};
-	const make = (skillIds: string[], more = false) => { setAsking(null); void send("POST", url, { skillIds, ...(more ? { more } : {}) }); };
+	const make = (skillIds: string[], more = false) => { setAsking(false); void send("POST", url, { skillIds, ...(more ? { more } : {}) }); };
 	const remove = (skillId: string, cardId: string) => void send("DELETE", `${url}?skill=${encodeURIComponent(skillId)}&card=${encodeURIComponent(cardId)}`);
 	if (!list) return <div aria-busy="true" className="h-40" />;
 
@@ -59,9 +59,10 @@ export function CardList({ course, now }: { course: CourseView; now: number }) {
 				</div>
 				<div className="flex flex-wrap gap-2">
 					{canStart && <Link href={roundHref({ courseId })} data-testid="cards-start" className={ACTION_PRIMARY}>Start</Link>}
-					{all.length > 0 && <button type="button" data-testid="cards-make-course" onClick={() => setAsking({ skillIds: all, where: "the whole course" })} className={canStart ? ACTION : ACTION_PRIMARY}>Make cards for the course</button>}
+					{all.length > 0 && <button type="button" data-testid="cards-make-course" onClick={() => setAsking(true)} className={canStart ? ACTION : ACTION_PRIMARY}>Make cards for the course</button>}
 					{counts.total > 0 && <Link href={roundHref({ courseId, early: true })} data-testid="cards-early" className={ACTION}>Study anyway</Link>}
 				</div>
+				{asking && all.length > 0 && <AskMake count={all.length} where="the whole course" onYes={() => make(all)} onNo={() => setAsking(false)} />}
 				{list.making > 0 && (
 					<p role="status" data-testid="cards-making" className="flex flex-wrap items-center gap-3 text-base text-muted-foreground">
 						<Loader2Icon className="size-5 shrink-0 animate-spin text-primary" aria-hidden />
@@ -72,26 +73,30 @@ export function CardList({ course, now }: { course: CourseView; now: number }) {
 				{error && <p role="alert" className="text-sm text-error">{error}</p>}
 			</section>
 
-			{asking && (
-				<section data-testid="cards-ask" className="grid gap-3 rounded-[24px] bg-container p-5">
-					<p className="text-base">Make cards for {plural(asking.skillIds.length, "skill")} in {asking.where}? Skills that have cards are left as they are. Cards on skills you have not learned wait until you have.</p>
-					<div className="flex gap-2"><button type="button" data-testid="cards-ask-yes" onClick={() => make(asking.skillIds)} className={ACTION_PRIMARY}>Make cards</button><button type="button" onClick={() => setAsking(null)} className={ACTION}>Cancel</button></div>
-				</section>
-			)}
-
 			<div className="space-y-3">
 				{units.map((u, i) => {
 					const skills = u.skills.flatMap((s) => rows.get(s.skill.id) ?? []);
 					const label = u.label ?? "Skills";
-					return <UnitCards key={label + i} index={i} label={label} skills={skills} missing={without(skills.map((s) => s.skillId))} courseId={courseId} onAsk={(skillIds) => setAsking({ skillIds, where: label })} onMake={make} onRemove={remove} />;
+					return <UnitCards key={label + i} index={i} label={label} skills={skills} missing={without(skills.map((s) => s.skillId))} courseId={courseId} onMake={make} onRemove={remove} />;
 				})}
 			</div>
 		</div>
 	);
 }
 
-function UnitCards({ index, label, skills, missing, courseId, onAsk, onMake, onRemove }: { index: number; label: string; skills: CardSkillRow[]; missing: string[]; courseId: string; onAsk: (skillIds: string[]) => void; onMake: (skillIds: string[], more?: boolean) => void; onRemove: (skillId: string, cardId: string) => void }) {
+/** Says how much will be made before it is made, right where it was asked for. */
+function AskMake({ count, where, onYes, onNo }: { count: number; where: string; onYes: () => void; onNo: () => void }) {
+	return (
+		<div role="group" aria-label="Make cards" data-testid="cards-ask" className="grid gap-3 rounded-[18px] bg-container-high p-4">
+			<p className="text-base">Make cards for {plural(count, "skill")} in {where}? Skills that have cards are left as they are. Cards on skills you have not learned wait until you have.</p>
+			<div className="flex gap-2"><button type="button" data-testid="cards-ask-yes" onClick={onYes} className={ACTION_PRIMARY}>Make cards</button><button type="button" onClick={onNo} className={ACTION}>Cancel</button></div>
+		</div>
+	);
+}
+
+function UnitCards({ index, label, skills, missing, courseId, onMake, onRemove }: { index: number; label: string; skills: CardSkillRow[]; missing: string[]; courseId: string; onMake: (skillIds: string[], more?: boolean) => void; onRemove: (skillId: string, cardId: string) => void }) {
 	const [open, setOpen] = useState(false);
+	const [asking, setAsking] = useState(false);
 	const cards = skills.reduce((n, s) => n + s.cards.length, 0);
 	return (
 		<section data-testid={`cards-unit-${index}`} className="rounded-[24px] bg-container-low p-2">
@@ -107,9 +112,10 @@ function UnitCards({ index, label, skills, missing, courseId, onAsk, onMake, onR
 			{open && (
 				<div className="grid gap-3 px-1 pt-2 pb-1">
 					<div className="flex flex-wrap gap-2 px-2">
-						{missing.length > 0 && <button type="button" data-testid={`cards-make-unit-${index}`} onClick={() => onAsk(missing)} className={ACTION}>Make cards for the unit</button>}
+						{missing.length > 0 && <button type="button" data-testid={`cards-make-unit-${index}`} onClick={() => setAsking(true)} className={ACTION}>Make cards for the unit</button>}
 						{cards > 0 && <Link href={roundHref({ courseId, skillIds: skills.filter((s) => s.cards.length > 0).map((s) => s.skillId), early: true })} className={ACTION}>Study anyway</Link>}
 					</div>
+					{asking && missing.length > 0 && <AskMake count={missing.length} where={label} onYes={() => { setAsking(false); onMake(missing); }} onNo={() => setAsking(false)} />}
 					<ul className="grid grid-cols-1 gap-[3px] overflow-hidden rounded-[18px]">
 						{skills.map((s) => <SkillCards key={s.skillId} row={s} onMake={onMake} onRemove={onRemove} />)}
 					</ul>
@@ -126,7 +132,7 @@ function SkillCards({ row, onMake, onRemove }: { row: CardSkillRow; onMake: (ski
 	return (
 		<li data-testid={`cards-skill-${row.skillId}`} className="rounded-md bg-container">
 			<div className="flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 py-2 pr-3 pl-4">
-				<button type="button" disabled={!has} aria-expanded={has ? open : undefined} onClick={() => setOpen((v) => !v)} className="min-h-11 min-w-40 flex-1 text-left">
+				<button type="button" disabled={!has} aria-expanded={has ? open : undefined} onClick={() => setOpen((v) => !v)} className="min-h-11 min-w-28 flex-1 text-left">
 					<span className="block text-base font-semibold"><RichText className="h-auto [&_p]:my-0">{row.name}</RichText></span>
 					<span className={cn("block text-sm", row.error && !row.making ? "text-error" : "text-muted-foreground")}>{note}</span>
 				</button>
