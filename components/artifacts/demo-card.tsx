@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DownloadIcon, MaximizeIcon } from "lucide-react";
 import { Toggle } from "@/components/settings/controls";
 import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
@@ -8,7 +8,10 @@ import { useSessionMermaid } from "@/components/session-mermaid";
 import { ChatActionsContext } from "@/components/chat-actions";
 import { downloadFile, slugFilename } from "@/components/artifacts/download";
 import { DispatchCard, showsToolDispatch } from "@/components/artifacts/dispatch-card";
-import type { ArtifactPartProps, DemoResult } from "@/src/core";
+import { createDockablePageWidget, movesKeepState, PageWidgetPin, useWidgetDocked, type DockablePageWidget } from "@/components/dockable-page-widget";
+import { findSurfaceBoundary } from "@/components/plugin-surface-targets";
+import { cn } from "@/lib/utils";
+import type { ArtifactPartProps, DemoResult, PluginSurfaceTarget } from "@/src/core";
 
 /**
  * Demo artifact card (W6): while the part is input-available, a job activity
@@ -126,6 +129,59 @@ export function DemoOutputCard({
 	);
 }
 
+/** Below this the right panel covers the chat, so a demo stays inline (owner, 2026-12-27). */
+const PHONE_QUERY = "(max-width: 767px)";
+
+/**
+ * Pin to side (from upstream #1609; owner, 2026-12-27): the inline demo is the
+ * default, and its live node moves into a right-panel tab and back. `target` is
+ * always rendered inside `original`, so React never removes it on its own; the
+ * server still draws the demo in place. The tab is remembered per session and
+ * reopens with a fresh demo.
+ */
+function useDemoDock(pageTarget: PluginSurfaceTarget | undefined, messageId: string | undefined, title: string) {
+	const original = useRef<HTMLDivElement>(null);
+	const target = useRef<HTMLDivElement>(null);
+	const [dock, setDock] = useState<DockablePageWidget>();
+	const boundary = findSurfaceBoundary(pageTarget);
+	const panel = boundary?.rightPanel;
+	const alreadyPinned = () => panel?.getSnapshot().entries.find(({ identity }) => identity?.[0] === "native-demo" && identity[1] === messageId);
+	useLayoutEffect(() => {
+		const home = original.current, node = target.current;
+		const boundary = findSurfaceBoundary(pageTarget);
+		const panel = boundary?.rightPanel;
+		if (!home || !node || !boundary || !panel) return;
+		const intent = messageId && boundary.panelView?.[0] === "session" ? { id: ["native-demo", messageId] as const } : undefined;
+		const created = createDockablePageWidget({ boundary, target: node, original: home, signal: boundary.signal, opener: null, title: () => title,
+			close: () => created?.unpin(), unpinLabel: "Show inline", report: console.error, memory: intent && { pinned: () => intent, unpinned: () => undefined } });
+		if (!created) return;
+		let off: (() => void) | undefined;
+		// The saved layout may arrive after the page. Only the first one counts.
+		const restore = () => {
+			if (!panel.isLayoutReady()) return false;
+			const saved = intent && panel.getLayout().entries.some(({ id }) => id[0] === "native-demo" && id[1] === messageId);
+			const open = panel.getSnapshot().entries.some(({ identity }) => identity?.[0] === "native-demo" && identity[1] === messageId);
+			if (!saved || open || created.getSnapshot() || window.matchMedia?.(PHONE_QUERY).matches) return true;
+			node.remove();
+			if (!created.attachRestored(intent)) home.append(node);
+			return true;
+		};
+		if (!restore()) off = panel.subscribe(() => { if (restore()) { off?.(); off = undefined; } });
+		setDock(created);
+		return () => {
+			off?.();
+			created.dispose();
+			if (node.parentNode !== home) home.append(node);
+			setDock(undefined);
+		};
+	}, [pageTarget, messageId, title]);
+	return { original, target, dock, pin: () => {
+		// Two cards can show one demo; it has one tab.
+		const open = alreadyPinned();
+		if (open) panel!.revealEntry(open.id); else dock?.pin();
+	} };
+}
+
 function DemoFrame({
 	title,
 	html,
@@ -159,20 +215,64 @@ function DemoFrame({
 		}).catch(() => {});
 	};
 	const srcDoc = useMemo(() => buildDemoSrcDoc(html), [html]);
+	const { original, target, dock, pin } = useDemoDock(actions?.surfaceTarget, messageId, title);
+	const docked = useWidgetDocked(dock);
+	const cardRef = useRef<HTMLDivElement | null>(null);
+	const bridgeWindow = useRef<Window | null>(null);
+	const inPanel = useRef(docked);
+	useLayoutEffect(() => {
+		inPanel.current = docked;
+		// Without moveBefore the demo started over: the old run's error is not its own.
+		const source = iframeRef.current?.contentWindow ?? null;
+		if (bridgeWindow.current && bridgeWindow.current !== source) setState((previous) => ({ ...previous, error: null }));
+		bridgeWindow.current = source;
+		dock?.restoreFocus(() => {
+			if (!docked) cardRef.current?.scrollIntoView?.({ block: "nearest" });
+			cardRef.current?.focus({ preventScroll: true });
+		});
+	}, [dock, docked]);
 
 	useEffect(() => {
 		const onMessage = (event: MessageEvent) => {
 			// Only messages from THIS demo's iframe (the sandbox gives it an
 			// opaque origin; the window reference still matches).
 			if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
+			// In the panel the demo is as tall as the panel; the inline height stays the one it had.
+			if (inPanel.current && (event.data as { type?: unknown } | null)?.type === "demo-resize") return;
 			setState((prev) => reduceDemoBridgeState(prev, event.data));
 		};
 		window.addEventListener("message", onMessage);
 		return () => window.removeEventListener("message", onMessage);
 	}, []);
 
+	const moveNote = movesKeepState() ? "" : " (restarts the demo)";
 	return (
-		<div className="rounded-xl border bg-card p-4 text-card-foreground sm:mx-auto sm:max-w-[44rem]" data-testid="demo-card">
+		<>
+		{docked && (
+			<div className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-2 sm:mx-auto sm:max-w-[44rem]" data-testid="demo-pinned">
+				<div className="flex min-w-0 items-baseline gap-2">
+					<span className="shrink-0 text-xs font-medium lh-label text-muted-foreground">interactive demo</span>
+					<span className="truncate text-xs font-medium tracking-wide text-foreground">{title}</span>
+				</div>
+				<button
+					type="button"
+					onClick={() => dock?.unpin()}
+					title={`Show inline${moveNote}`}
+					data-testid="demo-show-inline"
+					className="m3-target shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-accent"
+				>
+					Show inline
+				</button>
+			</div>
+		)}
+		<div ref={original} style={{ display: "contents" }}>
+		<div ref={target} style={{ display: "contents" }}>
+		<div
+			ref={cardRef}
+			tabIndex={-1}
+			className={cn("text-card-foreground outline-none", docked ? "flex min-h-0 min-w-0 flex-1 flex-col bg-background px-3 pt-2 pb-3" : "rounded-xl border bg-card p-4 sm:mx-auto sm:max-w-[44rem]")}
+			data-testid="demo-card"
+		>
 			{/* Caption header (owner, 2026-10-07): kind label + title in the
 			   label's size/tracking (title normal-case, foreground) — the
 			   figure card's grammar plus a name. Switch + download far right. */}
@@ -213,6 +313,9 @@ function DemoFrame({
 							<MaximizeIcon className="size-3.5" />
 						</button>
 					)}
+					{dock && !docked && (
+						<PageWidgetPin dock={dock} title={title} note={moveNote} onPin={pin} className="text-muted-foreground max-md:hidden" />
+					)}
 				</div>
 			</div>
 			{state.error && (
@@ -228,8 +331,10 @@ function DemoFrame({
 			   wrapper owns the scaled box (--k) and the phone/sm chrome; the iframe
 			   is laid out at 1/k of it and shrunk with a transform. Phones: k = 1. */}
 			<div
-				className="relative -mx-4 mt-2 w-[calc(100%+2rem)] max-w-none overflow-hidden rounded-none border-0 [--k:1] sm:mx-0 sm:w-full sm:max-w-full sm:rounded-lg sm:border sm:[--k:0.75]"
-				style={{ height: `calc(${state.height ?? 360}px * var(--k))` }}
+				className={cn("relative mt-2 overflow-hidden", docked
+					? "min-h-0 w-full flex-1 rounded-lg border [--k:1]"
+					: "-mx-4 w-[calc(100%+2rem)] max-w-none rounded-none border-0 [--k:1] sm:mx-0 sm:w-full sm:max-w-full sm:rounded-lg sm:border sm:[--k:0.75]")}
+				style={{ height: docked ? undefined : `calc(${state.height ?? 360}px * var(--k))` }}
 				data-testid="demo-frame"
 			>
 				<iframe
@@ -244,7 +349,8 @@ function DemoFrame({
 					// before the first resize lands — and a scrollable iframe TRAPS
 					// the wheel (session scrolling stalls over the demo). With
 					// scrolling disabled the wheel chains straight to the session.
-					scrolling="no"
+					// In the panel the demo scrolls inside its own viewport.
+					scrolling={docked ? "auto" : "no"}
 					// Phones (owner, 2026-10-27): one card, not a card in a card — the
 					// wrapper cancels the card's side padding and drops its border and
 					// corners; from `sm` up it is the bordered inset again. The iframe
@@ -253,7 +359,7 @@ function DemoFrame({
 					className="absolute left-0 top-0 block max-w-none origin-top-left border-0 bg-white"
 					style={{
 						width: "calc(100% / var(--k))",
-						height: state.height ?? 360,
+						height: docked ? "100%" : state.height ?? 360,
 						transform: "scale(var(--k))",
 						filter: inverted ? "invert(1) hue-rotate(180deg)" : undefined,
 					}}
@@ -261,6 +367,9 @@ function DemoFrame({
 				/>
 			</div>
 		</div>
+		</div>
+		</div>
+		</>
 	);
 }
 

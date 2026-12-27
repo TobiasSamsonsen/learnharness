@@ -1,6 +1,6 @@
 import {
 	QUESTION_TOOLS, citationsToReadableText, parseQuestionInput, readPluginQuestionAnswer, readPluginQuestionCancellation, repairMathForDisplay,
-	transcriptViewSource, type DemoResult, type LhViewMessage, type LhViewPart, type Phase3, type QuestionAnswerData,
+	showFigureContent, transcriptViewSource, type DemoResult, type LhViewMessage, type LhViewPart, type Phase3, type QuestionAnswerData,
 	type SubagentArtifactData,
 } from "@/src/core";
 import { teachingPlanNodes } from "./session-overview-plan";
@@ -166,6 +166,16 @@ export function sessionOverview(rows: readonly LhViewMessage[], entriesAtAnswer:
 				// The fork draws no handoff row: planning starts at the concluded probe itself, as in core/phases.ts.
 				if (section.phase === "probe" && part.type === "tool-probe_done" && part.state === "output-available" &&
 					(part.output as { ok?: unknown } | null | undefined)?.ok !== false) { phase("plan"); continue; }
+				// A finished demo waits for the tutor's show_figure and stands there (core/figure-show.ts).
+				if (part.type === "tool-show_figure") {
+					const shown = showFigureContent(part);
+					const id = shown?.figure.kind === "demo" ? identify(part) : undefined;
+					if (id) {
+						flush();
+						section.entries.push({ kind: "demo", text: compactOverviewText((shown!.figure.result as DemoResult).title) || "Demo", target: { id }, planNodeId: planNodes.get(part) });
+					}
+					continue;
+				}
 				const details = question(part);
 				if (!details) continue;
 				const id = identify(part);

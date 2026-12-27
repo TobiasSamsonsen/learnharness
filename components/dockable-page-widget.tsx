@@ -18,9 +18,9 @@ function moveConnected(node: HTMLElement, destination: HTMLElement) {
 	else destination.appendChild(node);
 }
 
-/** Private to page-body covers and floating windows. The moving node is a
- * portal target, never a DOM element React expects to remove from its JSX parent. */
-export function createDockablePageWidget({ boundary, target, original, signal, opener, title, close, report, expirePopups, memory }: {
+/** Private to page widgets. The moving node is a portal target, or a node its
+ * JSX parent always renders, never one React expects to remove by itself. */
+export function createDockablePageWidget({ boundary, target, original, signal, opener, title, close, report, unpinLabel, expirePopups, memory }: {
 	boundary: SurfaceBoundary;
 	target: HTMLElement;
 	original: HTMLElement;
@@ -29,6 +29,7 @@ export function createDockablePageWidget({ boundary, target, original, signal, o
 	title(): string;
 	close(): void;
 	report(error: unknown): void;
+	unpinLabel?: string;
 	expirePopups?: (roots: readonly HTMLElement[]) => void;
 	memory?: { pinned(): PanelIntent; unpinned(): PanelIntent | undefined };
 }) {
@@ -115,9 +116,10 @@ export function createDockablePageWidget({ boundary, target, original, signal, o
 		root.className = "relative flex min-h-0 min-w-0 flex-1 flex-col outline-none";
 		return root;
 	};
-	const describe = (root: HTMLElement) => ({ id, title: title(), root, opener, close, unpin: () => transition(false) });
-	const transition = (pin: boolean) => {
-		if (moving || !canMove(pin)) return;
+	const describe = (root: HTMLElement) => ({ id, title: title(), root, opener, close, unpinLabel, unpin: () => transition(false) });
+	/** `behind`: the page itself takes the widget back, also from a hidden panel or another tab. */
+	const transition = (pin: boolean, behind = false) => {
+		if (moving || !(behind ? live() && !!entry && !controller.getActiveModal() : canMove(pin))) return;
 		moving = true;
 		try {
 			const finish = capture();
@@ -161,6 +163,7 @@ export function createDockablePageWidget({ boundary, target, original, signal, o
 		subscribeCapacity: panel.subscribe,
 		available: () => live() && panel.canPresentPin(boundary.signal),
 		pin: () => transition(true),
+		unpin: () => transition(false, true),
 		/** Restore straight into the tab (even while narrow or hidden). No
 		 * intermediate cover, live move, selection, or focus handoff. */
 		attachRestored(intent: PanelIntent) {
@@ -171,6 +174,7 @@ export function createDockablePageWidget({ boundary, target, original, signal, o
 			slot.append(root);
 			entry = root;
 			panel.attachRemembered(describe(root), intent, false);
+			emit();
 			return true;
 		},
 		updateTitle(next: string) { if (entry) panel.update(id, next); },
@@ -196,8 +200,13 @@ export function createDockablePageWidget({ boundary, target, original, signal, o
 export type DockablePageWidget = NonNullable<ReturnType<typeof createDockablePageWidget>>;
 export const useWidgetDocked = (dock?: DockablePageWidget) => useSyncExternalStore(dock?.subscribe ?? subscribeEmpty, dock?.getSnapshot ?? off, off);
 
-export function PageWidgetPin({ dock, title, corner = false }: { dock: DockablePageWidget; title: string; corner?: boolean }) {
+/** Where a move can't keep an iframe running, its document starts over. */
+export const movesKeepState = () => typeof (globalThis.Element?.prototype as { moveBefore?: unknown } | undefined)?.moveBefore === "function";
+
+export function PageWidgetPin({ dock, title, corner = false, className, note = "", onPin = dock.pin }: {
+	dock: DockablePageWidget; title: string; corner?: boolean; className?: string; note?: string; onPin?(): void;
+}) {
 	const available = useSyncExternalStore(dock.subscribeCapacity, dock.available, off);
-	return <FloatingPinButton preserveFocus unavailable={!available} label={`Pin ${title} to right panel`} title={available ? "Pin to side" : "Not enough room for the right panel"}
-		data-page-widget-pin="" data-page-surface-corner-pin={corner ? "" : undefined} className={corner ? "absolute top-2 z-10" : undefined} onClick={dock.pin} />;
+	return <FloatingPinButton preserveFocus unavailable={!available} label={`Pin ${title} to right panel`} title={available ? `Pin to side${note}` : "Not enough room for the right panel"}
+		data-page-widget-pin="" data-page-surface-corner-pin={corner ? "" : undefined} className={corner ? "absolute top-2 z-10" : className} onClick={onPin} />;
 }

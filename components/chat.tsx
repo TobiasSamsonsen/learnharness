@@ -2299,7 +2299,7 @@ export function Chat({
 		const entry = (node: ReactNode, kind: TranscriptEntryKind, actionKind?: PluginTranscriptEntry["kind"], before?: TranscriptEntry | null): TranscriptEntry[] => {
 			const item = { key, kind, node, rail: actionKind !== undefined, descriptor: actionKind
 				? describeEntry(part, actionKind, "part", streaming, actionKind === "message" ? "tutor" : undefined) : undefined,
-				overviewId: kind === "prose" || actionKind === "question" ? overviewId(part) : undefined };
+				overviewId: kind === "prose" || actionKind === "question" || part.type === "tool-show_figure" ? overviewId(part) : undefined };
 			return before ? [{ ...before, rail: true, descriptor: describeEntry(part, "thinking", "reading", false, "learner") }, item] : [item];
 		};
 		const questionAnchor = (): TranscriptEntry[] => {
@@ -2572,7 +2572,8 @@ export function Chat({
 		openSetup: () => setSetupOpen(true),
 		sketchDispute,
 		sketchReadings,
-	}), [chatId, syncFromServer, sketchDispute, sketchReadings]);
+		surfaceTarget,
+	}), [chatId, syncFromServer, sketchDispute, sketchReadings, surfaceTarget]);
 	const sessionMermaid = useMemo((): ContextType<typeof SessionMermaidContext> => ({
 		openMermaid: setMermaidFocus,
 		openFigure: (svg, inverted) => setFigureFocus({ svg, inverted }),

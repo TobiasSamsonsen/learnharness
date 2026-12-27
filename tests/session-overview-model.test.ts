@@ -34,6 +34,21 @@ describe("session overview", () => {
 		]);
 	});
 
+	it("lists a demo where show_figure put it, under the step its check names (fork)", () => {
+		const html = "<!doctype html><body>Demo</body>";
+		const steer = { role: "custom", id: "steer_j1", customType: "subagent-steer", content: "", display: true, timestamp: 0,
+			details: { kind: "demo", jobId: "j1", toolCallId: "d1", onShow: true, result: { title: "Counter", html, tested: true } } } as LhMessage;
+		const settled = (id: string, toolName: string) => ({ role: "toolResult", id: `r-${id}`, toolName, toolCallId: id, details: { ok: true }, content: [], isError: false, timestamp: 0 }) as LhMessage;
+		const result = outline([
+			learner("me", "Teach me"), tutor("probe", call("probe_done", "done")), settled("done", "probe_done"),
+			tutor("one", text("## Start"), posed("q1", "First?", "a")),
+			newAnswerResult("q1", "quiz", { kind: "quiz", questionText: "First?", dontKnow: false, correct: true, answers: [{ index: 1, label: "A" }], answeredAt: "now" }),
+			steer, tutor("two", text("## Next"), call("show_figure", "sf", { figure: "j1" })), settled("sf", "show_figure"), tutor("three", posed("q2", "Second?", "b")),
+		]);
+		const teach = result.find(section => section.phase === "teach")!;
+		assert.deepEqual(teach.entries.filter(entry => entry.kind === "demo").map(({ planNodeId, ...entry }) => [entry.kind === "demo" && entry.text, planNodeId]), [["Counter", "b"]]);
+	});
+
 	it("keeps questions at the pose, splits on a real answer, and never derives a verdict from the next reply", () => {
 		const choice = newAnswerResult("reused", "quiz", { kind: "quiz", questionText: "The first question?", dontKnow: false, correct: false,
 			answers: [{ index: 2, label: "B" }], answeredAt: "now" });

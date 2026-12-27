@@ -11,6 +11,7 @@ export interface RightPanelEntry {
 	focusContent?(): boolean;
 	/** Only a live pinned cover/window has a return presentation. */
 	unpin?(): void;
+	unpinLabel?: string;
 	/** Stable layout identity, distinct from this live DOM entry's ID. */
 	identity?: PanelIdentity;
 	/** Something to read beside the chat: it opens at half the frame and keeps its own width (the source viewer). */

@@ -25,7 +25,8 @@ export function teachingPlanNodes(rows: readonly LhViewMessage[], phases: readon
 		const cut = transcriptTeachingCut(row, index, phases) ?? -1;
 		for (let i = Math.max(0, cut); i < row.parts.length; i++) {
 			const part = row.parts[i]!;
-			if (part.type === "text" && part.text?.trim()) preceding.push(part);
+			// A demo the tutor shows between prose and its check belongs to that stretch.
+			if ((part.type === "text" && part.text?.trim()) || (part.type === "tool-show_figure" && preceding.length)) preceding.push(part);
 			if (part.state !== "input-streaming" && part.state !== "output-error") {
 				const plugin = posedPluginQuestionOfPart(part);
 				const host = !part.pluginQuestion && QUESTION_TOOLS.some(tool => part.type === `tool-${tool}`);

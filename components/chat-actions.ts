@@ -2,6 +2,7 @@
 
 import { createContext } from "react";
 import type { SketchReadings } from "@/components/artifacts/read-sketch-card";
+import type { PluginSurfaceTarget } from "@/src/core";
 
 // In a file of its own, not in chat.tsx: the cards that read it are reachable from the root layout, and through chat.tsx
 // every page would load the whole session screen.
@@ -32,4 +33,6 @@ export const ChatActionsContext = createContext<{
 		};
 		/** Which sketches an answer or thinking card shows: their readings render inside that card (owner, 2026-10-29). */
 		sketchReadings?: SketchReadings;
+		/** This session's page, for a card that can move into the right panel (a demo). */
+		surfaceTarget?: PluginSurfaceTarget;
 		} | null>(null);

@@ -1561,10 +1561,13 @@ header:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow] {
 	align-items: center;
 	gap: 0.75rem;
 	height: 100%;
+	/* Room for the last button's touch area, which alone would make the rail scroll. */
+	padding-right: 0.5rem;
 	overflow-x: auto;
 	overscroll-behavior-x: contain;
 	scrollbar-width: thin;
 }
+
 /* Scrollbar and nonbutton portions of the genuinely overflowing rail are
    interactive in Electron too; the ordinary blank drag strip is unchanged. */
 .lh-electron .lh-drag:has(> [data-right-panel-reveal]:not([hidden])) > [data-top-bar-flow][data-top-bar-overflow] {
