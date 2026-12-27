@@ -22,7 +22,7 @@ import {
 import { deepgramListenUrl, type DictationEngineId, type DictationLanguage } from "@/src/core";
 import { DictationSetupError, startDictationSession, type DictationSession } from "@/components/dictation-engines";
 import { useDictationLanguage } from "@/components/dictation-preference";
-import { setDictationActive } from "@/components/dictation-state";
+import { publishRecording, setDictationActive } from "@/components/dictation-state";
 import { dispatchFocusedPluginShortcut } from "@/components/plugin-input-focus";
 export { isDictationActive } from "@/components/dictation-state";
 
@@ -443,6 +443,8 @@ export type Dictation = {
 	 *  null when there is no such clip. A new recording or a success
 	 *  discards it. */
 	retry: (() => void) | null;
+	/** For the recording's own Stop button, so a sign knows when it is out of sight. */
+	controlRef?: (node: HTMLElement | null) => void | (() => void);
 };
 
 /**
@@ -1162,6 +1164,17 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 			cleanup(false);
 		};
 	}, [cleanup]);
+	const controls = useRef(new Set<HTMLElement>()).current;
+	const controlRef = useCallback((node: HTMLElement | null) => {
+		if (!node) return;
+		controls.add(node);
+		return () => { controls.delete(node); };
+	}, [controls]);
+	const kind = !primary ? "plugin" : destinationId === "main" ? "composer" : "side-question";
+	useEffect(() => {
+		if (phase === "idle") return;
+		return publishRecording({ kind, stopping: phase === "stopping", stop, controls });
+	}, [phase, kind, stop, controls]);
 	useEffect(() => registerController(owner, { primary, toggle, cancel }), [owner, primary, toggle, cancel]);
 
 	return {
@@ -1181,6 +1194,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
 		setupRow,
 		clearError: () => { setError(null); setSetupRow(null); },
 		retry: canRetry && phase === "idle" ? retry : null,
+		controlRef,
 	};
 }
 
@@ -1202,7 +1216,7 @@ export function useDictation({ append, chatId, destination = "primary", disabled
  * the meter across whatever width the edge has free.
  */
 export function DictationBar({ dictation, compact = false, disabled = false }: { dictation: Dictation; compact?: boolean; disabled?: boolean }) {
-	const { phase, error, levelRef, toggle, active, clearError, blocked, setupRow } = dictation;
+	const { phase, error, levelRef, toggle, active, clearError, blocked, setupRow, controlRef } = dictation;
 	const { open: openSettings } = useSettingsDialog();
 	/** The keyless click (zero-keys wave, owner dictation trio): the errored
 	 *  idle button deep-links Settings → Dictation → the Deepgram row and clears
@@ -1345,6 +1359,7 @@ export function DictationBar({ dictation, compact = false, disabled = false }: {
 			{/* the Stop button is the last item: it sits where the mic was (the right edge), so it never jumps away from the finger */}
 			<Hint label="Stop dictation (Esc)" side="top">
 				<button
+					ref={controlRef}
 					type="button"
 					onClick={toggle}
 					disabled={phase === "stopping"}

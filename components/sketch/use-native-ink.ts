@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { decodeShellLine, encodeInkOp, eraseHits, isErasedExactly, type NativeInkOp, type NativeInkRect, type NativeInkTool, type SketchStroke } from "@/src/core";
+import { RECORDING_SIGN_EVENT } from "@/components/dictation-state";
 import { SKETCH_ERASER_RADIUS } from "@/components/sketch/sketch-canvas";
 import { useViewGestures } from "@/components/sketch/use-view-gestures";
 import { eraserWorldRadius, fitInk, HOME_VIEW, MAX_ZOOM, MIN_ZOOM, panBy, roundView, thinPath, zoomAbout, type SketchView } from "@/components/sketch/view-transform";
@@ -174,7 +175,8 @@ export function useNativeInk(options: NativeInkOptions): NativeInk {
 		};
 		// holes anywhere in the view: the floating box and the zoom buttons sit inside the wrapper, the top bar's option panels over it
 		const scope = wrapper.closest<HTMLElement>("[data-ink-scope]") ?? wrapper.parentElement ?? wrapper;
-		const reportHoles = () => send({ op: "holes", rects: [...scope.querySelectorAll("[data-ink-hole]:not([data-leaving] *)")].map(rectOf) });
+		// the floating Stop of a running dictation lies over the view but outside it (recording-sign.tsx)
+		const reportHoles = () => send({ op: "holes", rects: [...scope.querySelectorAll("[data-ink-hole]:not([data-leaving] *)"), ...document.querySelectorAll('[data-testid="recording-sign-floating"]')].map(rectOf) });
 		const reportAll = () => {
 			reportRect();
 			reportHoles();
@@ -196,6 +198,7 @@ export function useNativeInk(options: NativeInkOptions): NativeInk {
 		const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(reportAll) : null;
 		resize?.observe(wrapper);
 		window.addEventListener("resize", reportAll);
+		window.addEventListener(RECORDING_SIGN_EVENT, reportHoles);
 		window.visualViewport?.addEventListener("resize", reportAll);
 		// the floating box moves and collapses through style/class changes under the wrapper
 		const mutations = typeof MutationObserver !== "undefined" ? new MutationObserver(reportHoles) : null;
@@ -263,6 +266,7 @@ export function useNativeInk(options: NativeInkOptions): NativeInk {
 			scope.removeEventListener("transitionend", reportHoles);
 			scope.removeEventListener("animationend", reportHoles);
 			window.removeEventListener("resize", reportAll);
+			window.removeEventListener(RECORDING_SIGN_EVENT, reportHoles);
 			window.visualViewport?.removeEventListener("resize", reportAll);
 			send({ op: "close" });
 			document.documentElement.classList.remove("lh-native-ink");

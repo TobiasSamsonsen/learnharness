@@ -1,21 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { MicIcon, SquareIcon } from "lucide-react";
-import { isDictationActive } from "@/components/dictation";
+import { sharedStopRef, useDictationActive } from "@/components/dictation-state";
 import { cn } from "@/lib/utils";
 
 /** The microphone on the problem page: the app's own dictation toggle (⌘D), no new claim; the words land in the answer
  *  exactly as with the key. `named` writes its name beside it (in a menu). */
 export function DictateButton({ named = false, testid = "page-mic", className }: { named?: boolean; testid?: string; className?: string }) {
-	const [live, setLive] = useState(isDictationActive());
-	useEffect(() => {
-		const t = window.setInterval(() => setLive(isDictationActive()), 250);
-		return () => window.clearInterval(t);
-	}, []);
+	const live = useDictationActive();
 	const label = live ? "Stop dictation" : "Start dictation";
 	return (
 		<button
+			ref={sharedStopRef}
 			type="button"
 			data-testid={testid}
 			aria-label={label}

@@ -23,6 +23,7 @@ import { HostContentRootContext, HostRouteLifetimeProvider } from "@/components/
 import ClaudeSigninPopup from "@/components/claude-signin-popup";
 import { CompanionProvider } from "@/components/companion-provider";
 import { InteractionLayersProvider, useInteractionLayer } from "@/components/interaction-layers";
+import { RecordingSign } from "@/components/recording-sign";
 import { useSwipe } from "./use-swipe.ts";
 import { dragDrawer, releaseDrawer } from "./drawer-swipe.ts";
 
@@ -305,6 +306,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 				    after the content in the tree, but it's window-level so order only
 				    matters for the events it dispatches, never for DOM priority. */}
 				<KeyboardShortcuts />
+				<RecordingSign />
+				<RecordingSign />
 				<PluginWidgets />
 				{/* Android app only: "Claude sign-in expired" (fork, 2026-11-29). */}
 				<ClaudeSigninPopup />

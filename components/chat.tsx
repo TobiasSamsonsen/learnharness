@@ -58,6 +58,7 @@ import { useAppearance } from "@/components/settings/appearance";
 import { dockContainerMax, layoutFontKey, questionCardGeometry, rootRem, type QuestionLayout } from "@/components/question-layout";
 import { QueuedSteersBody, type QueuedSteerLine } from "@/components/queued-steers";
 import { DictationBar, finishDictation, joinDictation, useDictation, type Dictation } from "@/components/dictation";
+import { TopBarRecordingSign } from "@/components/recording-sign";
 import { useFieldCycle } from "@/components/field-cycle";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible, isShownOnPage } from "./plugin-input-focus";
@@ -1415,7 +1416,7 @@ export function Chat({
 		return { phase: owns ? recording.phase : "idle" as const, active: owns && recording.active,
 			blocked: !owns && recording.active, error: owns ? recording.error : null, levelRef: recording.levelRef,
 			toggle: () => recording.toggleFor({ id: destinationId, append: (text) => sideThread.saveDraft(id, joinDictation(sideThread.draftFor(id), text), true) }),
-			finish: () => recording.finishFor(destinationId) };
+			finish: () => recording.finishFor(destinationId), controlRef: owns ? recording.controlRef : undefined };
 	};
 	const dockActionPrefix = useId();
 	// Only reached with sideTools on: the transcript drops the side segments when it is off.
@@ -2689,6 +2690,7 @@ export function Chat({
 									: CHIP_LABEL[currentPhase];
 						return (
 							<div data-testid="session-chips" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+								<TopBarRecordingSign />
 								<TabletModeSwitch />
 								{planTree && (
 									<div className="hidden sm:flex">
