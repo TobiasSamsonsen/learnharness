@@ -3,6 +3,7 @@ import { bgLlmSlots } from "../agent/subagents/bg-llm-semaphore.ts";
 import { workerRequestLoad } from "../agent/worker-request-admission.ts";
 import { extractionStatuses } from "../agent/subagents/extraction.ts";
 import { compactionsInFlight } from "./compaction.ts";
+import { cardRunCount } from "./card-courses.ts";
 import { paperRunCount } from "./exam-papers.ts";
 import { courseDraftCount, coursePathPlanCount, courseWeighCount } from "./courses.ts";
 import { courseTermMapCount } from "./course-vocabulary.ts";
@@ -39,6 +40,7 @@ export function serverBusy(): BusyReport {
 		["graph extraction is running", extractionStatuses().length],
 		["a course is being drafted", courseDraftCount()],
 		["an old exam is being read or graded", paperRunCount()],
+		["cards are being made", cardRunCount()],
 		["exam weights are being read", courseWeighCount()],
 		["a learning path is being planned", coursePathPlanCount()],
 		["a class's terms are being mapped", courseTermMapCount()],

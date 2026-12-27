@@ -172,6 +172,10 @@ export function parseGeneralSettingsBody(body: unknown): SettingsBodyResult<Gene
 		}
 		settings.secondModelCheck = raw.secondModelCheck;
 	}
+	if (raw.cardsAfterLesson !== undefined) {
+		if (typeof raw.cardsAfterLesson !== "boolean") return { ok: false, error: "cardsAfterLesson must be a boolean" };
+		settings.cardsAfterLesson = raw.cardsAfterLesson;
+	}
 	return { ok: true, settings };
 }
 

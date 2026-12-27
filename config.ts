@@ -95,6 +95,8 @@ export type ModelRole =
 	 *  grades each tagged skill of a concluded problem from its whole
 	 *  transcript (src/agent/subagents/grader.ts). */
 	| "grader"
+	/** The card writer (fork addition, 2026-12-27): a course's cards, skill by skill (docs/cards.md). */
+	| "cardWriter"
 	/** Side questions (upstream): answers a question asked on tutor text without interrupting the lesson. */
 	| "sideQuestion";
 

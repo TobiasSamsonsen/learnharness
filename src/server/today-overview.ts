@@ -21,6 +21,7 @@ import type {
 	ScheduleDayCourse,
 	ScheduleLessonItem,
 	Skill,
+	TodayCards,
 	TodayCourse,
 	TodayOverview,
 	TodayStudy,
@@ -110,6 +111,7 @@ import {
 import { chatStore, scanChats, scanChatsAsync, type ChatFileStat, type ChatScanResult } from "../store/chats.ts";
 import { courseStore } from "../store/courses.ts";
 import { paperStore } from "../store/papers.ts";
+import { cardCountsOf } from "./card-courses.ts";
 import { settingsStore } from "../store/settings.ts";
 import { skillStore } from "../store/skills.ts";
 import { readCalendars, readCalendarText, readStudySettings } from "../store/study.ts";
@@ -809,6 +811,24 @@ export function studyPlanEntries(days = 28): Array<{ id: string; title: string; 
 	return entries;
 }
 
+/** The day's cards over the courses whose exam is not over; undefined when none of them has cards. */
+function cardsToday(courses: readonly CourseRecord[], ctx: CourseContext): TodayCards | undefined {
+	const out: TodayCards = { due: 0, fresh: 0, courses: [] };
+	let any = false;
+	for (const course of courses) {
+		if (course.examDate !== undefined && daysUntil(course.examDate, ctx.now) < 0) continue;
+		const n = cardCountsOf(course, ctx);
+		if (n.total === 0) continue;
+		any = true;
+		if (n.answeredToday > 0) out.started = true;
+		if (n.due + n.fresh === 0) continue;
+		out.due += n.due;
+		out.fresh += n.fresh;
+		out.courses.push(course.title);
+	}
+	return any ? out : undefined;
+}
+
 /** "I have 20 minutes": what to do with them, best first (core/study-plan.ts fitNow). */
 export function studyNow(minutes: number): NowBlock[] {
 	const ctx = buildCourseContext(scanChats());
@@ -818,6 +838,7 @@ export function studyNow(minutes: number): NowBlock[] {
 	const planned = state?.plan.days[0]?.blocks.map((b) => b.courseId) ?? [];
 	const rank = (g: Gathered) => { const at = planned.indexOf(g.course.id); return at < 0 ? 1000 + (g.exam.plan.daysLeft ?? 900) : at; };
 	const reviewMinutes = reviewMinutesOf(ctx);
+	const cards = cardsToday(activeCourses(), ctx);
 	return fitNow(minutes, gathered.sort((a, b) => rank(a) - rank(b)).map((g) => {
 		const due = lessonsForDeadlines(g.queue, deadlinesOf(g.course), ctx.weekDays.todayDate, (id) => ctx.skills.get(id)?.requires ?? [])[0]?.id;
 		const { plan, priority } = g.exam;
@@ -828,7 +849,7 @@ export function studyNow(minutes: number): NowBlock[] {
 			practice: g.p.learning.length + g.p.known.length,
 			...(plan.final && !plan.final.done ? { final: { kind: plan.final.kind, lessons: plan.lessons.length > 0 ? "all" as const : "none" as const, maxLessons: plan.lessons.length }, ...(plan.final.paper ? { paper: plan.final.paper } : {}) } : {}),
 		};
-	}));
+	}), cards ? cards.due + cards.fresh : 0);
 }
 
 function buildTodayOverview(courses: readonly CourseRecord[], ctx: CourseContext): TodayOverview {
@@ -1144,6 +1165,7 @@ function buildTodayOverview(courses: readonly CourseRecord[], ctx: CourseContext
 		},
 		...(state ? { study: todayStudy(state, ctx) } : {}),
 		...(deadlines.length > 0 ? { deadlines } : {}),
+		...((cards) => (cards ? { cards } : {}))(cardsToday(courses, ctx)),
 	};
 }
 

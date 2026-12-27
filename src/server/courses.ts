@@ -113,6 +113,8 @@ import { materialBlock } from "../core/materials.ts";
 import { concludedProblemsOf, missesForSession, openMisses, recentSolvedForSession, skippedLessonPartsOf, type ConcludedProblem, type MissedProblem } from "../core/missed-problems.ts";
 import { placementProgressOf, type PlacementSkillInfo } from "../core/placement-frontier.ts";
 import { type Pace } from "../core/pace.ts";
+import { shuffled } from "../core/cards.ts";
+import { lessonCardsOf, removeCourseCards } from "./card-courses.ts";
 import { resolveRoleSpec } from "../core/settings-resolution.ts";
 import { mergeSkillLines } from "../core/skills.ts";
 import { piEngineForSpec } from "../agent/models.ts";
@@ -619,6 +621,7 @@ export function deleteCourse(courseId: string): boolean {
 	stores.materialStore.removeAll(courseId);
 	removeCourseLectureNotes(courseId);
 	removeCoursePapers(courseId);
+	removeCourseCards(courseId);
 	return stores.courseStore.deleteCourse(courseId);
 }
 
@@ -1284,6 +1287,7 @@ export function sessionResult(chatId: string): SessionResult | null {
 			}),
 			// what the lesson covered of the skill's core terms (WP5), as its clean finish recorded it; only a class with a
 			// vocabulary mapping has one
+			...((c) => (c ? { cards: c } : {}))(finish && link.skillIds[0] ? lessonCardsOf(course.id, link.skillIds[0]) : undefined),
 			...((c) => (c ? { coverage: c } : {}))(course.coverage ? lessonCoverage(record.messages, courseLanguage(course)) : undefined),
 		};
 	}
@@ -1317,16 +1321,6 @@ export function sessionResult(chatId: string): SessionResult | null {
 			unsolved: outcomes.filter((o) => o !== "solved" && o !== "solvedWithHints").length,
 		},
 	};
-}
-
-/** A random order of `ids` (Fisher-Yates); a copy, never the input. */
-export function shuffled<T>(ids: readonly T[], random: () => number = Math.random): T[] {
-	const out = [...ids];
-	for (let i = out.length - 1; i > 0; i--) {
-		const j = Math.floor(random() * (i + 1));
-		[out[i], out[j]] = [out[j]!, out[i]!];
-	}
-	return out;
 }
 
 /** Create a session from a course (docs/courses.md §4). The client sends
@@ -1451,6 +1445,22 @@ export function createCourseSession(
 export function courseSessionSkills(ids: readonly string[]) {
 	const ctx = readContext();
 	return ids.filter((id) => ctx.skills.has(id)).map((id) => sessionSkill(id, ctx));
+}
+/** What is known about one skill of a course, for the writer of its cards (cards.ts). */
+export function skillBackground(courseId: string, skillId: string): { skill: { name: string; statement: string }; note?: string; propositions: Array<{ name: string; statement: string }>; terms: Array<{ name: string; definition: string | null }> } | null {
+	const ctx = readContext();
+	const skill = ctx.skills.get(skillId);
+	const course = stores.courseStore.getCourse(courseId);
+	if (!skill || !course) return null;
+	const ids = new Set(skillPropositionIds(skill, ctx, learnChatsBySkill()).slice(0, 40));
+	const glossary = coverageGlossary(courseId);
+	const note = ctx.notes.get(skillId)?.summary;
+	return {
+		skill: { name: skill.name, statement: skill.statement },
+		...(note ? { note } : {}),
+		propositions: ctx.graph.nodes.filter((n) => ids.has(n.id)).map((n) => ({ name: n.name, statement: n.statement })),
+		terms: (course.coverage?.items ?? []).filter((i) => i.skills?.includes(skillId)).slice(0, 40).map((i) => ({ name: i.name, definition: glossary?.terms[i.entryId]?.definition ?? null })),
+	};
 }
 export const courseLanguageOf = (course: CourseRecord): LessonLanguage => courseLanguage(course);
 

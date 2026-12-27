@@ -233,6 +233,22 @@ function fakeExam(transcript: string) {
 	] };
 }
 
+/** Four cards on the prompt's skill, one of each type. */
+function fakeCards(transcript: string) {
+	const skill = /^SKILL: (.+)$/m.exec(transcript)?.[1] ?? "the skill";
+	const n = (transcript.slice(transcript.indexOf("EXISTING CARDS:")).match(/^- /gm) ?? []).length;
+	const tag = n > 0 ? ` (set ${n})` : "";
+	return { cards: [
+		{ type: "fact", variants: [{ question: `${skill}${tag}: what does $\\det A = 0$ say about $A$?`, answer: "$A$ has no inverse." }] },
+		{ type: "trueFalse", variants: [
+			{ question: `${skill}${tag}: a differentiable function is continuous.`, answer: "Differentiable at a point implies continuous there.", truth: true },
+			{ question: `${skill}${tag}: a continuous function is differentiable.`, answer: "$|x|$ is continuous at $0$ but has a corner there.", truth: false },
+		] },
+		{ type: "choice", variants: [{ question: `${skill}${tag}: what is $\\int \\cos x\\,dx$?`, answer: "The derivative of $\\sin x$ is $\\cos x$.", options: [{ text: "$\\sin x + C$", correct: true }, { text: "$-\\sin x + C$", correct: false }, { text: "$\\cos x + C$", correct: false }] }] },
+		{ type: "mental", variants: [2, 3, 4, 5].map((k) => ({ question: `${skill}${tag}: differentiate $x^${k}$.`, answer: `$${k}x${k === 2 ? "" : `^${k - 1}`}$. Bring the exponent down and lower it by one.` })) },
+	] };
+}
+
 let rewritten = 0;
 
 /** The scripted reply for one model request, and its streaming speed. */
@@ -247,6 +263,13 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 		return quick(fauxAssistantMessage([fauxToolCall("submit_check", { solution: "Fake worked solution.", correct: ["Mercury"] })], { stopReason: "toolUse" }));
 	}
 	if (tools.has("submit_paper")) return quick(fauxAssistantMessage([fauxToolCall("submit_paper", fakePaper(transcript) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }));
+	// nobody reads these as they arrive, so they come fast
+	if (tools.has("submit_cards")) return { message: fauxAssistantMessage([fauxToolCall("submit_cards", fakeCards(transcript) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }), tokensPerSecond: 2000 };
+	if (tools.has("submit_card_check")) {
+		const ids = [...transcript.matchAll(/^\[(\d+\.\d+)\]/gm)].map((m) => m[1]!);
+		const answered = conversation.some((m) => m.role === "toolResult" && m.toolName === "answer_items");
+		return quick(fauxAssistantMessage([answered ? fauxToolCall("submit_card_check", { wrong: [] }) : fauxToolCall("answer_items", { answers: ids.map((id) => ({ id, answer: "fake" })) })], { stopReason: "toolUse" }));
+	}
 	if (tools.has("submit_exam")) return quick(fauxAssistantMessage([fauxToolCall("submit_exam", fakeExam(transcript) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }));
 	// another matrix each time: a rewritten task must differ from every one before it
 	if (tools.has("submit_exam_task")) return quick(fauxAssistantMessage([fauxToolCall("submit_exam_task", { text: `Find the rank of $\\begin{pmatrix} ${++rewritten} & ${rewritten + 3} \\\\ ${rewritten * 2} & ${rewritten * 7} \\end{pmatrix}$.`, solution: "Fake solution: the rank is $2$." })], { stopReason: "toolUse" }));
