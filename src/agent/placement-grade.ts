@@ -10,7 +10,7 @@
 import type { AfterToolCallContext, AfterToolCallResult } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import { gradeFailureReason, type GradeNote } from "../core/grade-failure.ts";
-import type { Grade } from "../core/mastery.ts";
+import { capByConfidence, placementGrade, type Grade } from "../core/mastery.ts";
 import type { LhMessage } from "../core/native-messages.ts";
 import { formatPlacementStatus, placementProgressOf, type PlacementSkillInfo } from "../core/placement-frontier.ts";
 import type { QuestionAnswerData } from "../core/question-core.ts";
@@ -36,8 +36,8 @@ export function installedPlacementGrader(): PlacementGrader | null {
 function fallbackGradeFor(toolName: "probe" | "recall", answer: QuestionAnswerData): Grade {
 	if (answer.dontKnow) return "again";
 	if (toolName === "probe") {
-		if (answer.correct !== true) return "again";
-		return (answer.confidence ?? 0) >= 70 ? "easy" : "hard";
+		const outcome = placementGrade(answer);
+		return outcome === "placementKnown" ? "easy" : outcome === "placementGood" ? "good" : outcome === "placementUnsure" ? "hard" : "again";
 	}
 	// an open answer nobody could grade is not evidence the learner remembers it (owner, 2026-12-03): "hard" counted as
 	// remembered, so a wrong recall answer during a grader outage was credited
@@ -105,7 +105,7 @@ export async function gradePlacementSubmission(opts: {
 		if (outcome.grade) {
 			return {
 				skill: skill.id,
-				grade: outcome.grade,
+				grade: capByConfidence(outcome.grade, answer.confidence),
 				...(outcome.gradedBy ? { gradedBy: outcome.gradedBy } : {}),
 				...(outcome.gradeError ? { gradeError: outcome.gradeError } : {}),
 			};

@@ -202,8 +202,9 @@ Each event is one FSRS review:
 | `solvedWithHints` (no grade) | hard |
 | `movedOn` / `surrendered` / `taught` (no grade) | again — on a skill never learned: ignored, a miss never counts as learned |
 | `dismissed` | ignored |
-| `placementKnown` (correct, confidence ≥ 70) | the skill easy, then seeded to ≥ 40 days of stability (`PLACEMENT_SEED_DAYS`, understanding ≈ 6.3: known at once); every transitive `requires` good, seeded to ≥ 7 days (`PREREQUISITE_SEED_DAYS`, ≈ 3.5: learning; 20 days until 2026-11-16, shortened so an inferred prerequisite is confirmed by practice within a week), except a skill with a `placementMiss` of its own |
-| `placementUnsure` (correct, < 70) | hard |
+| `placementKnown` (strong answer, confidence ≥ 90; 70 until 2026-12-27) | the skill easy, then seeded to ≥ 40 days of stability (`PLACEMENT_SEED_DAYS`, understanding ≈ 6.3: known at once); every transitive `requires` good, seeded to ≥ 7 days (`PREREQUISITE_SEED_DAYS`, ≈ 3.5: learning; 20 days until 2026-11-16, shortened so an inferred prerequisite is confirmed by practice within a week), except a skill with a `placementMiss` of its own |
+| `placementGood` (strong answer, less sure than 90) | good, seeded to ≥ 12 days (`PLACEMENT_GOOD_SEED_DAYS`): learned, its lesson skipped, and back for practice; credits `requires` like `placementKnown` |
+| `placementUnsure` (weak answer; without a grader: correct, < 70) | hard |
 | `placementMiss` (wrong / I don't know) | nothing; blocks its inferred credit (any order) |
 | legacy placement: solved / with hints / miss | as `placementKnown` / hard / nothing |
 
@@ -415,6 +416,12 @@ exam date and a weight per skill, so the learner spends the time left on what th
   weighs more, and 100% needs every skill, never-tested ones included. The **tick** on the bar is the score if every
   priority 2-3 skill were known and nothing else (ADE 75%, Kyb Intro 92%, Matte 1 59%); the 80/20 idea is an outcome of
   the weights, not a fixed split, because the foundation and the most tested skills are 52-84% of a course's skills.
+- **What readiness rests on (owner, 2026-12-27, `EVIDENCE_CAP` in `core/mastery.ts`).** A skill's credit is held to the best
+  thing the learner has shown on it, from any course: credited only through a harder skill 25%, a quiz answer (placement, a
+  lesson's opener) 50%, a lesson or a problem solved with hints or graded hard 75%, a problem solved alone (practice, review
+  or an exam task, graded good or easy) 100%. A lesson's final problem is part of the lesson. The caps touch only this
+  score, not a skill's understanding or its reviews. Under the score the card counts the skills by kind, and names the
+  newest old exam that was taken whole. The automatic switch to Exam priority reads the same, stricter score.
 - **Today.** Reviews due, then enough lessons to hold the pace (1 to 6; 1 without an exam date), taken
   from the ordered Next up. No new lessons on the day of the exam, and once it is over the course leaves Today and the
   week's plan (its own page still offers the reviews). Lessons finished today count against today's quota instead of pulling replacements

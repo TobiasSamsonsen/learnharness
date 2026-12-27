@@ -118,8 +118,11 @@ export function finishSummaryOf(messages: readonly LhMessage[]): { summary: stri
 }
 
 /** The placement test's grading line (owner, 2026-10-25): a correct answer
- *  at or above this confidence credits the skill as KNOWN. */
-export const PLACEMENT_KNOWN_CONFIDENCE = 70;
+ *  at or above this confidence credits the skill as KNOWN. 90 since 2026-12-27 (owner): answers given at 70-89% were
+ *  right about half the time, those at 90% or more 87%. */
+export const PLACEMENT_KNOWN_CONFIDENCE = 90;
+/** A correct answer at or above this, but below the known line, credits the skill as learned. */
+export const PLACEMENT_LEARNED_CONFIDENCE = 70;
 
 /** The placement test's soft question target (owner, 2026-10-25): about
  *  a third of the course's skills — stated in the prompt, never enforced. */

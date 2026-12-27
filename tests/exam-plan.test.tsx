@@ -142,8 +142,8 @@ describe("the exam date, pace and forecast", () => {
 		assert.ok(sameDayEasy.get("sk_a")!.stability > first.stability, "same-day easy review should advance short-term stability");
 		assert.ok(sameDayGood.get("sk_a")!.stability >= first.stability, "same-day good review should not regress stability");
 		// effectiveCredit decays with time
-		const freshCredit = mastery.effectiveCredit({ stability: 40, difficulty: 5, lastReview: t0 }, t0);
-		const decayedCredit = mastery.effectiveCredit({ stability: 40, difficulty: 5, lastReview: t0 }, t0 + 120 * DAY);
+		const freshCredit = mastery.effectiveCredit({ stability: 40, difficulty: 5, lastReview: t0 }, t0, "solved");
+		const decayedCredit = mastery.effectiveCredit({ stability: 40, difficulty: 5, lastReview: t0 }, t0 + 120 * DAY, "solved");
 		assert.equal(freshCredit, 1);
 		assert.ok(decayedCredit < 0.85, `expected decayed credit < 0.85, got ${decayedCredit}`);
 	});
@@ -616,6 +616,15 @@ describe("the exam plan on the page", () => {
 		assert.match(html, /key skills 75%/);
 		assert.ok(!html.includes("skills known"), "the known-skills line is gone from the card");
 		assert.ok(!html.includes("course-exam-readiness-prompt"));
+	});
+
+	it("under the score: what the skills rest on, and the last old exam", async () => {
+		const { evidenceLine } = await import("../src/core/exam-plan.ts");
+		const line = evidenceLine([{ learned: true, evidence: "solved" }, { learned: true, evidence: "quiz" }, { learned: true, evidence: "quiz" }, { learned: true }, { learned: false }]);
+		assert.equal(line, "1 solved alone · 2 quiz only · 1 inferred · 1 not started");
+		const html = renderToStaticMarkup(<examUi.ReadinessStrip readiness={readiness} evidence={line} lastExam={{ title: "Exam 2025", percent: 62, at: "2026-12-01T10:00:00Z" }} />);
+		assert.match(html, /course-exam-evidence[\s\S]*2 quiz only/);
+		assert.match(html, /Last old exam: 62% · Exam 2025/);
 	});
 
 	it("a weighing that recorded no count says it assumes three", () => {

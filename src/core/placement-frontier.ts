@@ -8,7 +8,7 @@
 
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { SkillWeightValue } from "./exam-plan.ts";
-import { GRADES, placementGrade, type Grade } from "./mastery.ts";
+import { GRADES, capByConfidence, placementGrade, type Grade } from "./mastery.ts";
 import type { LhMessage } from "./native-messages.ts";
 import type { QuestionAnswerData } from "./question-core.ts";
 import { prerequisiteClosure } from "./skills.ts";
@@ -69,8 +69,9 @@ export function placementVerdictOf(
 	answerResult: ToolResultMessage,
 ): PlacementVerdict {
 	const details = answerResult.details as (QuestionAnswerData & { placementGrade?: unknown }) | undefined;
+	const sure = (v: PlacementVerdict): PlacementVerdict => ({ ...v, grade: capByConfidence(v.grade, details?.confidence) });
 	const direct = validPlacementGrade(details?.placementGrade);
-	if (direct) return direct;
+	if (direct) return sure(direct);
 
 	const sketchId = details?.sketch?.id;
 	if (typeof sketchId === "string" && sketchId !== "") {
@@ -85,14 +86,14 @@ export function placementVerdictOf(
 			const fromRead = validPlacementGrade(rd.placementGrade);
 			if (fromRead) latest = fromRead;
 		}
-		if (latest) return latest;
+		if (latest) return sure(latest);
 	}
 
 	if (toolName === "probe" && details) {
 		const g = placementGrade(details);
 		return {
 			skill: skillId,
-			grade: g === "placementKnown" ? "easy" : g === "placementUnsure" ? "hard" : "again",
+			grade: g === "placementKnown" ? "easy" : g === "placementGood" ? "good" : g === "placementUnsure" ? "hard" : "again",
 		};
 	}
 	return {

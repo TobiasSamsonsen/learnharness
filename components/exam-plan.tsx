@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState } from "react";
 import { CheckIcon, Loader2Icon } from "lucide-react";
-import { examDateLabel, forecastLine, readinessBasis, readinessStep, understandingColor, type Readiness, SKILL_WEIGHTS, type CoursePlan, type CourseMode, type CourseSkillView, type SkillWeightValue } from "@/src/core";
+import { examDateLabel, forecastLine, readinessBasis, readinessStep, understandingColor, type Readiness, SKILL_WEIGHTS, type CoursePlan, type CourseMode, type CourseSkillView, type CourseView, type SkillWeightValue } from "@/src/core";
 import { cn } from "@/lib/utils";
 import { shortDate } from "@/components/short-date";
 import { PAGE_HEAD, SECTION_HEAD } from "@/components/section-heads";
@@ -143,9 +143,10 @@ export function skillsLeftLabel(skillsLeft: number): string {
 
 /**
  * The exam readiness score (owner, 2026-11-14, core/exam-plan.ts examReadiness): the percent, one bar with a tick where the
- * foundation and the most tested skills end, and what the score rests on.
+ * foundation and the most tested skills end, and what the score rests on: the past exams behind the weights, what the learner
+ * has shown on the skills, and the last old exam they took (owner, 2026-12-27).
  */
-export function ReadinessStrip({ readiness, prominent = false }: { readiness: Readiness; prominent?: boolean }) {
+export function ReadinessStrip({ readiness, prominent = false, evidence, lastExam }: { readiness: Readiness; prominent?: boolean; evidence?: string; lastExam?: CourseView["lastExam"] }) {
 	const percent = Math.round(readiness.score * 100);
 	const key = Math.round(readiness.key * 100);
 	return (
@@ -169,6 +170,16 @@ export function ReadinessStrip({ readiness, prominent = false }: { readiness: Re
 				<span>{readinessBasis(readiness)}</span>
 				<span className="tabular-nums">key skills {key}%</span>
 			</div>
+			{evidence && (
+				<p className="font-prose text-xs text-muted-foreground" data-testid="course-exam-evidence" title="A skill counts fully only once you have solved a problem on it without help">
+					{evidence}
+				</p>
+			)}
+			{lastExam && (
+				<p className="font-prose text-xs text-foreground" data-testid="course-last-exam">
+					Last old exam: {lastExam.percent}% · {lastExam.title}
+				</p>
+			)}
 		</div>
 	);
 }

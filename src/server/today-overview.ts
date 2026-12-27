@@ -34,7 +34,7 @@ import { pickContinue, type ContinueItem } from "../core/continue.ts";
 import { derivePlanStatusesLh } from "../core/contracts/plan.ts";
 import { finishSummaryOf, sessionFinishOf } from "../core/course-session.ts";
 import { DEFAULT_DIFFICULTY, difficultyInfo, resolveDifficulty, type Difficulty } from "../core/difficulty.ts";
-import { paperMinutes, takenTasks, type ExamPaper } from "../core/exam-paper.ts";
+import { paperMinutes, scoreOf, takenTasks, type ExamPaper, type PaperAttempt } from "../core/exam-paper.ts";
 import {
 	daysUntil,
 	examInstant,
@@ -53,6 +53,7 @@ import { autoOrderMode, resolveLearningOrder, sanitizeLearningPath } from "../co
 import {
 	courseProgressPercent,
 	effectiveCredit,
+	evidenceBySkill,
 	foldSkills,
 	inCourseEvidence,
 	needsFadingReview,
@@ -64,6 +65,7 @@ import {
 	skillEventsOf,
 	understandingOf,
 	type SkillEvent,
+	type SkillEvidence,
 	type SkillPartition,
 	type SkillState,
 } from "../core/mastery.ts";
@@ -138,6 +140,16 @@ function papersLeftOf(courseId: string, today: string): { left: Array<{ id: stri
 		left: papers.filter((p) => takenTasks(attempts.filter((a) => a.paperId === p.id)).size < p.tasks.length).sort(newestFirst).map((p) => ({ id: p.id, title: p.title, minutes: paperMinutes(p) })),
 		today: attempts.some((a) => a.submittedAt !== undefined && formatLocalDate(new Date(a.submittedAt)) === today && papers.some((p) => p.id === a.paperId)),
 	};
+}
+
+/** The newest old exam taken whole and graded: its result stands beside the readiness score. A part of one, and a sheet, say too little. */
+export function lastExamOf(courseId: string): CourseView["lastExam"] {
+	const papers = new Map(paperStore.papers(courseId).filter((p) => p.kind === "exam").map((p) => [p.id, p]));
+	const at = (a: PaperAttempt) => a.submittedAt ?? a.updatedAt;
+	const whole = paperStore.attempts(courseId).filter((a) => a.status === "graded" && a.taskIds.length > 0 && a.taskIds.length === papers.get(a.paperId)?.tasks.length);
+	const last = whole.sort((a, b) => at(b).localeCompare(at(a)))[0];
+	const score = last && scoreOf(last);
+	return last && score ? { title: papers.get(last.paperId)!.title, percent: score.percent, at: at(last) } : undefined;
 }
 
 interface StudyDayRoom {
@@ -227,7 +239,7 @@ interface EvidenceCacheState {
 }
 
 /** Bump whenever `extractChatCourseEvidence` or `ChatCourseEvidence` changes so dev hot reloads never serve stale cached extractions. */
-export const COURSE_EVIDENCE_CACHE_VERSION = 2;
+export const COURSE_EVIDENCE_CACHE_VERSION = 3;
 export const COURSE_EVIDENCE_CACHE_KEY = Symbol.for(`lh.courseEvidenceCache.v${COURSE_EVIDENCE_CACHE_VERSION}`);
 /** Minimum LRU capacity even for small data directories. */
 export const COURSE_EVIDENCE_CACHE_FLOOR = 1_000;
@@ -424,6 +436,8 @@ export interface CourseContext {
 	skills: Map<string, Skill>;
 	/** A skill's memory state is global: evidence from every course counts. */
 	skillStates: Map<string, SkillState>;
+	/** The best evidence behind each skill, from every course (core/mastery.ts evidenceBySkill). */
+	evidence: Map<string, SkillEvidence>;
 	byCourse: Map<string, SkillEvent[]>;
 	sessions: ReadonlyArray<{ link: ChatCourseLink; time: SessionTime }>;
 	/** The learner's own pace, and the minutes they studied per day. */
@@ -493,7 +507,7 @@ export function buildCourseContext(scan: ChatScanResult, nodeIds?: ReadonlySet<s
 			}
 		},
 	);
-	return { chats, skills, skillStates, byCourse, notes, problems, sessions, times: learnerTimes(sessions.map((s) => s.time)), newlyFinishedToday, todayReviews, weekDays, weekFinishedByDay, weekReviewedByDay, now };
+	return { chats, skills, skillStates, evidence: evidenceBySkill([...byCourse.values()].flat()), byCourse, notes, problems, sessions, times: learnerTimes(sessions.map((s) => s.time)), newlyFinishedToday, todayReviews, weekDays, weekFinishedByDay, weekReviewedByDay, now };
 }
 
 export function partitionOf(course: CourseRecord, ctx: CourseContext): SkillPartition {
@@ -530,7 +544,7 @@ export function examPlanOf(
 	// the learning order (2026-12-21, core/learning-path.ts): My path or Exam priority
 	const examAtForCredit = examInstant(course.examDate, ctx.now) ?? ctx.now;
 	const readiness = examReadiness(
-		p.order.map((id) => ({ priority: priority.get(id) ?? 1, credit: effectiveCredit(p.states.get(id)?.state ?? null, examAtForCredit) })),
+		p.order.map((id) => ({ priority: priority.get(id) ?? 1, credit: effectiveCredit(p.states.get(id)?.state ?? null, examAtForCredit, ctx.evidence.get(id)) })),
 		course.pastExams,
 	);
 	const learningPath = sanitizeLearningPath(course.learningPath, p.order, course.updatedAt) ?? { pinned: [], updatedAt: course.updatedAt };

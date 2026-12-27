@@ -17,6 +17,7 @@ import type { ExtractionStageUsage } from "./chat.ts";
 import type { ContinueItem } from "../continue.ts";
 import type { CourseDeadline } from "../study-plan.ts";
 import type { LessonCards } from "../cards.ts";
+import type { SkillEvidence } from "../mastery.ts";
 
 // ─── Skills (the graph's second node kind) ──────────────────────────────────
 
@@ -541,8 +542,11 @@ export interface CourseSkillView {
 	/** FSRS stability in days (recall falls to 90% this long after `lastReview`); null = not learned. Lets the page
 	 *  compute recall now without a refetch (core/mastery.ts recallAt). */
 	stability: number | null;
-	/** Decay-aware readiness credit (0–1): knownShare * retrievability at exam day (or now without an exam). */
+	/** Decay-aware readiness credit (0–1): knownShare * retrievability at exam day (or now without an exam), at most what its
+	 *  evidence can show (core/mastery.ts EVIDENCE_CAP). */
 	examCredit?: number;
+	/** The best thing a learned skill rests on; absent = not learned. */
+	evidence?: SkillEvidence;
 	/** ISO — the last review; null = not learned. */
 	lastReview: string | null;
 	/** The prerequisites not learned yet ("Builds on"; soft guidance, never a lock). */
@@ -740,6 +744,8 @@ export interface CourseView {
 	sessions: Array<{ id: string; title: string; mode: CourseMode; updatedAt: string; finished?: boolean }>;
 	/** Existing skills a draft reuses, by id (to show their names). */
 	reused: Record<string, { name: string; statement: string }>;
+	/** The newest old exam taken whole and graded. */
+	lastExam?: { title: string; percent: number; at: string };
 	/** The class's vocabulary coverage (WP5). Absent when the class has no indexed core term and no mapping. */
 	coverage?: CourseCoverageView;
 }

@@ -207,7 +207,7 @@ describe("understanding — the FSRS fold (core/mastery.ts)", () => {
 			({ ...result(id, "probe", at), details: { kind: "quiz", dontKnow: false, answers: [], answeredAt: "t", ...a } }) as LhMessage;
 		const messages = [
 			probe("q1", "c"),
-			answer("q1", T0 + 1, { correct: true, confidence: 70 }),
+			answer("q1", T0 + 1, { correct: true, confidence: 90 }),
 			probe("q2", "b"),
 			answer("q2", T0 + 2, { correct: true, confidence: 50 }),
 			probe("q3", "a"),
@@ -228,7 +228,39 @@ describe("understanding — the FSRS fold (core/mastery.ts)", () => {
 			"a dismissal is no answer",
 		);
 		assert.equal(mastery.placementGrade({ dontKnow: false, correct: true, confidence: session.PLACEMENT_KNOWN_CONFIDENCE }), "placementKnown");
+		assert.equal(mastery.placementGrade({ dontKnow: false, correct: true, confidence: 89 }), "placementGood", "less sure than 90 is learned, not known");
+		assert.equal(mastery.placementGrade({ dontKnow: false, correct: true, confidence: 69 }), "placementUnsure");
 		assert.equal(mastery.placementGrade({ dontKnow: false, correct: true }), "placementUnsure", "no confidence = not sure");
+	});
+
+	it("a grader's easy is known only at 90% confidence or more; other grades stand (owner, 2026-12-27)", () => {
+		const outcomeOf = (grade: string, confidence?: number) => {
+			const details = { kind: "quiz", dontKnow: false, answers: [], answeredAt: "t", correct: true, ...(confidence === undefined ? {} : { confidence }), placementGrade: { skill: "c", grade } };
+			const messages = [assistant([{ id: "q", name: "probe", args: { skill: "c", question: "Q" } }], T0), { ...result("q", "probe", T0 + 1), details } as LhMessage];
+			return mastery.skillEventsOf(messages, practiceLink(["c"], "placement"))[0]!.outcome;
+		};
+		assert.equal(outcomeOf("easy", 90), "placementKnown");
+		assert.equal(outcomeOf("easy", 89), "placementGood");
+		assert.equal(outcomeOf("easy"), "placementGood", "no confidence given");
+		assert.equal(outcomeOf("good", 100), "placementGood");
+		assert.equal(outcomeOf("hard", 50), "placementUnsure");
+	});
+
+	it("readiness credit is held to the best evidence behind a skill", () => {
+		const event = (skillId: string, outcome: string, more: object = {}) => ({ skillId, outcome, at: T0, placement: false, ...more }) as Parameters<typeof mastery.evidenceBySkill>[0][number];
+		const best = mastery.evidenceBySkill([
+			event("quiz", "placementKnown"),
+			event("opener", "solved", { grade: "easy", opener: true }),
+			event("lesson", "placementGood"), event("lesson", "finished", { grade: "easy" }),
+			event("hints", "solvedWithHints", { grade: "good" }),
+			event("shaky", "solved", { grade: "hard" }),
+			event("alone", "solved", { grade: "good" }), event("alone", "taught", { grade: "again" }),
+			event("missed", "placementMiss"), event("dropped", "dismissed"),
+		]);
+		assert.deepEqual(Object.fromEntries(best), { quiz: "quiz", opener: "quiz", lesson: "taught", hints: "taught", shaky: "taught", alone: "solved" });
+		const strong = { stability: 400, difficulty: 5, lastReview: T0 };
+		assert.deepEqual([undefined, "quiz" as const, "taught" as const, "solved" as const].map((e) => mastery.effectiveCredit(strong, T0, e)), [0.25, 0.5, 0.75, 1]);
+		assert.equal(mastery.effectiveCredit(null, T0, "solved"), 0);
 	});
 
 	it("a dismissal ends the active problem without an outcome", () => {

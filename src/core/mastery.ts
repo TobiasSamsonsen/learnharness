@@ -19,12 +19,13 @@
  * outcome gives the default grade.
  *
  *   Learn session finished        good
- *   placement test, correct, ≥ 70 the skill easy AND seeded to
+ *   placement test, strong, ≥ 90 the skill easy AND seeded to
  *                                 PLACEMENT_SEED_DAYS of stability (known at
  *                                 once, owner 2026-11-07); every transitive
  *                                 prerequisite good, seeded to PREREQUISITE_SEED_DAYS
  *                                 — except one missed directly
- *   placement test, correct, less sure   hard
+ *   placement test, strong, less sure    good, seeded to PLACEMENT_GOOD_SEED_DAYS
+ *   placement test, correct, below 70    hard
  *   placement test, wrong / "I don't know"   nothing, and blocks inferred
  *                                 credit, in any order
  *   practice outcome, no grades   solved good · solvedWithHints hard ·
@@ -48,7 +49,7 @@ import type { ChatCourseLink, Skill } from "./contracts/course.ts";
 import type { QuestionAnswerData } from "./question-core.ts";
 import { PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMarkerMessage, type LhMessage } from "./native-messages.ts";
 import { readPluginProblemSnapshot } from "./plugin-problems.ts";
-import { PLACEMENT_KNOWN_CONFIDENCE, sessionFinishOf } from "./course-session.ts";
+import { PLACEMENT_KNOWN_CONFIDENCE, PLACEMENT_LEARNED_CONFIDENCE, sessionFinishOf } from "./course-session.ts";
 import { FSRS6Algorithm, FSRS6_DEFAULT_WEIGHTS, FSRS6_MODEL_BOUNDS } from "ts-fsrs/models/fsrs-6";
 import { prerequisiteClosure, topoOrder } from "./skills.ts";
 
@@ -94,6 +95,8 @@ export interface SkillEvent {
 	grade?: Grade;
 	/** A legacy placement-check PROBLEM (the outcome is a ProblemOutcome). */
 	placement: boolean;
+	/** A lesson's recall opener: a question on an earlier skill, not a problem. */
+	opener?: true;
 }
 
 /** A learned skill's FSRS memory state. A skill without evidence has none. */
@@ -168,10 +171,40 @@ export function needsFadingReview(state: SkillState, now: number, examAt: number
 	return elapsedDays >= waitDays;
 }
 
-/** Decay-aware credit (0–1) for readiness: knownShare multiplied by retrievability at `at` (exam day or now). */
-export function effectiveCredit(state: SkillState | null, at: number): number {
+/** Decay-aware credit (0–1) for readiness: knownShare multiplied by retrievability at `at` (exam day or now), at most what
+ *  the evidence behind the skill can show (EVIDENCE_CAP). */
+export function effectiveCredit(state: SkillState | null, at: number, evidence: SkillEvidence = "inferred"): number {
 	if (state === null) return 0;
-	return knownShare(understandingOf(state)) * retrievability(state, at);
+	return Math.min(EVIDENCE_CAP[evidence], knownShare(understandingOf(state)) * retrievability(state, at));
+}
+
+/** The best thing a learned skill rests on (owner, 2026-12-27), weakest first: credited through a harder skill; a quiz answer
+ *  (placement, a lesson's opener); a lesson, or a problem solved with hints or shakily; a problem solved alone. */
+export type SkillEvidence = "inferred" | "quiz" | "taught" | "solved";
+export const EVIDENCE_ORDER: readonly SkillEvidence[] = ["inferred", "quiz", "taught", "solved"];
+
+/** The most a skill counts toward exam readiness on each kind of evidence (owner, 2026-12-27). */
+export const EVIDENCE_CAP: Record<SkillEvidence, number> = { inferred: 0.25, quiz: 0.5, taught: 0.75, solved: 1 };
+
+/** What one event shows about its skill; null when it shows nothing (a miss, a dismissal). */
+function evidenceOfEvent(e: SkillEvent): SkillEvidence | null {
+	if (e.outcome === "finished") return "taught";
+	const grade = e.grade ?? defaultGrade(e.outcome);
+	if (grade === null || grade === "again") return null;
+	if (e.opener || e.outcome === "placementKnown" || e.outcome === "placementGood" || e.outcome === "placementUnsure") return "quiz";
+	return e.outcome === "solved" && grade !== "hard" ? "solved" : "taught";
+}
+
+/** The best evidence per skill, over every event on it. A learned skill that is absent was only inferred. */
+export function evidenceBySkill(events: readonly SkillEvent[]): Map<string, SkillEvidence> {
+	const out = new Map<string, SkillEvidence>();
+	for (const e of events) {
+		const found = evidenceOfEvent(e);
+		if (!found) continue;
+		const best = out.get(e.skillId);
+		if (!best || EVIDENCE_ORDER.indexOf(found) > EVIDENCE_ORDER.indexOf(best)) out.set(e.skillId, found);
+	}
+	return out;
 }
 
 /** When retrievability reaches the target (ms) — a stability after the last review. */
@@ -214,9 +247,16 @@ export function lastsLabel(understanding: number): string {
 }
 
 /** The placement test's grade of one answer (pure — the fold's input). */
-export function placementGrade(answer: Pick<QuestionAnswerData, "dontKnow" | "correct" | "confidence">): "placementKnown" | "placementUnsure" | "placementMiss" {
+export function placementGrade(answer: Pick<QuestionAnswerData, "dontKnow" | "correct" | "confidence">): "placementKnown" | "placementGood" | "placementUnsure" | "placementMiss" {
 	if (answer.dontKnow || answer.correct !== true) return "placementMiss";
-	return (answer.confidence ?? 0) >= PLACEMENT_KNOWN_CONFIDENCE ? "placementKnown" : "placementUnsure";
+	const sure = answer.confidence ?? 0;
+	return sure >= PLACEMENT_KNOWN_CONFIDENCE ? "placementKnown" : sure >= PLACEMENT_LEARNED_CONFIDENCE ? "placementGood" : "placementUnsure";
+}
+
+/** A graded placement answer is `easy` (known at once) only when the learner was sure of it (owner, 2026-12-27); otherwise it
+ *  is `good`: learned, and practice confirms it. Applied wherever a grade is read, so older answers follow the same rule. */
+export function capByConfidence(grade: Grade, confidence: number | undefined): Grade {
+	return grade === "easy" && (confidence ?? 0) < PLACEMENT_KNOWN_CONFIDENCE ? "good" : grade;
 }
 
 /** The tutor's per-skill grades off a `conclude` call's arguments: the
@@ -267,7 +307,7 @@ export function skillEventsOf(messages: readonly LhMessage[], link: ChatCourseLi
 			? openers.flatMap((o): SkillEvent[] => {
 					const { skill, grade } = (o ?? {}) as { skill?: unknown; grade?: unknown };
 					return typeof skill === "string" && !link.skillIds.includes(skill) && (GRADES as readonly unknown[]).includes(grade)
-						? [{ skillId: skill, at: finish.at, outcome: "solved" as const, grade: grade as Grade, placement: false }]
+						? [{ skillId: skill, at: finish.at, outcome: "solved" as const, grade: grade as Grade, placement: false, opener: true as const }]
 						: [];
 				})
 			: [];
@@ -322,6 +362,7 @@ export function skillEventsOf(messages: readonly LhMessage[], link: ChatCourseLi
 
 			let outcome: SkillOutcome;
 			if (graded) {
+				graded = capByConfidence(graded, answer.confidence);
 				outcome = graded === "easy" ? "placementKnown"
 					: graded === "good" ? "placementGood"
 					: graded === "hard" ? "placementUnsure"

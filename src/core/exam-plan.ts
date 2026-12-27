@@ -16,6 +16,8 @@
  * order stays topological. Pure.
  */
 
+import type { SkillEvidence } from "./mastery.ts";
+
 export type SkillWeightValue = 0 | 1 | 2 | 3;
 
 export const SKILL_WEIGHTS: readonly SkillWeightValue[] = [0, 1, 2, 3];
@@ -228,6 +230,22 @@ export function readinessBasis(r: Pick<Readiness, "pastExams" | "assumed">): str
 	if (r.assumed) return `assuming ${r.pastExams} past exams`;
 	if (r.pastExams === 0) return "no past exams found, every skill counts the same";
 	return `based on ${r.pastExams} past ${r.pastExams === 1 ? "exam" : "exams"}`;
+}
+
+/**
+ * What the learned skills rest on, strongest first (owner, 2026-12-27): "2 solved alone · 8 taught · 31 quiz only · 3 inferred ·
+ * 3 not started". Empty kinds are left out. Pure.
+ */
+export function evidenceLine(skills: ReadonlyArray<{ learned: boolean; evidence?: SkillEvidence }>): string {
+	const of = (kind: SkillEvidence) => skills.filter((s) => s.learned && (s.evidence ?? "inferred") === kind).length;
+	const parts: Array<[number, string]> = [
+		[of("solved"), "solved alone"],
+		[of("taught"), "taught"],
+		[of("quiz"), "quiz only"],
+		[of("inferred"), "inferred"],
+		[skills.filter((s) => !s.learned).length, "not started"],
+	];
+	return parts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`).join(" · ");
 }
 
 // ─── the exam date ──────────────────────────────────────────────────────────

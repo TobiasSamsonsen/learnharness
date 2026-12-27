@@ -23,6 +23,7 @@ import {
 	SKILL_BAND_LABEL,
 	examDateLabel,
 	dueBucket,
+	evidenceLine,
 	examReadiness,
 	forecastLine,
 	isDue,
@@ -211,7 +212,7 @@ function ExamCard({
 					</div>
 				) : null}
 
-				{readiness && <ReadinessStrip readiness={readiness} prominent={examPassed} />}
+				{readiness && <ReadinessStrip readiness={readiness} prominent={examPassed} evidence={evidenceLine(skills)} {...(data.lastExam ? { lastExam: data.lastExam } : {})} />}
 			</div>
 
 			<div className="space-y-2">

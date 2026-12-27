@@ -161,6 +161,7 @@ import {
 	coursePathPlanCount,
 	defaultDifficulty,
 	examPlanOf,
+	lastExamOf,
 	partitionOf,
 	pathRuns,
 	reviewMinutesOf,
@@ -393,7 +394,8 @@ export function courseView(courseId: string): CourseView | null {
 			needsReview: s.needsReview,
 			reviewAt: s.state ? new Date(reviewAt(s.state)).toISOString() : null,
 			stability: s.state ? s.state.stability : null,
-			examCredit: effectiveCredit(s.state, examAt ?? ctx.now),
+			examCredit: effectiveCredit(s.state, examAt ?? ctx.now, ctx.evidence.get(id)),
+			...(s.learned ? { evidence: ctx.evidence.get(id) ?? ("inferred" as const) } : {}),
 			lastReview: s.state ? new Date(s.state.lastReview).toISOString() : null,
 			missing: s.missing,
 			...(pinnedIndex.has(id) ? { pinnedIndex: pinnedIndex.get(id)! } : {}),
@@ -445,6 +447,7 @@ export function courseView(courseId: string): CourseView | null {
 		missed: missedViews(openMisses(ctx.problems.get(courseId) ?? []), ctx),
 		sessions,
 		reused,
+		...((last) => (last ? { lastExam: last } : {}))(lastExamOf(courseId)),
 		// vocabulary coverage (WP5): absent when the class has no indexed core term and no mapping
 		...((v) => (v ? { coverage: v } : {}))(coverageView(course, courseLanguage(course), courseTermMapping(courseId))),
 	};
