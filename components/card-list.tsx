@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDownIcon, Loader2Icon, Trash2Icon } from "lucide-react";
+import { ChevronDownIcon, Loader2Icon, PencilIcon, Trash2Icon } from "lucide-react";
+import { CardEditor } from "@/components/card-editor";
 import { plural } from "@/components/day-rows";
 import { RichText } from "@/components/rich-text";
 import { useServerEvent } from "@/components/server-events";
@@ -13,6 +14,8 @@ import { courseUnits, roundHref, type Card, type CardListView, type CardSkillRow
 /** A course's cards (docs/cards.md): the tab on the course page. What there is to do now, then the units with their skills. */
 
 const KIND: Record<CardType, string> = { fact: "Recall", trueFalse: "True or false", choice: "Multiple choice", mental: "In your head" };
+
+const ICON = "m3-icon-button lh-press grid shrink-0 place-items-center text-muted-foreground hover:bg-container-high";
 
 /** "12 cards to do now: 8 due, 4 new." Pure. */
 export function countsLine(c: CardListView["counts"]): string {
@@ -77,7 +80,7 @@ export function CardList({ course, now }: { course: CourseView; now: number }) {
 				{units.map((u, i) => {
 					const skills = u.skills.flatMap((s) => rows.get(s.skill.id) ?? []);
 					const label = u.label ?? "Skills";
-					return <UnitCards key={label + i} index={i} label={label} skills={skills} missing={without(skills.map((s) => s.skillId))} courseId={courseId} onMake={make} onRemove={remove} />;
+					return <UnitCards key={label + i} index={i} label={label} skills={skills} missing={without(skills.map((s) => s.skillId))} courseId={courseId} onMake={make} onRemove={remove} onEdited={reload} />;
 				})}
 			</div>
 		</div>
@@ -94,7 +97,7 @@ function AskMake({ count, where, onYes, onNo }: { count: number; where: string; 
 	);
 }
 
-function UnitCards({ index, label, skills, missing, courseId, onMake, onRemove }: { index: number; label: string; skills: CardSkillRow[]; missing: string[]; courseId: string; onMake: (skillIds: string[], more?: boolean) => void; onRemove: (skillId: string, cardId: string) => void }) {
+function UnitCards({ index, label, skills, missing, courseId, onMake, onRemove, onEdited }: { index: number; label: string; skills: CardSkillRow[]; missing: string[]; courseId: string; onMake: (skillIds: string[], more?: boolean) => void; onRemove: (skillId: string, cardId: string) => void; onEdited: () => Promise<void> }) {
 	const [open, setOpen] = useState(false);
 	const [asking, setAsking] = useState(false);
 	const cards = skills.reduce((n, s) => n + s.cards.length, 0);
@@ -117,7 +120,7 @@ function UnitCards({ index, label, skills, missing, courseId, onMake, onRemove }
 					</div>
 					{asking && missing.length > 0 && <AskMake count={missing.length} where={label} onYes={() => { setAsking(false); onMake(missing); }} onNo={() => setAsking(false)} />}
 					<ul className="grid grid-cols-1 gap-[3px] overflow-hidden rounded-[18px]">
-						{skills.map((s) => <SkillCards key={s.skillId} row={s} onMake={onMake} onRemove={onRemove} />)}
+						{skills.map((s) => <SkillCards key={s.skillId} courseId={courseId} row={s} onMake={onMake} onRemove={onRemove} onEdited={onEdited} />)}
 					</ul>
 				</div>
 			)}
@@ -125,7 +128,7 @@ function UnitCards({ index, label, skills, missing, courseId, onMake, onRemove }
 	);
 }
 
-function SkillCards({ row, onMake, onRemove }: { row: CardSkillRow; onMake: (skillIds: string[], more?: boolean) => void; onRemove: (skillId: string, cardId: string) => void }) {
+function SkillCards({ courseId, row, onMake, onRemove, onEdited }: { courseId: string; row: CardSkillRow; onMake: (skillIds: string[], more?: boolean) => void; onRemove: (skillId: string, cardId: string) => void; onEdited: () => Promise<void> }) {
 	const [open, setOpen] = useState(false);
 	const has = row.cards.length > 0;
 	const note = row.making ? "Making cards…" : row.error ? `Could not be made: ${row.error}` : [has ? plural(row.cards.length, "card") : "No cards", row.learned ? "" : has ? "waiting for the lesson" : "not learned yet"].filter(Boolean).join(", ");
@@ -138,14 +141,23 @@ function SkillCards({ row, onMake, onRemove }: { row: CardSkillRow; onMake: (ski
 				</button>
 				{!row.making && <button type="button" data-testid={`cards-make-${row.skillId}`} onClick={() => onMake([row.skillId], has)} className={ACTION}>{row.error ? "Try again" : has ? "Make more" : "Make cards"}</button>}
 			</div>
-			{open && has && <ul className="grid gap-2 px-3 pb-3">{row.cards.map((c) => <CardRow key={c.id} card={c} onRemove={() => onRemove(row.skillId, c.id)} />)}</ul>}
+			{open && has && <ul className="grid grid-cols-1 gap-2 px-3 pb-3">{row.cards.map((c) => <CardRow key={c.id} courseId={courseId} skillId={row.skillId} card={c} onEdited={onEdited} onRemove={() => onRemove(row.skillId, c.id)} />)}</ul>}
 		</li>
 	);
 }
 
 /** A card with every version of it, and its answers. */
-function CardRow({ card, onRemove }: { card: Card; onRemove: () => void }) {
+function CardRow({ courseId, skillId, card, onRemove, onEdited }: { courseId: string; skillId: string; card: Card; onRemove: () => void; onEdited: () => Promise<void> }) {
 	const [sure, setSure] = useState(false);
+	const [editing, setEditing] = useState(false);
+	if (editing) {
+		return (
+			<li className="rounded-2xl bg-container-low px-3 py-3">
+				<p className="mb-3 px-1 text-sm text-muted-foreground">{KIND[card.type]}</p>
+				<CardEditor courseId={courseId} skillId={skillId} card={card} onCancel={() => setEditing(false)} onSaved={() => void onEdited().finally(() => setEditing(false))} />
+			</li>
+		);
+	}
 	return (
 		<li className="flex items-start gap-2 rounded-2xl bg-container-low py-3 pr-2 pl-4">
 			<div className="min-w-0 flex-1 text-[15px]">
@@ -159,7 +171,12 @@ function CardRow({ card, onRemove }: { card: Card; onRemove: () => void }) {
 			</div>
 			{sure
 				? <button type="button" autoFocus onBlur={() => setSure(false)} onClick={onRemove} className={cn(ACTION, "bg-error-container text-on-error-container hover:bg-error-container")}>Remove</button>
-				: <button type="button" aria-label="Remove this card" title="Remove this card" onClick={() => setSure(true)} className="m3-icon-button lh-press grid shrink-0 place-items-center text-muted-foreground hover:bg-container-high"><Trash2Icon className="size-5" aria-hidden /></button>}
+				: (
+					<div className="flex shrink-0">
+						<button type="button" aria-label="Edit this card" title="Edit this card" data-testid={`card-edit-open-${card.id}`} onClick={() => setEditing(true)} className={ICON}><PencilIcon className="size-5" aria-hidden /></button>
+						<button type="button" aria-label="Remove this card" title="Remove this card" onClick={() => setSure(true)} className={ICON}><Trash2Icon className="size-5" aria-hidden /></button>
+					</div>
+				)}
 		</li>
 	);
 }

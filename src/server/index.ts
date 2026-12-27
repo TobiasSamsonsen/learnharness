@@ -162,7 +162,7 @@ export {
 	todayOverview,
 	todayOverviewAsync,
 } from "./today-overview.ts";
-export { answerCard, cardList, makeCards, removeCard, startCardRound, stopCards } from "./cards.ts";
+export { answerCard, cardList, editCard, makeCards, removeCard, startCardRound, stopCards } from "./cards.ts";
 export { addPaper, discardAttempt, paperList, paperRunCount, handInTask, makeExam, openTask, paperView, pauseAttempt, practiceTask, removePaper, rereadPaper, reviewAttempt, saveAnswer, saveExamSetup, startAttempt, submitAttempt } from "./exam-papers.ts";
 export { addCalendar, changeCalendar, listCalendars, refreshCalendars, removeCalendar, saveStudySettings, setStudyDay } from "./study.ts";
 // Vocabulary coverage (ported 2026-12-03 from YasushikoX/learnharness WP5).

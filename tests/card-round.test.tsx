@@ -3,7 +3,7 @@ import React, { act } from "react";
 (globalThis as { React?: typeof React }).React = React;
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { createRoot, type Root } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import type { Card, CardListView, CardRoundView, RoundCard } from "../src/core/cards.ts";
 
@@ -17,8 +17,12 @@ Object.assign(globalThis, {
 	ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
 });
 
+// linkedom has no `oninput`; React looks for it once, as it loads, and would not hear typing without it
+(dom.document as unknown as Record<string, unknown>).oninput = null;
+const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { CardRoundPage, missedSkills } = await import("../components/card-round.tsx");
+const { InteractionLayersProvider } = await import("../components/interaction-layers.tsx");
 const { countsLine } = await import("../components/card-list.tsx");
 
 const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} } as never;
@@ -37,7 +41,7 @@ let root: Root;
 const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 5)); });
 const find = (id: string) => host.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 const press = async (id: string) => { const el = find(id); assert.ok(el, `${id} is on the page`); await act(async () => { el.click(); }); await tick(); };
-const show = async (cards: RoundCard[]) => { await act(async () => root.render(<AppRouterContext.Provider value={router}><CardRoundPage scope={{}} initial={{ cards, tomorrow: 0 }} /></AppRouterContext.Provider>)); await tick(); };
+const show = async (cards: RoundCard[]) => { await act(async () => root.render(<AppRouterContext.Provider value={router}><InteractionLayersProvider><CardRoundPage scope={{}} initial={{ cards, tomorrow: 0 }} /></InteractionLayersProvider></AppRouterContext.Provider>)); await tick(); };
 
 beforeEach(() => {
 	sent = []; down = false; kept.clear();
@@ -112,6 +116,40 @@ describe("a round", () => {
 		await tick();
 		assert.match(find("card-question")!.textContent!, /pick/);
 		assert.match(find("round-left")!.textContent!, /1 left/, "and the removed card does not come back");
+	});
+	it("a card edited in the round has its new words, also when it comes back", async () => {
+		const plain = globalThis.fetch;
+		let refuse = true;
+		globalThis.fetch = (async (url: string, init?: RequestInit) => {
+			if (init?.method !== "PATCH") return plain(url, init);
+			if (refuse) return Response.json({ error: "Not like that" }, { status: 400 });
+			return Response.json({ ...claim.card, variants: (JSON.parse(String(init.body)) as { variants: unknown }).variants, editedAt: "2026-12-27T00:00:00Z" });
+		}) as never;
+		const type = async (id: string, value: string) => {
+			const el = find(id)!;
+			await act(async () => {
+				Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, value);
+				el.dispatchEvent(new dom.window.Event("input", { bubbles: true }) as never);
+			});
+		};
+		await show([claim]);
+		assert.equal(find("card-edit"), null, "not before the answer: the editor shows it");
+		await press("card-choice-0");
+		await press("card-edit");
+		await type("card-edit-question-1", "claim $2$");
+		assert.ok(find("card-edit-question-1-preview"), "a formula is shown as it will look");
+		await press("card-editor-close");
+		assert.ok(find("card-edit-discard"), "changes are not lost by closing");
+		await act(async () => { find("card-editor")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }) as never); });
+		await tick();
+		assert.match(find("card-edit-error")!.textContent!, /Not like that/);
+		refuse = false;
+		await act(async () => { find("card-editor")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }) as never); });
+		await tick();
+		assert.equal(find("card-editor"), null);
+		await press("card-next");
+		assert.match(find("card-question")!.textContent!, /claim.*2/);
+		assert.doesNotMatch(find("card-question")!.textContent!, /two/);
 	});
 	it("says so when there is nothing", async () => {
 		await show([]);

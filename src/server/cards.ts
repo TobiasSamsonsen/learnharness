@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { CARDS_PER_MINUTE, cardCounts, cardRound, cardsFromSubmitted, cardsTomorrow, readCardReview, withoutDisputed, type CardListView, type CardRoundView, type CardSet, type RoundQuery } from "../core/cards.ts";
+import { CARDS_PER_MINUTE, cardCounts, cardRound, cardsFromSubmitted, cardsTomorrow, editedVariants, readCardReview, withoutDisputed, type Card, type CardListView, type CardRoundView, type CardSet, type RoundQuery } from "../core/cards.ts";
 import type { CourseRecord } from "../core/contracts.ts";
 import { sessionFinishOf } from "../core/course-session.ts";
 import { emit } from "../core/events.ts";
@@ -147,6 +147,21 @@ export function removeCard(courseId: string, skillId: string, cardId: string): b
 	cardStore.saveSet({ ...set, cards: set.cards.filter((c) => c.id !== cardId), removed: [...set.removed, cardId], updatedAt: new Date().toISOString() });
 	emit("courses-changed", {});
 	return true;
+}
+
+/** The learner's own words for a card. Its answers and so its schedule stay. */
+export function editCard(courseId: string, raw: unknown): Result<Card> {
+	const body = (typeof raw === "object" && raw !== null ? raw : {}) as { skillId?: unknown; cardId?: unknown; variants?: unknown };
+	const set = typeof body.skillId === "string" ? cardStore.set(courseId, body.skillId) : null;
+	const card = set?.cards.find((c) => c.id === body.cardId);
+	if (!set || !card) return fail(404, "This card is no longer there");
+	const edit = editedVariants(card, body.variants);
+	if (!edit.ok) return fail(400, edit.error);
+	const now = new Date().toISOString();
+	const edited: Card = { ...card, variants: edit.variants, editedAt: now };
+	cardStore.saveSet({ ...set, cards: set.cards.map((c) => (c.id === card.id ? edited : c)), updatedAt: now });
+	emit("courses-changed", {});
+	return { ok: true, value: edited };
 }
 
 // ─── reading and answering ──────────────────────────────────────────────────

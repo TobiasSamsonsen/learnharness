@@ -115,6 +115,41 @@ describe("two devices", () => {
 		const out = merge("cards/c/a.json", set("a", [fact("1"), fact("2")]), set("a", [fact("2"), fact("3")], { removed: ["1"], updatedAt: "2026-09-01T00:00:00Z" }));
 		assert.deepEqual([out.cards.map((c: Card) => c.id).sort(), out.removed], [["2", "3"], ["1"]]);
 	});
+	it("the latest edit of a card is kept, whichever file is newer, and a removed card stays away", () => {
+		const says = (id: string, question: string, editedAt?: string): Card => ({ id, type: "fact", variants: [{ question, answer: "a" }], ...(editedAt ? { editedAt } : {}) });
+		const phone = set("a", [says("1", "old"), says("2", "second", "2026-10-03T00:00:00Z")], { removed: ["3"], updatedAt: "2026-10-05T00:00:00Z" });
+		const pc = set("a", [says("1", "mine", "2026-10-02T00:00:00Z"), says("2", "first", "2026-10-02T00:00:00Z"), says("3", "edited", "2026-10-04T00:00:00Z")], { updatedAt: "2026-10-04T00:00:00Z" });
+		for (const out of [merge("cards/c/a.json", phone, pc), merge("cards/c/a.json", pc, phone)]) {
+			assert.deepEqual(out.cards.map((c: Card) => [c.id, c.variants[0]!.question, c.editedAt]), [["1", "mine", "2026-10-02T00:00:00Z"], ["2", "second", "2026-10-03T00:00:00Z"]]);
+		}
+	});
+});
+
+describe("the learner's own words", () => {
+	const claim: Card = { id: "t", type: "trueFalse", variants: [{ question: "t", answer: "a", truth: true }, { question: "u", answer: "a", truth: false }] };
+	const choice: Card = { id: "c", type: "choice", variants: [{ question: "c", answer: "a", options: ["x", "y", "z"], correct: 1 }] };
+	const why = (card: Card, variants: unknown) => { const r = core.editedVariants(card, variants); return r.ok ? "" : r.error; };
+	it("takes each kind, also what the writer may not submit", () => {
+		const two: Card = { id: "m", type: "mental", variants: [{ question: "m1", answer: "a" }, { question: "m2", answer: "a" }] };
+		assert.equal(why(two, [{ question: "y_{n+1}", answer: "b" }, { question: "m2", answer: "a" }]), "", "two wordings, and a bare formula");
+		assert.deepEqual(core.editedVariants(claim, claim.variants.map((v) => ({ ...v, truth: !v.truth }))), { ok: true, variants: claim.variants.map((v) => ({ ...v, truth: !v.truth })) });
+		assert.deepEqual(core.editedVariants(choice, [{ question: " c2 ", answer: "4. Halve it", options: ["x", "y", "w"], correct: 2 }]), { ok: true, variants: [{ question: "c2", answer: "4\\. Halve it", options: ["x", "y", "w"], correct: 2 }] });
+		assert.equal(core.typedCardText("4\\. Halve it"), "4. Halve it");
+	});
+	it("refuses what would break the card", () => {
+		const [t, u] = claim.variants;
+		const c = choice.variants[0]!;
+		assert.match(why(claim, [t, { ...u, truth: true }]), /one true and one false/);
+		assert.match(why(claim, [t]), /has changed/);
+		assert.match(why(claim, [t, { ...u, answer: "  " }]), /need text/);
+		assert.match(why(claim, [t, { ...u, question: "q".repeat(501) }]), /at most 500/);
+		assert.match(why(claim, [t, { ...u, answer: "q".repeat(901) }]), /at most 900/);
+		assert.match(why(choice, [{ ...c, options: ["x", "X ", "z"] }]), /the same/);
+		assert.match(why(choice, [{ ...c, options: ["x", " ", "z"] }]), /Every option/);
+		assert.match(why(choice, [{ ...c, options: ["x", "y"] }]), /has changed/);
+		assert.match(why(choice, [{ ...c, correct: 3 }]), /has changed/);
+		assert.match(why(choice, "no"), /has changed/);
+	});
 });
 
 describe("what the writer may submit", () => {
@@ -230,6 +265,27 @@ describe("from a lesson to an answer", () => {
 		assert.deepEqual(cardStore.set(courseId, skill(0))!.removed, [card.id]);
 		courses.deleteCourse(courseId);
 		assert.equal(cardStore.sets(courseId).length + cardStore.reviews(courseId).length, 0, "they go with the course");
+	});
+	it("an edit changes the words and not the schedule", async () => {
+		cards.makeCards(courseId, [skill(0)]);
+		await settle();
+		const before = cardStore.set(courseId, skill(0))!.cards;
+		const card = before[0]!;
+		assert.ok(cards.answerCard({ id: "answer_edit", courseId, skillId: skill(0), cardId: card.id, variant: 0, at: Date.now(), grade: "good" }).ok);
+		const reviews = cardStore.reviews(courseId);
+		const patch = (body: object) => listRoute.PATCH(new Request("http://x", { method: "PATCH", body: JSON.stringify(body) }), ctx());
+		const variants = card.variants.map((v) => ({ ...v, question: "In my words" }));
+		const res = await patch({ skillId: skill(0), cardId: card.id, variants });
+		assert.equal(res.status, 200);
+		const now = cardStore.set(courseId, skill(0))!.cards;
+		assert.deepEqual(now[0], await res.json());
+		assert.ok(now[0]!.editedAt);
+		assert.deepEqual([now[0]!.id, now[0]!.variants[0]!.question], [card.id, "In my words"]);
+		assert.deepEqual(now.slice(1), before.slice(1), "the others are as they were");
+		assert.deepEqual(cardStore.reviews(courseId), reviews);
+		assert.equal((await patch({ skillId: skill(0), cardId: card.id, variants: [] })).status, 400);
+		assert.equal((await patch({ skillId: skill(0), cardId: "nobody", variants })).status, 404);
+		assert.equal((await patch({})).status, 404);
 	});
 	it("answering changes nothing about the skill", async () => {
 		finishedLesson(skill(0));

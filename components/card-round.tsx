@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, PencilIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CardEditorSheet } from "@/components/card-editor";
 import { plural } from "@/components/day-rows";
 import { RichText } from "@/components/rich-text";
 import { useStartSession } from "@/components/study-start";
 import { Button } from "@/components/ui/button";
 import { ACTION } from "@/components/ui/styles";
 import { cn } from "@/lib/utils";
-import { isMarked, randomHex, roundHref, shuffled, type CardReview, type CardRoundView, type CardType, type Grade, type RoundCard, type RoundQuery } from "@/src/core";
+import { isMarked, randomHex, roundHref, shuffled, type Card, type CardReview, type CardRoundView, type CardType, type Grade, type RoundCard, type RoundQuery } from "@/src/core";
 
 /**
  * A ROUND OF CARDS (docs/cards.md), made for one thumb: the card in the middle, the answers at the bottom. True/false and
@@ -92,6 +93,7 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 	const [shown, setShown] = useState<{ picked?: number } | null>(null);
 	const [first, setFirst] = useState<ReadonlyMap<string, Grade>>(new Map());
 	const [removing, setRemoving] = useState(false);
+	const [editing, setEditing] = useState(false);
 	const answers = useAnswers();
 	const back = scope.courseId ? `/course/${scope.courseId}?tab=cards` : "/";
 
@@ -100,7 +102,7 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 	const variant = card?.variants[turn!.item.variant];
 	const onScreen = useRef<string | undefined>(undefined);
 	onScreen.current = turn?.key;
-	const next = () => { setShown(null); setRemoving(false); setAt((n) => n + 1); };
+	const next = () => { setShown(null); setRemoving(false); setEditing(false); setAt((n) => n + 1); };
 
 	const record = (grade: Grade) => {
 		const { item } = turn!;
@@ -123,6 +125,12 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 		if (onScreen.current === key) next(); // it may have been answered meanwhile
 	};
 
+	/** The new words, also where the card comes back later in the round. An answer already given stays as it was marked. */
+	const edited = (now: Card) => {
+		setTurns((old) => old!.map((t) => (t.item.card.id === now.id ? { ...t, item: { ...t.item, card: now } } : t)));
+		setEditing(false);
+	};
+
 	// the choices as they stand on the screen, for the buttons and the number keys
 	const choices = useMemo(() => {
 		if (!card || !variant) return [];
@@ -131,7 +139,7 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 
 	const keys = useRef<(e: KeyboardEvent) => void>(() => {});
 	keys.current = (e) => {
-		if (!card || e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target as HTMLElement | null)?.closest("input, textarea, [role=dialog]")) return;
+		if (!card || editing || e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target as HTMLElement | null)?.closest("input, textarea, [role=dialog]")) return;
 		const n = Number(e.key);
 		if (e.key === " ") {
 			e.preventDefault(); // the button that has the focus is not pressed as well
@@ -159,6 +167,8 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 						<div className="lh-gauge h-full rounded-full bg-primary" style={{ width: `${(at / turns.length) * 100}%` }} />
 					</div>
 					<span className="shrink-0 px-1 text-sm tabular-nums text-muted-foreground" data-testid="round-left">{turns.length - at} left</span>
+					{/* only with the answer on the screen: the editor shows it */}
+					{shown && !removing && <button type="button" aria-label="Edit this card" title="Edit this card" data-testid="card-edit" onClick={() => setEditing(true)} className="m3-icon-button lh-press lh-no-drag grid shrink-0 place-items-center text-muted-foreground hover:bg-container-high"><PencilIcon className="size-5" aria-hidden /></button>}
 					{removing
 						? <button type="button" autoFocus data-testid="card-remove-sure" onBlur={() => setRemoving(false)} onClick={() => void remove()} className={cn(ACTION, "lh-no-drag bg-error-container text-on-error-container hover:bg-error-container")}>Remove card</button>
 						: <button type="button" aria-label="Remove this card" title="Remove this card" data-testid="card-remove" onClick={() => setRemoving(true)} className="m3-icon-button lh-press lh-no-drag grid shrink-0 place-items-center text-muted-foreground hover:bg-container-high"><Trash2Icon className="size-5" aria-hidden /></button>}
@@ -208,6 +218,7 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 					)}
 				</div>
 			</footer>
+			{editing && <CardEditorSheet courseId={turn.item.courseId} skillId={turn.item.skillId} card={card} onSaved={edited} onClose={() => setEditing(false)} />}
 		</div>
 	);
 }

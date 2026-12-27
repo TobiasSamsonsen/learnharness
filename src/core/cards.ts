@@ -28,6 +28,8 @@ export interface Card {
 	id: string;
 	type: CardType;
 	variants: CardVariant[];
+	/** When the learner last changed its words; of two devices' copies the latest edit is kept. */
+	editedAt?: string;
 }
 
 /** The cards of one skill in one course: cards/<courseId>/<skillId>.json. */
@@ -63,6 +65,8 @@ export const CARDS_NEW_PER_DAY = 20;
 export const CARDS_PER_MINUTE = 4;
 const CARDS_MAX = 12;
 const MENTAL_MIN_VARIANTS = 3;
+const QUESTION_MAX = 500;
+const ANSWER_MAX = 900;
 
 // ─── what a model may submit ────────────────────────────────────────────────
 
@@ -91,8 +95,8 @@ export function submittedCardProblems(cards: readonly SubmittedCard[], existing:
 		if (card.variants.length === 0) say("it has no variants");
 		for (const v of card.variants) {
 			if (!v.question.trim() || !v.answer.trim()) say("the question and the answer must both have text");
-			if (v.question.length > 500) say("the question is too long for a phone screen");
-			if (v.answer.length > 900) say("the answer is too long for a phone screen");
+			if (v.question.length > QUESTION_MAX) say("the question is too long for a phone screen");
+			if (v.answer.length > ANSWER_MAX) say("the answer is too long for a phone screen");
 			const bare = [v.question, v.answer, ...(card.type === "choice" ? (v.options ?? []).map((o) => o.text) : [])].map(bareMath).find((m) => m !== null);
 			if (bare) say(`put every formula in $...$ and code in backticks; this one is in neither: ${bare}`);
 			const key = plain(v.question);
@@ -132,6 +136,32 @@ export function cardsFromSubmitted(cards: readonly SubmittedCard[], newId: () =>
 	}));
 }
 
+/** Stored text as the learner typed or would type it: without the backslash `stored` put in. */
+export const typedCardText = (text: string): string => (text.includes("\n") ? text : text.replace(/^(\d+)\\([.)])(?=\s)/, "$1$2"));
+
+/**
+ * The learner's new words for a card, or why they cannot be saved. The kind, the number of wordings and the number of options
+ * stay: an answer names the wording it was given to by its place. Looser than what the writer must keep to: only what would
+ * break the card is refused. Pure.
+ */
+export function editedVariants(card: Card, raw: unknown): { ok: true; variants: CardVariant[] } | { ok: false; error: string } {
+	const no = (error: string) => ({ ok: false, error }) as const;
+	if (!Array.isArray(raw) || raw.length !== card.variants.length) return no("This card has changed. Close it and open it again");
+	const variants: CardVariant[] = [];
+	for (const [i, had] of card.variants.entries()) {
+		const v = readVariant(card.type, raw[i]);
+		if (!v || v.options?.length !== had.options?.length) return no("This card has changed. Close it and open it again");
+		if (!v.question.trim() || !v.answer.trim()) return no("The question and the answer need text");
+		if (v.question.trim().length > QUESTION_MAX) return no(`The question is too long. Use at most ${QUESTION_MAX} characters`);
+		if (v.answer.trim().length > ANSWER_MAX) return no(`The answer is too long. Use at most ${ANSWER_MAX} characters`);
+		if (v.options?.some((o) => !o.trim())) return no("Every option needs text");
+		if (v.options && new Set(v.options.map(plain)).size !== v.options.length) return no("Two options are the same");
+		variants.push({ ...v, question: stored(v.question), answer: stored(v.answer), ...(v.options ? { options: v.options.map(stored) } : {}) });
+	}
+	if (card.type === "trueFalse" && !(variants.some((v) => v.truth) && variants.some((v) => !v.truth))) return no("Keep at least one true and one false version");
+	return { ok: true, variants };
+}
+
 /** The cards without the variants a second model disagreed with; a card that no longer works without them goes too. */
 export function withoutDisputed(cards: readonly Card[], disputed: (card: Card, variant: number) => boolean): Card[] {
 	return cards.flatMap((card) => {
@@ -163,7 +193,7 @@ export function readCardSet(raw: unknown): CardSet | null {
 		if (!isObj(c) || typeof c.id !== "string" || !(CARD_TYPES as readonly unknown[]).includes(c.type) || !Array.isArray(c.variants)) return [];
 		const type = c.type as CardType;
 		const variants = c.variants.flatMap((v) => readVariant(type, v) ?? []);
-		return variants.length > 0 ? [{ id: c.id, type, variants }] : [];
+		return variants.length > 0 ? [{ id: c.id, type, variants, ...(typeof c.editedAt === "string" ? { editedAt: c.editedAt } : {}) }] : [];
 	});
 	return {
 		id: raw.id, courseId: raw.courseId, cards, removed: strings(raw.removed),
@@ -185,11 +215,13 @@ export function readCardReview(raw: unknown): CardReview | null {
 }
 export const readCardReviews = (raw: unknown): CardReview[] => (Array.isArray(raw) ? raw.flatMap((r) => readCardReview(r) ?? []) : []);
 
-/** Two devices' cards of one skill: every card either has, without those either took away. */
+/** Two devices' cards of one skill: every card either has in its latest wording, without those either took away. */
 export function mergeCardSets(a: CardSet, b: CardSet): CardSet {
 	const [newer, older] = a.updatedAt >= b.updatedAt ? [a, b] : [b, a];
 	const removed = [...new Set([...older.removed, ...newer.removed])].sort();
-	const cards = new Map([...older.cards, ...newer.cards].map((c) => [c.id, c]));
+	const cards = new Map(older.cards.map((c) => [c.id, c]));
+	// the newer file may hold the older words: something else in it was changed last
+	for (const c of newer.cards) if ((cards.get(c.id)?.editedAt ?? "") <= (c.editedAt ?? "")) cards.set(c.id, c);
 	for (const id of removed) cards.delete(id);
 	const madeAt = [a.madeAt, b.madeAt].filter((x) => x !== undefined).sort().at(-1);
 	const { madeAt: _made, ...rest } = newer;
