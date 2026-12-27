@@ -110,6 +110,8 @@ const INCLUDE: readonly RegExp[] = [
 	/^exam-setup\.json$/,
 	// Old exams split into tasks, and the attempts at them (their handwriting is under sketches/).
 	new RegExp(`^paper(?:s|-attempts)/${ID}/${ID}\\.json$`),
+	// A course's cards and the answers to them (docs/cards.md).
+	new RegExp(`^card(?:s|-reviews)/${ID}/${ID}\\.json$`),
 	/^prompts\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.md$/,
 	new RegExp(`^materials/${ID}/index\\.json$`),
 	new RegExp(`^materials/${ID}/${ID}/content\\.md$`),

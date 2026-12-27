@@ -84,6 +84,8 @@ export const BACKGROUND_MODEL_ROLES = [
 	// Fork addition (2026-11-09): the practice grader — grades each tagged
 	// skill of a concluded problem from its whole transcript.
 	"grader",
+	// Fork addition (2026-12-27): writes a course's cards (docs/cards.md).
+	"cardWriter",
 	// Side questions (#16): listed here for the schema-level override only
 	// (agent.models.sideQuestion). The role itself runs in the foreground,
 	// despite the list's name.
@@ -400,6 +402,7 @@ export const ROLE_SLOT: Readonly<Record<ModelRole, ModelSlotName>> = {
 	coursePlanner: "strong",
 	checker: "strong",
 	grader: "strong",
+	cardWriter: "cheap",
 	sideQuestion: "strong", // the conversation chain, like prober/teacher (resolveSideQuestionSpec)
 };
 
@@ -428,6 +431,8 @@ export interface GeneralSettings {
 	/** A second model solves each practice problem whose solution no program could check (server/solution-check.ts). On by default;
 	 *  off saves usage (owner, 2026-12-25). Per device. */
 	secondModelCheck?: boolean;
+	/** Make a skill's cards when its lesson is finished (docs/cards.md). On by default. */
+	cardsAfterLesson?: boolean;
 }
 
 /** One app-wide dictation preference, shared by every composer. */
@@ -717,7 +722,7 @@ export interface FactorySettings {
 
 export const FACTORY_SETTINGS: FactorySettings = {
 	version: CURRENT_SETTINGS_VERSION,
-	general: { autoUpdate: true, language: DEFAULT_LESSON_LANGUAGE, dictationEngine: DEFAULT_DICTATION_ENGINE, dictationOnline: false, pace: DEFAULT_PACE, difficulty: DEFAULT_DIFFICULTY, refuseFinishWithUnintroducedTerms: false, secondModelCheck: true },
+	general: { autoUpdate: true, language: DEFAULT_LESSON_LANGUAGE, dictationEngine: DEFAULT_DICTATION_ENGINE, dictationOnline: false, pace: DEFAULT_PACE, difficulty: DEFAULT_DIFFICULTY, refuseFinishWithUnintroducedTerms: false, secondModelCheck: true, cardsAfterLesson: true },
 	agent: { workerRequestConcurrency: 8 },
 	dictation: { engine: "local", language: "en", customBaseUrl: "", customModel: "", groqModel: "whisper-large-v3-turbo" },
 	appearance: {
@@ -783,6 +788,8 @@ function sanitizeGeneral(raw: Record<string, unknown>): GeneralSettings {
 	if (refuseFinish !== undefined) out.refuseFinishWithUnintroducedTerms = refuseFinish;
 	const secondModel = boolOrDrop(raw.secondModelCheck);
 	if (secondModel !== undefined) out.secondModelCheck = secondModel;
+	const cardsAfterLesson = boolOrDrop(raw.cardsAfterLesson);
+	if (cardsAfterLesson !== undefined) out.cardsAfterLesson = cardsAfterLesson;
 	return out;
 }
 

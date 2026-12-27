@@ -16,6 +16,7 @@ import type { CoursePlan, ForecastStatus, SkillWeights } from "../exam-plan.ts";
 import type { ExtractionStageUsage } from "./chat.ts";
 import type { ContinueItem } from "../continue.ts";
 import type { CourseDeadline } from "../study-plan.ts";
+import type { LessonCards } from "../cards.ts";
 
 // ─── Skills (the graph's second node kind) ──────────────────────────────────
 
@@ -362,6 +363,16 @@ export interface TodayCourse {
 	progress?: number;
 }
 
+/** The day's cards over all courses (docs/cards.md). */
+export interface TodayCards {
+	due: number;
+	fresh: number;
+	/** The courses they come from. */
+	courses: string[];
+	/** Some were answered today. */
+	started?: true;
+}
+
 /** Summary of an active course for /today's "Coming up this week" & active courses view. */
 export interface TodayUpcomingCourse {
 	courseId: string;
@@ -414,6 +425,8 @@ export interface TodayOverview {
 	week?: ScheduleWeek;
 	study?: TodayStudy;
 	deadlines?: UpcomingDeadline[];
+	/** Absent when no active course has cards. */
+	cards?: TodayCards;
 }
 
 /** Alias for the Schedule page overview payload. */
@@ -589,6 +602,8 @@ export interface SessionResult {
 	/** Lessons: the skill's core terms (WP5): how many it owes, how many were introduced, and the names of those left for next
 	 *  time. Absent when the class has no coverage or the skill owes no core term. */
 	coverage?: { total: number; covered: number; left: string[]; language: LessonLanguage };
+	/** Lessons: the cards made for the skill (docs/cards.md). Absent when there are none and none are on the way. */
+	cards?: LessonCards;
 }
 
 // ─── The coverage views (WP5, 2026-11-25; server/course-coverage.ts) ─────────────────────────────────────────────────

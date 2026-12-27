@@ -10,6 +10,7 @@
  * what its own date asks. The last week before an exam moves from new lessons to mixed problems and old papers.
  */
 
+import { CARDS_PER_MINUTE } from "./cards.ts";
 import { TODAY_MAX_LESSONS } from "./exam-plan.ts";
 import { formatLocalDate } from "./schedule.ts";
 import type { TodayStudy } from "./contracts.ts";
@@ -456,6 +457,8 @@ export interface NowCourse {
 }
 
 export type NowBlock = { courseId: string; title: string; minutes: number } & (
+	/** Cards from every course; its courseId is empty (docs/cards.md). */
+	| { kind: "cards"; cards: number }
 	| { kind: "review"; skills: number }
 	| { kind: "lesson"; skillId: string; name: string; pace?: "efficient" | "crash" }
 	| { kind: "practice" }
@@ -467,10 +470,16 @@ export type NowBlock = { courseId: string; title: string; minutes: number } & (
  * What to do with the minutes there are, best first: what is due, then the next lesson at a pace that fits, then practice. The
  * courses come in the order that matters (the soonest exam first, or the study plan's own order for today).
  */
-export function fitNow(minutes: number, courses: readonly NowCourse[]): NowBlock[] {
+export function fitNow(minutes: number, courses: readonly NowCourse[], cards = 0): NowBlock[] {
 	const out: NowBlock[] = [];
 	let left = minutes;
 	const add = (b: NowBlock) => { out.push(b); left -= b.minutes; };
+	// cards come first in a short while; a longer one goes to what needs a desk, and they fill what is left of it
+	const addCards = (most: number) => {
+		const m = Math.min(most, Math.ceil(cards / CARDS_PER_MINUTE));
+		if (m > 0) add({ kind: "cards", courseId: "", title: "All courses", cards: Math.min(cards, m * CARDS_PER_MINUTE), minutes: m });
+	};
+	if (minutes <= 10) addCards(5);
 	for (const c of courses) {
 		if (c.reviewDue <= 0 || left < c.reviewMinutes) continue;
 		// with an hour, reviews do not take it all
@@ -497,6 +506,7 @@ export function fitNow(minutes: number, courses: readonly NowCourse[]): NowBlock
 		if (left < 8 || c.practice <= 0 || out.some((b) => b.courseId === c.courseId && (b.kind === "mixed" || b.kind === "practice" || b.kind === "review"))) continue;
 		add({ kind: "practice", courseId: c.courseId, title: c.title, minutes: Math.round(Math.min(left, 45)) });
 	}
+	if (minutes > 10 && left >= 3) addCards(Math.min(left, 10));
 	return out;
 }
 

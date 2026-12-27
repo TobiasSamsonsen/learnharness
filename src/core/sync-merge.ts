@@ -28,6 +28,7 @@
  */
 
 import { CURRENT_CHAT_VERSION } from "./contracts/chat.ts";
+import { mergeCardReviews, mergeCardSets, readCardReviews, readCardSet } from "./cards.ts";
 import { mergeAttempts, type PaperAttempt } from "./exam-paper.ts";
 import { BUILTIN_PROFILES, DEFAULT_PROFILE_NAME, isBuiltinProfile } from "./profiles.ts";
 
@@ -785,6 +786,22 @@ function mergePaperAttempt(i: MergeInput & { local: string; remote: string }): M
 	return result(JSON.stringify(mergeAttempts(l, r), null, "\t"));
 }
 
+/** One skill's cards, made or taken away on two devices. */
+function mergeCards(i: MergeInput & { local: string; remote: string }): MergeResult {
+	const l = readCardSet(parseObj(i.local));
+	const r = readCardSet(parseObj(i.remote));
+	if (!l || !r) return pickPreferred(i, "a course's cards could not be read; kept the preferred copy");
+	return result(pretty(mergeCardSets(l, r)));
+}
+
+/** A month of answers to cards from two devices: all of them. */
+function mergeCardAnswers(i: MergeInput & { local: string; remote: string }): MergeResult {
+	const l = parseObj(i.local);
+	const r = parseObj(i.remote);
+	if (!Array.isArray(l?.reviews) || !Array.isArray(r?.reviews)) return pickPreferred(i, "the answers to a course's cards could not be read; kept the preferred copy");
+	return result(pretty({ ...l, reviews: mergeCardReviews(readCardReviews(l.reviews), readCardReviews(r.reviews)) }));
+}
+
 /** Resolve one file both devices changed. Never throws on bad data: an unreadable file falls back to the preferred side. */
 export function mergeFile(input: MergeInput): MergeResult {
 	const { local, remote } = input;
@@ -806,6 +823,8 @@ export function mergeFile(input: MergeInput): MergeResult {
 	if (p === "settings.json") return mergeSettings(i);
 	if (p === "study-plan.json" || p === "exam-setup.json") return mergeSections(i, 1);
 	if (/^paper-attempts\//.test(p)) return mergePaperAttempt(i);
+	if (/^cards\//.test(p)) return mergeCards(i);
+	if (/^card-reviews\//.test(p)) return mergeCardAnswers(i);
 	if (/^materials\/[^/]+\/index\.json$/.test(p)) return mergeMaterials(i);
 	// prompt overrides, material text, sketch files and anything else: the preferred copy wins
 	// (sketch ids are write-once, so a real difference there is rare).

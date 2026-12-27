@@ -135,7 +135,7 @@ export const problemMinutes = (difficulty: Difficulty, factor = 1): number => di
 export const problemsThatFit = (minutes: number, difficulty: Difficulty, factor = 1): number => Math.max(1, Math.floor(minutes / problemMinutes(difficulty, factor)));
 
 /** The lengths the start screen offers. */
-export const TIME_CHOICES = [10, 20, 40, 60, 90] as const;
+export const TIME_CHOICES = [5, 10, 20, 40, 60, 90] as const;
 
 /** Any length a session may be given, in minutes; null for anything else. */
 export function parseSessionMinutes(raw: unknown): number | null {

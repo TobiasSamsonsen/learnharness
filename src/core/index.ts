@@ -191,5 +191,7 @@ export type * from "./plugin-ui.ts";
 export type * from "./plugin-tree.ts";
 export * from "./plugin-agents.ts";
 export * from "./study-time.ts";
+// cards.ts (owner, 2026-12-27): a course's cards, their schedule and a round of them (docs/cards.md).
+export * from "./cards.ts";
 export * from "./study-plan.ts";
 export * from "./calendar.ts";

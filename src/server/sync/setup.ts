@@ -234,7 +234,7 @@ async function carryOut(deps: SyncDeps, sides: Sides, base: Readonly<Record<stri
 }
 
 /** The files two devices can both add to: combined by the merge rules, not picked from one side. */
-const COMBINED = /^(?:graph\/|study-plan\.json$|exam-setup\.json$|paper-attempts\/|materials\/[^/]+\/index\.json$)/;
+const COMBINED = /^(?:graph\/|study-plan\.json$|exam-setup\.json$|paper-attempts\/|cards\/|card-reviews\/|materials\/[^/]+\/index\.json$)/;
 
 export class ChoicesMissing extends Error {
 	readonly code = "choices-missing";
@@ -445,7 +445,7 @@ export function restoreBackup(deps: RestoreDeps, id: string): SyncBackup {
 				else parts.push(child);
 			}
 		};
-		for (const top of ["sketches", "materials", "lecture-notes", "papers", "paper-attempts"]) walk(`${top}/${listed.key}`);
+		for (const top of ["sketches", "materials", "lecture-notes", "papers", "paper-attempts", "cards", "card-reviews"]) walk(`${top}/${listed.key}`);
 	}
 	for (const rel of parts) {
 		const saved = read(deps.syncDir, `${b.folder}/${rel}`);

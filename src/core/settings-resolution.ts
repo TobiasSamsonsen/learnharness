@@ -212,6 +212,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			difficulty: record?.general?.difficulty ?? FACTORY_SETTINGS.general.difficulty,
 			refuseFinishWithUnintroducedTerms: record?.general?.refuseFinishWithUnintroducedTerms ?? FACTORY_SETTINGS.general.refuseFinishWithUnintroducedTerms,
 			secondModelCheck: record?.general?.secondModelCheck ?? FACTORY_SETTINGS.general.secondModelCheck,
+			cardsAfterLesson: record?.general?.cardsAfterLesson ?? FACTORY_SETTINGS.general.cardsAfterLesson,
 		},
 		dictation: { ...FACTORY_SETTINGS.dictation, ...record?.dictation },
 		agent: {

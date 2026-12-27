@@ -39,7 +39,7 @@ export const MAX_SILENT_DELETES = 5;
 
 const ID = "[A-Za-z0-9_-]+";
 const MAIN = new RegExp(`^(chats|courses)/(${ID})\\.json$`);
-const OWNED = new RegExp(`^(?:sketches|materials|lecture-notes|papers|paper-attempts)/(${ID})/`);
+const OWNED = new RegExp(`^(?:sketches|materials|lecture-notes|papers|paper-attempts|cards|card-reviews)/(${ID})/`);
 
 /** The course or session file itself: its id and kind. null for every other path. */
 export function mainItem(path: string): { key: string; kind: SyncItemKind } | null {

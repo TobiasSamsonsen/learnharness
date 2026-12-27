@@ -372,6 +372,14 @@ export function skillEventsOf(messages: readonly LhMessage[], link: ChatCourseLi
 	return events;
 }
 
+/** One FSRS review: the memory after `grade` at `at` (ms). A second review on the same day adds no time passed. */
+export function reviewState(state: SkillState | undefined, grade: Grade, at: number): SkillState {
+	const sameDay = state !== undefined && state.lastReview >= localMidnightMs(at);
+	const elapsedDays = state ? (sameDay ? 0 : Math.max(0, (at - state.lastReview) / DAY_MS)) : 0;
+	const next = algorithm.next_state(state ? { stability: state.stability, difficulty: state.difficulty } : null, elapsedDays, GRADE_NUMBER[grade]);
+	return { stability: next.stability, difficulty: next.difficulty, lastReview: at };
+}
+
 /** One review step emitted by `foldSkills` when `onReview` is provided. */
 export interface FoldReviewRecord {
 	skillId: string;
@@ -391,10 +399,7 @@ export function foldSkills(events: readonly SkillEvent[], requiresOf: (id: strin
 		const state = states.get(skillId);
 		if (!state && grade === "again") return;
 		onReview?.({ skillId, prev: state, at, event });
-		const sameDay = state !== undefined && state.lastReview >= localMidnightMs(at);
-		const elapsedDays = state ? (sameDay ? 0 : Math.max(0, (at - state.lastReview) / DAY_MS)) : 0;
-		const next = algorithm.next_state(state ? { stability: state.stability, difficulty: state.difficulty } : null, elapsedDays, GRADE_NUMBER[grade]);
-		states.set(skillId, { stability: next.stability, difficulty: next.difficulty, lastReview: at });
+		states.set(skillId, reviewState(state, grade, at));
 	};
 	/** Direct evidence beats inference (owner, 2026-10-25 — the ITGK
 	 *  placement): a prerequisite the learner missed directly is never
