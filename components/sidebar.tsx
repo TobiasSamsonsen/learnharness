@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeftIcon, XIcon } from "lucide-react";
 import type { ThemeMode } from "@/src/core";
+import { prepareCourses } from "@/components/course/course-list";
 import { NavBar, NavRail, isFocusRoute } from "@/components/shell/nav";
 import { SessionList } from "@/components/sessions/session-list";
 import { KeyboardShortcuts } from "@/components/keyboard-shortcuts";
@@ -289,6 +290,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 		return () => document.documentElement.removeAttribute("data-lh-nav-shown");
 	}, [focus]);
 	useEffect(() => whenIdle(loadMathFonts), []);
+	// The first read of the courses is the server's slowest (it loads its code and every course session): done before the page is pressed.
+	useEffect(() => focus ? undefined : whenIdle(prepareCourses), [focus]);
 	// The session screen is by far the largest: with its code here already, the first session opens as fast as the next ones.
 	useEffect(() => focus ? undefined : whenIdle(() => void import("@/components/chat").catch(() => {})), [focus]);
 	useEffect(() => focus ? undefined : whenIdle(() => void import("@/components/course/course-screen").catch(() => {})), [focus]);

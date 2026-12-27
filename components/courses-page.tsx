@@ -8,13 +8,14 @@ import { CoursesSection } from "@/components/courses-section";
 import { PlacePage } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { courseMatches, type CourseSummary } from "@/src/core";
+import { useCourses } from "@/components/course/course-list";
+import { courseMatches } from "@/src/core";
 
 /** Every course, with its folders and the archive. The search appears once there is more than one. */
 export function CoursesPage() {
 	const router = useRouter();
 	const [query, setQuery] = useState("");
-	const [courses, setCourses] = useState<CourseSummary[]>([]);
+	const courses = useCourses() ?? [];
 	return (
 		<PlacePage title="Courses" testid="courses-page" action={<Button asChild variant="secondary" size="lg"><Link href="/course/new" data-testid="new-course"><PlusIcon />New course</Link></Button>}>
 			{(courses.length > 1 || query !== "") && (
@@ -33,7 +34,7 @@ export function CoursesPage() {
 					)}
 				</span>
 			)}
-			<CoursesSection onCourses={setCourses} query={query} />
+			<CoursesSection query={query} />
 		</PlacePage>
 	);
 }

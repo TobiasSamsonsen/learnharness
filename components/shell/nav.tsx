@@ -28,11 +28,13 @@ export interface NavItem {
 	icon: LucideIcon;
 	/** Other paths that belong to this place. */
 	owns?: (path: string) => boolean;
+	/** The page holds nothing the server reads, so all of it is fetched ahead and a press needs no answer from the server. */
+	ahead?: boolean;
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
 	{ href: "/", label: "Schedule", icon: CalendarCheckIcon },
-	{ href: "/courses", label: "Courses", icon: BookOpenIcon, owns: (p) => p.startsWith("/course/") },
+	{ href: "/courses", label: "Courses", icon: BookOpenIcon, ahead: true, owns: (p) => p.startsWith("/course/") },
 	{ href: "/sessions", label: "Sessions", icon: MessageSquareIcon, owns: (p) => p.startsWith("/chat/") },
 	{ href: "/graph", label: "Graph", icon: WaypointsIcon },
 ];
@@ -56,6 +58,7 @@ function NavLink({ item, from, active, badge, className, pill }: { item: NavItem
 	return (
 		<Link
 			href={item.href}
+			prefetch={item.ahead ? true : null}
 			// Back leads to Schedule, then out of the app: moving between places does not pile up history (C5)
 			replace={from !== "/"}
 			aria-current={active ? "page" : undefined}

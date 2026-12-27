@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { CourseRenameRow, DeleteCourseDialog } from "@/components/course-row-actions";
 import { CourseMenu, FolderMenu, FolderRenameRow, type CourseMenuView } from "@/components/course-folder-menus";
 import { SwipeRow } from "@/components/swipe-row";
-import { noteCourses } from "@/components/course/known-courses";
+import { openCourses, refreshCourses, useCourses } from "@/components/course/course-list";
 import { examDaysLabel, filterGroups, folderKey, folderNames, groupCourses, splitArchivedCourses } from "@/src/core";
 
 /**
@@ -32,6 +32,7 @@ const ARCHIVED_OPEN_KEY = "lh:courses-archived-open";
 const DRAG_TYPE = "application/x-lh-course";
 /** A touch long-press fires contextmenu and may then deliver the release as a click on the row. */
 const RELEASE_GUARD_MS = 600;
+const NO_COURSES: CourseSummary[] = [];
 
 function readClosedFoldersState(): { saved: boolean; set: Set<string> } {
 	try {
@@ -197,21 +198,30 @@ type MenuState =
 	| { kind: "course"; id: string; view: CourseMenuView }
 	| { kind: "folder"; name: string; archived: boolean };
 
-/** The last list read, so coming back to the page shows it at once, where it was. */
-let lastCourses: CourseSummary[] | null = null;
+/** The page before its courses are read: quiet shapes where the rows come, each as high as a row. */
+function CourseRowsOpening() {
+	return (
+		<div data-testid="courses-loading" aria-busy="true">
+			<p role="status" className="sr-only">Loading courses…</p>
+			<div aria-hidden className="motion-safe:animate-pulse">
+				{["w-1/2", "w-2/5", "w-3/5"].map((width) => (
+					<div key={width} className="mb-2 rounded-[24px] bg-container-low py-4 pr-5 pl-5">
+						<span className={cn("my-1 block h-4 rounded-full bg-container-high", width)} />
+						<span className="mt-4 mb-1.5 block h-2 rounded-full bg-container-high" />
+					</div>
+				))}
+			</div>
+		</div>
+	);
+}
 
-export function CoursesSection({
-	onCourses,
-	query = "",
-}: {
-	onCourses?: (courses: CourseSummary[]) => void;
-	query?: string;
-}) {
+export function CoursesSection({ query = "" }: { query?: string }) {
 	const router = useRouter();
 	const pathname = usePathname();
-	const [courses, setCourses] = useState(lastCourses);
-	const onCoursesRef = useRef(onCourses);
-	onCoursesRef.current = onCourses;
+	const read = useCourses();
+	// a first read that failed shows the empty page rather than waiting for ever
+	const [failed, setFailed] = useState(false);
+	const courses = read ?? (failed ? NO_COURSES : null);
 	const [swipedId, setSwipedId] = useState<string | null>(null);
 	const [renamingId, setRenamingId] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState<CourseSummary | null>(null);
@@ -221,10 +231,10 @@ export function CoursesSection({
 	const menuOpenedAtRef = useRef(0);
 
 	// Collapse state: per device, read after mount so server render and first client render agree.
-	// With the last list at hand (below) this is no first render, and the page must stand as it was at once.
-	const [hasSavedClosedPref, setHasSavedClosedPref] = useState(() => !lastCourses || readClosedFoldersState().saved);
-	const [closedFolders, setClosedFolders] = useState<Set<string>>(() => lastCourses ? readClosedFoldersState().set : new Set());
-	const [archivedOpen, setArchivedOpen] = useState(() => lastCourses !== null && readArchivedOpen());
+	// With the list at hand (course-list.ts) this is no first render, and the page must stand as it was at once.
+	const [hasSavedClosedPref, setHasSavedClosedPref] = useState(() => !read || readClosedFoldersState().saved);
+	const [closedFolders, setClosedFolders] = useState<Set<string>>(() => read ? readClosedFoldersState().set : new Set());
+	const [archivedOpen, setArchivedOpen] = useState(() => read !== null && readArchivedOpen());
 	useEffect(() => {
 		const state = readClosedFoldersState();
 		setHasSavedClosedPref(state.saved);
@@ -251,21 +261,12 @@ export function CoursesSection({
 	useEffect(() => setCanDrag(!globalThis.matchMedia?.("(pointer: coarse)").matches), []);
 
 	const refresh = useCallback(async () => {
-		try {
-			const res = await fetch("/api/courses", { cache: "no-store" });
-			const d = (await res.json()) as { courses: CourseSummary[] };
-			lastCourses = d.courses;
-			noteCourses(d.courses);
-			setCourses(d.courses);
-			onCoursesRef.current?.(d.courses);
-		} catch {
-			setCourses((prev) => prev ?? []);
-		}
+		setFailed(!(await refreshCourses()));
 	}, []);
 
 	useEffect(() => {
-		void refresh();
-	}, [refresh, pathname]);
+		void openCourses().then((ok) => setFailed(!ok));
+	}, [pathname]);
 
 	const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const schedule = () => {
@@ -592,6 +593,7 @@ export function CoursesSection({
 			</div>
 
 			<div className="pb-2" data-testid="courses-list">
+				{courses === null && <CourseRowsOpening />}
 				{courses !== null && courses.length === 0 && (
 					<div className="px-2 py-4 text-xs text-muted-foreground">No courses yet.</div>
 				)}

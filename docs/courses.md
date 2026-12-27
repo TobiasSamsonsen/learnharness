@@ -525,6 +525,10 @@ A long set titles the session with three names and "+n more".
   it (`course-screen.tsx`). The server sends the template before it reads the course. The slow part of a first read, the
   vocabulary of the course's sessions, is read ahead after a start and after each session (`warmCourseVocabulary`).
 
+- **Opening the Courses page (owner, 2026-12-27).** The page itself is fetched ahead by its navigation link and the list is read
+  once the first page is idle (`components/course/course-list.ts`, one copy shared with the Sessions page), so a press shows
+  the rows at once and reads them anew behind them. Pressed before that, it shows its title and quiet shapes.
+
 - **Sidebar → Courses** (above sessions): one row per course with its title and a meta line, plus
   "+ New course". The new-course row creates "Untitled course" and
   opens its page. Session rows from a course show the course name as a small
