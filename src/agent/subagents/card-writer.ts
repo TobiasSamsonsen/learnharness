@@ -21,7 +21,7 @@ Write 6 to 10 cards. Choose the types that suit the skill:
 
 Every card is understood alone, without the lesson or the source. Use the course's own notation and terms; look them up with material_search / material_read. Do not ask about page numbers, examples or the course itself. Do not give the answer away in the wording. Leave out what needs a long calculation, a drawing or a proof. Keep each side short enough for a phone screen: a question under 200 characters where possible, no wide tables, no long formulas on one line.
 
-Do not repeat a card in EXISTING CARDS. Write in the course's language.`;
+Do not repeat a card in EXISTING CARDS. Do not ask the same thing in two cards. Say which method or sequence a symbol belongs to. Write in the course's language.`;
 
 const cardsSchema = Type.Object({
 	cards: Type.Array(Type.Object({
