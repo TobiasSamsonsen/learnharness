@@ -41,7 +41,7 @@ import {
 } from "react";
 import { BotIcon, DownloadIcon, GraduationCapIcon, KeyIcon, KeyboardIcon, MicIcon, PaletteIcon, PlugIcon, PuzzleIcon, RefreshCwIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
 import { HostDialog } from "@/components/host-dialog";
-import { PluginIdentityIcon } from "@/components/plugin-icon";
+import { PluginIcon } from "@/components/plugin-icon";
 import { useInteractionLayers, type CloseOutcome, type CloseReason } from "@/components/interaction-layers";
 import {
 	CURRENT_SETTINGS_VERSION,
@@ -220,7 +220,7 @@ export function SettingsDialogBody({
 	const selected = missingPlugin ? management : active;
 	const navSections: ({ id: SectionId; label: string; group: string; summary?: string } & ({ icon: LucideIcon } | { plugin: PluginInfo }))[] = [
 		...SECTIONS,
-		{ id: "core-plugins", label: "Core plugins", icon: PlugIcon, group: "Plugins", summary: "Flashcards, drawing pad and the rest that comes along" },
+		{ id: "core-plugins", label: "Core plugins", icon: PlugIcon, group: "Plugins", summary: "Drawing pad, coding questions and the rest that comes along" },
 		{ id: "plugins", label: "Community plugins", icon: PuzzleIcon, group: "Plugins", summary: "Plugins from others" },
 		...enabledPlugins.map(({ info }) => ({ id: `plugin:${info.id}` as const, label: info.manifest?.name ?? info.id, group: "Plugins", plugin: info })),
 	];
@@ -500,7 +500,7 @@ export function SettingsDialogBody({
 								onClick={() => setActive(s.id)}
 							>
 								{"icon" in s ? <s.icon aria-hidden="true" focusable="false" className="size-3.5 shrink-0" />
-									: <PluginIdentityIcon info={s.plugin} className="size-3.5 shrink-0" />}
+									: <PluginIcon name={s.plugin.manifest?.icon} className="size-3.5 shrink-0" />}
 								<span className="min-w-0">{s.label}</span>
 							</button>
 							))}

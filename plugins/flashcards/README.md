@@ -1,16 +1,14 @@
 # Flashcards
 
-A Core LearnHarness plugin: generate fact-recall cues from your graph or uploaded PDF/text files, organize them in flat decks, and review them with FSRS-6. **No Anki integration.** No runtime npm dependencies, private app imports, core graph writes or provider credentials in the package.
+A LearnHarness plugin, kept as a source example: generate fact-recall cues from your graph or uploaded PDF/text files, organize them in flat decks, and review them with FSRS-6. **No Anki integration.** No runtime npm dependencies, private app imports, core graph writes or provider credentials in the package.
 
-## Core plugin and source reference
+## Source reference
 
-Enable Flashcards in **Settings → Core plugins**. The app supplies and updates its code;
-its writable records live under `<learning data>/core-plugin-data/flashcards/`.
-This source project is reference material, not an installable Community copy:
-`flashcards` is a reserved Core ID even when the Core plugin is disabled or missing.
-A Community fork needs its own manifest/folder ID and a review of contribution, tool
-and fence names that could conflict. Do not copy this build into a Community
-`plugins/flashcards/` folder.
+This fork does not ship Flashcards: it has course cards instead (`docs/cards.md`).
+It was a Core plugin until 2026-12-27; records it saved then stay under
+`<learning data>/core-plugin-data/flashcards/` and nothing reads them. The project is reference
+material. The ID is no longer reserved here, but upstream LearnHarness still ships a Core plugin
+with it, so a Community fork needs its own manifest/folder ID.
 
 Requires a matching host exposing `mountKnowledgePicker`, `mountMarkdown`, `mountTree`,
 page-body `openSurface`, public `mountButton` icons (`icon` / `iconOnly`) and custom
@@ -32,7 +30,7 @@ npm run build
 The build writes directly to this project's **`dist/`**, bundling the frontend and
 CommonJS backend and copying the manifest, styles and licenses. Cleanup replaces
 only `dist/`, refuses symlinked `dist/` or misplaced `dist/data/`, and preserves sibling
-`data/`. Building does not install, enable or update a Core plugin.
+`data/`. Building does not install or enable the plugin.
 
 ## Use
 
@@ -135,7 +133,7 @@ path by default, or `LH_NODE_RUNTIME`), an already built matching host in
 host/package bytes into disposable storage and exercises native widgets against
 synthetic records with loopback catalog traffic. The harness assumes a
 Community-loaded `flashcards` fixture; that admission assumption is not compatible
-with the reserved Core ID on a Core-packaged host. Do not treat it as an instruction
+with a host that ships Flashcards as a Core plugin, as upstream does. Do not treat it as an instruction
 to install a Community duplicate or as a portable Core smoke test. Browser fixtures
 are not physical Electron-window, real-provider or human UX acceptance.
 

@@ -2,7 +2,7 @@
 
 Status: **as built** (2026-12-27, owner decisions in the text).
 
-Flashcards for a course: facts, true or false, multiple choice and small problems solved in the head. They supplement the sessions, and are made for spare minutes on a phone. The upstream plugin `plugins/flashcards` is something else and is left as it is.
+Flashcards for a course: facts, true or false, multiple choice and small problems solved in the head. They supplement the sessions, and are made for spare minutes on a phone. The upstream plugin `plugins/flashcards` is something else: the app no longer ships it (owner, 2026-12-27), and its source stays as an example for plugin authors. Data it saved on a device is left where it is.
 
 ## What the learner sees
 

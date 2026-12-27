@@ -11,7 +11,7 @@ building or exercising it: plugins are trusted local code, not sandboxed extensi
 | --- | --- | --- |
 | [Hello plugin](../examples/plugins/hello-plugin/README.md) | Minimal starter; no build | Frontend activation, a view, explicit action placements, a host button/dialog and per-mount cleanup |
 | [UI Showcase](../plugins/ui-showcase/README.md) | Runnable Community developer gallery | All 27 public UI methods, controlled values, family-local Reset and overlay ownership |
-| [Flashcards](../plugins/flashcards/README.md) | Core source reference | A complete feature: knowledge/document input, durable worker outcomes, plugin-owned storage, tree, review surfaces and settings |
+| [Flashcards](../plugins/flashcards/README.md) | Source reference, not shipped | A complete feature: knowledge/document input, durable worker outcomes, plugin-owned storage, tree, review surfaces and settings |
 | [Coding questions](../plugins/coding-questions/README.md) | Core source reference | Teaching questions and repeated practice submissions, controlled editors, processing observations and saved-result rendering |
 | [Drawing Pad](../plugins/drawing-pad/README.md) | Core source reference | Session-context actions, shortcuts, surfaces, learner-submission image attachment and acknowledgment-aware draft consumption |
 | [Rich code blocks](../plugins/rich-code-blocks/README.md) | Core source reference | Conditional fence renderers, additive instructions, settings synchronization, local assets and bounded rendering |
@@ -20,12 +20,12 @@ building or exercising it: plugins are trusted local code, not sandboxed extensi
 Hello is the smallest place to begin. The official source projects are the primary
 substantial examples; read a route below for the extension point you need rather than
 copying a whole feature. UI Showcase is a developer gallery, **not** a shipped Core
-plugin. The [focused recipes](#focused-recipes-for-gaps) fill remaining gaps instead
+plugin. Flashcards was one until 2026-12-27; the app has course cards instead. The [focused recipes](#focused-recipes-for-gaps) fill remaining gaps instead
 of replacing these primary examples.
 
 ## Core references are not Community packages
 
-The IDs **`flashcards`**, **`coding-questions`**, **`drawing-pad`**,
+The IDs **`coding-questions`**, **`drawing-pad`**,
 **`rich-code-blocks`** and **`session-notes`** are reserved for app-shipped Core plugins, even when a Core
 package is disabled, broken or missing. Their sources are included for study and
 adaptation, not installation as Community duplicates. Enable the app-supplied features
@@ -306,8 +306,8 @@ behavior.
 The source export preserves tests for study; it does **not** promise all tests are
 standalone. Read the project's README and harness for environment variables and
 platform assumptions. The Flashcards and Coding questions native harnesses install
-Community-ID fixtures, which are not admitted unchanged by a Core-packaged host with
-reserved IDs; do not use them as installation instructions or portable Core smokes.
+Community-ID fixtures; the Coding questions one is not admitted unchanged by a Core-packaged
+host with reserved IDs; do not use them as installation instructions or portable Core smokes.
 Host-only integration tests and private host modules are not exported with these
 projects. Native packaged-host checks require an independently supplied matching host,
 not just the public declaration SDK or a built plugin.
