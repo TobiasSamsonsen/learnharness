@@ -141,6 +141,11 @@ describe("what the writer may submit", () => {
 		assert.match(bad({ type: "fact", variants: [v("Q  x")] }), /already used/);
 		assert.match(core.submittedCardProblems([], [], 4).join(), /at least 4/);
 	});
+	it("sends back a formula that would show as code", () => {
+		for (const bare of ["Hva er y_{n+1}?", "tiden fra t_0 til 1", "x^2 vokser", "\\frac{1}{2} av a"]) assert.ok(core.bareMath(bare), bare);
+		for (const fine of ["Hva er $y_{n+1}$?", "$$x^2$$ og $t_0$", "m₂₁ = 1/4", "Hva gjør `a_b[x_1]`?", "navnet my_list i Python", "skriv \\n til slutt", "y' = y, h = 0,5"]) assert.equal(core.bareMath(fine), null, fine);
+		assert.match(core.submittedCardProblems([{ type: "choice", variants: [v("c", { options: [{ text: "y_n", correct: true }, { text: "b", correct: false }, { text: "c", correct: false }] })] }], [], 1).join(), /every formula in/);
+	});
 	it("drops what the second model finds wrong, and a card that no longer works", () => {
 		let n = 0;
 		const stored = core.cardsFromSubmitted(good, () => `card_${++n}`);

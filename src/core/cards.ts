@@ -74,6 +74,12 @@ export interface SubmittedCard {
 
 const plain = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").trim();
 
+/** A formula written without $ signs, which the page would show as code: "y_{n+1}", "x_0", "\\frac". Null: none. Pure. */
+export function bareMath(text: string): string | null {
+	const prose = text.replace(/```[\s\S]*?```|`[^`]*`|\$\$[\s\S]*?\$\$|\$[^$]*\$/g, " ");
+	return /\S*(?:[_^]\{|\\[a-zA-Z]{2,}|(?<![A-Za-z0-9_])[A-Za-z][_^][A-Za-z0-9](?![A-Za-z0-9_]))\S*/.exec(prose)?.[0] ?? null;
+}
+
 /** What is wrong with submitted cards, in words the writer can act on. Empty: nothing. */
 export function submittedCardProblems(cards: readonly SubmittedCard[], existing: readonly Card[], least: number): string[] {
 	const problems: string[] = [];
@@ -87,6 +93,8 @@ export function submittedCardProblems(cards: readonly SubmittedCard[], existing:
 			if (!v.question.trim() || !v.answer.trim()) say("the question and the answer must both have text");
 			if (v.question.length > 500) say("the question is too long for a phone screen");
 			if (v.answer.length > 900) say("the answer is too long for a phone screen");
+			const bare = [v.question, v.answer, ...(card.type === "choice" ? (v.options ?? []).map((o) => o.text) : [])].map(bareMath).find((m) => m !== null);
+			if (bare) say(`put every formula in $...$ and code in backticks; this one is in neither: ${bare}`);
 			const key = plain(v.question);
 			if (key && seen.has(key)) say(`this question is already used: "${v.question.slice(0, 80)}"`);
 			seen.add(key);

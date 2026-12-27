@@ -18,7 +18,7 @@ Flashcards for a course: facts, true or false, multiple choice and small problem
 
 - After each finished lesson, for its skill, when the skill has none. Settings → "Make cards after each lesson" (`general.cardsAfterLesson`, on).
 - By hand for a skill, a unit or the whole course. The unit and course buttons first say how many skills they cover, and skip those that have cards. "Make more" on a skill adds to its cards.
-- The writer (`agent/subagents/card-writer.ts`, model role `cardWriter`, cheap slot) gets the skill, its lesson note, its propositions and the course's sources. Its wording is the owner's to change. A card that breaks the rules in `submittedCardProblems` goes back to it.
+- The writer (`agent/subagents/card-writer.ts`, model role `cardWriter`, cheap slot) gets the skill, its lesson note, its propositions and the course's sources. Its wording is the owner's to change. A card that breaks the rules in `submittedCardProblems` goes back to it, also one with a formula outside `$...$`, which would show as code.
 - **A second model** answers a skill's cards blind and then compares. What it finds wrong is dropped. It follows `general.secondModelCheck` and `LH_ANSWER_CHECK=0`, and if it fails the cards are kept.
 - Three skills at a time, in the background. A failure is kept on the skill, with "Try again".
 - A card can be removed, during a round or on the tab. Cards cannot be edited.
