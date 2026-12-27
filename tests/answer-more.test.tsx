@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { AnswerMore } from "../components/answer-more.tsx";
 import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
-import { trackFocusOrigin, useEnterSubmits } from "../components/enter-submits.ts";
+import { useEnterSubmits } from "../components/enter-submits.ts";
 import { providerMessage } from "../components/turn-error.tsx";
 import { shownWithReply } from "../components/workspace/work-reply.ts";
 
@@ -45,14 +45,13 @@ test("the + menu closes on a press outside and stays on a press inside; a pick c
 
 test("an Enter listener with nothing to do leaves the key to the box that waits for it", async () => {
 	const got: string[] = [];
-	const Listener = ({ name, enabled }: { name: string; enabled: boolean }) => { useEnterSubmits(() => { got.push(name); }, undefined, enabled); return null; };
+	const Listener = ({ name, enabled }: { name: string; enabled: boolean }) => { useEnterSubmits(() => { got.push(name); }, undefined, { enabled }); return null; };
 	await mount(<><Listener name="page" enabled={false} /><Listener name="box" enabled /></>);
 	await fire(document.body, "keydown", { key: "Enter" });
 	assert.deepEqual(got, ["box"]);
 });
 
 test("Enter submits after a click on an option, though the browser calls that option keyboard-focused by then", async () => {
-	trackFocusOrigin(dom.window as unknown as Window);
 	let sent = 0;
 	const Box = () => { useEnterSubmits(() => { sent++; }); return <button type="button" data-testid="option">A</button>; };
 	await mount(<Box />);
@@ -62,7 +61,8 @@ test("Enter submits after a click on an option, though the browser calls that op
 	await fire(option, "focusin");
 	await fire(option, "keydown", { key: "Enter" });
 	assert.equal(sent, 1, "a clicked option leaves Enter to the answer");
-	await fire(option, "keydown", { key: "ArrowDown" });
+	await fire(option, "focusout");
+	await fire(document.body, "keydown", { key: "ArrowDown" });
 	await fire(option, "focusin");
 	await fire(option, "keydown", { key: "Enter" });
 	assert.equal(sent, 1, "one reached by the keyboard keeps it");

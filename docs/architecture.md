@@ -99,6 +99,10 @@ Practice uses the same turn/persistence/recovery path, not a separate problem-se
 
 ## Background work
 
+Interface preferences that must survive a restart (panel layouts, changed shortcuts, Structure filters) have a file each in the desktop profile, because every launch gets a new port and with it an empty `localStorage` ([`ui-preferences.cjs`](../electron/ui-preferences.cjs)). In a browser they stay in `localStorage`.
+
+A session page sends its messages, jobs and model display to the client as JSON text ([`session-seed.ts`](../components/session-seed.ts)), so a reload shows exactly what the chat API returns.
+
 A demo runs inline where the tutor shows it. From 768 px up, **Pin to side** moves its live node into a right-panel tab at full scale, and **Show inline**, on the line left in the transcript, moves it back; closing the tab does the same. The demo keeps running where the browser has `moveBefore`; elsewhere it restarts, and the tooltip says so. The session's saved panel layout remembers the tab (`native-demo` with the delivery's id) and reopens it with a fresh demo; no simulation state is saved.
 
 Research, PDF, demo, and visual tools persist jobs, acknowledge dispatch, and start independent workers through [`subagents/runner.ts`](../src/agent/subagents/runner.ts). Demos are checked using the browser helper; visuals use render-and-inspect loops. PDF/SVG rendering is native; demo execution uses Electron's browser service with system Chrome fallback. Ordinary figure SVGs receive the same two render-only repairs as their display (a missing root namespace and HTML `&nbsp;`), then rasterize only with resvg. Annotation inputs remain strict. Saved SVGs/downloads are not rewritten. Native SVG parsing/rendering failures go to the visual-maker's existing revision/failure handling, never a browser fallback; unsupported content silently ignored by resvg is not rescued by another engine.
