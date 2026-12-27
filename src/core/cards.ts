@@ -112,16 +112,22 @@ export function submittedCardProblems(cards: readonly SubmittedCard[], existing:
 	return problems;
 }
 
+/** "4. Bring it down" is an answer, not the fourth point of a list: Markdown would indent it. */
+const stored = (text: string): string => {
+	const t = text.trim();
+	return t.includes("\n") ? t : t.replace(/^(\d+)([.)])(?=\s)/, "$1\\$2");
+};
+
 /** Accepted cards as they are stored. */
 export function cardsFromSubmitted(cards: readonly SubmittedCard[], newId: () => string): Card[] {
 	return cards.map((c) => ({
 		id: newId(),
 		type: c.type,
 		variants: c.variants.map((v) => ({
-			question: v.question.trim(),
-			answer: v.answer.trim(),
+			question: stored(v.question),
+			answer: stored(v.answer),
 			...(c.type === "trueFalse" ? { truth: v.truth === true } : {}),
-			...(c.type === "choice" ? { options: (v.options ?? []).map((o) => o.text.trim()), correct: (v.options ?? []).findIndex((o) => o.correct) } : {}),
+			...(c.type === "choice" ? { options: (v.options ?? []).map((o) => stored(o.text)), correct: (v.options ?? []).findIndex((o) => o.correct) } : {}),
 		})),
 	}));
 }

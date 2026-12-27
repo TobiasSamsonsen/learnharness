@@ -146,6 +146,10 @@ describe("what the writer may submit", () => {
 		for (const fine of ["Hva er $y_{n+1}$?", "$$x^2$$ og $t_0$", "m₂₁ = 1/4", "Hva gjør `a_b[x_1]`?", "navnet my_list i Python", "skriv \\n til slutt", "y' = y, h = 0,5"]) assert.equal(core.bareMath(fine), null, fine);
 		assert.match(core.submittedCardProblems([{ type: "choice", variants: [v("c", { options: [{ text: "y_n", correct: true }, { text: "b", correct: false }, { text: "c", correct: false }] })] }], [], 1).join(), /every formula in/);
 	});
+	it("an answer that starts with a number is not a list", () => {
+		const answerOf = (answer: string) => core.cardsFromSubmitted([{ type: "fact", variants: [{ question: "q", answer }] }], () => "card_1")[0]!.variants[0]!.answer;
+		assert.deepEqual(["4. Halve it.", "0,5. Halve it.", "1. One\n2. Two"].map(answerOf), ["4\\. Halve it.", "0,5. Halve it.", "1. One\n2. Two"]);
+	});
 	it("drops what the second model finds wrong, and a card that no longer works", () => {
 		let n = 0;
 		const stored = core.cardsFromSubmitted(good, () => `card_${++n}`);
