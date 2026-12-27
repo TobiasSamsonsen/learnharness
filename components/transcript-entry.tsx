@@ -8,6 +8,9 @@ import { Separator } from "./ui/separator";
 
 const lineClass = "flex w-full items-center gap-2 font-ui text-xs";
 
+/** The learner's surface in the outline: the transcript's band (.lh-learner-band), one row high. */
+export const transcriptLearnerSurfaceClass = "rounded-md bg-container";
+
 /** Buttons and native summaries share the look, not each other's behavior. */
 export const transcriptDisclosureTriggerClass = `${lineClass} cursor-pointer text-left text-(--lh-transcript-heading) transition-colors hover:text-foreground focus-visible:text-foreground`;
 

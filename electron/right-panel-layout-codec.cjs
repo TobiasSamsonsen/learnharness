@@ -28,7 +28,7 @@ function parseIdentity(value, version) {
 	if (!Array.isArray(value)) return;
 	const [kind, plugin, id] = value;
 	if ((kind === "plugin" || (version === 2 && kind === "plugin-window")) && value.length === 3 && isPluginId(plugin) && isRegistrationId(id)) return Object.freeze([kind, plugin, id]);
-	if ((kind === "native-side-question" || (version === 2 && kind === "native-plan")) && value.length === 1) return Object.freeze([kind]);
+	if ((kind === "native-side-question" || (version === 2 && (kind === "native-plan" || kind === "native-structure"))) && value.length === 1) return Object.freeze([kind]);
 }
 
 function parseFrame(value) {
@@ -44,7 +44,7 @@ function parseIntent(value, key, version, floating = false) {
 	if (!id) return;
 	const kind = id[0];
 	if (floating && kind !== "plugin-window" && kind !== "native-side-question") return;
-	if ((kind === "native-side-question" || kind === "native-plan") && key[0] !== "session") return;
+	if ((kind === "native-side-question" || kind === "native-plan" || kind === "native-structure") && key[0] !== "session") return;
 	const frame = value.frame === undefined ? undefined : parseFrame(value.frame);
 	if (value.frame !== undefined && (!frame || (kind !== "plugin-window" && !(floating && kind === "native-side-question")))) return;
 	if (kind !== "native-side-question") return value.nativeThread === undefined ? Object.freeze({ id, ...(frame && { frame }) }) : undefined;
@@ -100,7 +100,7 @@ function savedView(key, layout) {
 }
 function emptyLayout(layout) { return !layout.entries.length && !layout.floating?.length && layout.width === undefined; }
 function hasPageWindows(layout) {
-	return !!layout.floating?.length || layout.entries.some(({ id }) => id[0] === "plugin-window" || id[0] === "native-plan");
+	return !!layout.floating?.length || layout.entries.some(({ id }) => id[0] === "plugin-window" || id[0] === "native-plan" || id[0] === "native-structure");
 }
 function totalBytes(views) {
 	let size = PREFIX.length + SUFFIX.length + Math.max(0, views.size - 1);

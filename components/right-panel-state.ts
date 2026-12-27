@@ -7,6 +7,8 @@ export interface RightPanelEntry {
 	root: HTMLElement;
 	opener: HTMLElement | null;
 	close(): void;
+	/** An entry may offer a keyboard route from its tab into its controls. */
+	focusContent?(): boolean;
 	/** Only a live pinned cover/window has a return presentation. */
 	unpin?(): void;
 	/** Stable layout identity, distinct from this live DOM entry's ID. */
@@ -499,6 +501,11 @@ function createRightPanelState(region: HTMLElement, interaction: InteractionLaye
 			return () => { if (revealButton === button) revealButton = null; };
 		},
 		select,
+		/** Explicit Open from a page widget can reveal its already-open tab. */
+		revealEntry(id: string) {
+			select(id);
+			if (narrow) expandWindow?.();
+		},
 		finishMotion,
 		completeTabFocus() { completeTabFocus?.(); },
 		/** A fit change can retire a focused tab or its anchored More menu. */

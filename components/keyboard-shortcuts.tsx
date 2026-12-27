@@ -212,6 +212,11 @@ export function KeyboardShortcuts() {
 					state.closeActive();
 					break;
 				}
+				case "open-session-structure":
+					// It selects a companion tab, so it works from the main page and the panel alike.
+					if (behindOverlay()) return;
+					if (!window.dispatchEvent(new CustomEvent(kbdEventForAction(action), { cancelable: true }))) e.preventDefault();
+					break;
 				case "focus-panel-left":
 				case "focus-panel-right": {
 					const origin = keyOrigin(e);

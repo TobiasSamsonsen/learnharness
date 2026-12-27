@@ -2,6 +2,7 @@
 
 import { waitForMaterialsRead } from "@/components/materials-client";
 import { createContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ContextType, type CSSProperties, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { usePathname } from "next/navigation";
 import { useChatSession } from "@/components/session";
 import { usePlugins } from "./plugins";
@@ -49,7 +50,7 @@ import { SubagentSteerCard } from "@/components/artifacts/steer-card";
 import { ChatSessionComposer } from "@/components/composer";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
-import { retryPlan, withoutRetries } from "@/components/retry-steps";
+import { retryPlan } from "@/components/retry-steps";
 import { dockStateKey } from "@/components/dock-state-key";
 import { clearOpeningPrompt, readOpeningPromptEntry, stashOpeningPrompt, updateOpeningPromptAfterImageRemoval, OPENING_IMAGES_LOST, OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { forwardDockWheel, useDockHeight } from "@/components/dock-height";
@@ -95,7 +96,7 @@ import { SessionMermaidContext, type SessionImage } from "@/components/session-m
 import { DemoOverlay } from "@/components/demo-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
 import { upstreamSelectionTools } from "@/components/fork-switches";
-import { ArrowRightIcon, CheckIcon, ClipboardCheckIcon, DumbbellIcon, EllipsisIcon, FlagIcon, GaugeIcon, MessageCircleQuestionIcon, MessagesSquareIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ClipboardCheckIcon, DumbbellIcon, EllipsisIcon, FlagIcon, GaugeIcon, ListTreeIcon, MessageCircleQuestionIcon, MessagesSquareIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { PluginQuestionDockContent } from "./plugin-question-dock";
@@ -110,7 +111,9 @@ import { ClarifyLayer } from "@/components/clarify-layer";
 import { ClarifyDockContext } from "@/components/clarify-wording";
 import { useClarifyThreads } from "@/components/use-clarify-threads";
 import { SessionFind } from "@/components/session-find";
-import { SessionMessageNavigation } from "@/components/session-navigation";
+import { jumpToSessionTarget, resolveOverviewTarget, SessionMessageNavigation } from "@/components/session-navigation";
+import type { OverviewDestination } from "./session-overview-model";
+import { SessionStructureTab, useSessionStructureFilters, useSessionStructurePanel } from "./session-structure-panel";
 import { SelectionToolbar } from "@/components/selection-toolbar";
 import { selectionActionsFor } from "@/components/selection-action-registry";
 import { createCiteAction, type CitationEditTarget } from "@/components/citation-actions";
@@ -156,6 +159,7 @@ import { MenuShell } from "@/components/menu-shell";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
 import { Separator } from "@/components/ui/separator";
 import { renderTranscriptFlow, type TranscriptEntry, type TranscriptEntryKind, type TranscriptGroup } from "./transcript-flow";
+import { rowsOnShow, transcriptTeachingCut } from "./transcript-rows";
 import { TranscriptNote } from "./transcript-entry";
 import { TRANSCRIPT_QUIET_ACTION_INK, TranscriptEntryActions, transcriptActionAnchor } from "./transcript-entry-actions";
 import { transcriptEntryIdentity } from "./transcript-entry-identity";
@@ -178,7 +182,6 @@ import {
 	sessionFinishOf,
 	phaseAt3,
 	phaseTimeline,
-	teachStepIndex,
 	toolQuestionKind,
 	questionNeedsReveal,
 	retryFallbackModel,
@@ -2251,6 +2254,33 @@ export function Chat({
 
 	const canonicalSourceIds = useMemo(() => new Set(canonicalMessages.map(message => message.id)), [canonicalMessages]);
 	const transcriptIds = useMemo(() => transcriptEntryIdentity(canonicalMessages), [canonicalMessages]);
+	const structurePanel = useSessionStructurePanel(kind === "practice" ? undefined : surfaceTarget);
+	const structureButtonRef = useRef<HTMLButtonElement>(null);
+	const openStructure = structurePanel.open;
+	useEffect(() => {
+		const shortcut = kbdEventForChat("open-session-structure");
+		const onShortcut = (event: Event) => {
+			// Below 640 px the button is a row in the session menu; the menu's button stands for it.
+			const opener = [structureButtonRef.current, headerMenuTriggerRef.current].find(button => button && !button.disabled && isInteractionScopeEligible(button, controller));
+			if (opener && openStructure(opener, true)) event.preventDefault();
+		};
+		window.addEventListener(shortcut, onShortcut);
+		return () => window.removeEventListener(shortcut, onShortcut);
+	}, [controller, openStructure]);
+	const [structureFilters, setStructureFilters] = useSessionStructureFilters(chatId);
+	const structureRows = useMemo(() => rowsOnShow(messages, heldSpot), [messages, heldSpot]);
+	const structureOpen = structurePanel.root !== null;
+	const overviewId = useCallback((source: LhViewMessage | LhViewPart) => structureOpen ? transcriptIds.entry(source, "overview") : undefined, [structureOpen, transcriptIds]);
+	const followStructure = useCallback((destination: OverviewDestination) => {
+		const context = scrollContextRef.current;
+		const transcript = context?.scrollRef.current;
+		if (!context || !transcript) return;
+		const target = resolveOverviewTarget(transcript, destination);
+		if (!target) return;
+		// On a phone the panel covers the whole chat: it gives way to where the row led.
+		if (window.matchMedia("(max-width: 767px)").matches) findSurfaceBoundary(surfaceTarget)?.rightPanel?.hide();
+		jumpToSessionTarget(target, transcript, context);
+	}, [surfaceTarget]);
 	const transcriptPluginActions = useMemo((): TranscriptPluginActionScope | undefined => {
 		if (!pluginManager || !surfaceTarget) return;
 		const actions = pluginSnapshot.plugins.flatMap(plugin => plugin.phase === "active" && plugin.info.enabled
@@ -2268,18 +2298,26 @@ export function Chat({
 		const streaming = part.state === "input-streaming" || (part.id !== undefined && part.id === activeMarkdownPartId);
 		const entry = (node: ReactNode, kind: TranscriptEntryKind, actionKind?: PluginTranscriptEntry["kind"], before?: TranscriptEntry | null): TranscriptEntry[] => {
 			const item = { key, kind, node, rail: actionKind !== undefined, descriptor: actionKind
-				? describeEntry(part, actionKind, "part", streaming, actionKind === "message" ? "tutor" : undefined) : undefined };
+				? describeEntry(part, actionKind, "part", streaming, actionKind === "message" ? "tutor" : undefined) : undefined,
+				overviewId: kind === "prose" || actionKind === "question" ? overviewId(part) : undefined };
 			return before ? [{ ...before, rail: true, descriptor: describeEntry(part, "thinking", "reading", false, "learner") }, item] : [item];
+		};
+		const questionAnchor = (): TranscriptEntry[] => {
+			const id = part.state === "input-available" ? overviewId(part) : undefined;
+			// Pending questions live in the dock; their original place in the
+			// transcript is still a destination, without adding spacing or UI.
+			return id ? [{ key: `question-anchor:${key}`, kind: "anchor", node: <span data-session-overview-entry={id} data-transcript-anchor="" /> }] : [];
 		};
 		if (part.pluginProblem) return entry(<ProblemCard part={{ ...part, state: part.state ?? "input-available", toolCallId: part.toolCallId ?? "" }} />, "block", "problem");
 		if (part.pluginQuestion) {
 			const shownInDock = part.pluginQuestion.status === "posed" && part.pluginQuestion.snapshot.questionId === pendingPlugin?.questionId;
 			const presentation = pluginQuestionTranscript(part, shownInDock);
-			if (presentation.kind === "hidden") return [];
+			if (presentation.kind === "hidden") return questionAnchor();
 			const kind = presentation.kind === "status" && !presentation.unavailable ? "transient" : "block";
 			const reading = presentation.kind === "answered"
 				? readingThinkingEntry(key, presentation.answer.readingThinking, presentation.answer.images?.readingThinking) : null;
-			return entry(<PluginQuestionPart part={part} chatId={chatId} shownInDock={shownInDock} />, kind, kind === "transient" ? undefined : "question", reading);
+			const rendered = entry(<PluginQuestionPart part={part} chatId={chatId} shownInDock={shownInDock} />, kind, kind === "transient" ? undefined : "question", reading);
+			return kind === "transient" ? [...questionAnchor(), ...rendered] : rendered;
 		}
 		// FORK: retries follow the fork's retry plan (components/retry-steps.ts, owner 2026-10-27), applied in
 		// renderAssistantEntries. An errored call outside a retry step renders as its tool row, labeled Error.
@@ -2320,7 +2358,7 @@ export function Chat({
 						void send({ type: "retry-question", messageId: malformed.messageId, contentIndex: malformed.contentIndex, toolCallId: malformed.toolCallId });
 					}} />, "block", "question");
 				// Pending/streaming questions live in the dock.
-				if (part.state !== "output-available") return [];
+				if (part.state !== "output-available") return questionAnchor();
 				const answer = part.output as QuestionAnswerData;
 				// Native records omit a blank channel; plugin records distinguish
 				// a defined empty channel from an absent one.
@@ -2399,7 +2437,11 @@ export function Chat({
 		};
 
 		for (const [pi, part] of m.parts.entries()) {
-			if (heldSpot && mi === heldSpot.m && pi >= heldSpot.p) break; // on show in the dock; the rest waits for Continue
+			if (heldSpot && mi === heldSpot.m && pi >= heldSpot.p) { // on show in the dock; the rest waits for Continue
+				const id = overviewId(part);
+				if (id) add({ key: "held-anchor", kind: "anchor", node: <span data-session-overview-entry={id} data-transcript-anchor="" /> });
+				break;
+			}
 			// Position- and id-swap-proof React key (transcript-rows.ts partKeys, owner 2026-11-17: no plan blink at settle).
 			const partKey = partKeyLists[mi]![pi]!;
 			// Retries (owner, 2026-10-27; components/retry-steps.ts): a step whose calls all errored back to the agent is
@@ -2411,7 +2453,11 @@ export function Chat({
 				}
 				continue;
 			}
-			if (retry.hidden.has(pi)) continue;
+			if (retry.hidden.has(pi)) {
+				// A question waiting in the dock keeps its place for Session Structure.
+				if (part.state === "input-available") for (const entry of renderAssistantPart(part, partKeyLists[mi]![pi]!, mi, pi)) if (entry.kind === "anchor") add(entry);
+				continue;
+			}
 			if (part.type === "step-start") {
 				sourceId = part.sourceMessageId;
 				sourceStepKey = partKey;
@@ -2448,8 +2494,7 @@ export function Chat({
 		if (m.role !== "user") {
 			// Teaching first begins at the node-tagged quiz's provider step,
 			// not above the earlier PlanBlock if both are in the same group.
-			const teach = m.role === "assistant" && mi > 0 && phases[mi] === "teach" && phases[mi - 1] !== "teach"
-				? teachStepIndex(withoutRetries(m.parts, retryPlans[mi]!)) : null;
+			const teach = transcriptTeachingCut(m, mi, phases);
 			return {
 				key, actionRail: m.role === "assistant", entries: renderAssistantEntries(m, mi, teach, status === "streaming" && mi === messages.length - 1, key),
 				wrap: (nodes, visible) => <Message from="assistant" className="lh-transcript-flow lh-transcript-assistant" data-transcript-row={visible ? "" : undefined}
@@ -2459,7 +2504,8 @@ export function Chat({
 			};
 		}
 		const single = (kind: TranscriptEntryKind, node: ReactNode, actionKind: PluginTranscriptEntry["kind"], author?: PluginTranscriptEntry["author"]): TranscriptGroup => ({
-			key, entries: [{ key, kind, node, rail: true, descriptor: describeEntry(m, actionKind, "row", false, author) }],
+			key, entries: [{ key, kind, node, rail: true, descriptor: describeEntry(m, actionKind, "row", false, author),
+				overviewId: kind === "learner" || actionKind === "artifact" ? overviewId(m) : undefined }],
 		});
 		if (isSubagentSteer(m)) {
 			const result = m.parts.find(part => part.type === "data-subagent-artifact")?.data as { kind?: string } | undefined;
@@ -2716,6 +2762,30 @@ export function Chat({
 										</Hint>
 									</div>
 								)}
+								{kind !== "practice" && (
+									<div className="hidden sm:flex">
+										<Hint label="Open session structure" side="bottom">
+											<button
+												ref={structureButtonRef}
+												type="button"
+												data-testid="session-structure-chip"
+												aria-label="Session structure"
+												aria-expanded={structurePanel.shown}
+												disabled={!surfaceTarget}
+												onClick={(event) => openStructure(event.currentTarget)}
+												className={cn(
+													"m3-target lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium lh-label transition-colors disabled:cursor-default",
+													structurePanel.shown
+														? "border-border bg-accent text-foreground"
+														: "border-border/80 text-muted-foreground hover:border-border hover:text-foreground",
+												)}
+											>
+												<ListTreeIcon className="size-3.5 text-primary" aria-hidden />
+												Structure
+											</button>
+										</Hint>
+									</div>
+								)}
 								{kind !== "practice" && course?.mode !== "placement" && <CoverageRing chatId={chatId} refreshKey={coverageTick} />}
 								{course && (
 									<div className="hidden sm:flex">
@@ -2789,7 +2859,7 @@ export function Chat({
 												{course?.mode !== "placement" && kind === "practice" && <DumbbellIcon className="size-3.5 shrink-0" aria-hidden />}
 												<span>{phaseLabel}</span>
 											</div>
-											{(planTree || course) && <Separator className="my-0.5" />}
+											{(planTree || course || kind !== "practice") && <Separator className="my-0.5" />}
 											{planTree && (
 												<button
 													type="button"
@@ -2803,6 +2873,23 @@ export function Chat({
 												>
 													<WaypointsIcon className="size-4 shrink-0 text-primary" aria-hidden />
 													<span>{planOpen ? "Close plan" : "Plan"}</span>
+												</button>
+											)}
+											{kind !== "practice" && (
+												<button
+													type="button"
+													role="menuitem"
+													data-testid="session-header-menu-structure"
+													disabled={!surfaceTarget}
+													onClick={() => {
+														// The panel opens from the menu's own button, which counts only once the menu is gone.
+														flushSync(() => setHeaderMenuOpen(false));
+														if (headerMenuTriggerRef.current) openStructure(headerMenuTriggerRef.current);
+													}}
+													className="m3-target flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
+												>
+													<ListTreeIcon className="size-4 shrink-0 text-primary" aria-hidden />
+													<span>Structure</span>
 												</button>
 											)}
 											{course && (
@@ -2882,7 +2969,7 @@ export function Chat({
 					<TranscriptElementReporter onElement={setTranscriptElement} />
 					<SettledContext.Provider value={settledRef}>
 					<OpenProblemContext.Provider value={activeProblem?.toolCallId ?? null}>
-					<ConversationContent className="min-h-full gap-0 p-0" style={dockExitFloor ? { minHeight: `max(100%, ${dockExitFloor}px)` } : undefined}>
+					<ConversationContent scrollClassName="relative" className="min-h-full gap-0 p-0" style={dockExitFloor ? { minHeight: `max(100%, ${dockExitFloor}px)` } : undefined}>
 						<div ref={transcriptColumnRef} data-session-find-root="" className={`${TRANSCRIPT_COLUMN} lh-transcript-flow relative flex ${dockExitFloor ? "flex-none" : "flex-1"} flex-col pt-4`}>
 							{renderTranscriptFlow([...(heldSpot ? messages.slice(0, heldSpot.m + 1) : messages).map(renderTranscriptMessage), { key: "session-tail:", entries: held ? [] : transcriptTail }], transcriptPluginActions)}
 							{/* The margin bubbles of the learner's questions about the text (owner design, 2026-11-02). Positioned
@@ -3143,6 +3230,9 @@ export function Chat({
 					/>
 				</SideThreadPanel>
 			)} />
+			{structurePanel.root && createPortal(<SessionStructureTab visible={structurePanel.shown} messages={structureRows} sideEntries={sideEntries}
+				phaseTimeline={phases} overviewId={overviewId} plan={planTree} filters={structureFilters}
+				onFilters={setStructureFilters} onJump={followStructure} />, structurePanel.root)}
 		</div>
 		</SourceViewerProvider>
 		</CitationActionsContext.Provider>

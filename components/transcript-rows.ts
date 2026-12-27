@@ -1,4 +1,29 @@
-import type { LhViewMessage } from "@/src/core";
+import { teachStepIndex, type LhViewMessage, type Phase3 } from "@/src/core";
+import { retryPlan, withoutRetries } from "./retry-steps";
+
+/** Match the transcript's exact Teaching cut, including inside a group
+ * whose earlier provider step is still presenting the Plan. A retried step
+ * never counts (retry-steps.ts). */
+export function transcriptTeachingCut(message: LhViewMessage, index: number, phases: readonly Phase3[]): number | null {
+	return message.role === "assistant" && index > 0 && phases[index] === "teach" && phases[index - 1] !== "teach"
+		? teachStepIndex(withoutRetries(message.parts, retryPlan(message.parts))) : null;
+}
+
+/** The messages as the transcript shows them, for Session Structure: a retried
+ * step is blanked with every position kept, and nothing comes after a result
+ * still on show in the dock (`held`). A question waiting in a retried step
+ * stays: it is on show in the dock. */
+export function rowsOnShow(messages: readonly LhViewMessage[], held: { m: number; p: number } | null): readonly LhViewMessage[] {
+	const upTo = held ? messages.slice(0, held.m + 1) : messages;
+	return upTo.map((message, index) => {
+		if (message.role !== "assistant") return message;
+		const { hidden } = retryPlan(message.parts);
+		const cut = held && index === held.m ? held.p + 1 : message.parts.length;
+		if (!hidden.size && cut >= message.parts.length) return message;
+		return { ...message, parts: message.parts.slice(0, cut).map((part, i) =>
+			hidden.has(i) && part.state !== "input-available" ? { type: "step-start" as const } : part) };
+	});
+}
 
 /**
  * Which assistant parts show in the transcript (owner, 2026-11-17: the live

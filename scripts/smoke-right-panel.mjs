@@ -85,6 +85,17 @@ export function activate(ctx) {
 		{ id: "u", role: "user", content: "Synthetic question", timestamp: 1 },
 		{ id: "a", role: "assistant", api: "openai-completions", provider: "custom", model: "synthetic", usage, stopReason: "toolUse", timestamp: 2, content: [{ type: "toolCall", id: "probe_panel", name: "probe", arguments: { question: "What is one plus one?", options: [{ value: "two", label: "2" }, { value: "three", label: "3" }], correctAnswer: "two", explanation: "One plus one is two." } }] },
 	] }));
+	const outlineMessages = Array.from({ length: 60 }, (_, i) => {
+		const id = `probe${i}`;
+		const question = `Question ${i}: what is $x^2$?${i === 0 ? " This extra text makes the first question long enough that it would wrap several times if the outline did not clamp it." : ""}`;
+		return { type: "toolCall", id, name: "probe", arguments: { question, options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], correctAnswer: "a", explanation: "A is correct." } };
+	});
+	fs.writeFileSync(path.join(data, "chats/chat_panel_outline.json"), JSON.stringify({
+		version: 1, id: "chat_panel_outline", title: "Long outline", kind: "teach", createdAt: at, updatedAt: at, tree: { nodes: [], edges: [], version: 1 }, messages: [
+			{ id: "u", role: "user", content: "Synthetic lesson", timestamp: 1 },
+			{ id: "a", role: "assistant", api: "openai-completions", provider: "custom", model: "synthetic", usage, content: outlineMessages, stopReason: "toolUse", timestamp: 2 },
+		],
+	}));
 	// Dedicated cramped-session fixtures carry a real completed plan tool
 	// turn as well as phase/action chrome (the earlier native tests retain
 	// their original, minimal transcript).
