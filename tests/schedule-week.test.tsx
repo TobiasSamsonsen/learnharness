@@ -409,6 +409,13 @@ describe("SchedulePage UI rendering", () => {
 		assert.ok(!html.includes('data-testid="schedule-week"'));
 	});
 
+	it("Today says which courses are in exam mode and who switched, and only then", () => {
+		const page = (overview: TodayOverview) => renderToStaticMarkup(wrap(<SchedulePage initial={overview} />));
+		assert.ok(!page(sampleOverview).includes("exam-mode-notice"));
+		const html = page({ ...sampleOverview, examMode: [{ courseId: "c1", title: "Calc", daysLeft: 1, readiness: 0.524 }, { courseId: "c2", title: "Physics", daysLeft: 10 }, { courseId: "c3", title: "Bio" }] });
+		assert.match(html, /data-testid="exam-mode-notice"[\s\S]*Exam mode is on[\s\S]*Calc: <\/b>Exam tomorrow, 52% ready\.[\s\S]*Use my path[\s\S]*Physics: <\/b>You turned it on\. Exam in 10 days\.[\s\S]*Bio: <\/b>You turned it on\.</);
+	});
+
 	it("This week shows the seven days, the picked day's rows and one card per course", () => {
 		const week = (date?: string) => renderToStaticMarkup(wrap(<SchedulePage initial={sampleOverview} view="week" initialDate={date} />));
 		const future = week("2026-12-23");

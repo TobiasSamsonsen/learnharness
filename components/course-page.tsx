@@ -40,12 +40,14 @@ import {
 	type CourseView,
 	type DueBucket,
 	type LessonMaterial,
+	examModeOf,
 	type OrderMode,
 	type SkillBand,
 	type SkillSelection,
 	type SkillWeightValue,
 } from "@/src/core";
 import { DistributionStrip, DueTimeline, UnderstandingBar, useNow } from "@/components/skill-visuals";
+import { ExamModeNotice } from "@/components/exam-mode-notice";
 import { ReadinessStrip, WeightChip, WeightEditContext, examCountdown, skillsLeftLabel, useExamActions } from "@/components/exam-plan";
 import { CourseMap } from "@/components/course/course-map";
 import { COURSE_BODY, COURSE_HEAD, COURSE_HEAD_ROW, COURSE_PAGE } from "@/components/course/course-opening";
@@ -452,11 +454,6 @@ function UpNext({
 			<div className="mt-5 flex flex-wrap items-center gap-2">
 				<OrderModeSwitch mode={data.order.mode} busy={busy} onSetMode={onSetMode} />
 				{pathButton}
-				{data.order.auto && (
-					<p className="w-full text-sm text-muted-foreground" data-testid="course-order-auto">
-						Exam first, because it is in {data.order.auto.daysLeft} {data.order.auto.daysLeft === 1 ? "day" : "days"} and you are {Math.round(data.order.auto.readiness * 100)}% ready.
-					</p>
-				)}
 			</div>
 		</section>
 	);
@@ -1283,6 +1280,8 @@ export function CourseBody({
 					{error}
 				</p>
 			)}
+
+			{data.order.mode === "exam" && <ExamModeNotice courses={[examModeOf(data.course, data.order, data.plan.daysLeft)]} onChanged={onChanged} />}
 
 			<div ref={tabBox} className="space-y-5">
 			{shownTab === "path" && (

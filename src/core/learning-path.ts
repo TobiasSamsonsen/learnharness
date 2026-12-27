@@ -14,7 +14,7 @@
  * is low (autoOrderMode). Pure.
  */
 
-import type { CourseRecord, LearningPath, LearningTrack, OrderMode } from "./contracts/course.ts";
+import type { CourseRecord, ExamModeCourse, LearningPath, LearningTrack, OrderMode } from "./contracts/course.ts";
 import { DEFAULT_WEIGHT, orderNextUp, type SkillWeightValue } from "./exam-plan.ts";
 
 /** The auto rule's window (owner, 2026-12-21): Exam priority by default only this many days before the exam or fewer. */
@@ -46,6 +46,16 @@ export function autoOrderMode(
 		return { mode: "exam", auto: { daysLeft, readiness } };
 	}
 	return { mode: "path" };
+}
+
+/** What the exam mode notice says about a course in Exam priority. Pure. */
+export function examModeOf(course: { id: string; title: string }, order: { auto?: { daysLeft: number; readiness: number } }, daysLeft: number | undefined): ExamModeCourse {
+	return {
+		courseId: course.id,
+		title: course.title,
+		...(daysLeft !== undefined && daysLeft >= 0 ? { daysLeft } : {}),
+		...(order.auto ? { readiness: order.auto.readiness } : {}),
+	};
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

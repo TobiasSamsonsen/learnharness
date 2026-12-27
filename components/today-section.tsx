@@ -35,6 +35,7 @@ export function useTodayOverview(initial: TodayOverview | null = null): TodayOve
 				...(d.study ? { study: d.study } : {}),
 				...(d.deadlines ? { deadlines: d.deadlines } : {}),
 				...(d.cards ? { cards: d.cards } : {}),
+				...(d.examMode ? { examMode: d.examMode } : {}),
 			});
 		} catch {
 			setOverview((prev) => prev ?? { courses: [], upcoming: [], totalActive: 0 });

@@ -49,7 +49,7 @@ import {
 	weightOf,
 	type CoursePlan,
 } from "../core/exam-plan.ts";
-import { autoOrderMode, resolveLearningOrder, sanitizeLearningPath } from "../core/learning-path.ts";
+import { autoOrderMode, examModeOf, resolveLearningOrder, sanitizeLearningPath } from "../core/learning-path.ts";
 import {
 	courseProgressPercent,
 	effectiveCredit,
@@ -1174,6 +1174,10 @@ function buildTodayOverview(courses: readonly CourseRecord[], ctx: CourseContext
 		};
 	});
 
+	const examMode = gathered
+		.flatMap(({ course, exam, over }) => (exam.order.mode === "exam" && !over ? [examModeOf(course, exam.order, exam.plan.daysLeft)] : []))
+		.sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || a.title.localeCompare(b.title));
+
 	return {
 		continue: continueOf(today, courses, ctx.chats),
 		courses: today,
@@ -1189,6 +1193,7 @@ function buildTodayOverview(courses: readonly CourseRecord[], ctx: CourseContext
 		...(state ? { study: todayStudy(state, ctx) } : {}),
 		...(deadlines.length > 0 ? { deadlines } : {}),
 		...((cards) => (cards ? { cards } : {}))(cardsToday(courses, ctx)),
+		...(examMode.length > 0 ? { examMode } : {}),
 	};
 }
 

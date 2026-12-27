@@ -422,6 +422,9 @@ exam date and a weight per skill, so the learner spends the time left on what th
   or an exam task, graded good or easy) 100%. A lesson's final problem is part of the lesson. The caps touch only this
   score, not a skill's understanding or its reviews. Under the score the card counts the skills by kind, and names the
   newest old exam that was taken whole. The automatic switch to Exam priority reads the same, stricter score.
+  While a course is in Exam priority, a notice at the top of Today and of the course page says so, with **Use my path**
+  (`components/exam-mode-notice.tsx`; owner, 2026-12-27): with the readiness when the app switched, "You turned it on" when
+  the learner did. It cannot be dismissed; it goes when the order is My path again.
 - **Today.** Reviews due, then enough lessons to hold the pace (1 to 6; 1 without an exam date), taken
   from the ordered Next up. No new lessons on the day of the exam, and once it is over the course leaves Today and the
   week's plan (its own page still offers the reviews). Lessons finished today count against today's quota instead of pulling replacements

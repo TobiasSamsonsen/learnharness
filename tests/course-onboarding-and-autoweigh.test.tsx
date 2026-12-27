@@ -131,6 +131,27 @@ describe("course creation, onboarding persistence, and draft discard", () => {
 		assert.equal(statsToday.lessons[0]?.name, "Mean");
 		assert.equal(overview.upcoming.find((u) => u.courseId === c.id), undefined);
 	});
+
+	it("todayOverview says when a course is in exam mode, whether the app or the learner switched", async () => {
+		const { addDays } = await import("../src/core/study-plan.ts");
+		const { formatLocalDate } = await import("../src/core/schedule.ts");
+		const c = courses.createCourse("Exam soon");
+		courseStore.updateCourse(c.id, { status: "draft", draft: { createdAt: "t", summary: "s", skills: [{ key: "s1", name: "Mean", statement: "Find mean", requires: [], restsOn: [] }] } });
+		assert.ok(courses.approveCourse(c.id).ok);
+		const mine = () => (courses.todayOverview().examMode ?? []).find((m) => m.courseId === c.id);
+		courseStore.updateCourse(c.id, { examDate: addDays(formatLocalDate(new Date()), 40) });
+		assert.equal(mine(), undefined);
+		courseStore.updateCourse(c.id, { examDate: addDays(formatLocalDate(new Date()), 5) });
+		assert.deepEqual(mine(), { courseId: c.id, title: "Exam soon", daysLeft: 5, readiness: 0 });
+		assert.ok(courses.setCourseLearningPath(c.id, { mode: "path" }).ok);
+		assert.equal(mine(), undefined);
+		assert.ok(courses.setCourseLearningPath(c.id, { mode: "exam" }).ok);
+		assert.deepEqual(mine(), { courseId: c.id, title: "Exam soon", daysLeft: 5 });
+		courseStore.updateCourse(c.id, { examDate: undefined });
+		assert.deepEqual(mine(), { courseId: c.id, title: "Exam soon" });
+		courseStore.updateCourse(c.id, { examDate: addDays(formatLocalDate(new Date()), -3) });
+		assert.equal(mine(), undefined, "an exam that is over asks for nothing on Today");
+	});
 });
 
 describe("Course onboarding UI", () => {

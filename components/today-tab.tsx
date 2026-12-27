@@ -6,6 +6,7 @@ import { examDateLabel, minutesLabel, roundHref, type ContinueItem, type TodayCo
 import { AskBox } from "@/components/ask-box";
 import { priorityShort } from "@/components/course-labels";
 import { DayGroup, DayRow, examDaysLine, plural, reviewSub } from "@/components/day-rows";
+import { ExamModeNotice } from "@/components/exam-mode-notice";
 import { ACTION } from "@/components/ui/styles";
 import { LazyRichLine as RichLine, LazyRichTitle as RichTitle } from "@/components/rich-text-lazy";
 import { todayDoneCount, todayItemCount } from "@/components/today-section";
@@ -133,6 +134,7 @@ export function TodayTab({ overview, busy, onReview, onLearn, onMixed, onPlan, i
 
 	return (
 		<div className="space-y-8" data-testid="today-page">
+			<ExamModeNotice courses={overview.examMode ?? []} named />
 			{item && <ContinueCard item={item} busy={busy} onReview={onReview} onLearn={onLearn} onMixed={onMixed} />}
 			{overview.study && <StudyLine study={overview.study} onPlan={onPlan} />}
 			{!noCourses && ask && <TimeNow />}

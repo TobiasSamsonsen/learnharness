@@ -417,6 +417,16 @@ export interface UpcomingDeadline extends CourseDeadline {
 	daysLeft: number;
 }
 
+/** A course in Exam priority: the learner chose it, or the app switched to it (core/learning-path.ts autoOrderMode). */
+export interface ExamModeCourse {
+	courseId: string;
+	title: string;
+	/** Absent without an exam ahead. */
+	daysLeft?: number;
+	/** 0 to 1: why the app switched. Absent when the learner chose it. */
+	readiness?: number;
+}
+
 /** GET /api/today & /api/schedule payload (backward compatible with `{ courses }`). */
 export interface TodayOverview {
 	/** The start screen's big card (core/continue.ts); null when there is nothing to continue or start. */
@@ -430,6 +440,8 @@ export interface TodayOverview {
 	deadlines?: UpcomingDeadline[];
 	/** Absent when no active course has cards. */
 	cards?: TodayCards;
+	/** Soonest exam first; absent when no course is in it. */
+	examMode?: ExamModeCourse[];
 }
 
 /** Alias for the Schedule page overview payload. */
