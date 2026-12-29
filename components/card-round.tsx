@@ -159,8 +159,9 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 
 	const right = shown?.picked !== undefined && shown.picked === rightChoice;
 	return (
-		<div data-testid="card-round" className="flex h-full flex-col bg-background text-foreground">
-			<header className="lh-drag shrink-0 pt-[calc(0.5rem+var(--lh-safe-top))] pr-[var(--lh-safe-right)] pl-[var(--lh-safe-left)]">
+		// a phone on its side: the answers stand beside the card, below it they would push the question out
+		<div data-testid="card-round" className="flex h-full flex-col bg-background text-foreground short:grid short:grid-cols-2 short:grid-rows-[auto_minmax(0,1fr)]">
+			<header className="lh-drag shrink-0 short:col-span-2 pt-[calc(0.5rem+var(--lh-safe-top))] pr-[var(--lh-safe-right)] pl-[var(--lh-safe-left)]">
 				<div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-2">
 					<Link href={back} aria-label="Leave the round" title="Leave. Your answers are saved" data-testid="round-close" className="m3-icon-button lh-press lh-no-drag grid shrink-0 place-items-center text-muted-foreground hover:bg-container-high"><XIcon className="size-5" aria-hidden /></Link>
 					<div role="progressbar" aria-label="Cards done" aria-valuemin={0} aria-valuemax={turns.length} aria-valuenow={at} className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-container-highest">
@@ -175,7 +176,7 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 				</div>
 			</header>
 
-			<main className="min-h-0 flex-1 overflow-y-auto pr-[var(--lh-safe-right)] pl-[var(--lh-safe-left)]">
+			<main className="min-h-0 flex-1 overflow-y-auto pr-[var(--lh-safe-right)] pl-[var(--lh-safe-left)] short:pr-0">
 				<div key={turn.key} className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-4 py-4">
 					<article data-testid="card" data-type={card.type} className="rounded-xxl bg-container-low p-6 sm:p-8">
 						<p className="mb-3 text-sm font-semibold text-muted-foreground">{KIND[card.type]}{turn.again ? " · once more" : turn.item.isNew ? " · new" : ""}</p>
@@ -196,8 +197,8 @@ function Round({ scope, view, onNext }: { scope: RoundQuery; view: CardRoundView
 				</div>
 			</main>
 
-			<footer className="shrink-0 pt-2 pr-[var(--lh-safe-right)] pb-[calc(1rem+var(--lh-safe-bottom))] pl-[var(--lh-safe-left)]">
-				<div className="mx-auto grid max-w-2xl gap-2 px-4">
+			<footer className="shrink-0 pt-2 pr-[var(--lh-safe-right)] pb-[calc(1rem+var(--lh-safe-bottom))] pl-[var(--lh-safe-left)] short:flex short:min-h-0 short:flex-col short:overflow-y-auto short:pl-0">
+				<div className="mx-auto grid max-w-2xl gap-2 px-4 short:my-auto short:w-full">
 					{choices.length > 0 ? (
 						<>
 							<div role="group" aria-label="Your answer" className={cn("grid gap-2", card.type === "trueFalse" && "grid-cols-2")}>
