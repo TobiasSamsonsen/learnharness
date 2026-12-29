@@ -167,7 +167,7 @@ export function NavRail() {
 			aria-label="Main"
 			data-lh-nav="rail"
 			// lh-rail: the macOS window buttons sit over its top (globals.css)
-			className="lh-drag lh-rail z-20 hidden w-24 shrink-0 flex-col items-center gap-3.5 overflow-y-auto bg-container-low pt-[calc(1rem+var(--lh-safe-top))] pb-[calc(0.75rem+var(--lh-safe-bottom))] [scrollbar-width:none] min-[700px]:flex"
+			className="lh-drag lh-rail z-20 hidden w-24 shrink-0 flex-col items-center gap-3.5 overflow-y-auto bg-container-low pt-[calc(1rem+var(--lh-safe-top))] pb-[calc(0.75rem+var(--lh-safe-bottom))] lh-no-scrollbar min-[700px]:flex"
 		>
 			<Hint label="New session" action="new-session" side="right">
 				<Link

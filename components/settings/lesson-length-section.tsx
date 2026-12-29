@@ -30,6 +30,7 @@ export function LessonLengthSection({
 					value={String(current)}
 					ariaLabel="default lesson length"
 					testid="select-default-lesson-length"
+					className="shrink-0"
 					onChange={(v) => onChange({ ...general, lessonMinutes: Number(v) })}
 					options={LESSON_LENGTHS.map((l) => ({ value: String(l.minutes), label: l.label }))}
 				/>
