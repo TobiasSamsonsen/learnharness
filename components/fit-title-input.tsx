@@ -31,6 +31,9 @@ export function FitTitleInput({ value, className, style, ...rest }: React.Textar
 		const el = ref.current;
 		if (!el) return;
 		const fit = () => {
+			// no scrollbar while measuring: it takes width. That would wrap the title and leave an empty second line, and a size
+			// chosen beside it removes it again, so the two sizes would replace each other without end.
+			el.style.overflowY = "hidden";
 			const cs = getComputedStyle(el);
 			const ctx = document.createElement("canvas").getContext("2d");
 			if (ctx) {
@@ -40,8 +43,6 @@ export function FitTitleInput({ value, className, style, ...rest }: React.Textar
 				setPx(fitFontPx(ctx.measureText(text).width, available));
 			}
 			// grow to the wrapped height (one line unless the title is too long even at the smallest size), capped
-			// (no scrollbar while measuring: it takes width, wraps the title and leaves an empty second line)
-			el.style.overflowY = "hidden";
 			el.style.height = "auto";
 			el.style.height = `${el.scrollHeight}px`;
 			el.style.overflowY = "";
