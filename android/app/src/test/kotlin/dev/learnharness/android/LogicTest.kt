@@ -240,4 +240,11 @@ class PhotoCaptureTest {
 		org.junit.Assert.assertFalse(PhotoCapture.expired(now - PhotoCapture.KEEP_MS, now))
 		org.junit.Assert.assertTrue(PhotoCapture.expired(now - PhotoCapture.KEEP_MS - 1, now))
 	}
+
+	@Test
+	fun aPartlyCopiedSignInCodeIsCaught() {
+		assertTrue(LoginOutput.isWholeCode("abc-123_x#def-456"))
+		assertTrue(LoginOutput.isWholeCode(" abc123\n#def456 "))
+		for (code in listOf("", "abc123", "abc123#", "#def456", "a#b#c")) assertFalse(code, LoginOutput.isWholeCode(code))
+	}
 }

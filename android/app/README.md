@@ -6,7 +6,7 @@ One APK, no Termux. A Kotlin shell (`dev.learnharness.android`, minSdk 31, arm64
 
 1. Install the APK and open it. The first run downloads the Linux environment and the server and installs the Claude CLI (about 300 MB; keep the app open).
 2. Allow notifications when asked: the server runs as a foreground service, and Android shows its notification while it runs.
-3. Sign in to Claude: **Open the sign-in page**, sign in, copy the code the page shows, paste it into the app. That is the whole setup.
+3. Sign in to Claude: **Open Claude’s page**, sign in, copy the code it shows, then **Paste** and **Sign in** in the app. That is the whole setup.
 
 Dictation uses Android's on-device speech recognizer (no audio leaves the phone). If the offline pack for a language is missing the microphone button says so and Android starts downloading it.
 
@@ -20,6 +20,7 @@ Dictation uses Android's on-device speech recognizer (no audio leaves the phone)
 - `DemoBridge.kt`: the demo browser. The guest has no Chromium, so the server asks the shell (`LH_DEMO_BRIDGE_URL`) to run a demo in a fresh system WebView and report console errors, uncaught exceptions, failed requests and the probe's value (`src/agent/subagents/headless-bridge.ts` is the client). SVG and PDF rendering stay in Node.
 - `SpeechBridge.kt`: dictation. The page talks to the system `SpeechRecognizer` (on-device only) through the same `window.lhAndroid` channel as the native ink layer, with `speech …` lines (`src/core/speech-bridge.ts` is the page's half).
 - `Logic.kt`: everything testable without a device (flow decisions, release asset names and versions, login output parsing, server environment, URLs, token, back order, insets, redaction); `src/test/` covers it.
+- `LoginScreen.kt`: the Claude sign-in screen (views and taps only; `MainActivity.kt` runs the sign-in). `AppStyle.kt`: the web app's colours, fonts and pill buttons for the shell's own screens; the fonts are in `src/main/assets/fonts`.
 - `MainActivity.kt`: the WebView, the status screens (setup progress, Claude sign-in, a server that does not start), permissions, file chooser, blob downloads, edge-to-edge insets, the native ink layer.
 - Back: the shell dispatches `lh:back` to the page (`components/interaction-layers.tsx`, `dispatchBack`), then goes back in page history, then exits.
 

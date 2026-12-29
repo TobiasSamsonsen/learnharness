@@ -182,6 +182,12 @@ object LoginOutput {
 	fun url(text: String): String? =
 		Regex("""https://claude\.(?:com|ai)/\S*oauth/authorize\S*""").find(clean(text))?.value
 
+	/**
+	 * A whole code is `<code>#<state>`. The CLI never answers one without the second half (seen on the phone, 2.1.312), so a code that
+	 * was only partly copied must be caught before it is sent.
+	 */
+	fun isWholeCode(code: String): Boolean = Regex("""[^#\s]+#[^#\s]+""").matches(code.filterNot { it.isWhitespace() })
+
 	fun succeeded(text: String): Boolean = clean(text).contains("Login successful")
 
 	/** `claude auth status` prints JSON with `"loggedIn": true` when a subscription login is stored. */

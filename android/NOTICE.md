@@ -22,6 +22,13 @@ this repository's `android-proot` release, with links to their sources, because 
 binaries above. The links above are the upstream source and the packaged build; the owner decides how the written offer
 is worded and where it is shown (an in-app "Open-source notices" page is the usual place).
 
+## Fonts inside the APK (`android/app/src/main/assets/fonts`)
+
+| Font | Source | License |
+|---|---|---|
+| Source Sans 3 (variable, unmodified) | https://github.com/google/fonts/tree/main/ofl/sourcesans3 | SIL OFL 1.1, `SourceSans3-OFL.txt` beside it |
+| CMU Serif Bold (`cmunbx.ttf`, the same file as `public/fonts`) | the CM Unicode fonts | SIL OFL 1.1, `cmunbx-OFL.txt` beside it |
+
 ## Downloaded on first run (not part of the APK)
 
 | Component | Where it comes from |
