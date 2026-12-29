@@ -218,7 +218,7 @@ export function SkillMap({
 			data-testid="skill-map"
 			data-expanded={expanded}
 			className={cn(
-				expanded && "lh-no-drag fixed inset-x-0 bottom-0 top-13 z-40 flex flex-col bg-background/95 p-4 pb-[calc(1rem+var(--lh-safe-bottom))] backdrop-blur-sm",
+				expanded && "lh-beside-nav lh-no-drag fixed inset-x-0 bottom-0 top-13 z-40 flex flex-col bg-background/95 p-4 pb-[calc(1rem+var(--lh-safe-bottom))] backdrop-blur-sm",
 			)}
 		>
 			{header}
