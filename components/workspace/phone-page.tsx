@@ -75,7 +75,7 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, pass
 	];
 	return (
 		<div data-ink-hole="" data-testid="phone-page" className="absolute inset-0 z-30 flex flex-col overflow-clip bg-background">
-			<header className="flex shrink-0 items-center gap-1 px-2 py-1.5">
+			<header className="flex shrink-0 items-center gap-1 px-2 pt-[calc(0.375rem+var(--lh-safe-top))] pb-1.5">
 				<button type="button" data-testid="phone-page-close" aria-label="Back to the conversation" onClick={onClose} className="m3-icon-button m3-target grid shrink-0 place-items-center text-muted-foreground">
 					<XIcon className="size-[22px]" />
 				</button>
@@ -124,7 +124,7 @@ export function PhonePage({ label, statement, parts, lessonText, startOpen, pass
 			{!dock && drawing && <div className="shrink-0 px-3 pb-2">{drawing}</div>}
 			<Leave>{dock && <div data-motion="up" className="z-10 max-h-[70%] shrink-0 overflow-y-auto data-leaving:absolute data-leaving:inset-x-0 data-leaving:bottom-0">{dock}</div>}</Leave>
 			{!dock && (
-				<footer className="shrink-0 rounded-t-[24px] bg-container-low px-3 pt-2.5 pb-3">
+				<footer className="shrink-0 rounded-t-[24px] bg-container-low px-3 pt-2.5 pb-[calc(0.75rem+var(--lh-safe-bottom))]">
 					<Leave>{more && <div data-motion="fold">
 						<div data-testid="phone-more" className="grid grid-cols-2 gap-1.5 pb-2.5">
 							{ways.map((way) => (

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { PlusIcon } from "lucide-react";
 import { formatWeekRange, type TodayOverview } from "@/src/core";
+import { StatusBarStrip } from "@/components/shell/page";
 import { plural } from "@/components/day-rows";
 import { SurfaceRegion, usePageSurfaceBoundary } from "@/components/plugin-surfaces";
 import { RightPanelRegion } from "@/components/right-panel";
@@ -130,6 +131,7 @@ export function ScheduleScreen({ initial, initialConfigured }: { initial: TodayO
 		<div ref={frameRef} data-page-frame="" className="flex h-full min-w-0">
 			<div ref={bodyRef} data-page-main-body="" className="relative flex min-w-0 flex-1">
 				<main className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+					<StatusBarStrip />
 					{/* replaceState: a tab is not a page, so it adds no step to Back; Next keeps useSearchParams in step with it */}
 					<SchedulePage initial={initial} initialConfigured={initialConfigured} ask view={view} onView={(v) => window.history.replaceState(null, "", scheduleHref(v))} />
 				</main>

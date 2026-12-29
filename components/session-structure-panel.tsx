@@ -274,7 +274,7 @@ export function SessionStructurePanel({ phases, plan = null, planStatus, filters
 				</section>)}
 			</div>}
 		</OverlayScrollArea>
-		<div role="group" aria-label="Show in session structure" className="flex shrink-0 flex-wrap items-center gap-1 touch:gap-2 border-t border-border px-3 py-2">
+		<div role="group" aria-label="Show in session structure" className="flex shrink-0 flex-wrap items-center gap-1 touch:gap-2 border-t border-border px-3 pt-2 pb-[calc(0.5rem+var(--lh-safe-bottom))]">
 			{options.map(([key, label]) => <button key={key} type="button" data-overview-control="" aria-pressed={filters[key]}
 				className={cn("cursor-pointer rounded-full border border-border px-2 py-0.5 touch:px-3 touch:py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", filters[key] && "bg-accent text-foreground")}
 				onClick={() => onFilters({ ...filters, [key]: !filters[key] })}>{label}</button>)}
