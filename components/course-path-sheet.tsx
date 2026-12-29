@@ -13,7 +13,7 @@ import { ACTION } from "@/components/ui/styles";
 /**
  * The Path sheet (2026-12-21, docs/learning-order-implementation-plan.md step 6): "Follow my course" (a hint, recent
  * lecture notes, the AI matcher with a 1-click Undo), the pinned "Up next" queue (drag the grip by mouse or finger;
- * ↑ / ↓ on the focused grip) and the predicted continuation grouped by track. The My path / Exam priority switch lives on the Overview;
+ * ↑ / ↓ on the focused grip) and the predicted continuation grouped by track. The My path / Exam priority switch lives under Skills;
  * this sheet only shows the mode. Right drawer on sm+, bottom sheet on phones (like CourseSkillSheet).
  */
 
@@ -213,7 +213,7 @@ export function CoursePathSheet({
 						<p className="mt-0.5 font-prose text-xs text-muted-foreground" data-testid="path-sheet-mode">
 							{data.order.mode === "path" ? "My path" : "Exam priority"}
 							{data.order.auto ? " (auto)" : ""}
-							{data.order.mode === "exam" ? " is on: Up next follows exam priority. Switch to My path on the Overview to use this order." : ""}
+							{data.order.mode === "exam" ? " is on: Up next follows exam priority. Switch to My path under Skills to use this order." : ""}
 						</p>
 				</SheetHeader>
 

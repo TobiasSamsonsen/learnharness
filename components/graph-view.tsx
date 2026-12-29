@@ -971,7 +971,7 @@ export function GraphChromeRow({
 							data-testid="open-chain-table"
 							// A narrow bar (a phone, a narrow window) shows the icon alone (COMPACT_*); the name rides the aria-label.
 							aria-label="Chains"
-							className={`flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent ${COMPACT_BUTTON}`}
+							className={`flex h-8 touch:h-11 items-center gap-1.5 rounded-lg px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent ${COMPACT_BUTTON}`}
 						>
 							<ListTreeIcon className="size-3 shrink-0" />
 							<span className={COMPACT_LABEL}>Chains</span>

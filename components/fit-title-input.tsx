@@ -45,7 +45,8 @@ export function FitTitleInput({ value, className, style, ...rest }: React.Textar
 			// grow to the wrapped height (one line unless the title is too long even at the smallest size), capped
 			el.style.height = "auto";
 			el.style.height = `${el.scrollHeight}px`;
-			el.style.overflowY = "";
+			// a bar only for a title longer than the lines there are: "auto" can leave one beside a title that fits
+			el.style.overflowY = el.scrollHeight > TITLE_MAX_LINES * 1.25 * px + 1 ? "auto" : "hidden";
 		};
 		fit();
 		const observer = new ResizeObserver(fit);

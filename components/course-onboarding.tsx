@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, Loader2Icon, SparklesIcon } from "lucide-react";
 import {
@@ -89,6 +89,9 @@ export function NewCourseOnboarding({
 }) {
 	const router = useRouter();
 	const [title, setTitle] = useState("");
+	const titleRef = useRef<HTMLInputElement>(null);
+	// not on a touch screen: the keyboard would open by itself. After mounting, because the server cannot know the screen
+	useEffect(() => { if (!isCoarsePointer()) titleRef.current?.focus(); }, []);
 	const [language, setLanguage] = useState<LessonLanguage>(defaultLanguage);
 	const [folder, setFolder] = useState("");
 	const [addingFolder, setAddingFolder] = useState(false);
@@ -156,13 +159,13 @@ export function NewCourseOnboarding({
 							<label className="block space-y-1.5 text-xs font-medium text-muted-foreground">
 								Course name
 								<input
+									ref={titleRef}
 									value={title}
 									onChange={(e) => {
 										setTitle(e.target.value);
 										if (error) setError(null);
 									}}
 									placeholder="e.g. Calculus II, Linear Algebra, Macroeconomics"
-									autoFocus={!isCoarsePointer()}
 									required
 									data-testid="onboarding-title-input"
 									className="lh-input w-full rounded-xl border border-transparent bg-container px-3 py-2.5 font-prose text-sm text-foreground outline-none focus:border-primary"
