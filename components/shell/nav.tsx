@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ActivityIcon, BookOpenIcon, CalendarCheckIcon, MessageSquareIcon, MoreHorizontalIcon, PlusIcon, SettingsIcon, TabletIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
+import { markKeyboard } from "@/components/shell/keyboard-room";
 import { ActivitySection, toBlobs, useActivity } from "@/components/activity-dock";
 import { AnchoredPopover } from "@/components/anchored-popover";
 import { useCompanion } from "@/components/companion-provider";
@@ -92,6 +93,7 @@ export function NavBar() {
 	const running = toBlobs(useActivity().feed).length;
 	const companion = useCompanion();
 	useEffect(() => setMore(false), [pathname]);
+	useEffect(markKeyboard, []);
 	return (
 		<>
 			<nav

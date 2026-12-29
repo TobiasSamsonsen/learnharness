@@ -5,6 +5,8 @@
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant touch (@media (pointer: coarse));
+/* A phone on its side: wide, but too low to stack things. */
+@custom-variant short (@media (width >= 600px) and (height < 500px));
 /* A ring marks what Enter presses, so a mouse-focused control shows none
    (components/focus-origin.ts). */
 @custom-variant focus-visible (&:focus-visible:not([data-lh-mouse-focus]));
@@ -476,6 +478,16 @@ html[data-nav="keyboard"] :is(a, button, summary, [role="button"], [role="tab"],
 @media (width < 700px) {
 	:root[data-lh-nav-shown] .lh-beside-nav {
 		bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+	}
+	/* The on-screen keyboard is open (components/shell/keyboard-room.ts): the bar gives its room to what is being written. */
+	:root[data-lh-typing] [data-lh-nav="bar"] {
+		display: none;
+	}
+	:root[data-lh-typing] .lh-notices {
+		bottom: 1rem;
+	}
+	:root[data-lh-typing] .lh-beside-nav {
+		bottom: 0;
 	}
 }
 /* A session has the whole screen: no update notice over a problem (they wait on every other page). */

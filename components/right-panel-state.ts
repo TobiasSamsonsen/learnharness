@@ -396,6 +396,8 @@ function createRightPanelState(region: HTMLElement, interaction: InteractionLaye
 			order = layout.entries.map(entry => panelIdentityKey(entry.id)); recent = layout.recent.map(panelIdentityKey);
 			widthDirty = false;
 			preferredWidth = layout.width ?? layoutStore?.legacyWidth;
+			// On a phone the panel covers the page, so a session opens without it; its tabs stay.
+			if (layout.visible && region.ownerDocument.defaultView?.matchMedia?.("(width < 700px) and (pointer: coarse)").matches) saveVisibility(false);
 			wantsVisible = layout.visible;
 			publish(snapshot.entries, activeFor(snapshot.entries), wantsVisible);
 			detachLayout = layoutStore?.subscribe(syncSavedLayout);

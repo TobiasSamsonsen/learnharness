@@ -75,6 +75,19 @@ export function RightPanelRegion({ regionRef: region, native, nativeThread, nati
 		setState(rightPanelState(region.current, interaction));
 	}, [interaction, region]);
 	const open = snapshot.visible;
+	// Android's Back: where the panel lies over the page (below md) it closes first, as the dialogs do. An open layer on top
+	// of it goes before it (interaction-layers.tsx answers that one).
+	useLayoutEffect(() => {
+		if (!open || !state) return;
+		const back = (event: Event) => {
+			const detail = (event as CustomEvent<{ handled?: boolean }>).detail;
+			if (!detail || detail.handled || window.innerWidth >= 768 || interaction.getTopLayer()) return;
+			state.hide();
+			detail.handled = true;
+		};
+		window.addEventListener("lh:back", back);
+		return () => window.removeEventListener("lh:back", back);
+	}, [open, state, interaction]);
 	const active = snapshot.entries.find(entry => entry.id === snapshot.active);
 	useLayoutEffect(() => {
 		const element = region.current;
