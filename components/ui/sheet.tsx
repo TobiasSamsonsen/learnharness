@@ -2,12 +2,15 @@
 
 import { XIcon } from "lucide-react";
 import { useRef, type HTMLAttributes, type ReactNode, type Ref, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useExitGhost } from "@/components/ui/exit-ghost";
 import { cn } from "@/lib/utils";
 
 /**
  * The one sheet (Material 3): from the bottom on a phone, from the right edge on anything wider. Looks and motion only;
  * the caller keeps its interaction layer (`rootRef`) and its backdrop handlers.
+ * On the body, not where it is opened: the page is its own stacking context below the navigation, which would cover the
+ * sheet's end.
  */
 export function Sheet({ rootRef, label, testid, backdrop, className, children }: {
 	rootRef?: RefObject<HTMLDivElement | null>;
@@ -20,7 +23,7 @@ export function Sheet({ rootRef, label, testid, backdrop, className, children }:
 	const ownRef = useRef<HTMLDivElement>(null);
 	const root = rootRef ?? ownRef;
 	useExitGhost(root);
-	return (
+	const sheet = (
 		<div ref={root as Ref<HTMLDivElement>} data-lh-scrim="" className="fixed inset-0 z-50 flex justify-end max-sm:items-end" {...backdrop}>
 			<div
 				role="dialog"
@@ -41,6 +44,7 @@ export function Sheet({ rootRef, label, testid, backdrop, className, children }:
 			</div>
 		</div>
 	);
+	return typeof document === "undefined" ? sheet : createPortal(sheet, document.body);
 }
 
 /** The sheet's own top row: a title, anything under it, and the close button. */

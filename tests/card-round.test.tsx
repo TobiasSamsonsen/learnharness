@@ -39,7 +39,8 @@ const realFetch = globalThis.fetch;
 let host: HTMLElement;
 let root: Root;
 const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 5)); });
-const find = (id: string) => host.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+// the whole document: the editor's sheet is on the body
+const find = (id: string) => dom.document.querySelector(`[data-testid="${id}"]`) as unknown as HTMLElement | null;
 const press = async (id: string) => { const el = find(id); assert.ok(el, `${id} is on the page`); await act(async () => { el.click(); }); await tick(); };
 const show = async (cards: RoundCard[]) => { await act(async () => root.render(<AppRouterContext.Provider value={router}><InteractionLayersProvider><CardRoundPage scope={{}} initial={{ cards, tomorrow: 0 }} /></InteractionLayersProvider></AppRouterContext.Provider>)); await tick(); };
 
