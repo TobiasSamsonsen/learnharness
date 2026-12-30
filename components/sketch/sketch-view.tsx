@@ -853,7 +853,8 @@ export function SketchView({
 				)}
 				{note ? (
 					<>
-						<div className="pointer-events-none absolute left-3 top-2 flex max-w-[40%] items-center gap-2 text-xs text-muted-foreground">
+						{/* the toolbar floats over the middle of the top edge: a narrow screen puts this row under it, a wide one stops short of it */}
+						<div className="pointer-events-none absolute top-[4.5rem] left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-2 text-xs text-muted-foreground min-[900px]:top-2 min-[900px]:max-w-[calc(50%-13rem)]">
 							<p data-testid="note-title" className="truncate">
 								{titleShowsDate(note) ? note.title : `${note.title} · ${note.date}`}
 							</p>
