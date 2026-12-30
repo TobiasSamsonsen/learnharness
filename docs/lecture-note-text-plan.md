@@ -1,6 +1,6 @@
 # Lecture notes: rework of the text
 
-Status: **draft, steps 2 to 7 not approved** (2026-12-30). Nothing here is built. Step 1 (the comparison) is done; T1, T2, T4 and T5 are decided, T3 and T6 are open. How it works today: [courses.md, Lecture notes](courses.md#lecture-notes-owner-2026-11-19).
+Status: **draft, steps 2 to 7 not approved** (2026-12-30). Nothing here is built. Step 1 (the comparison) is done; T1, T2, T4, T5 and T6 are decided, T3 is open. How it works today: [courses.md, Lecture notes](courses.md#lecture-notes-owner-2026-11-19).
 
 ## What the owner said (2026-12-30)
 
@@ -39,7 +39,9 @@ Three real notes, on copies. The stored text against one new reading with the sa
 **Reading**
 - Storage and sync of the ink stay as they are (time segments keep saves small). Reading stops using them.
 - A reading takes the **whole note**: all ink is laid out by position and cut into page-like blocks at empty gaps, top to bottom, each rendered with everything on it. Strokes much taller than a line of writing (a margin line) do not count when looking for gaps; without that, a whole note became one block. Blocks too large for one image are cut into overlapping tiles. Every block is read with the text of the one before it.
-- One text per lecture, in page order, with headings where the learner made them, instead of one text per segment.
+- **The result is one Markdown file per lecture** (owner, 2026-12-30), in page order, instead of one text per segment. The panel shows this file and the tutor refers to it.
+- Proposed format: title and date on top; the learner's own headings and task numbers (1, a, b) as headings; lists as lists; formulas in LaTeX; diagrams as a described block; marked and unclear places written the same way everywhere. Only the formatting is added: the words and the mathematics stay exactly as written (T4).
+- Proposed place: in the note's own folder, so it syncs with the note and can be read on GitHub. Which ink each part came from, and which parts the learner corrected, is kept in a small data file beside it, so the Markdown stays clean.
 - A note is read again whenever its ink differs from what was last read; leaving it without a change reads nothing.
 - The prompt gets stricter: nothing added, no comments, no corrections of the learner's mathematics, and unclear words marked. Smaller blocks and more thinking are tried on the passages that went wrong in the comparison.
 - A block that cannot be read is named in the text and in the panel.
@@ -55,8 +57,8 @@ Three real notes, on copies. The stored text against one new reading with the sa
 - Says plainly which state it is in: waiting (and until when), reading, read at 14:32, changed since, or failed and why.
 
 **The tutor**
-- Each lecture in its index gets more than one line: topics, what was stressed, what the learner found hard.
-- When a lesson's skill matches a lecture, the matching passage is put in front of the tutor instead of leaving it to look it up.
+- Its index lists each lecture with the headings of its Markdown file, what was stressed and what the learner found hard, instead of one line.
+- It opens the Markdown file, whole or one heading at a time. Its rules tell it to do so when a lesson's topic matches a lecture. Nothing is pasted into its prompt automatically; if it still barely uses the notes, that can be added.
 - New rules wording, shown to the owner before it is used.
 - The notes still never satisfy the sources gate.
 
@@ -69,16 +71,16 @@ Three real notes, on copies. The stored text against one new reading with the sa
 | T3 | Re-read everything, or only blocks whose ink changed | Open. Proposed: only changed blocks, each read whole with everything now on the page. That catches changes. Re-reading unchanged ink is affordable, but can put new mistakes into text that was right |
 | T4 | Exact transcription or a tidied version for studying | **Decided:** exact text only; the owner may change this later |
 | T5 | Existing notes | **Decided:** read again once, keeping corrections |
-| T6 | The matching passage in the tutor's prompt | Open. Proposed: on, with a size limit |
+| T6 | How the tutor gets the text | **Decided:** it refers to the Markdown file. Proposed detail: it opens the file itself, and no passage is pasted in automatically |
 
 ## Steps
 
 1. **Done:** the comparison above.
 2. Page layout: blocks and tiles by position (pure functions, unit tests).
 3. Whole-note reading, the 30 minute rule, corrections that survive.
-4. Data: the new text file beside the old ones; sync and old app versions must cope with both.
+4. Data: the Markdown file and its data file beside the old ones; sync and old app versions must cope with both.
 5. The panel.
-6. The tutor: index, matching passage, tools, rules wording.
+6. The tutor: index with headings, opening the file or one heading, rules wording.
 7. Read existing notes again (T5); update courses.md and sync.md.
 
 ## Checks
