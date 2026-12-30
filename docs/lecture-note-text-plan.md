@@ -1,6 +1,6 @@
 # Lecture notes: rework of the text
 
-Status: **approved and built** (2026-12-30). How it works now: [courses.md, Lecture notes](courses.md#lecture-notes-owner-2026-11-19). The wording of the tutor's rules still awaits the owner.
+Status: **approved and built** (2026-12-30). How it works now: [courses.md, Lecture notes](courses.md#lecture-notes-owner-2026-11-19). The owner approved the wording of the tutor's rules the same day.
 
 ## What the owner said (2026-12-30)
 

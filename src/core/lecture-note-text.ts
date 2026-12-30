@@ -64,7 +64,7 @@ export function cutDigest(text: string): string {
 	return t.length <= LECTURE_DIGEST_CHARS ? t : `${t.slice(0, LECTURE_DIGEST_CHARS - 1).trimEnd()}…`;
 }
 
-/** The rules the tutor gets with the index (wording to be confirmed by the owner). */
+/** The rules the tutor gets with the index (wording approved by the owner, 2026-12-30). */
 export const LECTURE_NOTES_RULES = [
 	"These are the learner's own handwritten notes from this course's lectures, read to text. They show what the lecturer actually covered and stressed, the examples and notation used, and what the learner marked as hard. They are the learner's words and can be incomplete or misread: when the sources give the exact wording, a definition or a statement, the sources win.",
 	"Each lecture below is one Markdown file with the learner's own headings. When what you are about to teach or ask matches a lecture, open it with lecture_note_read first (the whole lecture, or one heading), and fit your teaching to it: its order, its notation, its examples, what it stresses, and what the learner wrote that they did not understand. lecture_note_search finds a word or a symbol in all of them.",
