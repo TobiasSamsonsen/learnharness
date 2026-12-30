@@ -1,10 +1,13 @@
 /**
- * What the tutor knows of a lecture note (owner plan, 2026-11-19): each segment of a note's ink is transcribed once to text
- * (src/agent/subagents/note-transcriber.ts), and the tutor reads that text through two lookup tools and a one-line-per-lecture
- * index in its prompt. This module holds the shapes and the pure rules: the read state of a segment, the index, the search.
+ * What the tutor knows of a lecture note (owner plans, 2026-11-19 and 2026-12-30): the note's ink is read into one Markdown file per
+ * lecture (core/lecture-note-page.ts), and the tutor opens that file through two lookup tools, from an index of the lectures in its
+ * prompt. This module holds the pure rules: the index, the search. The per-segment readings (NoteTranscript) are the form from before
+ * 2026-12-30: still shown for a note that has not been read into a file yet.
  */
 
-/** One segment's reading. */
+import { noteSections } from "./lecture-note-page.ts";
+
+/** One segment's reading, in the form from before 2026-12-30. */
 export interface NoteTranscript {
 	segId: string;
 	/** The segment file's fingerprint when it was read (its size and a hash of its content): the ink has not changed while it is the same. */
@@ -27,10 +30,14 @@ export function readState(tr: NoteTranscript | undefined, fingerprint: string | 
 	return tr.edited ? "changed" : "unread";
 }
 
-/** The note's one-line digest, made from its segments' digests once they are read. */
+/** The note's lines for the tutor's index, made from its text once it is read. */
 export interface NoteDigest {
+	/** The topics, in one line. */
 	text: string;
-	/** The segments it was made from (ids), so a changed reading remakes it. */
+	/** What the notes mark as important, and what the learner did not understand (absent: nothing, or made before 2026-12-30). */
+	stressed?: string;
+	hard?: string;
+	/** What it was made from (a hash of the text), so a changed text remakes it. */
 	from: string[];
 	at: string;
 }
@@ -46,6 +53,10 @@ export interface IndexedLecture {
 	date: string;
 	/** The note's digest, already cut to LECTURE_DIGEST_CHARS; "" when it has not been read yet. */
 	digest: string;
+	stressed?: string;
+	hard?: string;
+	/** The learner's own headings; bare task numbers are left out of the index. */
+	headings?: string[];
 }
 
 export function cutDigest(text: string): string {
@@ -56,7 +67,8 @@ export function cutDigest(text: string): string {
 /** The rules the tutor gets with the index (wording to be confirmed by the owner). */
 export const LECTURE_NOTES_RULES = [
 	"These are the learner's own handwritten notes from this course's lectures, read to text. They show what the lecturer actually covered and stressed, the examples and notation used, and what the learner marked as hard. They are the learner's words and can be incomplete or misread: when the sources give the exact wording, a definition or a statement, the sources win.",
-	"Use them to fit your teaching to the course as it was really given (its order, its emphasis, its notation), and to pick up what the learner wrote that they did not understand. Look in them with lecture_note_search and lecture_note_read before you say what the lecturer covered; never claim a lecture said something the notes do not show.",
+	"Each lecture below is one Markdown file with the learner's own headings. When what you are about to teach or ask matches a lecture, open it with lecture_note_read first (the whole lecture, or one heading), and fit your teaching to it: its order, its notation, its examples, what it stresses, and what the learner wrote that they did not understand. lecture_note_search finds a word or a symbol in all of them.",
+	"[unclear: …] marks handwriting that could not be read with confidence: look at the handwriting (image: true) or ask the learner, never guess. Never claim a lecture said something the notes do not show.",
 ].join("\n");
 
 const SHORT_DATE = (iso: string) => {
@@ -71,7 +83,15 @@ export function lectureIndexSection(lectures: readonly IndexedLecture[]): string
 	const sorted = [...read].sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
 	const shown = sorted.slice(0, LECTURE_INDEX_FULL);
 	const folded = sorted.slice(LECTURE_INDEX_FULL);
-	const lines = shown.map((l) => `- ${SHORT_DATE(l.date)} · ${l.title}: ${l.digest}`);
+	const lines = shown.map((l) => {
+		const headings = cutDigest((l.headings ?? []).filter((h) => /\p{L}{3,}/u.test(h)).join("; "));
+		return [
+			`- ${SHORT_DATE(l.date)} · ${l.title}: ${l.digest}`,
+			...(headings ? [`  Headings: ${headings}`] : []),
+			...(l.stressed ? [`  Stressed: ${l.stressed}`] : []),
+			...(l.hard ? [`  The learner found hard: ${l.hard}`] : []),
+		].join("\n");
+	});
 	if (folded.length > 0) {
 		const oldest = folded[folded.length - 1]!.date;
 		lines.push(`- +${folded.length} earlier lecture${folded.length === 1 ? "" : "s"} (${SHORT_DATE(oldest)} to ${SHORT_DATE(folded[0]!.date)}), searchable`);
@@ -81,19 +101,14 @@ export function lectureIndexSection(lectures: readonly IndexedLecture[]): string
 
 // ─── lookup ─────────────────────────────────────────────────────────────────
 
-export interface LookupSegment {
-	index: number;
-	id: string;
-	/** Epoch ms of the segment's first stroke (the segment id is the draw time). */
-	startedAt: number;
-	text: string;
-	state: SegmentReadState;
-}
 export interface LookupNote {
 	id: string;
 	title: string;
 	date: string;
-	segments: LookupSegment[];
+	/** The lecture's Markdown file; "" when it has not been read. */
+	markdown: string;
+	/** The ink changed since the text was made. */
+	changed: boolean;
 }
 
 /** A note named by id, title (exact, then a unique prefix or substring, case-insensitive), a date, or "latest"; or a message saying why not. */
@@ -109,28 +124,22 @@ export function pickNote(notes: readonly LookupNote[], ref: string): LookupNote 
 	return loose.length > 1 ? `"${ref}" matches several lectures — name one: ${names}` : `No lecture note "${ref}" — the course's: ${names}`;
 }
 
-export function segmentLabel(note: LookupNote, seg: LookupSegment): string {
-	const when = seg.startedAt > 0 ? `, started ${new Date(seg.startedAt).toISOString().slice(11, 16)} UTC` : "";
-	return `${note.date} ${note.title} · segment ${seg.index} of ${note.segments.length}${when}`;
-}
-
 export const LOOKUP_MAX_HITS = 40;
 
-/** Search every read segment's text, line by line (two lines of context): hits newest lecture first. Pure. */
+/** Search the lectures' text line by line (two lines of context): hits newest lecture first, each with the heading it stands under. Pure. */
 export function searchNotes(notes: readonly LookupNote[], pattern: RegExp, only?: LookupNote): string[] {
 	const hits: string[] = [];
 	const pool = (only ? [only] : [...notes]).sort((a, b) => b.date.localeCompare(a.date));
 	for (const note of pool) {
-		for (const seg of note.segments) {
-			if (seg.state === "unread" && seg.text === "") continue;
-			const lines = seg.text.split(/\r?\n/);
-			for (let i = 0; i < lines.length; i++) {
-				if (hits.length >= LOOKUP_MAX_HITS) return hits;
-				if (!pattern.test(lines[i]!)) continue;
-				const from = Math.max(0, i - 2);
-				const context = lines.slice(from, i + 3).map((l, j) => `${from + j === i ? ">>>" : "   "} ${l}`).join("\n");
-				hits.push(`[${segmentLabel(note, seg)}, line ${i + 1}]\n${context}`);
-			}
+		const sections = noteSections(note.markdown);
+		const lines = note.markdown.split(/\r?\n/);
+		for (let i = 0; i < lines.length; i++) {
+			if (hits.length >= LOOKUP_MAX_HITS) return hits;
+			if (!pattern.test(lines[i]!)) continue;
+			const from = Math.max(0, i - 2);
+			const context = lines.slice(from, i + 3).map((l, j) => `${from + j === i ? ">>>" : "   "} ${l}`).join("\n");
+			const under = sections.filter((s) => s.start <= i && i < s.end).at(-1);
+			hits.push(`[${note.date} ${note.title}${under ? ` · under "${under.path}"` : ""}, line ${i + 1}]\n${context}`);
 		}
 	}
 	return hits;

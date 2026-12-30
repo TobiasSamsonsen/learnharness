@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { FileTextIcon } from "lucide-react";
 import { SketchView } from "@/components/sketch/sketch-view";
-import { LectureNoteTextPanel } from "@/components/lecture-note-text-panel";
 import { noteSession, type NoteSession } from "@/components/sketch/note-ink";
 import type { LectureNote } from "@/src/core";
 
@@ -12,6 +11,9 @@ import type { LectureNote } from "@/src/core";
  * title and date in the corner. The ink is saved in segments while writing (sketch/note-ink.ts) and everything is saved when
  * the view closes, which also tells the course page to refresh its row.
  */
+// the panel brings the Markdown and math renderer: only when it is opened
+const LectureNoteTextPanel = lazy(() => import("@/components/lecture-note-text-panel").then((m) => ({ default: m.LectureNoteTextPanel })));
+
 type View = { kind: "loading" } | { kind: "ready"; note: LectureNote; session: NoteSession } | { kind: "error"; message: string };
 
 export function LectureNoteView({ courseId, noteId, onClose }: { courseId: string; noteId: string; onClose: () => void }) {
@@ -49,7 +51,7 @@ export function LectureNoteView({ courseId, noteId, onClose }: { courseId: strin
 							Text
 						</button>
 					),
-					panel: text ? <LectureNoteTextPanel courseId={courseId} noteId={noteId} onClose={() => setText(false)} /> : null,
+					panel: text ? <Suspense fallback={null}><LectureNoteTextPanel courseId={courseId} noteId={noteId} onClose={() => setText(false)} /></Suspense> : null,
 				}}
 				onSubmit={async () => false}
 				onClose={onClose}

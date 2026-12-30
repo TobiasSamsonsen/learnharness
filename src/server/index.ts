@@ -100,8 +100,9 @@ export { materialActivities, abortMaterialActivity, type ActivityMaterialWork } 
 export {
 	createLectureNote,
 	deleteLectureNote,
-	editLectureNoteSegment,
-	lectureNoteTranscript,
+	changeLectureNoteBlock,
+	lectureNoteBlockImage,
+	lectureNoteText,
 	leaveLectureNote,
 	rereadLectureNote,
 	lectureNoteThumbnail,
@@ -111,9 +112,8 @@ export {
 	saveLectureNoteSegment,
 	updateLectureNote,
 	type LectureNoteListItem,
-	type TranscriptView,
+	type NoteTextView,
 } from "./lecture-notes.ts";
-export { catchUpLectureNotes } from "./lecture-note-reading.ts";
 // Courses (fork addition — docs/courses.md).
 export {
 	approveCourse,

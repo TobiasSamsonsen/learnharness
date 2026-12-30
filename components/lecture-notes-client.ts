@@ -48,36 +48,48 @@ export async function deleteLectureNote(courseId: string, noteId: string): Promi
 /** The thumbnail of a note's ink; `inkAt` keys the cache (the picture changes only when the ink does). */
 export const thumbnailUrl = (courseId: string, noteId: string, inkAt: number) => `${base(courseId)}/${encodeURIComponent(noteId)}/thumbnail?v=${inkAt}`;
 
-/** What the tutor has of a note, segment by segment (GET .../transcript). */
-export interface NoteTranscriptView {
-	segments: { id: string; index: number; startedAt: number; state: "unread" | "read" | "changed"; text: string; digest: string; edited: boolean }[];
+/** A lecture's text (GET .../transcript; server/lecture-notes.ts NoteTextView). */
+export interface NoteTextView {
+	blocks: { id: string; text: string; reading?: string; mine?: string; corrected: boolean; unread: boolean }[];
+	markdown: string;
 	digest: string;
+	stressed: string;
+	hard: string;
 	status: LectureNoteItem["read"];
+	readAt?: string;
+	old: boolean;
 	error?: string;
 }
 
-export async function fetchTranscript(courseId: string, noteId: string): Promise<NoteTranscriptView | null> {
+const noteUrl = (courseId: string, noteId: string, rest: string) => `${base(courseId)}/${encodeURIComponent(noteId)}${rest}`;
+
+export async function fetchNoteText(courseId: string, noteId: string): Promise<NoteTextView | null> {
 	try {
-		const res = await fetch(`${base(courseId)}/${encodeURIComponent(noteId)}/transcript`, { cache: "no-store" });
-		return res.ok ? ((await res.json()) as NoteTranscriptView) : null;
+		const res = await fetch(noteUrl(courseId, noteId, "/transcript"), { cache: "no-store" });
+		return res.ok ? ((await res.json()) as NoteTextView) : null;
 	} catch {
 		return null;
 	}
 }
 
-export async function saveSegmentText(courseId: string, noteId: string, segId: string, text: string): Promise<boolean> {
+/** The learner's correction of a block, or their choice between it and a newer reading. An error is a sentence to show. */
+export async function changeNoteBlock(courseId: string, noteId: string, blockId: string, change: { text: string } | { choose: "mine" | "new" }): Promise<string | null> {
 	try {
-		const res = await fetch(`${base(courseId)}/${encodeURIComponent(noteId)}/transcript/${encodeURIComponent(segId)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
-		return res.ok;
+		const res = await fetch(noteUrl(courseId, noteId, `/transcript/${encodeURIComponent(blockId)}`), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) });
+		if (res.ok) return null;
+		return res.status === 409 ? "The note is being read just now. Save again when it is done." : "Could not save the change.";
 	} catch {
-		return false;
+		return "Could not save the change.";
 	}
 }
 
-/** Read again: the named segments, or (null) all of them. */
-export async function rereadNote(courseId: string, noteId: string, segments: string[] | null): Promise<boolean> {
+/** The handwriting a block was read from; `v` keys the cache. */
+export const blockImageUrl = (courseId: string, noteId: string, blockId: string, v: string) => noteUrl(courseId, noteId, `/transcript/${encodeURIComponent(blockId)}/image?v=${encodeURIComponent(v)}`);
+
+/** Read now: what changed, everything, or the named blocks again. */
+export async function rereadNote(courseId: string, noteId: string, what: "changed" | "all" | string[]): Promise<boolean> {
 	try {
-		const res = await fetch(`${base(courseId)}/${encodeURIComponent(noteId)}/transcribe`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(segments ? { segments } : {}) });
+		const res = await fetch(noteUrl(courseId, noteId, "/transcribe"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Array.isArray(what) ? { blocks: what } : what === "all" ? { all: true } : {}) });
 		return res.ok;
 	} catch {
 		return false;

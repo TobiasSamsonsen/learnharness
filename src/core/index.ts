@@ -110,6 +110,7 @@ export * from "./source-citation.ts";
 export * from "./solution-check.ts";
 export * from "./lecture-notes.ts";
 export * from "./lecture-note-text.ts";
+export * from "./lecture-note-page.ts";
 // Sketch answers (fork addition, 2026-10-26 — the Android plan M1).
 export * from "./sketch.ts";
 export * from "./ink-draft.ts";

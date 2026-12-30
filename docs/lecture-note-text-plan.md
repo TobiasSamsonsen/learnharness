@@ -1,6 +1,6 @@
 # Lecture notes: rework of the text
 
-Status: **draft, steps 2 to 7 not approved** (2026-12-30). Nothing here is built. Step 1 (the comparison) is done; T1, T2, T4, T5 and T6 are decided, T3 is open. How it works today: [courses.md, Lecture notes](courses.md#lecture-notes-owner-2026-11-19).
+Status: **approved and built** (2026-12-30). How it works now: [courses.md, Lecture notes](courses.md#lecture-notes-owner-2026-11-19). The wording of the tutor's rules still awaits the owner.
 
 ## What the owner said (2026-12-30)
 
@@ -32,7 +32,8 @@ Three real notes, on copies. The stored text against one new reading with the sa
 - Fixed by it: a lost exponent, a matrix cell read as 2 instead of 2/3, absolute value bars read as "two short vertical lines", subscripts that ended up as loose "rom rom" lines, and side notes torn from their formula.
 - **Not fixed: misread handwriting.** The new reading made its own mistakes: in one dense paragraph it wrote a sentence that is not there, it read the heading "4)" as "d)", "raskt" as "ofte" and "mer" as "man" (those two marked unclear), and it changed a term in a Boolean derivation without saying so. It also added remarks of its own that do not belong in an exact text.
 - Usage: the longest note (5,925 strokes) took 8 blocks, about 25,000 tokens in and 7,800 out, 65 seconds if read one after the other. All three together: 49,000 in, 14,500 out, about $0.34 at list prices.
-- Not tested: giving each block the text of the one before it (the proposal does; the comparison did not), more thinking, smaller blocks, and how much two readings of the same block differ.
+- **After the build** (smaller blocks cut at the widest gap, the stricter instructions, the text of the block above): the invented sentence is gone, and "4)", "raskt", "mer" and the Boolean derivation are read right. Single letters are still misread now and then ("vinda" for "vindu"), and one of two readings silently put back a minus sign the learner had left out. More thinking did not help: once it wrote its own remarks into the text. 10 blocks took 58 seconds.
+- Not tested in this first comparison: giving each block the text of the one before it (the proposal does; the comparison did not), more thinking, smaller blocks, and how much two readings of the same block differ.
 
 ## Proposal
 
@@ -46,7 +47,7 @@ Three real notes, on copies. The stored text against one new reading with the sa
 - The prompt gets stricter: nothing added, no comments, no corrections of the learner's mathematics, and unclear words marked. Smaller blocks and more thinking are tried on the passages that went wrong in the comparison.
 - A block that cannot be read is named in the text and in the panel.
 
-**When** (owner, 2026-12-30): the next time the app is opened, once at least 30 minutes have passed since the note was left. A 15 minute break therefore never causes a reading. Proposed detail, to be confirmed: "opened" includes coming back to the front, and an app that simply stays open reads the note when the 30 minutes are up, because a PC left on is never opened again. The panel's "Read now" still reads at once.
+**When** (owner, 2026-12-30): the next time the app is opened, once at least 30 minutes have passed since the note was left. A 15 minute break therefore never causes a reading. Confirmed detail: "opened" includes coming back to the front, and an app that simply stays open reads the note when the 30 minutes are up, because a PC left on is never opened again. The panel's "Read now" still reads at once.
 
 **Corrections:** kept across readings. A corrected passage stays as written while the ink under it is unchanged. If that ink changed, the panel shows both versions and asks. No button overwrites a correction silently.
 
@@ -68,7 +69,7 @@ Three real notes, on copies. The stored text against one new reading with the sa
 |---|---|---|
 | T1 | When to read | **Decided:** the next time the app is opened, after T2 |
 | T2 | How long after leaving | **Decided:** 30 minutes |
-| T3 | Re-read everything, or only blocks whose ink changed | Open. Proposed: only changed blocks, each read whole with everything now on the page. That catches changes. Re-reading unchanged ink is affordable, but can put new mistakes into text that was right |
+| T3 | Re-read everything, or only blocks whose ink changed | **Decided:** only changed blocks, each read whole with everything now on the page. That catches changes. Re-reading unchanged ink is affordable, but can put new mistakes into text that was right |
 | T4 | Exact transcription or a tidied version for studying | **Decided:** exact text only; the owner may change this later |
 | T5 | Existing notes | **Decided:** read again once, keeping corrections |
 | T6 | How the tutor gets the text | **Decided:** it refers to the Markdown file. Proposed detail: it opens the file itself, and no passage is pasted in automatically |

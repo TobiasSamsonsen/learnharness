@@ -250,6 +250,7 @@ function fakeCards(transcript: string) {
 }
 
 let rewritten = 0;
+let notesRead = 0;
 
 /** The scripted reply for one model request, and its streaming speed. */
 export function fakeReply(messages: readonly Message[]): { message: AssistantMessage; tokensPerSecond: number } {
@@ -261,6 +262,16 @@ export function fakeReply(messages: readonly Message[]): { message: AssistantMes
 	// Background calls first: each forced submit tool, then the prompt-identified ones.
 	if (tools.has("submit_check")) {
 		return quick(fauxAssistantMessage([fauxToolCall("submit_check", { solution: "Fake worked solution.", correct: ["Mercury"] })], { stopReason: "toolUse" }));
+	}
+	// A lecture note's block, then its index lines. A lecture titled "FAIL n" fails from its nth block on.
+	if (/^Language: .*\nLecture: /.test(transcript)) return quick(fauxAssistantMessage([fauxText("TITLE: Eigenvalues\nDIGEST: eigenvalues; the characteristic polynomial\nSTRESSED: det(A - λI) = 0 is on the exam\nHARD: -")]));
+	const lecture = /^Lecture: (.*) \(\d{4}-\d\d-\d\d\)\./.exec(transcript)?.[1];
+	if (lecture !== undefined) {
+		const n = ++notesRead;
+		const above = Number(/Reading (\d+)/.exec(transcript)?.[1] ?? 0);
+		const failsAt = Number(/FAIL (\d+)/.exec(lecture)?.[1] ?? 0);
+		if (failsAt === 1 || (failsAt > 1 && above > 0)) return quick(fauxAssistantMessage([], { stopReason: "error", errorMessage: "fake: the model is overloaded" }));
+		return { message: fauxAssistantMessage([fauxText(`## ${n})\nReading ${n} of the notes. The eigenvalues $\\lambda$ solve\n\n$$\\det(A - \\lambda I) = 0$$ [marked: boxed, "exam"]\n\n### a)\n[diagram: two vectors $v_1$ and $v_2$, one of them only stretched by $A$]\n\nWhy is $v$ never [unclear: zero?]`)]), tokensPerSecond: 2000 };
 	}
 	if (tools.has("submit_paper")) return quick(fauxAssistantMessage([fauxToolCall("submit_paper", fakePaper(transcript) as unknown as Parameters<typeof fauxToolCall>[1])], { stopReason: "toolUse" }));
 	// nobody reads these as they arrive, so they come fast

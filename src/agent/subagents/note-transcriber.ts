@@ -4,70 +4,105 @@ import { cutDigest } from "../../core/lecture-note-text.ts";
 import { cleanTopic } from "../../core/lecture-notes.ts";
 
 /**
- * The lecture-note reader (owner plan, 2026-11-19): turns one SEGMENT of a learner's handwritten lecture notes (its rendered
- * image, or a few) into text, with a one-line digest, so the tutor can search and read the notes. And makes the lecture's own
- * one-line digest from its segments' digests. Same engine and slot as the source profiler (the vision slot). One model call each,
- * no tools.
+ * The lecture-note reader (owner plans, 2026-11-19 and 2026-12-30): copies one BLOCK of a learner's handwritten lecture notes (a
+ * page-like piece, core/lecture-note-page.ts) into Markdown, and labels a whole lecture for the tutor's index. Same engine and slot
+ * as the source profiler (the vision slot). One model call each, no tools.
  */
 
-export const DIGEST_SPLIT = "=== DIGEST ===";
+const BLOCK_INSTRUCTIONS = `You copy a learner's handwritten lecture notes into Markdown. You get one part of a page as one or more images, top to bottom. Your reply is pasted into a file as it is, so it holds only the copied notes: no introduction, no remarks, no summary.
 
-const SEGMENT_INSTRUCTIONS = `You read a learner's handwritten notes from one lecture and turn them into text for their tutor. You get the notes as one or more images of the same part of an infinite canvas, in reading order.
+COPY EXACTLY
+- Every word, number and sign as written, in the learner's own language. Do not correct, complete, explain or improve anything: a spelling mistake, a wrong sign or a wrong calculation is copied as it stands.
+- Write nothing that is not on the page, and nothing twice.
+- A word or sign you cannot read with confidence: [unclear: your best guess?]. If a word gives no meaning where it stands, look at it again, and mark it as unclear rather than writing something likely.
+- Text crossed out and replaced is left out. A term struck through as cancelled stays, with [crossed out: the term] after the formula.
 
-Transcribe everything exactly as written, in reading order: words in the language the learner wrote them, formulas as LaTeX between $ signs. Do not correct, complete or explain anything; copy mistakes as written.
-- Where there is a diagram, graph or sketch, write [diagram: …] with one or two sentences saying what it shows and any labels on it.
-- Where handwriting cannot be read with confidence, write [unclear: your best guess?].
-- Where the learner marked something (underlined, starred, boxed, "!!", "exam", an arrow to it), put [marked: …] right after that text.
-- Keep what shows the learner did not understand something ("?", "why?", "hard", "not sure") exactly where it stands.
+FORMAT
+- The learner's own headings and the numbers of tasks become headings: ## for a heading or a main number ("## 1)"), ### for a letter under it ("### a)"), #### for a level below that ("#### (i)"). What follows the number starts on the next line. Make no headings of your own.
+- Formulas in LaTeX: between $ signs inside a sentence, and between $$ signs, on lines of their own, where the formula stands on its own line. Each line of a calculation is its own $$ formula. A symbol inside a sentence is a formula too ($P_{max}$, $a_1$). Words are never put inside a formula unless they are part of it.
+- Lists as Markdown lists, tables as Markdown tables, sentences that run over several written lines as one paragraph.
+- Things written side by side: the left one first, all the way down, then the one to its right. A remark beside a line comes right after that line, without a word of yours to say where it stood.
+- A diagram, graph or sketch: [diagram: one to three sentences saying what it shows, with every label on it].
+- Where the learner marked something (underlined, boxed, starred, "!!", "exam"): [marked: how] right after it. The line under a heading does not count.
+- What shows that the learner did not understand something ("?", "why?", "hard") stays exactly where it is.`;
 
-Then write a line containing exactly ${DIGEST_SPLIT} and, after it, ONE line of at most 200 characters saying what this part of the lecture is about: the topics, anything marked as important or as relevant to the exam, anything the learner found hard.`;
-
-const LECTURE_INSTRUCTIONS = `You label one lecture for a tutor's index, from the one-line digests of its parts. Reply with exactly two lines.
+const LECTURE_INSTRUCTIONS = `You label one lecture for a tutor's index, from the learner's own notes of it (Markdown copied from handwriting). Reply with exactly four lines.
 
 TITLE: the lecture's main subject as a short title, the way a student labels a notebook page: 2 to 6 words, the mathematical subject itself (for example "Eigenvalues and Eigenvectors", "Taylor Polynomials", "Epsilon-Delta Continuity"). Write it in the language named below: Title Case in English, sentence case in Norwegian ("Egenverdier og egenvektorer"). If the notes cover two topics, join the two main ones with "and" ("og"); if more, name the broader subject. No date, no "Lecture" or "Notes" or "Introduction to", no quotation marks, no final full stop.
-DIGEST: ONE line of at most 200 characters: the topics in order, then anything marked as important or exam-relevant, then anything the learner found hard.`;
+DIGEST: ONE line of at most 200 characters: the topics, methods and results in the order they come.
+STRESSED: ONE line of at most 200 characters: what the notes mark as important or as relevant to the exam, or "-" when nothing is. A result that is only underlined does not count.
+HARD: ONE line of at most 200 characters: what the learner wrote that they did not understand or were unsure of, or "-" when nothing is.`;
 
-export interface SegmentInput {
+/** No lecture is near this (the longest real one is 14,000 characters); it only bounds the call. */
+const LECTURE_MAX_CHARS = 100_000;
+
+export interface BlockInput {
 	title: string;
 	date: string;
 	images: { data: string; mimeType: string }[];
-	/** The end of the segment before this one, for a formula that is cut at the boundary. */
+	/** The text of the block before this one: it shows which task and which symbols the page is in the middle of. */
 	previous?: string;
 }
 
-/** Split a reply at the digest line. A reply without one gets an empty digest (the text is still good). Pure. */
-export function splitTranscript(reply: string): { text: string; digest: string } {
-	const at = reply.indexOf(DIGEST_SPLIT);
-	if (at < 0) return { text: reply.trim(), digest: "" };
-	return { text: reply.slice(0, at).trim(), digest: cutDigest(reply.slice(at + DIGEST_SPLIT.length)) };
+/** The heading level of a task's number, whatever the model gave it: "1)" is 2, "a)" 3, "(a)" and "(i)" 4. Each block is read by itself, so only a rule can keep them alike. */
+function headingLevel(title: string): number | null {
+	if (/^\d{1,3}\s?[).:]?$/.test(title)) return 2;
+	if (/^[a-zæøå]\s?[).]$/i.test(title)) return 3;
+	return /^\((?:[a-zæøå]|[ivx]{1,4})\)$/i.test(title) ? 4 : null;
 }
 
-/** Read one segment. Throws when the model cannot be reached or answers nothing. */
-export async function transcribeSegment(input: SegmentInput, opts: MaterialProfilerOptions): Promise<{ text: string; digest: string }> {
+/** The reply as it goes into the file: no code fence around the whole of it, task numbers at their heading level, a formula on lines of its own. Pure. */
+export function cleanTranscript(reply: string): string {
+	const t = reply.trim();
+	return (/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/.exec(t)?.[1] ?? t)
+		.split(/\r?\n/)
+		.map((line) => {
+			const heading = /^#{1,6}\s+(.+?)\s*$/.exec(line)?.[1];
+			if (heading !== undefined) {
+				const level = headingLevel(heading);
+				return `${level ? "#".repeat(level) : line.startsWith("# ") ? "##" : /^#+/.exec(line)![0]} ${heading}`;
+			}
+			const formula = /^\$\$((?:(?!\$\$).)+)\$\$[ \t]*(.*)$/.exec(line);
+			return formula ? `$$\n${formula[1]!.trim()}\n$$${formula[2] ? `\n\n${formula[2]}` : ""}` : line;
+		})
+		.join("\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim();
+}
+
+/** Read one block. Throws when the model cannot be reached or answers nothing. */
+export async function transcribeBlock(input: BlockInput, opts: MaterialProfilerOptions): Promise<string> {
 	const content: (TextContent | ImageContent)[] = [
 		{
 			type: "text",
-			text: `Lecture: ${input.title} (${input.date}).${input.previous ? `\nThe part before this one ended with:\n${input.previous.slice(-600)}\n(Use it only to read a cut-off formula; do not repeat it.)` : ""}`,
+			text: `Lecture: ${input.title} (${input.date}).${input.previous ? `\nThe part of the page above this one ended with:\n<above>\n${input.previous.slice(-800)}\n</above>\nIt is there so you know the task and the symbols. Do not copy it.` : ""}`,
 		},
 		...input.images.map((img) => ({ type: "image" as const, data: img.data, mimeType: img.mimeType })),
 	];
-	return splitTranscript(await completeOnce(opts, SEGMENT_INSTRUCTIONS, content));
+	return cleanTranscript(await completeOnce(opts, BLOCK_INSTRUCTIONS, content));
 }
 
-/** The lecture's title (its topic) and one-line digest from its segments' digests (in order). Either may be empty when the model did not give it. */
-export async function digestLecture(
-	input: { title: string; date: string; digests: string[]; language: string },
-	opts: MaterialProfilerOptions,
-): Promise<{ topic: string | null; digest: string }> {
-	const lines = input.digests.filter((d) => d !== "").map((d, i) => `${i + 1}. ${d}`).join("\n");
-	if (lines === "") return { topic: null, digest: "" };
-	const reply = await completeOnce(opts, LECTURE_INSTRUCTIONS, [{ type: "text", text: `Language: ${input.language}.\nLecture: ${input.title} (${input.date}).\nParts:\n${lines}` }]);
+export interface LectureLabel {
+	topic: string | null;
+	digest: string;
+	stressed: string;
+	hard: string;
+}
+
+/** The lecture's title (its topic) and its lines for the index, from its text. Any of them may be empty when the model did not give it. */
+export async function labelLecture(input: { title: string; date: string; text: string; language: string }, opts: MaterialProfilerOptions): Promise<LectureLabel> {
+	if (input.text.trim() === "") return { topic: null, digest: "", stressed: "", hard: "" };
+	const reply = await completeOnce(opts, LECTURE_INSTRUCTIONS, [
+		{ type: "text", text: `Language: ${input.language}.\nLecture: ${input.title} (${input.date}).\n<notes>\n${input.text.slice(0, LECTURE_MAX_CHARS)}\n</notes>` },
+	]);
 	return splitLectureReply(reply);
 }
 
-/** TITLE: / DIGEST: lines of the lecture reply (a reply without them is taken as the digest). Pure. */
-export function splitLectureReply(reply: string): { topic: string | null; digest: string } {
-	const title = /^\s*TITLE\s*:\s*(.+)$/im.exec(reply)?.[1];
-	const digest = /^\s*DIGEST\s*:\s*([\s\S]+)$/im.exec(reply)?.[1];
-	return { topic: title ? cleanTopic(title) : null, digest: cutDigest(digest ?? (title ? "" : reply)) };
+/** The labelled lines of the lecture reply (a reply without any is taken as the digest). Pure. */
+export function splitLectureReply(reply: string): LectureLabel {
+	const line = (label: string) => new RegExp(`^\\s*${label}\\s*:[^\\S\\r\\n]*(.*)$`, "im").exec(reply)?.[1]?.trim();
+	const some = (v: string | undefined) => (v === undefined || /^[-–—]?$/.test(v) ? "" : cutDigest(v));
+	const title = line("TITLE");
+	const digest = line("DIGEST");
+	return { topic: title ? cleanTopic(title) : null, digest: cutDigest(digest ?? (title ? "" : reply)), stressed: some(line("STRESSED")), hard: some(line("HARD")) };
 }

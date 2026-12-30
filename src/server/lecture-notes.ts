@@ -11,10 +11,11 @@ import {
 export type { LectureNoteListItem };
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { lectureNoteTools } from "../agent/tools/lecture-notes.ts";
-import { cutDigest, lectureIndexSection, readState, type LookupNote } from "../core/lecture-note-text.ts";
-import { noteLabel, segmentStartOf } from "../core/lecture-notes.ts";
+import { blockText, noteMarkdown, noteSections, type NoteBlock } from "../core/lecture-note-page.ts";
+import { cutDigest, lectureIndexSection, type LookupNote } from "../core/lecture-note-text.ts";
+import { noteLabel, strokeBox } from "../core/lecture-notes.ts";
 import * as notes from "../store/lecture-notes.ts";
-import { editSegmentText, noteReadError, noteReadStatus, readLectureNote as readNoteToText, segmentImages } from "./lecture-note-reading.ts";
+import { blockImages, blockStrokes, chooseBlockText, editBlockText, noteLeft, noteOpened, noteReadError, noteReadStatus, readLectureNote as readNoteToText } from "./lecture-note-reading.ts";
 import { stores } from "./stores.ts";
 
 /**
@@ -59,13 +60,14 @@ export function deleteLectureNote(courseId: string, noteId: string): boolean {
 	return courseExists(courseId) && notes.deleteNote(courseId, noteId);
 }
 
-/** A note with all its ink, flat and in write order (each stroke carries its segment). */
+/** A note with all its ink, flat and in write order (each stroke carries its segment). The canvas asks for it: the note counts as open until it is left. */
 export function readLectureNote(
 	courseId: string,
 	noteId: string,
 ): { note: LectureNote; strokes: SketchStroke[]; segments: { id: string; startedAt: number; endedAt: number }[] } | null {
 	const note = courseExists(courseId) ? notes.getNote(courseId, noteId) : null;
 	if (!note) return null;
+	noteOpened(courseId, noteId);
 	const segments = notes.readSegments(courseId, noteId);
 	const strokes: SketchStroke[] = [];
 	for (const seg of segments) for (const s of seg.strokes) strokes.push({ ...s, seg: seg.id });
@@ -99,7 +101,8 @@ export function saveLectureNoteSegment(courseId: string, noteId: string, segId: 
 	}
 	const saved = notes.writeSegment(courseId, noteId, { id: segId, startedAt: body.startedAt, endedAt: body.endedAt, strokes });
 	if (!saved) return { ok: false, status: 404, error: "Unknown note" };
-	notes.markPending(courseId, noteId); // this device wrote the ink: it reads it to text when the learner leaves
+	notes.markPending(courseId, noteId); // this device wrote the ink: it reads it to text once the note has been left for a while
+	noteOpened(courseId, noteId);
 	return { ok: true };
 }
 
@@ -133,39 +136,90 @@ export async function lectureNoteThumbnail(courseId: string, noteId: string): Pr
 export function leaveLectureNote(courseId: string, noteId: string): boolean {
 	if (!courseExists(courseId) || notes.getNote(courseId, noteId) === null) return false;
 	notes.touchNote(courseId, noteId);
-	// only the device that wrote ink for the note reads it (a synced copy waits for the writer's readings)
-	if (notes.pendingNotes().some((p) => p.courseId === courseId && p.noteId === noteId)) void readNoteToText(courseId, noteId);
+	noteLeft(courseId, noteId);
 	return true;
 }
 
-export interface TranscriptView {
-	segments: { id: string; index: number; startedAt: number; state: "unread" | "read" | "changed"; text: string; digest: string; edited: boolean }[];
+export interface NoteTextView {
+	/** In page order. `text` is what stands in the file; `reading` is what was read, where the learner has a version of their own to compare it with. */
+	blocks: { id: string; text: string; reading?: string; mine?: string; corrected: boolean; unread: boolean }[];
+	/** The whole file, to copy. */
+	markdown: string;
 	digest: string;
+	stressed: string;
+	hard: string;
 	status: ReturnType<typeof noteReadStatus>;
+	/** When the text was made (ISO); absent while there is none. */
+	readAt?: string;
+	/** Text from before notes.md: shown until the note is read again, and not editable. */
+	old: boolean;
 	error?: string;
 }
 
-/** What the tutor has of a note, segment by segment (the learner's Text view). */
-export function lectureNoteTranscript(courseId: string, noteId: string): TranscriptView | null {
-	if (!courseExists(courseId) || notes.getNote(courseId, noteId) === null) return null;
+/** The readings from before notes.md, in the order they were written. */
+function oldBlocks(courseId: string, noteId: string): NoteBlock[] {
 	const trs = notes.readTranscripts(courseId, noteId);
-	const segments = notes.readSegmentFiles(courseId, noteId).map((seg, i) => {
-		const tr = trs.get(seg.id);
-		return { id: seg.id, index: i + 1, startedAt: segmentStartOf(seg.id), state: readState(tr, notes.segmentFingerprint(courseId, noteId, seg.id)), text: tr?.text ?? "", digest: tr?.digest ?? "", edited: tr?.edited ?? false };
+	return notes.readSegmentFiles(courseId, noteId).flatMap(({ id }) => {
+		const tr = trs.get(id);
+		return tr ? [{ id, ink: tr.fingerprint, box: { x0: 0, y0: 0, x1: 0, y1: 0 }, text: tr.text, at: tr.at }] : [];
 	});
-	return { segments, digest: notes.readDigest(courseId, noteId)?.text ?? "", status: noteReadStatus(courseId, noteId), error: noteReadError(courseId, noteId) };
 }
 
-/** The learner's correction of one segment's text. false: no such segment. */
-export function editLectureNoteSegment(courseId: string, noteId: string, segId: string, text: string): boolean {
-	if (!courseExists(courseId) || notes.getNote(courseId, noteId) === null || !SEGMENT_ID_RE.test(segId)) return false;
-	return editSegmentText(courseId, noteId, segId, text.slice(0, 100_000));
+/** A lecture's text: what the learner sees in the Text view, and the tutor opens. */
+export function lectureNoteText(courseId: string, noteId: string): NoteTextView | null {
+	const note = courseExists(courseId) ? notes.getNote(courseId, noteId) : null;
+	if (!note) return null;
+	const doc = notes.readNoteText(courseId, noteId);
+	const blocks = doc?.blocks ?? oldBlocks(courseId, noteId);
+	const digest = notes.readDigest(courseId, noteId);
+	return {
+		blocks: blocks.map((b) => ({
+			id: b.id,
+			text: blockText(b),
+			...(b.kept !== undefined ? { mine: b.kept, reading: b.text } : {}),
+			corrected: b.edited !== undefined,
+			unread: b.ink === "",
+		})),
+		markdown: blocks.length > 0 ? noteMarkdown(note, blocks) : "",
+		digest: digest?.text ?? "",
+		stressed: digest?.stressed ?? "",
+		hard: digest?.hard ?? "",
+		status: noteReadStatus(courseId, noteId),
+		...(doc ? { readAt: doc.at } : {}),
+		old: doc === null && blocks.length > 0,
+		error: noteReadError(courseId, noteId),
+	};
 }
 
-/** Read again: the named segments, or all. Starts in the background. false: no such note. */
-export function rereadLectureNote(courseId: string, noteId: string, segIds: string[] | null): boolean {
+export type BlockChange = { text: string } | { choose: "mine" | "new" };
+
+/** The learner's correction of one block, or their choice between it and a newer reading. "busy": the note is being read just now. */
+export function changeLectureNoteBlock(courseId: string, noteId: string, blockId: string, change: BlockChange): "ok" | "busy" | "unknown" {
+	if (!courseExists(courseId) || notes.getNote(courseId, noteId) === null) return "unknown";
+	return "text" in change ? editBlockText(courseId, noteId, blockId, change.text.slice(0, 100_000)) : chooseBlockText(courseId, noteId, blockId, change.choose);
+}
+
+const BLOCK_IMAGE_W = 1200;
+
+/** The handwriting a block was read from, as one PNG for the Text view. null: no such block, or its ink is gone. */
+export async function lectureNoteBlockImage(courseId: string, noteId: string, blockId: string): Promise<Uint8Array | null> {
+	if (!courseExists(courseId) || notes.getNote(courseId, noteId) === null) return null;
+	const strokes = blockStrokes(courseId, noteId, blockId);
+	if (!strokes || strokes.length === 0) return null;
+	const boxes = strokes.map((s) => strokeBox(s.points));
+	const width = Math.max(...boxes.map((b) => b.x1)) - Math.min(...boxes.map((b) => b.x0));
+	const height = Math.max(...boxes.map((b) => b.y1)) - Math.min(...boxes.map((b) => b.y0));
+	const w = Math.min(BLOCK_IMAGE_W, Math.max(200, Math.round(width) + 24));
+	const svg = noteThumbnailSvg(strokes, w, Math.min(2 * BLOCK_IMAGE_W, Math.max(40, Math.round((height * (w - 24)) / Math.max(1, width)) + 24)));
+	if (svg === null) return null;
+	const { Resvg } = await import("@resvg/resvg-js");
+	return new Uint8Array(new Resvg(svg).render().asPng());
+}
+
+/** Read now: the named blocks again (with whatever changed), or everything that changed, or all of it. Starts in the background. false: no such note. */
+export function rereadLectureNote(courseId: string, noteId: string, what: string[] | "changed" | "all"): boolean {
 	if (!courseExists(courseId) || notes.getNote(courseId, noteId) === null) return false;
-	void readNoteToText(courseId, noteId, segIds ? new Set(segIds.filter((id) => SEGMENT_ID_RE.test(id))) : "all");
+	void readNoteToText(courseId, noteId, Array.isArray(what) ? new Set(what) : what === "all" ? "all" : null);
 	return true;
 }
 
@@ -174,33 +228,53 @@ export function removeCourseLectureNotes(courseId: string): void {
 	notes.deleteCourseNotes(courseId);
 }
 
-/** The course's lecture notes as the lookup tools see them: every segment with the text read so far. */
+/** What the tutor opens: the lecture's Markdown file (or, until it is read into one, its older readings). Never parses the ink. */
 function lookupNotes(courseId: string): LookupNote[] {
 	return notes.listNotes(courseId).map((n) => {
-		const trs = notes.readTranscripts(courseId, n.id);
-		return {
-			id: n.id,
-			title: noteLabel(n),
-			date: n.date,
-			// ids and fingerprints only: a lookup never parses a lecture's ink
-			segments: notes.readSegmentFiles(courseId, n.id).map((seg, i) => {
-				const tr = trs.get(seg.id);
-				return { index: i + 1, id: seg.id, startedAt: segmentStartOf(seg.id), text: tr?.text ?? "", state: readState(tr, notes.segmentFingerprint(courseId, n.id, seg.id)) };
-			}),
-		};
+		const doc = notes.readNoteText(courseId, n.id);
+		const blocks = doc?.blocks ?? oldBlocks(courseId, n.id);
+		const title = noteLabel(n);
+		return { id: n.id, title, date: n.date, markdown: blocks.length > 0 ? noteMarkdown({ title, date: n.date }, blocks) : "", changed: doc !== null && doc.ink !== notes.noteFingerprint(courseId, n.id) };
 	});
 }
 
+/** The handwriting of the part of a lecture's file between two lines (a few images at most). */
+async function imagesOfLines(courseId: string, noteId: string, start: number, end: number): Promise<{ data: string; mimeType: string }[]> {
+	const doc = notes.readNoteText(courseId, noteId);
+	if (!doc) return [];
+	const out: { data: string; mimeType: string }[] = [];
+	let line = 0;
+	for (let i = 0; i < doc.blocks.length && line < end && out.length < 2; i++) {
+		// the file up to and with this block ends where the next one starts
+		const upTo = noteMarkdown({ title: "-", date: "-" }, doc.blocks.slice(0, i + 1)).split("\n").length;
+		if (upTo - 1 > start) out.push(...(await blockImages(courseId, noteId, doc.blocks[i]!.id)));
+		line = upTo;
+	}
+	return out.slice(0, 2);
+}
+
 /**
- * A course session's view of the learner's lecture notes (owner plan, 2026-11-19): the one-line-per-lecture index for the prompt and
- * the two lookup tools; undefined outside a course session or while no lecture has been read to text. Teach, practice and clarify
- * turns all get it through materialsForTurn.
+ * A course session's view of the learner's lecture notes (owner plans, 2026-11-19 and 2026-12-30): the index of the lectures for the
+ * prompt and the two lookup tools; undefined outside a course session or while no lecture has been read to text. Teach, practice and
+ * clarify turns all get it through materialsForTurn.
  */
 export function lectureNotesForTurn(chatId: string): { section: string; tools: AgentTool<any>[] } | undefined {
 	const courseId = stores.chatStore.getChat(chatId)?.course?.courseId;
 	if (!courseId || !courseExists(courseId)) return undefined;
-	const lectures = notes.listNotes(courseId).map((n) => ({ id: n.id, title: noteLabel(n), date: n.date, digest: cutDigest(notes.readDigest(courseId, n.id)?.text ?? "") }));
+	const lectures = notes.listNotes(courseId).map((n) => {
+		const digest = notes.readDigest(courseId, n.id);
+		const doc = notes.readNoteText(courseId, n.id);
+		return {
+			id: n.id,
+			title: noteLabel(n),
+			date: n.date,
+			digest: cutDigest(digest?.text ?? ""),
+			stressed: digest?.stressed,
+			hard: digest?.hard,
+			headings: doc ? noteSections(noteMarkdown(n, doc.blocks)).map((s) => s.title) : [],
+		};
+	});
 	const section = lectureIndexSection(lectures);
 	if (!section) return undefined;
-	return { section, tools: Object.values(lectureNoteTools({ notes: () => lookupNotes(courseId), images: (noteId, segId) => segmentImages(courseId, noteId, segId) })) };
+	return { section, tools: Object.values(lectureNoteTools({ notes: () => lookupNotes(courseId), images: (noteId, start, end) => imagesOfLines(courseId, noteId, start, end) })) };
 }

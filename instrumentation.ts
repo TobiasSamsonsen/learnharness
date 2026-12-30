@@ -8,7 +8,8 @@
  *   until a repo and a token are set in Settings. It starts FIRST: plugin
  *   initialization may take a while, and sync must not wait for it.
  * - The model catalog restores its saved snapshot (upstream, v0.7.0).
- * - Lecture notes written on this device and not read to text yet are read in the background (src/server/lecture-note-reading.ts).
+ * - Lecture notes written on this device are read to text in the background once they have been left for 30 minutes: looked at soon
+ *   after the start and then every minute (src/server/lecture-note-reading.ts).
  * - The compiled form of the server's files is written to disk for the next start, where the shell gave a folder for it
  *   (NODE_COMPILE_CACHE, electron/main.cjs): once the first pages have loaded, and again later for the rest.
  * - The vocabulary of each course's sessions is read ahead, so that opening a course does not wait for it
@@ -42,21 +43,15 @@ export async function register(): Promise<void> {
 		const { initializeModelCatalog } = await import("./src/server/remote-model-catalog.ts");
 		await initializeModelCatalog();
 	}
-	// Lecture notes the learner left unread (the app was killed mid-lecture, or no vision model was set): read them now, in the background.
-	if (fs.existsSync(path.join(/* turbopackIgnore: true */ PATHS.lectureNotes, "pending.json"))) {
-		try {
-			const { pendingNotes } = await import("./src/store/lecture-notes.ts");
-			if (pendingNotes().length > 0) {
-				setImmediate(() => {
-					void import("./src/server/lecture-note-reading.ts")
-						.then(({ catchUpLectureNotes }) => catchUpLectureNotes())
-						.catch((error: unknown) => console.error("[lecture-notes] Catch-up failed:", error));
-				}).unref();
-			}
-		} catch (error) {
-			console.error("[lecture-notes] Catch-up failed:", error);
-		}
-	}
+	// Lecture notes: read those left 30 minutes ago or more. The minute's look costs nothing until there is a notes folder.
+	const readNotes = () => {
+		if (!fs.existsSync(path.join(/* turbopackIgnore: true */ PATHS.lectureNotes))) return;
+		void import("./src/server/lecture-note-reading.ts")
+			.then(({ readDueNotes }) => readDueNotes())
+			.catch((error: unknown) => console.error("[lecture-notes] Reading failed:", error));
+	};
+	setTimeout(readNotes, 10_000).unref();
+	setInterval(readNotes, 60_000).unref();
 	// after the first page, which it must not hold up
 	setTimeout(() => {
 		void import("./src/server/course-vocabulary.ts")

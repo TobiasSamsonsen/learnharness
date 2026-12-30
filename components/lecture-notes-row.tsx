@@ -47,7 +47,7 @@ const CARD_W = "w-40 shrink-0 snap-start";
 
 const READ_DOT: Record<LectureNoteItem["read"], { label: string; dot: string } | null> = {
 	none: null,
-	unread: { label: "Not read to text yet (it is read when you leave the note)", dot: "bg-warning" },
+	unread: { label: "Not read to text yet: it is read when 30 minutes have passed since you left it", dot: "bg-warning" },
 	reading: { label: "Reading your handwriting…", dot: "animate-pulse bg-primary" },
 	read: { label: "Read: the tutor can use this note", dot: "bg-success" },
 	error: { label: "Could not be read to text", dot: "bg-error" },

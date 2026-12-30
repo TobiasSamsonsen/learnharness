@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { PATHS } from "../../config.ts";
 import { emit } from "../core/events.ts";
 import type { SketchStroke } from "../core/contracts/sketch.ts";
+import { noteMarkdown, type NoteText } from "../core/lecture-note-page.ts";
 import type { NoteDigest, NoteTranscript } from "../core/lecture-note-text.ts";
 import {
 	NOTE_ID_RE,
@@ -22,10 +23,12 @@ import {
  *
  *   lecture-notes/<courseId>/<noteId>/note.json        LectureNote (title, date: changes only on rename)
  *   lecture-notes/<courseId>/<noteId>/seg-<segId>.json  { startedAt, endedAt, strokes } in write order
- *   lecture-notes/<courseId>/<noteId>/tr-<segId>.json   NoteTranscript: a segment read to text (synced)
- *   lecture-notes/<courseId>/<noteId>/digest.json       NoteDigest: the lecture's one line (synced)
+ *   lecture-notes/<courseId>/<noteId>/notes.md          the lecture as text: what the learner sees and the tutor opens (synced)
+ *   lecture-notes/<courseId>/<noteId>/text.json         NoteText: which ink each part of notes.md came from, and the corrections (synced)
+ *   lecture-notes/<courseId>/<noteId>/tr-<segId>.json   NoteTranscript: a segment's reading from before notes.md (synced, no longer written)
+ *   lecture-notes/<courseId>/<noteId>/digest.json       NoteDigest: the lecture's lines in the index (synced)
  *   lecture-notes/<courseId>/<noteId>/thumb.png         derived overview, never synced
- *   lecture-notes/pending.json                          device-local: notes this device wrote ink for and has not read yet
+ *   lecture-notes/pending.json                          device-local: notes this device wrote ink for and has not read yet, and when they were left
  *
  * Synchronous fs like the other stores. Changes that the course page shows (create, rename, delete) announce
  * courses-changed; a segment save does not (the canvas is open, and the page must not refetch every few seconds).
@@ -107,6 +110,7 @@ export function updateNote(courseId: string, noteId: string, patch: { title?: un
 	if (typed !== undefined) next = { ...next, title: typed, titleBy: "learner" };
 	else if (note.titleBy === "auto") next = { ...next, title: autoTitle(date, note.topic) }; // redated: the date half follows
 	writeNote(next);
+	refreshMarkdown(next);
 	emit("courses-changed", {});
 	return next;
 }
@@ -115,7 +119,9 @@ export function updateNote(courseId: string, noteId: string, patch: { title?: un
 export function setNoteTopic(courseId: string, noteId: string, topic: string): void {
 	const note = getNote(courseId, noteId);
 	if (!note || note.topic === topic) return;
-	writeNote({ ...note, topic, ...(note.titleBy === "auto" ? { title: autoTitle(note.date, topic) } : {}) });
+	const next: LectureNote = { ...note, topic, ...(note.titleBy === "auto" ? { title: autoTitle(note.date, topic) } : {}) };
+	writeNote(next);
+	refreshMarkdown(next);
 	emit("courses-changed", {});
 }
 
@@ -249,6 +255,45 @@ export function writeTranscript(courseId: string, noteId: string, tr: NoteTransc
 	fs.writeFileSync(/* turbopackIgnore: true */ trFile(courseId, noteId, tr.segId), JSON.stringify(tr), "utf8");
 }
 
+const textFile = (courseId: string, noteId: string) => path.join(noteDir(courseId, noteId), "text.json");
+
+/** A fingerprint of all of a note's ink (its segments' fingerprints), without parsing any of it. */
+export function noteFingerprint(courseId: string, noteId: string): string {
+	const parts = readSegmentFiles(courseId, noteId).map((s) => `${s.id}:${segmentFingerprint(courseId, noteId, s.id)}`);
+	return createHash("sha1").update(parts.join("|")).digest("hex").slice(0, 16);
+}
+
+/** The lecture's text with where it came from, or null when it has not been read into a file yet. */
+export function readNoteText(courseId: string, noteId: string): NoteText | null {
+	try {
+		const doc = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ textFile(courseId, noteId), "utf8")) as NoteText;
+		return doc?.v === 1 && Array.isArray(doc.blocks) ? doc : null;
+	} catch {
+		return null;
+	}
+}
+
+function replaceFile(file: string, content: string): void {
+	const tmp = `${file}.tmp`;
+	fs.writeFileSync(/* turbopackIgnore: true */ tmp, content, "utf8");
+	fs.renameSync(/* turbopackIgnore: true */ tmp, file);
+}
+
+/** notes.md is always made from text.json and the note's title, so the two cannot drift apart. */
+function refreshMarkdown(note: LectureNote): void {
+	const doc = readNoteText(note.courseId, note.id);
+	if (doc) replaceFile(path.join(noteDir(note.courseId, note.id), "notes.md"), noteMarkdown(note, doc.blocks));
+}
+
+/** Save the lecture's text: text.json, and notes.md made from it. false: the note is gone. */
+export function writeNoteText(courseId: string, noteId: string, doc: NoteText): boolean {
+	const note = getNote(courseId, noteId);
+	if (!note) return false;
+	replaceFile(textFile(courseId, noteId), JSON.stringify(doc));
+	refreshMarkdown(note);
+	return true;
+}
+
 export function readDigest(courseId: string, noteId: string): NoteDigest | null {
 	try {
 		const d = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ path.join(noteDir(courseId, noteId), "digest.json"), "utf8")) as NoteDigest;
@@ -266,37 +311,48 @@ export function writeDigest(courseId: string, noteId: string, digest: NoteDigest
 
 const pendingFile = () => path.join(/* turbopackIgnore: true */ PATHS.lectureNotes, "pending.json");
 
-function readPending(): string[] {
+interface PendingNote {
+	key: string;
+	/** When the note was last written in or left (ms). */
+	at: number;
+}
+
+function readPending(): PendingNote[] {
 	try {
 		const v = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ pendingFile(), "utf8")) as unknown;
-		return Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : [];
+		if (!Array.isArray(v)) return [];
+		// a bare key is the form from before 2026-12-30: left long ago
+		return v.flatMap((e: unknown) => {
+			if (typeof e === "string") return [{ key: e, at: 0 }];
+			const p = e as Partial<PendingNote> | null;
+			return typeof p?.key === "string" ? [{ key: p.key, at: Number(p.at) || 0 }] : [];
+		});
 	} catch {
 		return [];
 	}
 }
 
-function writePending(keys: string[]): void {
+function writePending(all: PendingNote[]): void {
 	fs.mkdirSync(/* turbopackIgnore: true */ PATHS.lectureNotes, { recursive: true });
-	fs.writeFileSync(/* turbopackIgnore: true */ pendingFile(), JSON.stringify(keys), "utf8");
+	fs.writeFileSync(/* turbopackIgnore: true */ pendingFile(), JSON.stringify(all), "utf8");
 }
 
-/** This device wrote ink for the note: it, and only it, reads the note's segments to text. */
-export function markPending(courseId: string, noteId: string): void {
+/** This device wrote ink for the note: it, and only it, reads the note to text. */
+export function markPending(courseId: string, noteId: string, at = Date.now()): void {
 	const key = `${courseId}/${noteId}`;
-	const all = readPending();
-	if (!all.includes(key)) writePending([...all, key]);
+	writePending([...readPending().filter((p) => p.key !== key), { key, at }]);
 }
 
 export function clearPending(courseId: string, noteId: string): void {
 	const key = `${courseId}/${noteId}`;
 	const all = readPending();
-	if (all.includes(key)) writePending(all.filter((k) => k !== key));
+	if (all.some((p) => p.key === key)) writePending(all.filter((p) => p.key !== key));
 }
 
-export function pendingNotes(): { courseId: string; noteId: string }[] {
-	return readPending().flatMap((k) => {
-		const [courseId, noteId] = k.split("/");
-		return courseId && noteId && NOTE_ID_RE.test(noteId) ? [{ courseId, noteId }] : [];
+export function pendingNotes(): { courseId: string; noteId: string; at: number }[] {
+	return readPending().flatMap(({ key, at }) => {
+		const [courseId, noteId] = key.split("/");
+		return courseId && noteId && NOTE_ID_RE.test(noteId) ? [{ courseId, noteId, at }] : [];
 	});
 }
 

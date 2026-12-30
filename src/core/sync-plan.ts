@@ -118,8 +118,8 @@ const INCLUDE: readonly RegExp[] = [
 	// A PDF's term index (2026-12-03): built once, shared so every device has the same class terms. Derived text, so it travels without sources sync.
 	// Its skip marker (owner, 2026-12-03): a scan with no text, so no other device tries to index it again.
 	new RegExp(`^materials/${ID}/${ID}/digest(?:-skip)?\\.json$`),
-	// Lecture notes (2026-11-19): the title record, the ink segments and their readings. Not thumb.png (derived), pending.json (device-local) or a .tmp half-write.
-	new RegExp(`^lecture-notes/${ID}/${ID}/(?:note\\.json|digest\\.json|(?:seg|tr)-g[a-z0-9]{6,12}\\.json)$`),
+	// Lecture notes (2026-11-19): the title record, the ink segments, the text (notes.md, and text.json beside it) and the readings from before it. Not thumb.png (derived), pending.json (device-local) or a .tmp half-write.
+	new RegExp(`^lecture-notes/${ID}/${ID}/(?:note\\.json|digest\\.json|text\\.json|notes\\.md|(?:seg|tr)-g[a-z0-9]{6,12}\\.json)$`),
 ];
 const SKETCH_PNG = new RegExp(`^sketches/${ID}/${ID}/\\d{1,2}\\.png$`);
 /** A material's original file (`source.pdf`, `source.md`, `source.png`…): it travels only when sources sync is on. */
