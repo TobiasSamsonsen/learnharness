@@ -1,6 +1,6 @@
 # Lecture notes: rework of the text
 
-Status: **draft, not approved** (2026-12-30). Nothing here is built. The open questions at the end are the owner's to decide first. How it works today: [courses.md, Lecture notes](courses.md#lecture-notes-owner-2026-11-19).
+Status: **draft, steps 2 to 7 not approved** (2026-12-30). Nothing here is built. Step 1 (the comparison) is done; T1, T2, T4 and T5 are decided, T3 and T6 are open. How it works today: [courses.md, Lecture notes](courses.md#lecture-notes-owner-2026-11-19).
 
 ## What the owner said (2026-12-30)
 
@@ -8,7 +8,7 @@ Status: **draft, not approved** (2026-12-30). Nothing here is built. The open qu
 - "Since it only reads it after each pause/when you leave the note, and only reads the changes, it doesn't catch what was changed." Suggestion: read the whole page when the note is left, and again each time it is left. Alternatively, read it once it has been left for good, the next time the app is opened.
 - Purpose after the rework: **both** a clean version of the lecture to study from and what the tutor reads.
 
-## Why it goes wrong today (from the code, not yet measured)
+## Why it goes wrong today (from the code; points 1 and 2 confirmed by the comparison below)
 
 1. **The model never sees the page.** Ink is stored in segments by *time* (a new one after a 3 minute pause, 400 strokes or 1,600 px), and `readOneSegment` renders only that segment's strokes. Something added later beside an old formula is read as a picture of its own, without the formula.
 2. **The order is the order of writing,** not of the page: a line inserted at the top at the end of the lecture ends up last in the text.
@@ -18,16 +18,33 @@ Status: **draft, not approved** (2026-12-30). Nothing here is built. The open qu
 6. **The panel shows the storage, not the lecture:** "Segment 3 · from 10:42", raw LaTeX in small monospace boxes, no rendered math, and the handwriting is hidden behind it on a phone.
 7. **The tutor sees one line of at most 200 characters per lecture** and must choose to look up the rest. The wording of its rules was a first draft the owner never confirmed.
 
+## The comparison (step 1, 2026-12-30)
+
+Three real notes, on copies. The stored text against one new reading with the same model (Sonnet 5.5, low thinking) and the same prompt, but with the ink laid out by position and cut at empty gaps. Counted by hand against the ink, on one reading of each note, so the numbers are a guide and not a benchmark.
+
+| | Today | By page |
+|---|---|---|
+| Pieces read (23 + 42 + 5 segments) | 70 | 16 |
+| Cut in the middle of a formula or sentence, two long notes | about 20 | 0 |
+| Pieces that are only "a long vertical line" (the margin line) | 7 | 0 |
+| One block diagram (PI control, 1f) | in 5 pieces, none complete | 1 description |
+
+- Fixed by it: a lost exponent, a matrix cell read as 2 instead of 2/3, absolute value bars read as "two short vertical lines", subscripts that ended up as loose "rom rom" lines, and side notes torn from their formula.
+- **Not fixed: misread handwriting.** The new reading made its own mistakes: in one dense paragraph it wrote a sentence that is not there, it read the heading "4)" as "d)", "raskt" as "ofte" and "mer" as "man" (those two marked unclear), and it changed a term in a Boolean derivation without saying so. It also added remarks of its own that do not belong in an exact text.
+- Usage: the longest note (5,925 strokes) took 8 blocks, about 25,000 tokens in and 7,800 out, 65 seconds if read one after the other. All three together: 49,000 in, 14,500 out, about $0.34 at list prices.
+- Not tested: giving each block the text of the one before it (the proposal does; the comparison did not), more thinking, smaller blocks, and how much two readings of the same block differ.
+
 ## Proposal
 
 **Reading**
 - Storage and sync of the ink stay as they are (time segments keep saves small). Reading stops using them.
-- A reading takes the **whole note**: all ink is laid out by position and cut into page-like blocks at empty gaps, top to bottom, each rendered with everything on it. Blocks too large for one image are cut into overlapping tiles. Every block is read with the text of the one before it.
+- A reading takes the **whole note**: all ink is laid out by position and cut into page-like blocks at empty gaps, top to bottom, each rendered with everything on it. Strokes much taller than a line of writing (a margin line) do not count when looking for gaps; without that, a whole note became one block. Blocks too large for one image are cut into overlapping tiles. Every block is read with the text of the one before it.
 - One text per lecture, in page order, with headings where the learner made them, instead of one text per segment.
 - A note is read again whenever its ink differs from what was last read; leaving it without a change reads nothing.
+- The prompt gets stricter: nothing added, no comments, no corrections of the learner's mathematics, and unclear words marked. Smaller blocks and more thinking are tried on the passages that went wrong in the comparison.
 - A block that cannot be read is named in the text and in the panel.
 
-**When** (joins the owner's two suggestions): leaving a note starts a short wait. Opening it again cancels the wait. If the app closes first, the note is read the next time it is opened. So a quick look out and back costs nothing, and the text is normally ready soon after the lecture.
+**When** (owner, 2026-12-30): the next time the app is opened, once at least 30 minutes have passed since the note was left. A 15 minute break therefore never causes a reading. Proposed detail, to be confirmed: "opened" includes coming back to the front, and an app that simply stays open reads the note when the 30 minutes are up, because a PC left on is never opened again. The panel's "Read now" still reads at once.
 
 **Corrections:** kept across readings. A corrected passage stays as written while the ink under it is unchanged. If that ink changed, the panel shows both versions and asks. No button overwrites a correction silently.
 
@@ -35,7 +52,7 @@ Status: **draft, not approved** (2026-12-30). Nothing here is built. The open qu
 - Opens as a readable page: rendered math, headings, marked and unclear places shown in place. Edit is one tap away.
 - Tapping a passage shows the handwriting it came from: beside it on a wide screen, above it on a phone.
 - Unclear places are listed first, so checking takes seconds. Copy and search within the lecture.
-- Says plainly which state it is in: waiting, reading, read at 14:32, changed since, or failed and why.
+- Says plainly which state it is in: waiting (and until when), reading, read at 14:32, changed since, or failed and why.
 
 **The tutor**
 - Each lecture in its index gets more than one line: topics, what was stressed, what the learner found hard.
@@ -45,20 +62,20 @@ Status: **draft, not approved** (2026-12-30). Nothing here is built. The open qu
 
 ## Questions for the owner
 
-| # | Question | Proposed |
+| # | Question | Answer |
 |---|---|---|
-| T1 | When to read | A short wait after leaving, cancelled by reopening, else at the next start |
-| T2 | How long the wait is | 2 minutes |
-| T3 | Re-read everything, or only blocks whose picture changed | Everything, as the owner suggested; it costs more of the plan's usage per reading, so measure first (step 1) |
-| T4 | Exact transcription or a tidied version for studying | Exact text for the tutor; whether a tidied version is wanted as well is open |
-| T5 | Existing notes | Read again once, one at a time, keeping corrections |
-| T6 | The matching passage in the tutor's prompt | On, with a size limit |
+| T1 | When to read | **Decided:** the next time the app is opened, after T2 |
+| T2 | How long after leaving | **Decided:** 30 minutes |
+| T3 | Re-read everything, or only blocks whose ink changed | Open. Proposed: only changed blocks, each read whole with everything now on the page. That catches changes. Re-reading unchanged ink is affordable, but can put new mistakes into text that was right |
+| T4 | Exact transcription or a tidied version for studying | **Decided:** exact text only; the owner may change this later |
+| T5 | Existing notes | **Decided:** read again once, keeping corrections |
+| T6 | The matching passage in the tutor's prompt | Open. Proposed: on, with a size limit |
 
 ## Steps
 
-1. **Measure first.** On copies of a few real notes: today's text against a whole-note reading, with the errors counted, and time and usage per reading. Decide T3 on the result. Real app data is only read, never changed.
+1. **Done:** the comparison above.
 2. Page layout: blocks and tiles by position (pure functions, unit tests).
-3. Whole-note reading, the wait, catch-up at start, corrections that survive.
+3. Whole-note reading, the 30 minute rule, corrections that survive.
 4. Data: the new text file beside the old ones; sync and old app versions must cope with both.
 5. The panel.
 6. The tutor: index, matching passage, tools, rules wording.
@@ -66,6 +83,6 @@ Status: **draft, not approved** (2026-12-30). Nothing here is built. The open qu
 
 ## Checks
 
-- Unit tests: page order, a late addition beside old ink, erased ink, corrections across readings, the wait being cancelled, a block that fails.
+- Unit tests: page order, a late addition beside old ink, erased ink, corrections across readings, reopening within 30 minutes, a block that fails.
 - On the Tab S10+ with the pen and on the Pixel: write, leave, return and change something in the middle, leave again; the new text must show the change in the right place.
 - The tutor: in a course with notes, a lesson on a noted topic uses what the notes say.
